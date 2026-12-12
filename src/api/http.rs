@@ -32,7 +32,19 @@ use crate::error::{BiltermError, Result};
 use crate::traffic::{Origin, Role};
 
 /// One queued JSON-RPC request line plus its reply channel (shared with the Unix/TCP server loop).
-pub type RpcRequest = (String, oneshot::Sender<String>);
+/// One JSON-RPC line and where its reply goes. `peer_pid` is the SO_PEERCRED pid of a Unix
+/// connection; HTTP and websocket callers have none.
+pub struct RpcRequest {
+    pub line: String,
+    pub reply: oneshot::Sender<String>,
+    pub peer_pid: Option<u32>,
+}
+
+impl RpcRequest {
+    pub fn local(line: String, reply: oneshot::Sender<String>) -> Self {
+        Self { line, reply, peer_pid: None }
+    }
+}
 
 /// Bound loopback listener plus bearer token for the optional HTTP transport.
 pub struct HttpListen {
@@ -171,7 +183,10 @@ pub async fn serve_http_standalone_with(
     loop {
         tokio::select! {
             r = &mut server => return r,
-            Some((line, reply)) = rx.recv() => waiters.handle(&mut plane, &line, reply),
+            Some(req) = rx.recv() => {
+                let crate::api::http::RpcRequest { line, reply, peer_pid } = req;
+                waiters.handle(&mut plane, &line, reply, peer_pid);
+            },
             _ = wait_tick.tick(), if !waiters.is_empty() => waiters.poll(&mut plane),
         }
     }
@@ -405,7 +420,7 @@ fn check_auth(req: &Request, token: &str) -> std::result::Result<(), HttpError> 
 
 async fn rpc_call(tx: &mpsc::Sender<RpcRequest>, line: String) -> Option<String> {
     let (r_tx, r_rx) = oneshot::channel();
-    tx.send((line, r_tx)).await.ok()?;
+    tx.send(RpcRequest::local(line, r_tx)).await.ok()?;
     r_rx.await.ok()
 }
 

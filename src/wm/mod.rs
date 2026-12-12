@@ -2,12 +2,21 @@ pub mod agent_guide;
 pub mod agent_mail;
 pub mod attention;
 pub mod resilience;
+pub mod restore_run;
+pub mod restore_guard;
+pub mod restore_sched;
+pub mod restore_sys;
 pub mod swarm_cmd;
 mod agent_mail_apply;
 pub mod pane_mail;
 pub mod pane_origin;
 pub mod pane_names;
+pub mod agent_ancestry;
+pub mod agent_ident;
 pub mod agent_registry;
+mod agent_report;
+pub mod agent_resume;
+pub mod agent_scrape;
 pub mod fg_probe;
 pub mod pane_activity;
 #[cfg(test)]
@@ -392,6 +401,8 @@ pub struct WindowManager {
     /// Whether this client detached cleanly without terminating the session (`SAFE-02`).
     pub(crate) client_detached: bool,
     pub(crate) resilience: resilience::ResilienceState,
+    /// Paced restore queue of saved running commands (R1).
+    restore_run: restore_run::RestoreRunState,
     /// In-memory cache of saved/autosaved named layout profiles for instant dynamic switching.
     pub(crate) layout_profiles_mem: BTreeMap<String, SavedWorkspaceSession>,
     /// Timestamp of the most recent software cursor blink toggle (`UI-05`).
@@ -529,6 +540,7 @@ impl WindowManager {
             mcp_console: crate::mcp_console::McpConsoleState::new(),
             client_detached: false,
             resilience: Default::default(),
+            restore_run: Default::default(),
             layout_profiles_mem: BTreeMap::new(),
             last_blink_toggle: Instant::now(),
             pane_chrome: BTreeMap::new(),
@@ -976,6 +988,7 @@ impl WindowManager {
         self.maybe_rebalance_scrollback(Instant::now());
         self.poll_recording_caps();
         changed |= self.resilience_tick(Instant::now());
+        changed |= self.restore_tick(Instant::now());
         changed
     }
 

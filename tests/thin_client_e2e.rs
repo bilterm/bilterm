@@ -383,8 +383,13 @@ fn client_reconnects_when_the_host_restarts() {
     assert!(t.exit_code().is_none());
 }
 
+/// The host journal lives under `$XDG_STATE_HOME/bilterm`, which this rig points at `home`.
+fn journal_path(rig: &Rig) -> PathBuf {
+    rig.home.join("bilterm/journals/host-main.journal.toml")
+}
+
 fn journal_text(rig: &Rig) -> String {
-    std::fs::read_to_string(rig.rt.join("journals/host-main.journal.toml")).unwrap_or_default()
+    std::fs::read_to_string(journal_path(rig)).unwrap_or_default()
 }
 
 /// Kills the host with SIGKILL and waits for the supervisor's replacement; returns its pid.
@@ -406,7 +411,7 @@ fn host_crash_restores_layout_cwd_and_scrollback_with_fresh_shells() {
         let j = journal_text(&rig);
         j.contains("M77777") && j.contains("cwd = \"/usr\"") && j.matches("[[session.panes]]").count() == 2
     });
-    let journal_mode = std::fs::metadata(rig.rt.join("journals/host-main.journal.toml")).unwrap();
+    let journal_mode = std::fs::metadata(journal_path(&rig)).unwrap();
     assert_eq!(std::os::unix::fs::PermissionsExt::mode(&journal_mode.permissions()) & 0o777, 0o600);
     let old_shells = rig.shells();
 

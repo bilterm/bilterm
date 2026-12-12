@@ -106,6 +106,11 @@ impl WindowManager {
                 names.push(mem_name.clone());
             }
         }
+        for name in self.window_manage.pending_restore.keys() {
+            if !names.contains(name) {
+                names.push(name.clone());
+            }
+        }
         let order = self.load_session_order();
         names.sort_by(|a, b| {
             let pos_a = order.iter().position(|x| x == a);
@@ -202,6 +207,12 @@ impl WindowManager {
                 "session '{new_name}' is already running in the background (use :session switch {new_name})"
             )));
         }
+        if new_name != outgoing && self.window_manage.pending_restore.contains_key(&new_name) {
+            return Err(crate::error::BiltermError::Config(format!(
+                "session '{new_name}' is waiting to be restored (use :session switch {new_name})"
+            )));
+        }
+        self.restore_drop_session(&new_name);
         // An empty pane map means the caller already parked the outgoing session.
         if !blank && self.config.layout_autosave && !self.panes.is_empty() {
             let snap = self.snapshot_session(&outgoing);
@@ -304,6 +315,11 @@ impl WindowManager {
             order.push(new_name.clone());
         }
 
+        self.restore_rename_session(&old_name, &new_name);
+        if let Some(mut snap) = self.window_manage.pending_restore.remove(&old_name) {
+            snap.name = new_name.clone();
+            self.window_manage.pending_restore.insert(new_name.clone(), snap);
+        }
         if let Some(mut snap) = self.layout_profiles_mem.remove(&old_name) {
             snap.name = new_name.clone();
             self.layout_profiles_mem.insert(new_name.clone(), snap);
@@ -375,6 +391,7 @@ impl WindowManager {
             return Ok((target, self.panes.len(), false));
         }
         let saved = self.layout_profiles_mem.contains_key(&target)
+            || self.window_manage.pending_restore.contains_key(&target)
             || self
                 .resolve_session_dir()
                 .map(|d| d.join(format!("{target}.toml")).is_file())
@@ -464,6 +481,8 @@ impl WindowManager {
     pub(crate) fn forget_session_everywhere(&mut self, name: &str) -> bool {
         let target = sanitize_profile_name(name);
         let mut removed = self.layout_profiles_mem.remove(&target).is_some();
+        removed |= self.window_manage.pending_restore.remove(&target).is_some();
+        self.restore_forget_ended(&target);
         for key in [name, target.as_str()] {
             removed |= self.window_manage.background_sessions.remove(key).is_some();
         }
@@ -792,6 +811,11 @@ mod tests {
         execute_wm_colon_command(&mut wm2, parse_colon_command(":session processes on").unwrap().unwrap());
         execute_wm_colon_command(&mut wm2, parse_colon_command(":session restore dev-stack").unwrap().unwrap());
         assert_eq!(wm2.pane_count(), 2);
+        // Restore only enqueues: nothing is typed until the paced scheduler ticks.
+        assert!(wm2.panes().values().all(|p| p.last_pty_write().is_empty()));
+        for ms in (0..3_000).step_by(100) {
+            wm2.restore_tick_ms(ms);
+        }
         let pane1 = wm2.panes().get(&1).unwrap();
         assert_eq!(pane1.shell_program(), "/bin/zsh");
         assert_eq!(pane1.shell_args(), &["-l".to_string()]);
@@ -812,8 +836,16 @@ mod tests {
         execute_wm_colon_command(&mut wm3, parse_colon_command(":session processes off").unwrap().unwrap());
         assert!(!wm3.config().session_restore_processes);
         execute_wm_colon_command(&mut wm3, parse_colon_command(":session restore dev-stack").unwrap().unwrap());
+        for ms in (0..3_000).step_by(100) {
+            wm3.restore_tick_ms(ms);
+        }
+        // `npm run dev` is an arbitrary command: parked (pre-typed), not run, with processes off.
         assert!(wm3.panes().get(&1).unwrap().last_pty_write().is_empty());
+        assert_eq!(wm3.panes().get(&1).unwrap().prompt().text(), "npm run dev -- --port 3000");
         execute_wm_colon_command(&mut wm3, parse_colon_command(":session relaunch").unwrap().unwrap());
+        for ms in (3_000..6_000).step_by(100) {
+            wm3.restore_tick_ms(ms);
+        }
         assert_eq!(wm3.panes().get(&1).unwrap().last_pty_write(), b"npm run dev -- --port 3000\n");
     }
 }

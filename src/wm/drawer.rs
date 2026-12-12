@@ -611,6 +611,7 @@ impl WindowManager {
             if notif_count > 0 { mode_badges.push(format!("🔔 {notif_count}")); }
             let unread_mail = self.agent_mail.unread_count_by_pane(id);
             if unread_mail > 0 { mode_badges.push(format!("✉ {unread_mail}")); }
+            if let Some(label) = self.restore_tile_label(id) { mode_badges.push(label); }
 
             let mut transport_badges = Vec::new();
             let is_ssh = pane.remote_target().is_some()

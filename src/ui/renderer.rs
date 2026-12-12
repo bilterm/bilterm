@@ -698,10 +698,13 @@ impl GuiWorkspaceRenderer {
             let is_active = top_id == Some(id) && kbd_owner.is_pane();
             let (pane_cfg, pane_pal) = wm.pane_chrome(id).resolve_config_and_palette(wm.config());
             crate::ui::CompositePaneWidget::with_config(pane, is_active, &pane_cfg)
-                .with_palette(Some(pane_pal))
+                .with_palette(Some(pane_pal.clone()))
                 .with_surface_badge(wm.is_gui_surface())
                 .with_keyboard_owner(kbd_owner)
                 .render(local_inner, &mut pane_buf);
+            if wm.config().ui.dim_inactive_panes && pane_rects.len() > 1 && !is_active {
+                crate::ui::focus_dim::dim_rect(&mut pane_buf, local_inner, wm.config().ui.dim_strength, pane_pal.window_frame_bg);
+            }
             let pane_x0 = f32::from(inner.x.saturating_sub(viewport.x)) * cw;
             let pane_y0 = f32::from(inner.y.saturating_sub(viewport.y)) * ch;
             let pane_cw_f = (f32::from(inner.width) * cw) / f32::from(local_inner.width.max(1));

@@ -59,7 +59,7 @@ fn truncated_session_file_restores_from_backup_and_says_so() {
     wm.save_session("work").unwrap();
     let path = wm.save_session("work").unwrap(); // second save rotates the first into .bak
     let full = fs::read_to_string(&path).unwrap();
-    assert!(full.contains("format_version = 1"));
+    assert!(full.contains(&format!("format_version = {}", bilterm::wm::session::SESSION_FORMAT_VERSION)));
     fs::write(&path, &full[..full.len() / 2]).unwrap();
 
     let mut fresh = wm_in(tmp.path());
@@ -78,7 +78,7 @@ fn newer_session_format_is_refused_with_a_reason() {
     let tmp = tempfile::tempdir().unwrap();
     let wm = wm_in(tmp.path());
     let path = wm.save_session("future").unwrap();
-    let text = fs::read_to_string(&path).unwrap().replace("format_version = 1", "format_version = 99");
+    let text = fs::read_to_string(&path).unwrap().replace(&format!("format_version = {}", bilterm::wm::session::SESSION_FORMAT_VERSION), "format_version = 99");
     fs::write(&path, text).unwrap();
     let err = wm_in(tmp.path()).restore_session("future").unwrap_err().to_string();
     assert!(err.contains("v99"), "{err}");

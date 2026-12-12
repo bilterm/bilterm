@@ -923,6 +923,14 @@ pub fn render_navigator_drawer(
             let line = format!("{}{text}", " ".repeat(indent));
             write_clipped_line(buf, inner.x, y + 1, inner.width, &line, style.remove_modifier(Modifier::BOLD));
         }
+        if cfg.ui.dim_inactive_sessions
+            && row_idx != selected
+            && hover != Some(row_idx)
+            && !row.is_focused_pane
+            && row_sessions.get(row_idx).copied().flatten().is_some_and(|n| n != active_session)
+        {
+            crate::ui::focus_dim::dim_rect(buf, Rect::new(inner.x, y, inner.width, height), cfg.ui.session_dim_strength, palette.window_frame_bg);
+        }
         if dcfg.color_by_session
             && let Some(sess_name) = row_sessions.get(row_idx).copied().flatten()
         {

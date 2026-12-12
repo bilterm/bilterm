@@ -312,19 +312,18 @@ impl super::WindowManager {
                 true
             }
             "relaunch" | "restart-apps" => {
-                let mut count = 0usize;
-                for pane in self.panes.values_mut() {
-                    if !pane.is_read_only()
-                        && let Some(cmd) = pane.resolve_running_command()
-                        && !Self::is_unsafe_auto_relaunch_command(&cmd)
-                    {
-                        let payload = format!("{cmd}\n");
-                        let _ = pane.write_to_pty(payload.as_bytes());
-                        count += 1;
-                    }
-                }
+                let entries: Vec<super::restore_run::RestoreEntry> = self
+                    .panes
+                    .iter()
+                    .filter(|(_, p)| !p.is_read_only())
+                    .filter_map(|(id, p)| Some((*id, p.resolve_running_command()?)))
+                    .filter(|(_, cmd)| !Self::is_unsafe_auto_relaunch_command(cmd))
+                    .map(|(pane, command)| super::restore_run::RestoreEntry::plan(pane, &command, self.panes.get(&pane).and_then(|p| p.saved_agent())))
+                    .collect();
+                let count = entries.len();
+                self.restore_enqueue_entries(entries, false, true, false);
                 self.active_pane_mut().set_status_message(Some(format!(
-                    "Relaunched running command(s) in {count} pane(s)"
+                    "Relaunching running command(s) in {count} pane(s), paced (:restore status)"
                 )));
                 true
             }

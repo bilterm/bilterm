@@ -135,6 +135,17 @@ impl AutomationControlPlane {
         false
     }
 
+    /// A host stopped by a signal (`daemon stop`, logout, reboot): keeps a final journal so the
+    /// next start restores it. `:quit --end` and a retiring take-over use [`Self::host_shutdown`].
+    pub fn host_stop(&mut self) {
+        if let Some(mut j) = self.host_journal.take()
+            && !j.finalize(&self.wm)
+        {
+            j.discard();
+        }
+        self.host_shutdown();
+    }
+
     /// Clean shutdown: the host no longer owns anything, so its state file is removed rather than
     /// left behind as a stale record (a pending debounced write is moot once the file is gone).
     pub fn host_shutdown(&mut self) {
