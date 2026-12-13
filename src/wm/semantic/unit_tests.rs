@@ -107,3 +107,74 @@ fn concepts_user_errors() {
     assert!(!Concepts::with_user("").unwrap().is_empty());
     assert!(Concepts::empty().is_empty());
 }
+
+mod collect_tests {
+    use crate::wm::semantic::collect::{RawFacts, facts_from};
+    use std::path::Path;
+
+    #[test]
+    fn secret_command_line_is_dropped_and_cwd_split() {
+        let fg = vec!["/usr/bin/cargo".to_string()];
+        let f = facts_from(&RawFacts {
+            id: 3,
+            title: "t\u{1b}[31mitle",
+            session: "main",
+            cwd: Some(Path::new("/w/bilterm/src")),
+            running: Some("deploy --password=hunter2"),
+            foreground: &fg,
+            profiles: &[],
+        });
+        assert_eq!(f.cwd, ["w", "bilterm", "src"]);
+        assert_eq!(f.argv, ["cargo"]);
+        assert!(!f.title.contains('\u{1b}'));
+        let ok = facts_from(&RawFacts {
+            id: 1,
+            running: Some("claude -p hi"),
+            ..Default::default()
+        });
+        assert_eq!(ok.argv, ["claude", "-p", "hi"]);
+        assert_eq!(ok.agent, "claude");
+    }
+}
+
+#[test]
+fn secret_looking_title_is_reduced_to_its_head_word() {
+    use super::collect::{RawFacts, facts_from};
+    let raw = RawFacts {
+        title: "mysql --password=hunter2 prod",
+        ..Default::default()
+    };
+    let f = facts_from(&raw);
+    assert_eq!(f.title, "mysql");
+    assert!(!format!("{f:?}").contains("hunter2"));
+    let ok = facts_from(&RawFacts {
+        title: "cargo build watch",
+        ..Default::default()
+    });
+    assert_eq!(ok.title, "cargo build watch");
+}
+
+#[test]
+fn uniform_session_fact_is_dropped_but_differing_kept() {
+    use super::Facts;
+    use super::collect::drop_uniform_session;
+    let mk = |id, s: &str| Facts {
+        id,
+        session: s.into(),
+        ..Facts::default()
+    };
+    let mut same = vec![mk(1, "main"), mk(2, "main")];
+    drop_uniform_session(&mut same);
+    assert!(same.iter().all(|f| f.session.is_empty()));
+    let mut diff = vec![mk(1, "main"), mk(2, "other")];
+    drop_uniform_session(&mut diff);
+    assert_eq!(diff[0].session, "main");
+}
+
+#[test]
+fn builtin_concepts_are_shared() {
+    assert!(std::ptr::eq(
+        Concepts::builtin_ref(),
+        Concepts::builtin_ref()
+    ));
+}

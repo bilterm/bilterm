@@ -1,6 +1,6 @@
 # Semantic addressing (`@name`)
 
-Status: DESIGN, not implemented. Branch `docs/semantic-addressing`.
+Status: S1 (engine) and S2 (surfaces: `:sem`, `:go`, `bilterm sem`, `sem.resolve`, MCP) implemented on `feat/semantic-s2`; S3+ not started. Branch `docs/semantic-addressing`.
 
 ## Problem
 
@@ -70,7 +70,7 @@ is covered by an allowlist test (`auditing-egress-and-telemetry`).
 ## Architecture
 
 New module `src/wm/semantic/` (each file under ~800 lines):
-`facts.rs` (collect), `normalize.rs`, `concepts.rs`, `phonetic.rs`, `distance.rs`, `rank.rs`,
+`collect.rs` (facts from panes), `exec.rs`, `op.rs`, `normalize.rs`, `concepts.rs`, `phonetic.rs`, `distance.rs`, `rank.rs`,
 `enrich.rs` (trait + Null), `mod.rs` (`SemOp`, `SemOutcome`). The engine is pure
 (`fn resolve(&[Facts], &Query, &Concepts) -> Outcome`) so it is unit-testable with no WindowManager.
 
@@ -100,6 +100,8 @@ distance and stemming are in-tree. 4. LLM off by default, facts-only, one call. 
 table first; the table format allows other languages later.
 
 ## Open questions
+
+- Scoring (review #5): tier dominates coverage, so one exact token can beat a full phrase matched at a lower tier. Left as is for now; revisit with per-token tier weights.
 
 - Which LLM provider should S4 use (the voice/STT config pattern exists in `src/stt/config.rs`)?
 - Should aliases be per session, per layout profile, or global?

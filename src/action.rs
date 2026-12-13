@@ -262,6 +262,8 @@ pub enum Action {
     Find(crate::wm::find_cmd::FindOp),
     /// `:find --pid N --pty P --cwd D --cmd C --text T` and `:find-focus|send|beep|flash|select` - locate panes by OS attributes and act (`Ctrl+Alt+D`).
     SessionFind(crate::wm::session_find::SessionFindOp),
+    /// `:sem resolve|explain @phrase` and `:go @phrase` - semantic addressing (S2): ranked, explainable targets; `go` focuses the top hit.
+    Semantic(crate::wm::semantic::SemOp),
     FontZoomIn,
     FontZoomOut,
     FontZoomReset,
@@ -603,6 +605,7 @@ impl Action {
             }
             Self::ScriptStudio(op) => op.colon_form(),
             Self::SessionFind(op) => op.colon_form(),
+            Self::Semantic(op) => op.colon_form(),
             Self::Web(op) => op.colon_form(),
             Self::WebOpenExternal { url: None } => ":web external".to_string(),
             Self::WebOpenExternal { url: Some(u) } => format!(":web external {u}"),

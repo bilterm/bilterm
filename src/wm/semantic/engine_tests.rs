@@ -74,9 +74,13 @@ fn golden_edit_distance_tier_when_phonetics_differ() {
 #[test]
 fn golden_subsequence_is_last_resort() {
     let facts = vec![f(9, "", &[], &["bilterm"])];
-    let h = unique(resolve(&facts, "bltm", &c()));
-    assert_eq!(h.tier, Tier::Subsequence);
-    assert_eq!(h.why, ["subsequence bltm~bilterm"]);
+    // a lone subsequence guess is below the Unique floor
+    let Outcome::Ambiguous(v) = resolve(&facts, "bltm", &c()) else {
+        panic!("expected Ambiguous");
+    };
+    assert_eq!(v.len(), 1);
+    assert_eq!(v[0].tier, Tier::Subsequence);
+    assert_eq!(v[0].why, ["subsequence bltm~bilterm"]);
 }
 
 #[test]
@@ -238,4 +242,27 @@ fn margin_just_below_25_points_is_ambiguous() {
     let two = f(2, "", &[], &["alpha", "bravo"]);
     let q = "alpha bravo charlie delta echo";
     assert_eq!(ambiguous_ids(resolve(&[one, two], q, &c())), [2, 1]);
+}
+
+#[test]
+fn unique_needs_tier_and_coverage_floor() {
+    // low coverage: 1 of 4 tokens at Exact is below 50%
+    let facts = vec![f(1, "", &["alpha"], &[])];
+    let o = resolve(&facts, "alpha beta gamma delta", &c());
+    assert_eq!(ambiguous_ids(o), [1]);
+    // 2 of 4 clears the floor
+    let facts = vec![f(1, "", &["alpha", "beta"], &[])];
+    assert_eq!(
+        unique(resolve(&facts, "alpha beta gamma delta", &c())).id,
+        1
+    );
+    // no hit stays None
+    assert_eq!(resolve(&facts, "zzzzqx", &c()), Outcome::None);
+}
+
+#[test]
+fn three_letter_tokens_do_not_collide_phonetically() {
+    let facts = vec![f(1, "", &[], &["got"])];
+    let hits = rank(&facts, "git", &c());
+    assert!(hits.iter().all(|h| h.tier != Tier::Phonetic), "{hits:?}");
 }

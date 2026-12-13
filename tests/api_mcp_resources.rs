@@ -155,6 +155,7 @@ fn tools_list_only_gains_find() {
             "bilterm_coords_format",
             "bilterm_tmux",
             "bilterm_restore",
+            "bilterm_sem_resolve",
             "bilterm_session_find",
         ]
     );

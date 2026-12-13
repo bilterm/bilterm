@@ -91,6 +91,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `:restore status | now [pane] | all | pause | resume` (`Action::RestoreStatus|RestoreNow|RestoreAll|RestorePause|RestoreResume`), RPC `session.restore.status|now|pause|resume` (`now` needs `[api] allow_config_write`), a palette entry per verb and Tab completion.
 - `[restore]` config table: `mode` (`resume`|`layout-only`|`off`, default `resume`), `background` (`on-focus` default | `trickle`), `agent_concurrency` (2), `agent_spacing_ms` (2000), `load_ceiling` (0.75).
 
+- Semantic addressing S2 (`docs/plans/semantic-addressing.md`): `:sem resolve|explain @phrase`, `:go @phrase`, `bilterm sem resolve|explain|go PHRASE [--json]`, RPC `sem.resolve` and MCP `bilterm_sem_resolve` (36 tools) all lower to `Action::Semantic` and return the same ranked, explainable result. Facts come from pane titles, cwd segments, program names and agent kind (never screen text; secret-looking command lines are dropped). `go` focuses the top hit and says so when the result is ambiguous.
+
 ## [3.7.0] - 2026-12-06
 
 Session UX wave 1 plus the thin GUI, live host upgrade and agent badges. Decisions for this release: the wave-1 features are on by default (the tray and GROUPS window stay inert until used); the chat bridge stays opt-in (`chat-bridge` feature, not in release binaries); the thin-GUI default flip is deferred until an opt-in soak (`gui_ui_mode` stays empty = in-process GUI); Windows archives ship with the new windows marked unverified on a real display.

@@ -32,6 +32,7 @@ mod parse_command_window;
 mod parse_config;
 mod parse_daemon;
 mod parse_find;
+mod parse_semantic;
 pub mod parse_keys;
 mod parse_link;
 mod parse_tmux;

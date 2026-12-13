@@ -15,6 +15,7 @@ use nucleo_matcher::{Config, Matcher, Utf32Str};
 const MAX_TARGET_TOKENS: usize = 128;
 const MAX_FIELD_BYTES: usize = 1024;
 const MIN_FUZZY_LEN: usize = 3;
+const MIN_PHONETIC_LEN: usize = 4;
 
 struct TTok {
     raw: String,
@@ -57,6 +58,7 @@ struct Q {
     stem: String,
     key: String,
     len: usize,
+    pat: Pattern,
 }
 
 struct Fuzzy {
@@ -67,7 +69,9 @@ struct Fuzzy {
 /// Best (tier, why) for one query token against a target's tokens.
 fn best_match(q: &Q, ts: &[TTok], c: &Concepts, fz: &mut Fuzzy) -> Option<(Tier, String)> {
     let mut best: Option<(Tier, String)> = None;
+    let top = std::cell::Cell::new(Tier::Subsequence);
     let mut offer = |tier: Tier, why: String| {
+        top.set(top.get().max(tier));
         let better = match &best {
             None => true,
             Some((bt, bw)) => tier > *bt || (tier == *bt && why < *bw),
@@ -85,14 +89,15 @@ fn best_match(q: &Q, ts: &[TTok], c: &Concepts, fz: &mut Fuzzy) -> Option<(Tier,
             offer(Tier::StemSynonym, format!("stem {}~{}", q.raw, t.raw));
         } else if c.related((&q.raw, &q.stem), (&t.raw, &t.stem)) {
             offer(Tier::StemSynonym, format!("synonym {}~{}", q.raw, t.raw));
-        } else if q.len >= MIN_FUZZY_LEN && !q.key.is_empty() && t.key == q.key {
+        } else if q.len >= MIN_PHONETIC_LEN && !q.key.is_empty() && t.key == q.key {
             offer(Tier::Phonetic, format!("phonetic {}~{}", q.raw, t.raw));
+        } else if top.get() > Tier::Edit {
+            // a stronger tier already won for this token; skip the costly fuzzy tiers
         } else if near(&q.raw, &t.raw).is_some() {
             offer(Tier::Edit, format!("edit {}~{}", q.raw, t.raw));
         } else if q.len >= MIN_FUZZY_LEN && t.raw.chars().count() > q.len {
-            let pat = Pattern::parse(&q.raw, CaseMatching::Ignore, Normalization::Smart);
             let hay = Utf32Str::new(&t.raw, &mut fz.buf);
-            if pat.score(hay, &mut fz.matcher).is_some() {
+            if q.pat.score(hay, &mut fz.matcher).is_some() {
                 offer(
                     Tier::Subsequence,
                     format!("subsequence {}~{}", q.raw, t.raw),
@@ -111,6 +116,7 @@ pub fn rank(facts: &[Facts], query: &str, concepts: &Concepts) -> Vec<Hit> {
             stem: stem(&raw),
             key: sem_key(&raw),
             len: raw.chars().count(),
+            pat: Pattern::parse(&raw, CaseMatching::Ignore, Normalization::Smart),
             raw,
         })
         .collect();
@@ -154,20 +160,25 @@ pub fn rank(facts: &[Facts], query: &str, concepts: &Concepts) -> Vec<Hit> {
     hits
 }
 
-/// Resolves `query` against `facts`. `Unique` when there is one hit or the top leads the runner-up
-/// by at least [`MARGIN`] score points; otherwise `Ambiguous` with every hit within the margin.
+/// A hit confident enough to be `Unique`: a real match (edit distance or better), not a lone
+/// subsequence guess, covering at least half of the query tokens.
+fn confident(h: &Hit) -> bool {
+    h.tier >= Tier::Edit && h.coverage_pct >= 50
+}
+
+/// Resolves `query` against `facts`. `Unique` when the top hit is confident and either alone or
+/// leads the runner-up by at least [`MARGIN`] score points; otherwise `Ambiguous` with every hit
+/// within the margin (a lone weak hit is `Ambiguous` with one candidate). `None` for no hit.
 pub fn resolve(facts: &[Facts], query: &str, concepts: &Concepts) -> Outcome {
     let mut hits = rank(facts, query, concepts);
-    match hits.len() {
-        0 => Outcome::None,
-        1 => Outcome::Unique(hits.remove(0)),
-        _ => {
-            let top = hits[0].score;
-            if top - hits[1].score >= MARGIN {
-                return Outcome::Unique(hits.remove(0));
-            }
-            hits.retain(|h| top - h.score < MARGIN);
-            Outcome::Ambiguous(hits)
-        }
+    if hits.is_empty() {
+        return Outcome::None;
     }
+    let top = hits[0].score;
+    let clear = hits.len() == 1 || top - hits[1].score >= MARGIN;
+    if clear && confident(&hits[0]) {
+        return Outcome::Unique(hits.remove(0));
+    }
+    hits.retain(|h| top - h.score < MARGIN);
+    Outcome::Ambiguous(hits)
 }

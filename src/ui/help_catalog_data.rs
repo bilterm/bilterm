@@ -283,6 +283,7 @@ pub const HELP_LINES: &[(&str, &str)] = &[
     (":tek [on|off|demo|erase|clear]", "Tektronix 4010/4014 vector storage-tube mode & demo"),
     (":canvas [hires|demo|mode|plot|image|clear]", "High-resolution Braille/Sextant/Kitty/Sixel/iTerm2 canvas"),
     (":find <text> | :find next|prev|off", "Search the active pane's scrollback. Reserved first words open the Find window: agent, session, history (other text still searches scrollback; use :search <word> for a word that collides)"),
+    (":sem resolve|explain @phrase | :go @phrase", "Semantic addressing: deterministic ranked panes for a meaning (@build, @claude bilterm); resolve lists, explain shows why, go focuses the top hit (ambiguity noted). Same as bilterm sem, RPC sem.resolve, MCP bilterm_sem_resolve"),
     (":find agent|session|history [text]", "Find window (fuzzy, ranked): agents, live and saved sessions, or command history. Every row shows its source (live | saved-session | history-log); secrets are masked and counted (n masked), never shown"),
     (":finder kind|query|move|select", "Drive the open Find window: kind agent|session|history|next|prev; query <text>; move <+n|-n|top|bottom>; select <n> (0-based row). No palette entry: the window must be open"),
     (":finder enter|prefill|close", "Drive the open Find window: enter jumps to the selected row, prefill copies its command into the prompt, close dismisses the window"),

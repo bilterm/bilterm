@@ -58,6 +58,12 @@ impl Concepts {
         }
     }
 
+    /// Shared built-in table, built once.
+    pub fn builtin_ref() -> &'static Self {
+        static BUILTIN_TABLE: std::sync::OnceLock<Concepts> = std::sync::OnceLock::new();
+        BUILTIN_TABLE.get_or_init(Self::builtin)
+    }
+
     pub fn builtin() -> Self {
         let mut c = Self::empty();
         for line in BUILTIN {

@@ -10,6 +10,7 @@ pub mod agent_cmd;
 mod coords_cmd;
 mod editor_cmd;
 mod find_cmd;
+mod sem_cmd;
 mod tmux_cmd;
 pub mod daemon_cmd;
 pub mod leading_opts;
@@ -20,7 +21,7 @@ use std::path::Path;
 use crate::api::JsonValue;
 
 /// Subcommand words owned by this module.
-pub const CLI_COMMANDS: &[&str] = &["agent", "pane", "window", "workspace", "coords", "editor", "find", "repaint", "tmux"];
+pub const CLI_COMMANDS: &[&str] = &["agent", "pane", "window", "workspace", "coords", "editor", "find", "sem", "repaint", "tmux"];
 
 /// True when `first` is one of [`CLI_COMMANDS`].
 pub fn is_cli_command(first: Option<&str>) -> bool {
@@ -156,6 +157,7 @@ Usage:
   bilterm workspace new <NAME>
   bilterm workspace rename <NAME>
   bilterm editor open [PATH] | scratch [NAME] | save [--force] | saveas <PATH> [--force] | wrap [on|off] | find|findprev <TEXT> | undo | redo | goto <LINE> | revert | insert <TEXT> | text | status | close [--force]
+  bilterm sem resolve|explain|go <PHRASE> [--json]   (semantic address, e.g. @build; reply is JSON; put -- before a phrase word that starts with --)
   bilterm repaint   (force a full repaint of the host screen; same as `bilterm ctl ui.repaint`)
   bilterm coords resolve <COORD>   (e.g. d0:w1:main:y2)
   bilterm coords format [--pane N] [--style verbose|compact|daemon|off]
@@ -171,6 +173,13 @@ Environment: BILTERM_DAEMON (named daemon), BILTERM_SOCKET (endpoint), BILTERM_P
 /// for the user (usage or the specific mistake).
 pub fn parse(args: &[String], env: &CliEnv) -> Result<RpcCall, String> {
     let (cmd, rest) = args.split_first().ok_or_else(usage)?;
+    let sem_rest;
+    let rest = if cmd == "sem" {
+        sem_rest = sem_cmd::strip_json(rest);
+        &sem_rest[..]
+    } else {
+        rest
+    };
     let p = split_args(rest)?;
     match cmd.as_str() {
         "agent" => agent_cmd::parse_agent(&p, env),
@@ -181,6 +190,7 @@ pub fn parse(args: &[String], env: &CliEnv) -> Result<RpcCall, String> {
         "coords" => coords_cmd::parse_coords(&p, env),
         "editor" => editor_cmd::parse_editor(&p, env),
         "find" => find_cmd::parse_find(&p, env),
+        "sem" => sem_cmd::parse_sem(&p, env),
         "tmux" => tmux_cmd::parse_tmux(&p, env),
         "repaint" | "redraw" => Ok(call("ui.repaint", base_params(env, vec![]))),
         other => Err(format!("unknown command '{other}'\n{}", usage())),

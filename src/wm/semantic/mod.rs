@@ -1,16 +1,19 @@
-//! Semantic addressing engine (`@phrase`), stage S1 of `docs/plans/semantic-addressing.md`.
+//! Semantic addressing (`@phrase`): S1 engine plus S2 wiring (`collect`, `op`, `exec`), see `docs/plans/semantic-addressing.md`.
 //!
 //! Pure and deterministic: same facts + same query + same concept table => same outcome, byte for
-//! byte. No clock, RNG, network, file IO, or WindowManager access. Later stages feed it `Facts`
-//! collected from live panes.
+//! byte. The engine modules have no clock, RNG, network or file IO and no WindowManager access;
+//! only `collect` (facts from live panes) and `exec` (run an op) touch the WindowManager.
 //!
 //! Pipeline: [`normalize`] (tokens, stopwords, stems) -> [`concepts`] (synonym groups) ->
 //! [`phonetic`] (`SemKey`) -> [`distance`] (bounded Damerau-Levenshtein) -> [`rank`] (tiers, why,
 //! ambiguity policy).
 
+pub mod collect;
 pub mod concepts;
 pub mod distance;
+pub mod exec;
 pub mod normalize;
+pub mod op;
 pub mod phonetic;
 pub mod rank;
 
@@ -22,6 +25,7 @@ mod prop_tests;
 mod unit_tests;
 
 pub use concepts::{CONCEPTS_VERSION, ConceptError, Concepts};
+pub use op::SemOp;
 pub use rank::{rank, resolve};
 
 /// Maximum query length in bytes; longer input is truncated at a char boundary.
@@ -83,9 +87,11 @@ pub struct Hit {
 /// Result of [`resolve`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
-    /// One clear winner (sole hit, or leads the runner-up by at least [`MARGIN`]).
+    /// One clear, confident winner (tier >= Edit, coverage >= 50%; sole hit, or leads the
+    /// runner-up by at least [`MARGIN`]).
     Unique(Hit),
-    /// Two or more hits within [`MARGIN`] of the top, best first (at most [`MAX_RESULTS`]).
+    /// Hits within [`MARGIN`] of the top, best first (at most [`MAX_RESULTS`]), or a single weak
+    /// hit that fails the confidence floor.
     /// Acting commands must refuse this and list the candidates.
     Ambiguous(Vec<Hit>),
     /// Nothing matched (or the query had no meaningful tokens).

@@ -502,6 +502,7 @@ impl AutomationControlPlane {
             "find.sessions" => self.find_rpc(FindKind::Session, params),
             "find.history" => self.find_rpc(FindKind::History, params),
             "find.locate" | "find.focus" | "find.send" | "find.beep" | "find.flash" | "find.select" => self.dispatch_session_find(method, params),
+            "sem.resolve" => self.dispatch_semantic(params),
             "workspace.fontsize" => self.handle_rpc_fontsize(params),
             "canvas.command" | "canvas.status" => self.handle_rpc_canvas(params),
             "session.save" => self.handle_rpc_session_save(params),

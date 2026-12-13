@@ -146,6 +146,8 @@ The move-window-to-session dialog (`:window move`, drawer menu) is sized to its 
 :find-flash --title build             highlight it without moving focus
 ```
 
+Semantic addressing: `:sem resolve @build` ranks panes by meaning (typos, synonyms and spoken forms such as `@claud` work), `:sem explain @x` shows why, `:go @x` focuses the best match (an ambiguous phrase focuses the top hit and the status line says so). Also `bilterm sem resolve|explain|go PHRASE`, RPC `sem.resolve`, MCP `bilterm_sem_resolve`.
+
 Actions: `:find-focus`, `:find-send <text>` (obeys the `pane.send` gates and a size cap), `:find-beep`, `:find-flash`, `:find-select`. Also `bilterm find`, RPC `find.*`, MCP `bilterm_session_find`. Platform support: Linux reads `/proc` (full), macOS uses `ps`/`lsof` (not yet verified on a Mac), Windows and others fall back to the attributes bilterm already tracks, and results say which probe ran (`platform`).
 
 ## Editor and scratchpad (`:edit`, `:scratch`, `Ctrl+X _`)
