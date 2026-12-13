@@ -1,0 +1,244 @@
+{
+  "$schema": "https://raw.githubusercontent.com/grassclaw/markframe/main/spec.schema.json",
+  "palette": "github-slate",
+  "palette_overrides": {
+    "bg": "#050811",
+    "card": "#0b1020",
+    "subcard": "#121b33",
+    "chip": "#17223d",
+    "border": "#26385c",
+    "border_light": "#3a5485",
+    "fg": "#eef6ff",
+    "muted": "#a8bed9",
+    "dim": "#859ec2",
+    "cyan": "#00e5ff",
+    "blue": "#60a5fa",
+    "violet": "#b197fc",
+    "teal": "#38e86b",
+    "amber": "#ffb000",
+    "coral": "#f87171"
+  },
+  "light_palette": "warm-paper",
+  "light_palette_overrides": {
+    "bg": "#f4f7fb",
+    "card": "#ffffff",
+    "subcard": "#eaf0f8",
+    "chip": "#dfe8f4",
+    "border": "#c5d4e8",
+    "border_light": "#9eb7d8",
+    "fg": "#0b1020",
+    "muted": "#334466",
+    "dim": "#4c5e82",
+    "cyan": "#00647a",
+    "blue": "#003599",
+    "violet": "#5b21b6",
+    "teal": "#0d6b38",
+    "amber": "#8f5300",
+    "coral": "#b91c1c"
+  },
+  "attribution": false,
+  "divider": true,
+  "hero": {
+    "wordmark": "Bilterm",
+    "eyebrow": "IBM 3270  ·  BORLAND TURBO VISION  ·  TRON MCP",
+    "headline": [
+      "Composite-pane TUI,",
+      "GUI & AI control plane."
+    ],
+    "headline_second_accent": "cyan",
+    "subtitle": [
+      "Floating command prompt, 60 FPS PTY canvas, and 3270-OIA bar per pane.",
+      "Rust + Ratatui multiplexer, native --gui, SSH/tmux fleet, and MCP swarms."
+    ],
+    "chips": [
+      { "label": "v3.7.0", "accent": "cyan" },
+      { "label": "Rust 1.88+", "accent": "amber" },
+      { "label": "31/31 Suites", "accent": "teal" },
+      { "label": "Apache-2.0", "accent": "blue" }
+    ],
+    "schematic": {
+      "title": "COMPOSITE PANE",
+      "left": { "title": "PROMPT", "sub": "floating" },
+      "center": { "title": "PTY CANVAS", "sub1": "60 FPS VT", "sub2": "0 SIGWINCH" },
+      "right": { "title": "3270 OIA", "sub": "status" },
+      "status": "thin client · MCP · JSON-RPC 2.0",
+      "status_accent": "teal"
+    }
+  },
+  "nav": [
+    { "label": "Install", "url": "#install", "accent": "cyan" },
+    { "label": "About", "url": "#about", "accent": "blue" },
+    { "label": "What's New", "url": "#whats-new-in-bilterm-v37-and-v36", "accent": "amber" },
+    { "label": "Quick Start", "url": "#quick-start", "accent": "teal" },
+    { "label": "Shortcuts", "url": "#shortcuts", "accent": "violet" },
+    { "label": "Live Site", "url": "https://bsommers.github.io/bilterm/", "accent": "cyan" }
+  ],
+  "cards": [
+    {
+      "eyebrow": "CORE  ·  ZERO SIGWINCH",
+      "title": "Composite Terminal Panes",
+      "accent": "cyan",
+      "url": "#about",
+      "lines": [
+        "Pin or float the command prompt over a 60 FPS",
+        "PTY canvas with 3270 OIA status and page-hold."
+      ],
+      "footer": "TUI + NATIVE --GUI  ·  LINUX · MACOS · WIN"
+    },
+    {
+      "eyebrow": "AI SWARMS  ·  AUTOMATION",
+      "title": "Native MCP & Agent Mailboxes",
+      "accent": "teal",
+      "url": "./docs/API.md",
+      "lines": [
+        "11+ MCP tools, RFC 8259 JSON-RPC, HTTP+SSE,",
+        "bounded :agent mailboxes, and Snoop View."
+      ],
+      "footer": "BILTERM --MCP  ·  DOCS/API.MD"
+    },
+    {
+      "eyebrow": "WORKSPACES  ·  9 PROFILES",
+      "title": "Tiled, Stacked & Tabbed UI",
+      "accent": "amber",
+      "url": "./docs/VISUAL_GALLERY.md",
+      "lines": [
+        "Obsidian to TRON themes, F7 navigator drawer,",
+        ":quake drop-down, tray, and drag drop zones."
+      ],
+      "footer": "VISUAL GALLERY  ·  9 APPEARANCES"
+    },
+    {
+      "eyebrow": "FLEETS  ·  PERSISTENCE",
+      "title": "Thin Client & SSH + tmux",
+      "accent": "blue",
+      "url": "./docs/user-guide/05-tmux-integration.md",
+      "lines": [
+        "Terminals survive UI closes via per-user host,",
+        "journal recovery, --remote, and :ssh-tmux."
+      ],
+      "footer": "ZERO-TRUST 0700/0600  ·  SO_PEERCRED"
+    }
+  ],
+  "blocks": {
+    "sec-install": {
+      "type": "section",
+      "variant": "monograph",
+      "level": 2,
+      "anchor": "install",
+      "index": "01",
+      "eyebrow": "PREBUILT RELEASE · SHA256 VERIFIED",
+      "title": "Install (One Line)",
+      "meta": "V3.7.0 · LINUX & MACOS",
+      "accent": "cyan"
+    },
+    "install-cli": {
+      "type": "code",
+      "variant": "terminal",
+      "title": "sh · install latest or pinned v3.7.0 release",
+      "status": "NO SUDO · SHA256SUMS",
+      "status_accent": "teal",
+      "caption": "SESSION 1 — DOWNLOADS PREBUILT BINARY TO ~/.LOCAL/BIN (PASS --FROM-SOURCE TO BUILD)",
+      "copy_fallback": true,
+      "entries": [
+        { "kind": "cmd", "text": "URL=https://raw.githubusercontent.com/bsommers/bilterm/main/scripts/install.sh" },
+        { "kind": "cmd", "text": "curl -fsSL \"$URL\" | bash" },
+        { "kind": "out", "marker": "✓", "accent": "teal", "text": "verifies SHA256SUMS, installs bilterm + manpage + completions to ~/.local/bin" },
+        { "kind": "sep" },
+        { "kind": "cmd", "text": "curl -fsSL \"$URL\" | bash -s -- --tag v3.7.0" },
+        { "kind": "out", "marker": "·", "accent": "cyan", "text": "pins exact v3.7.0 release tag (clears macOS quarantine flag automatically)" }
+      ]
+    },
+    "sec-about": {
+      "type": "section",
+      "variant": "monograph",
+      "level": 2,
+      "anchor": "about",
+      "index": "02",
+      "eyebrow": "ARCHITECTURE & CAPABILITIES",
+      "title": "About Bilterm",
+      "meta": "RUST 1.88+ · RATATUI 0.30",
+      "accent": "blue"
+    },
+    "bilterm-layers": {
+      "type": "diagram",
+      "variant": "layers",
+      "title": "BILTERM RUNTIME ARCHITECTURE",
+      "meta": "3 LAYERS · SINGLE ACTION DISPATCH",
+      "caption": "FIG 1 — EVERY KEYBINDING, :COLON COMMAND, RPC CALL, AND MCP TOOL LOWERS TO ACTION",
+      "layers": [
+        {
+          "label": "CLIENTS & UI",
+          "sub": "TUI, GUI & AI",
+          "accent": "cyan",
+          "items": ["Ratatui TUI (9 themes)", "Native --gui Desktop", "MCP · RPC · HTTP+SSE"],
+          "tag": "FRONTENDS"
+        },
+        {
+          "label": "WINDOW MANAGER",
+          "sub": "WindowManager::apply",
+          "accent": "amber",
+          "items": ["Tiled · Stack · Tabs", "F7 Drawer & :quake", ":agent Mail & Bus"],
+          "tag": "CONTROL"
+        },
+        {
+          "label": "HOST & SECURITY",
+          "sub": "Per-user session host",
+          "accent": "teal",
+          "items": ["CompositePane + VT", "SSH / tmux -CC Fleet", "0700/0600 · PEERCRED"],
+          "tag": "ENGINE"
+        }
+      ]
+    },
+    "bilterm-specs": {
+      "type": "table",
+      "variant": "spec",
+      "caption": "TABLE 1 — BILTERM PLATFORM, WORKSPACE, AND AUTOMATION OVERVIEW",
+      "columns": [
+        { "label": "Property", "style": "mono" },
+        { "label": "Details", "style": "sans" }
+      ],
+      "rows": [
+        ["Category", "Terminal multiplexer, native --gui terminal, SSH/tmux fleet & AI swarm workspace"],
+        ["Core Innovation", "Composite panes (FloatingCommandPrompt + OutputCanvas + 3270-OIA) without SIGWINCH thrash"],
+        ["Windowing", "Tiled splits, Borland Z-stack, tabs, F7 Navigator, :quake, tray, :sessions map & :groupview"],
+        ["Agent Swarms", ":agent send|inbox|wait, bounded mailboxes (mailbox/nudge/file), Agent Traffic Bus & Snoop"],
+        ["Design System", "9 profiles (Obsidian..Tron), 3 modes (standard/minimal/zen), :fonts, :commands, :studio"],
+        ["Automation APIs", "Native MCP (11+ tools), JSON-RPC 2.0 (bilterm ctl), HTTP+SSE (--http) & TOML playbooks"],
+        ["Stack & License", "Linux, macOS, Windows · Rust 1.88+ (2024), ratatui 0.30, portable-pty, tokio · Apache-2.0"]
+      ]
+    },
+    "sec-quickstart": {
+      "type": "section",
+      "variant": "monograph",
+      "level": 2,
+      "anchor": "quick-start",
+      "index": "03",
+      "eyebrow": "CLI & PLAYBOOKS",
+      "title": "Quick Start",
+      "meta": "TUI · GUI · SSH · MCP",
+      "accent": "teal"
+    },
+    "sec-shortcuts": {
+      "type": "section",
+      "variant": "monograph",
+      "level": 2,
+      "anchor": "shortcuts",
+      "index": "04",
+      "eyebrow": "1:1 KEYBINDING & :COLON PARITY",
+      "title": "Essential Shortcuts & Commands",
+      "meta": "LEADER: CTRL+X / CTRL+B",
+      "accent": "violet"
+    },
+    "sec-docs": {
+      "type": "section",
+      "variant": "monograph",
+      "level": 2,
+      "anchor": "docs",
+      "index": "05",
+      "eyebrow": "GUIDES & SPECIFICATIONS",
+      "title": "Documentation & Ecosystem",
+      "meta": "12 CHAPTERS + API SPEC",
+      "accent": "amber"
+    }
+  }
+}

@@ -1,41 +1,74 @@
-# Bilterm
-
+<!-- markframe:start -->
 <p align="center">
-  <img src="docs/assets/bilterm-logo.png" alt="Bilterm Retro IBM 3270 x Borland Turbo Vision Logo" width="840" />
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/hero.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/hero-light.svg"/><img src="./brand/readme/hero.svg" width="100%" alt="Bilterm -- Composite-pane TUI, GUI &amp; AI control plane."/></picture>
 </p>
 
 <p align="center">
-  <a href="https://github.com/bsommers/bilterm/releases/tag/v3.6.0"><img src="https://img.shields.io/badge/version-v3.6.0-blue" alt="Version v3.6.0" /></a>
-  <img src="https://img.shields.io/badge/rust-1.88%2B%20(2024)-orange" alt="Rust 1.88+ Edition 2024" />
-  <img src="https://img.shields.io/badge/tests-31%2F31%20suites%20passing-brightgreen" alt="Tests" />
-  <img src="https://img.shields.io/badge/coverage-84%2B%25-brightgreen" alt="Coverage" />
-  <a href="https://bsommers.github.io/bilterm/"><img src="https://img.shields.io/badge/website-live%20on%20GitHub%20Pages-00e5ff" alt="GitHub Pages" /></a>
-  <img src="https://img.shields.io/badge/license-Apache--2.0-cyan" alt="License" />
+  <a href="#install"><picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/nav-install.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/nav-install-light.svg"/><img src="./brand/readme/nav-install.svg" alt="Install"/></picture></a>&nbsp;
+  <a href="#about"><picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/nav-about.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/nav-about-light.svg"/><img src="./brand/readme/nav-about.svg" alt="About"/></picture></a>&nbsp;
+  <a href="#whats-new-in-bilterm-v37-and-v36"><picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/nav-what-s-new.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/nav-what-s-new-light.svg"/><img src="./brand/readme/nav-what-s-new.svg" alt="What's New"/></picture></a>&nbsp;
+  <a href="#quick-start"><picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/nav-quick-start.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/nav-quick-start-light.svg"/><img src="./brand/readme/nav-quick-start.svg" alt="Quick Start"/></picture></a>&nbsp;
+  <a href="#shortcuts"><picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/nav-shortcuts.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/nav-shortcuts-light.svg"/><img src="./brand/readme/nav-shortcuts.svg" alt="Shortcuts"/></picture></a>&nbsp;
+  <a href="https://bsommers.github.io/bilterm/"><picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/nav-live-site.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/nav-live-site-light.svg"/><img src="./brand/readme/nav-live-site.svg" alt="Live Site"/></picture></a>
 </p>
 
-## Install (one line)
+<p align="center">
+  <a href="#about"><picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/card-composite-terminal-panes.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/card-composite-terminal-panes-light.svg"/><img src="./brand/readme/card-composite-terminal-panes.svg" width="48.8%" alt="Composite Terminal Panes"/></picture></a>&nbsp;
+  <a href="./docs/API.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/card-native-mcp-agent-mailboxes.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/card-native-mcp-agent-mailboxes-light.svg"/><img src="./brand/readme/card-native-mcp-agent-mailboxes.svg" width="48.8%" alt="Native MCP &amp; Agent Mailboxes"/></picture></a>
+  <br/>
+  <a href="./docs/VISUAL_GALLERY.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/card-tiled-stacked-tabbed-ui.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/card-tiled-stacked-tabbed-ui-light.svg"/><img src="./brand/readme/card-tiled-stacked-tabbed-ui.svg" width="48.8%" alt="Tiled, Stacked &amp; Tabbed UI"/></picture></a>&nbsp;
+  <a href="./docs/user-guide/05-tmux-integration.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/card-thin-client-ssh-tmux.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/card-thin-client-ssh-tmux-light.svg"/><img src="./brand/readme/card-thin-client-ssh-tmux.svg" width="48.8%" alt="Thin Client &amp; SSH + tmux"/></picture></a>
+</p>
+
+---
+<!-- markframe:end -->
+
+<!-- markframe:block:sec-install:start -->
+<a id="install"></a>
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/section-sec-install.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/section-sec-install-light.svg"/><img src="./brand/readme/section-sec-install.svg" width="100%" alt="01 -- Install (One Line)"/></picture>
+</p>
+<!-- markframe:block:sec-install:end -->
+
+<!-- markframe:block:install-cli:start -->
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/code-install-cli.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/code-install-cli-light.svg"/><img src="./brand/readme/code-install-cli.svg" width="100%" alt="SESSION 1 — DOWNLOADS PREBUILT BINARY TO ~/.LOCAL/BIN (PASS --FROM-SOURCE TO BUILD)"/></picture>
+</p>
+
+<details>
+<summary>Copy runnable commands</summary>
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bsommers/bilterm/main/scripts/install.sh | bash
-# A pinned tag:
-curl -fsSL https://raw.githubusercontent.com/bsommers/bilterm/main/scripts/install.sh | bash -s -- --tag v3.7.0
+URL=https://raw.githubusercontent.com/bsommers/bilterm/main/scripts/install.sh
+curl -fsSL "$URL" | bash
+curl -fsSL "$URL" | bash -s -- --tag v3.7.0
 ```
+
+</details>
+<!-- markframe:block:install-cli:end -->
 
 Linux and macOS (x86_64 and arm64). It downloads the prebuilt `bilterm-<target>.tar.gz` from GitHub Releases, verifies it against `SHA256SUMS`, installs to `~/.local/bin` (no sudo; add `--prefix DIR` to change it), and clears the macOS quarantine flag. Latest release: **v3.7.0**. The Windows archives of 3.7.0 are unverified on a real display.
 
-## About
+<!-- markframe:block:sec-about:start -->
+<a id="about"></a>
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/section-sec-about.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/section-sec-about-light.svg"/><img src="./brand/readme/section-sec-about.svg" width="100%" alt="02 -- About Bilterm"/></picture>
+</p>
+<!-- markframe:block:sec-about:end -->
 
 **Bilterm** is a retro-futuristic terminal multiplexer, native desktop GUI terminal (`--gui`), composite-pane shell wrapper, resilient remote SSH/`tmux` fleet manager, and autonomous AI agent control plane written in Rust with [Ratatui](https://ratatui.rs/). Inspired by **IBM 3270 Mainframe Terminals**, **DOS Borland Turbo Vision**, and **TRON's Master Control Program (`MCP`)**, Bilterm treats a **movable/resizable floating command prompt + underlying scrolling PTY output canvas + 3270 Operator Information Area (OIA) status bar as a single composite terminal pane**.
 
-| Property | Details |
-|----------|---------|
-| **Category** | Terminal Multiplexer · Native Desktop GUI Terminal (`--gui`) · Shell Wrapper · Remote SSH/`tmux` Fleet & Autonomous AI Agent Swarm Workspace |
-| **Core Innovation** | Composite Terminal Panes (`FloatingCommandPrompt` + `OutputCanvas` + `3270-OIA Bar`) with zero `SIGWINCH` geometry thrashing |
-| **Windowing & Workspace** | Binary H/V splits, Borland Z-order cascade deck, Agent-Aware Navigator Sidebar (`F7`), Treemap Session Packing (`:sessions map`), full-layout `:detach` / `:attach`, and hierarchical `SessionTree` |
-| **Agent Swarms & Messaging** | Inter-agent messaging (`:agent send|inbox|wait`), bounded mailboxes, `mailbox`/`nudge`/`file` delivery modes, Agent Traffic Bus packet stream, and Snoop View |
-| **Design System & Modern UI** | 9 appearance profiles (`:appearance obsidian|legacy|midnight|arctic|liquid|amber|synthwave|solarized|tron`), 3 display modes (`:mode standard|minimal|zen`), and First-Class Utility Windows (`:fonts`, `:commands`, `:script` / `:studio`) |
-| **Automation & APIs** | Native MCP (`bilterm --mcp`, 11+ tools & dynamic resources), JSON-RPC 2.0 (`bilterm ctl`), REST / HTTP+SSE (`--http`), TRON `:mcp` Root Console, and declarative TOML playbooks (`bilterm run`) |
-| **Platforms & Stack** | Linux, macOS, Windows · Rust `1.88+` (Edition 2024), `ratatui 0.30`, `crossterm`, `portable-pty`, `tokio` · License: `Apache-2.0` |
+<!-- markframe:block:bilterm-layers:start -->
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/diagram-bilterm-layers.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/diagram-bilterm-layers-light.svg"/><img src="./brand/readme/diagram-bilterm-layers.svg" width="100%" alt="BILTERM RUNTIME ARCHITECTURE -- CLIENTS &amp; UI / WINDOW MANAGER / HOST &amp; SECURITY"/></picture>
+</p>
+<!-- markframe:block:bilterm-layers:end -->
+
+<!-- markframe:block:bilterm-specs:start -->
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/table-bilterm-specs.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/table-bilterm-specs-light.svg"/><img src="./brand/readme/table-bilterm-specs.svg" width="100%" alt="TABLE 1 — BILTERM PLATFORM, WORKSPACE, AND AUTOMATION OVERVIEW"/></picture>
+</p>
+<!-- markframe:block:bilterm-specs:end -->
 
 <p align="center">
   <img src="docs/assets/screenshot-drawer.png" alt="Bilterm tiled windows with the navigator drawer (Turbo Blue)" width="920" />
@@ -105,7 +138,12 @@ Linux and macOS (x86_64 and arm64). It downloads the prebuilt `bilterm-<target>.
 
 ---
 
-## Quick Start
+<!-- markframe:block:sec-quickstart:start -->
+<a id="quick-start"></a>
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/section-sec-quickstart.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/section-sec-quickstart-light.svg"/><img src="./brand/readme/section-sec-quickstart.svg" width="100%" alt="03 -- Quick Start"/></picture>
+</p>
+<!-- markframe:block:sec-quickstart:end -->
 
 ```bash
 # One-line installer (Linux / macOS) — downloads a prebuilt binary (no Rust needed), manpage & completions.
@@ -138,7 +176,12 @@ bilterm run starter-packs/01-multi-agent-swarm/playbook.toml
 
 ---
 
-## Essential Shortcuts & `:colon` Commands
+<!-- markframe:block:sec-shortcuts:start -->
+<a id="shortcuts"></a>
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/section-sec-shortcuts.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/section-sec-shortcuts-light.svg"/><img src="./brand/readme/section-sec-shortcuts.svg" width="100%" alt="04 -- Essential Shortcuts &amp; Commands"/></picture>
+</p>
+<!-- markframe:block:sec-shortcuts:end -->
 
 > **Leader Prefix (`<L>` = `Ctrl+X` or `Ctrl+B`):** Press **`F1`** or run **`:help`** inside Bilterm to browse the complete interactive command reference. Every keybinding has a 1:1 `:colon` equivalent.
 
@@ -168,7 +211,12 @@ bilterm run starter-packs/01-multi-agent-swarm/playbook.toml
 
 ---
 
-## Documentation & Ecosystem
+<!-- markframe:block:sec-docs:start -->
+<a id="docs"></a>
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="./brand/readme/section-sec-docs.svg"/><source media="(prefers-color-scheme: light)" srcset="./brand/readme/section-sec-docs-light.svg"/><img src="./brand/readme/section-sec-docs.svg" width="100%" alt="05 -- Documentation &amp; Ecosystem"/></picture>
+</p>
+<!-- markframe:block:sec-docs:end -->
 
 - **[GitHub Pages Live Site](https://bsommers.github.io/bilterm/)** — Interactive landing page, screenshots & quick start
 - **[Documentation Hub (`docs/README.md`)](docs/README.md)** — Master index + complete CLI & `:colon` summary tables
@@ -181,3 +229,11 @@ bilterm run starter-packs/01-multi-agent-swarm/playbook.toml
   - **[Developer & AI Agent Guide (`docs/DEVELOPER_AND_AGENT_GUIDE.md`)](docs/DEVELOPER_AND_AGENT_GUIDE.md)** & **[Compounded Lessons Learned (`docs/LESSONS_LEARNED_COMPOUNDED.md`)](docs/LESSONS_LEARNED_COMPOUNDED.md)**
   - **[Test Coverage Report (`docs/TEST_COVERAGE.md`)](docs/TEST_COVERAGE.md)** & **[Changelog (`CHANGELOG.md`)](CHANGELOG.md)**
 - **License**: [Apache License 2.0 (`LICENSE`)](LICENSE)
+
+---
+
+<div align="center">
+
+<sub>Visual modules rendered with [markframe](https://github.com/grassclaw/markframe)</sub>
+
+</div>

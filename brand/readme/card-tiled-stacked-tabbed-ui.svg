@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="422" height="158" viewBox="0 0 422 158" fill="none">
+  <rect x="0.5" y="0.5" width="421" height="157" rx="12" fill="#0b1020" stroke="#26385c"/>
+  <circle cx="27" cy="26" r="4" fill="#ffb000"/>
+  <text x="39" y="30" fill="#ffb000" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10" font-weight="600" letter-spacing="1.2">WORKSPACES  ·  9 PROFILES</text>
+  <text x="398" y="31" text-anchor="end" fill="#859ec2" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="13">↗</text>
+
+  <text x="22" y="57" fill="#eef6ff" font-family="Georgia, 'Times New Roman', serif" font-size="19" font-weight="700">Tiled, Stacked &amp; Tabbed UI</text>
+  <text x="22" y="80" fill="#a8bed9" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5">Obsidian to TRON themes, F7 navigator drawer,</text>
+  <text x="22" y="98" fill="#a8bed9" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12.5">:quake drop-down, tray, and drag drop zones.</text>
+
+  <line x1="22" y1="126" x2="400" y2="126" stroke="#26385c" stroke-width="1"/>
+  <text x="22" y="144" fill="#859ec2" font-family="'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace" font-size="10.5">VISUAL GALLERY  ·  9 APPEARANCES</text>
+</svg>
