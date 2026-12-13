@@ -67,6 +67,7 @@ pub mod clipboard_registry;
 pub mod clipboard_image_ops;
 pub mod clipboard_window;
 pub mod coordinates;
+pub mod semantic;
 pub mod daemon_window;
 pub mod fonts_window;
 pub mod script_studio;
