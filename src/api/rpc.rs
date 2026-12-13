@@ -71,6 +71,7 @@ pub const RPC_METHODS: &[&str] = &[
     "tray.close",
     "tray.move",
     "tray.list",
+    "agent.session.report",
     "agent.name",
     "agent.send",
     "agent.broadcast",
@@ -106,6 +107,10 @@ pub const RPC_METHODS: &[&str] = &[
     "daemon.stop",
     "daemon.switch",
     "daemon.host_state",
+    "session.restore.status",
+    "session.restore.now",
+    "session.restore.pause",
+    "session.restore.resume",
     "dos.run",
     "dos.setup",
     "dos.doctor",
@@ -237,6 +242,8 @@ pub struct AutomationControlPlane {
     /// Accepts live session transfers from other hosts (`host-<name>.xfer.sock`, unix, hosts only).
     #[cfg(unix)]
     pub(super) transfer_listener: Option<crate::daemon::transfer::TransferListener>,
+    /// SO_PEERCRED pid of the Unix connection currently being dispatched. Never taken from JSON.
+    pub(super) rpc_peer: Option<u32>,
 }
 
 /// Execution policy determining whether snapshot exports are confined to the designated snapshot dir.
@@ -293,6 +300,7 @@ impl AutomationControlPlane {
             no_pty_daemon: None,
             #[cfg(unix)]
             transfer_listener: None,
+            rpc_peer: None,
         }
     }
 
@@ -448,6 +456,14 @@ impl AutomationControlPlane {
             self.events.pop_front();
         }
         self.events.push_back(event);
+    }
+
+    /// [`Self::handle_jsonrpc_line`] with the Unix peer pid of this connection.
+    pub fn handle_jsonrpc_line_with_peer(&mut self, line: &str, peer_pid: Option<u32>) -> String {
+        self.rpc_peer = peer_pid;
+        let out = self.handle_jsonrpc_line(line);
+        self.rpc_peer = None;
+        out
     }
 
     /// Handles a single JSON-RPC 2.0 request line and returns a serialized JSON-RPC 2.0 response line.

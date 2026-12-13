@@ -92,7 +92,11 @@ pub struct SavedQuickTerminal {
 impl WindowManager {
     /// Saved form of the active quick terminal; `None` while it is default and never used.
     pub(crate) fn quick_terminal_saved(&self) -> Option<SavedQuickTerminal> {
-        let qt = &self.quick_terminal;
+        Self::saved_form_of_quick_terminal(&self.quick_terminal)
+    }
+
+    /// [`Self::quick_terminal_saved`] for any session's quick terminal.
+    pub(crate) fn saved_form_of_quick_terminal(qt: &QuickTerminal) -> Option<SavedQuickTerminal> {
         if qt.preset == QuickPreset::Drop && qt.float_rect.is_none() && !qt.spawned {
             return None;
         }

@@ -114,6 +114,50 @@ fn spawned_child_pty_receives_bilterm_env() {
     assert!(screen.contains(&want), "child env missing; screen was: {screen:?}");
 }
 
+#[test]
+fn a_session_host_pane_inherits_bilterm_socket() {
+    isolate();
+    let _live = live_socket_lock();
+    // Short on purpose: the child's printf has to fit one 80-column row, and a unix socket path
+    // is limited to about 104 bytes.
+    let rt = PathBuf::from(format!("/tmp/bt-hs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&rt);
+    bilterm::secure_fs::ensure_private_dir(&rt).unwrap();
+    let previous = std::env::var_os("XDG_RUNTIME_DIR");
+    // SAFETY: this test holds `live_socket_lock`, and the variable is restored before the lock drops.
+    unsafe { std::env::set_var("XDG_RUNTIME_DIR", &rt) };
+    let ctrl = rt.join("main.sock");
+    std::fs::write(&ctrl, b"").unwrap();
+    let announced = bilterm::daemon::host_adopt::announce_before_panes(&rt, "main", &ctrl).expect("announced");
+    match previous {
+        Some(v) => unsafe { std::env::set_var("XDG_RUNTIME_DIR", v) },
+        None => unsafe { std::env::remove_var("XDG_RUNTIME_DIR") },
+    }
+    let cfg = PtyConfig {
+        program: "/bin/sh".into(),
+        args: args(&["-c", "printf 'SOCK[%s] PANE[%s]' \"$BILTERM_SOCKET\" \"$BILTERM_PANE_ID\"; sleep 2"]),
+        ..PtyConfig::default()
+    };
+    let mut pane = CompositePane::spawn(3, cfg).expect("spawn");
+    let want = format!("SOCK[{}] PANE[3]", announced.display());
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut screen = String::new();
+    while Instant::now() < deadline {
+        pane.poll_pty_events();
+        let (rows, _) = pane.vt().size();
+        screen = (0..rows).map(|r| pane.vt().row_text(r)).collect::<Vec<_>>().join("\n");
+        if screen.contains(&want) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    bilterm::pty::set_live_socket(None);
+    bilterm::api::stable_socket::reset_for_tests();
+    let flat = screen.replace(['\n', '\r'], "");
+    assert!(flat.contains(&want), "child env missing; screen was: {screen:?}");
+    let _ = std::fs::remove_dir_all(&rt);
+}
+
 // ------------------------------------------------------------------ LIVE-03 registry
 
 #[test]
@@ -206,16 +250,16 @@ async fn foreground_socket_executes_against_the_live_window_manager() {
     let client = tokio::spawn(async move {
         send_rpc_request(&ep, "pane.split", obj(&[("direction", js("v"))])).await.unwrap()
     });
-    let (line, reply) = tokio::time::timeout(Duration::from_secs(5), rx.recv()).await.unwrap().unwrap();
-    handler.handle(&mut wm, &line, reply);
+    let req = tokio::time::timeout(Duration::from_secs(5), rx.recv()).await.unwrap().unwrap();
+    handler.handle(&mut wm, &req.line, req.reply, req.peer_pid);
     let resp = client.await.unwrap();
     assert!(resp.contains("\"split\""), "{resp}");
     assert_eq!(wm.pane_count(), 2, "the live window manager itself must have been mutated");
 
     let ep = endpoint.clone();
     let client = tokio::spawn(async move { send_rpc_request(&ep, "pane.list", obj(&[])).await.unwrap() });
-    let (line, reply) = rx.recv().await.unwrap();
-    handler.handle(&mut wm, &line, reply);
+    let req = rx.recv().await.unwrap();
+    handler.handle(&mut wm, &req.line, req.reply, req.peer_pid);
     let parsed = JsonValue::parse(&client.await.unwrap()).unwrap();
     let panes = parsed.get("result").and_then(|r| r.get("panes")).and_then(JsonValue::as_array).unwrap().len();
     assert_eq!(panes, 2);

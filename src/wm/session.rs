@@ -93,10 +93,32 @@ pub struct SavedPaneState {
     /// Set for browser windows (BW1): the page URL; no shell is spawned on restore.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub browser: Option<crate::wm::browser_window::SavedBrowser>,
+    /// The agent CLI running in the pane and its conversation id (format v2); absent for plain
+    /// shells and for files written by v1 builds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<SavedAgent>,
 }
 
-/// Newest session file format this build writes and understands.
-pub const SESSION_FORMAT_VERSION: u32 = 1;
+pub use crate::pane::SavedAgent;
+
+impl SavedPaneState {
+    /// The typed line a restore replays: the saved `running_command`, else (agents started
+    /// through attach / a raw PTY never set one) `<agent> <resume_flags>` rebuilt from `agent`.
+    pub fn effective_command(&self) -> Option<String> {
+        let typed = self.running_command.as_deref().map(str::trim).filter(|s| !s.is_empty());
+        if let Some(t) = typed {
+            return Some(t.to_string());
+        }
+        let a = self.agent.as_ref().filter(|a| !a.agent.is_empty())?;
+        let mut words = vec![crate::wm::agent_resume::quote(&a.agent)];
+        words.extend(a.resume_flags.iter().map(|w| crate::wm::agent_resume::quote(w)));
+        Some(words.join(" "))
+    }
+}
+
+/// Newest session file format this build writes and understands. v2 added `SavedPaneState::agent`;
+/// v1 files load unchanged (the new field defaults to absent).
+pub const SESSION_FORMAT_VERSION: u32 = 2;
 
 /// Declarative TOML snapshot of a multi-pane Bilterm workspace (`ECO-02`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -129,6 +151,15 @@ pub struct SavedWorkspaceSession {
     /// Minimized windows (`TR1`); `split_tree`/`z_order` hold the full view with them in place.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tray: Vec<crate::wm::tray::persist::SavedTrayItem>,
+    /// `"clean-quit"` on the final snapshot of a deliberate end (R5); absent on checkpoints.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quit_reason: Option<String>,
+    /// A restore wave was still launching: a next start after a crash parks everything (R5).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mid_wave: bool,
+    /// Processes handed to a background host at quit: while one lives, nothing is resumed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub held_pids: Vec<u32>,
 }
 
 impl WindowManager {
@@ -423,56 +454,72 @@ impl WindowManager {
         Self::session_dir_fallback_in(&runtime)
     }
 
+    /// The saved form of one window.
+    pub(super) fn saved_pane_state(
+        &self,
+        p: &crate::pane::CompositePane,
+        chrome: crate::wm::chrome_style::PaneChromeStyle,
+        agent_name: Option<String>,
+        agent_name_auto: bool,
+    ) -> SavedPaneState {
+        let (rows, _cols) = p.vt().size();
+        let mut scrollback_lines = Vec::new();
+        for r in 0..if p.window_kind() != crate::pane::WindowKind::Terminal { 0 } else { rows } {
+            let line = p.vt().row_text(r);
+            let trimmed = line.trim_end();
+            if !trimmed.is_empty() {
+                scrollback_lines.push(trimmed.to_string());
+            }
+        }
+        let mut saved = SavedPaneState {
+            id: p.id(),
+            title: p.title().to_string(),
+            cwd: p.resolve_cwd().to_string_lossy().into_owned(),
+            shell: Some(p.shell_program().to_string()),
+            shell_args: p.shell_args().to_vec(),
+            running_command: p.resolve_running_command(),
+            remote_target: p.remote_target().map(ToOwned::to_owned),
+            prompt_anchor: p.prompt().anchor,
+            prompt_height: p.prompt().height,
+            prompt_width_cols: p.prompt().width_cols,
+            prompt_x_offset: p.prompt().x_offset,
+            prompt_input: p.prompt().text(),
+            raw_passthrough: p.prompt().manual_raw_override,
+            font_scale_pct: p.font_options().scale_pct,
+            scroll_mode: Some(p.scroll_mode()),
+            scrollback_lines,
+            read_only: p.is_read_only(),
+            history: p.prompt().history.clone(),
+            yank_history: if self.config.clipboard_history_persist {
+                p.prompt().yank_history.clone()
+            } else {
+                Vec::new()
+            },
+            custom_name: (p.title() != format!("PANE #{}", p.id()))
+                .then(|| p.title().to_string()),
+            theme: chrome.theme_name,
+            outline: chrome.outline,
+            bold: chrome.bold,
+            colors: chrome.colors,
+            editor: Self::saved_editor(p),
+            agent_name,
+            agent_name_auto,
+            browser: Self::saved_browser(p),
+            agent: p.saved_agent().cloned(),
+        };
+        if saved.editor.is_none() && saved.browser.is_none() {
+            saved.running_command = saved.effective_command();
+        }
+        saved
+    }
+
     /// Captures a `SavedWorkspaceSession` of the current multi-pane workspace (`ECO-02`).
     pub fn snapshot_session(&self, name: &str) -> SavedWorkspaceSession {
         let panes = self
             .window_panes()
             .map(|(_, p)| {
-                let (rows, _cols) = p.vt().size();
-                let mut scrollback_lines = Vec::new();
-                for r in 0..if p.window_kind() != crate::pane::WindowKind::Terminal { 0 } else { rows } {
-                    let line = p.vt().row_text(r);
-                    let trimmed = line.trim_end();
-                    if !trimmed.is_empty() {
-                        scrollback_lines.push(trimmed.to_string());
-                    }
-                }
-                let chrome = self.pane_chrome(p.id());
-                SavedPaneState {
-                    id: p.id(),
-                    title: p.title().to_string(),
-                    cwd: p.resolve_cwd().to_string_lossy().into_owned(),
-                    shell: Some(p.shell_program().to_string()),
-                    shell_args: p.shell_args().to_vec(),
-                    running_command: p.resolve_running_command(),
-                    remote_target: p.remote_target().map(ToOwned::to_owned),
-                    prompt_anchor: p.prompt().anchor,
-                    prompt_height: p.prompt().height,
-                    prompt_width_cols: p.prompt().width_cols,
-                    prompt_x_offset: p.prompt().x_offset,
-                    prompt_input: p.prompt().text(),
-                    raw_passthrough: p.prompt().manual_raw_override,
-                    font_scale_pct: p.font_options().scale_pct,
-                    scroll_mode: Some(p.scroll_mode()),
-                    scrollback_lines,
-                    read_only: p.is_read_only(),
-                    history: p.prompt().history.clone(),
-                    yank_history: if self.config.clipboard_history_persist {
-                        p.prompt().yank_history.clone()
-                    } else {
-                        Vec::new()
-                    },
-                    custom_name: (p.title() != format!("PANE #{}", p.id()))
-                        .then(|| p.title().to_string()),
-                    theme: chrome.theme_name,
-                    outline: chrome.outline,
-                    bold: chrome.bold,
-                    colors: chrome.colors,
-                    editor: Self::saved_editor(p),
-                    agent_name: self.agent_mail.name_for_pane(p.id()).map(str::to_string),
-                    agent_name_auto: self.agent_mail.is_auto(p.id()),
-                    browser: Self::saved_browser(p),
-                }
+                let name = self.agent_mail.name_for_pane(p.id()).map(str::to_string);
+                self.saved_pane_state(p, self.pane_chrome(p.id()), name, self.agent_mail.is_auto(p.id()))
             })
             .collect();
         let empty = self.is_session_empty();
@@ -501,6 +548,9 @@ impl WindowManager {
             window_order: if empty { Vec::new() } else { self.ordered_pane_ids() },
             quick_terminal: self.quick_terminal_saved(),
             tray: self.window_manage.tray.saved_items(),
+            quit_reason: None,
+            mid_wave: self.restore_mid_wave(),
+            held_pids: Vec::new(),
         }
     }
 
@@ -640,6 +690,7 @@ impl WindowManager {
             self.apply_saved_session_snapshot(&saved)
         };
         self.client_detached = false;
+        self.window_manage.pending_restore.remove(&file_stem);
         self.layout_profiles_mem.insert(file_stem.clone(), saved.clone());
         self.daemon_state
             .session_panes

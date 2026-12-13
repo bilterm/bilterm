@@ -1,7 +1,9 @@
 //! Journal-backed crash recovery for the session host (thin-client plan PR 8).
 //!
 //! While the host runs it flushes a bounded snapshot of its workspace (layout, panes, cwd,
-//! titles, a screen tail per pane) to `<runtime>/journals/host-<name>.journal.toml`. A clean end
+//! titles, a screen tail per pane) to `<state>/journals/host-<name>.journal.toml`
+//! (`$XDG_STATE_HOME/bilterm` or `~/.local/state/bilterm`). The runtime directory is deleted on
+//! logout, so a journal left there is adopted once into the state directory. A clean end
 //! (`:quit --end`, SIGTERM, live hand-off) discards it, so a journal that is still there when a
 //! host starts means the previous host died. The supervisor restarts the host and
 //! [`HostJournalStore::recover`] rebuilds the workspace with FRESH shells; the old processes are gone.
@@ -47,6 +49,9 @@ pub struct HostJournal {
     pub saved_at_epoch_secs: u64,
     pub host_name: String,
     pub session: SavedWorkspaceSession,
+    /// The other sessions the host holds (live or still waiting), restored when focused.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub others: Vec<SavedWorkspaceSession>,
 }
 
 fn clip(s: &mut String, max: usize) {
@@ -60,9 +65,18 @@ fn clip(s: &mut String, max: usize) {
 }
 
 impl HostJournal {
+    /// What decides whether the file needs rewriting (everything but the timestamp).
+    fn body(&self) -> Result<String, toml::ser::Error> {
+        let mut body = toml::to_string(&self.session)?;
+        for s in &self.others {
+            body.push_str(&toml::to_string(s)?);
+        }
+        Ok(body)
+    }
+
     /// Applies every size bound in place (used on write and again on untrusted read).
     pub fn bound(&mut self, keep_tails: bool) {
-        for p in &mut self.session.panes {
+        for p in std::iter::once(&mut self.session).chain(&mut self.others).flat_map(|s| &mut s.panes) {
             let skip = p.scrollback_lines.len().saturating_sub(if keep_tails { MAX_TAIL_LINES } else { 0 });
             p.scrollback_lines.drain(..skip);
             p.scrollback_lines.iter_mut().for_each(|l| clip(l, MAX_LINE_BYTES));
@@ -104,8 +118,9 @@ impl HostJournal {
 pub enum Recovery {
     /// No journal: a normal fresh start.
     Fresh,
-    /// The workspace was rebuilt from the journal (fresh shells).
-    Restored { panes: usize, saved_at_epoch_secs: u64, from_backup: bool },
+    /// The workspace was rebuilt from the journal (fresh shells; `agents` panes had a known agent
+    /// that the restore wave relaunches).
+    Restored { panes: usize, saved_at_epoch_secs: u64, from_backup: bool, stopped: bool, agents: usize },
     /// A journal existed but could not (or must not) be used; the host starts fresh.
     Unusable(String),
 }
@@ -115,8 +130,10 @@ impl Recovery {
     pub fn notice(&self) -> Option<String> {
         match self {
             Self::Fresh => None,
-            Self::Restored { panes, from_backup, .. } => Some(format!(
-                "host restarted after a crash - shells are fresh, layout and scrollback restored ({panes} window(s){})",
+            Self::Restored { panes, from_backup, stopped, agents, .. } => Some(format!(
+                "{} - shells are fresh{}, layout and scrollback restored ({panes} window(s){})",
+                if *stopped { "host started again after a stop" } else { "host restarted after a crash" },
+                if *agents > 0 { format!("; {agents} agent(s) will be resumed") } else { String::new() },
                 if *from_backup { ", from the backup journal" } else { "" }
             )),
             Self::Unusable(why) => Some(format!("host restarted after a crash - shells are fresh, journal not restored ({why})")),
@@ -134,20 +151,66 @@ pub struct HostJournalStore {
     last_hash: Option<u64>,
     /// `crate::pane::submit_sequence()` as of the last [`Self::tick`].
     last_submit_seq: Option<u64>,
+    /// While finalizing: the journal being replaced.
+    final_of: Option<Option<SavedWorkspaceSession>>,
+    /// A journal still in the runtime directory, read once and then removed.
+    legacy: Option<PathBuf>,
 }
 
 impl HostJournalStore {
-    /// Journal for host `name` under `runtime_dir/journals` (created `0700`).
-    pub fn open(runtime_dir: &Path, name: &str) -> io::Result<Self> {
+    /// Journal for host `name` under `dir/journals` (created `0700`).
+    pub fn open(dir: &Path, name: &str) -> io::Result<Self> {
         secure_fs::validate_plain_file_name(name).map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
-        let dir = secure_fs::private_dir_in(runtime_dir, "journals")?;
-        Ok(Self::at(dir.join(format!("host-{name}.journal.toml")), name))
+        let journals = secure_fs::private_dir_in(dir, "journals")?;
+        Ok(Self::at(journals.join(format!("host-{name}.journal.toml")), name))
+    }
+
+    /// State directory that survives logout: `$XDG_STATE_HOME/bilterm`, else
+    /// `~/.local/state/bilterm`.
+    pub fn durable_state_root() -> io::Result<PathBuf> {
+        if let Some(state) = std::env::var_os("XDG_STATE_HOME") {
+            let p = PathBuf::from(&state);
+            if p.is_absolute() {
+                return secure_fs::private_dir_in(&p, "bilterm");
+            }
+        }
+        if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) {
+            let home = PathBuf::from(home);
+            if home.is_absolute() {
+                return secure_fs::private_dir_in(&home.join(".local").join("state"), "bilterm");
+            }
+        }
+        Err(io::Error::new(io::ErrorKind::NotFound, "no durable state directory"))
+    }
+
+    /// Journal under `state_dir`. A copy still in `runtime_dir` (deleted on logout) is read once.
+    pub fn open_durable(state_dir: &Path, runtime_dir: &Path, name: &str) -> io::Result<Self> {
+        let mut store = Self::open(state_dir, name)?;
+        let old = runtime_dir.join("journals").join(format!("host-{name}.journal.toml"));
+        if old != store.path {
+            let have_new = store.path.exists() || secure_fs::backup_path(&store.path).exists();
+            let have_old = old.exists() || secure_fs::backup_path(&old).exists();
+            if !have_new && have_old {
+                store.legacy = Some(old);
+            }
+        }
+        Ok(store)
     }
 
     fn at(path: PathBuf, name: &str) -> Self {
         let mut r = path.clone().into_os_string();
         r.push(".restoring");
-        Self { path, restoring: PathBuf::from(r), host_name: name.to_string(), interval: HOST_JOURNAL_INTERVAL, last_flush: None, last_hash: None, last_submit_seq: None }
+        Self {
+            path,
+            restoring: PathBuf::from(r),
+            host_name: name.to_string(),
+            interval: HOST_JOURNAL_INTERVAL,
+            last_flush: None,
+            last_hash: None,
+            last_submit_seq: None,
+            final_of: None,
+            legacy: None,
+        }
     }
 
     /// Overrides the flush spacing (tests).
@@ -160,9 +223,29 @@ impl HostJournalStore {
         &self.path
     }
 
+    /// The final journal of a host stopped by a signal (R5): written before its children are
+    /// signalled and kept, so the next start of this host restores it. `false` = nothing to keep
+    /// (a transient `kept-*` holder, or every terminal already ended).
+    pub fn finalize(&mut self, wm: &WindowManager) -> bool {
+        if self.host_name.starts_with(crate::daemon::auto_reattach::KEPT_PREFIX) || (wm.all_panes_exited() && !wm.is_session_empty()) {
+            return false;
+        }
+        let previous = self.load().ok().map(|(j, _)| j.session);
+        self.final_of = Some(previous);
+        self.last_hash = None;
+        let written = self.flush_now(wm);
+        self.final_of = None;
+        written
+    }
+
     /// Removes every journal file: the host ended on purpose, nothing is to be recovered.
     pub fn discard(&self) {
-        for p in [self.path.clone(), secure_fs::backup_path(&self.path), self.restoring.clone()] {
+        let mut paths = vec![self.path.clone(), secure_fs::backup_path(&self.path), self.restoring.clone()];
+        if let Some(old) = &self.legacy {
+            paths.push(old.clone());
+            paths.push(secure_fs::backup_path(old));
+        }
+        for p in paths {
             let _ = std::fs::remove_file(p);
         }
     }
@@ -180,21 +263,28 @@ impl HostJournalStore {
     /// Loads the newest usable journal (primary, else `.bak`), without touching the files.
     pub fn load(&self) -> Result<(HostJournal, bool), String> {
         let parse = |t: &str| toml::from_str::<HostJournal>(t).map_err(|e| e.to_string()).and_then(|j| j.validate().map(|()| j));
-        let primary = Self::read_bounded(&self.path).map_err(|e| e.to_string()).and_then(|t| parse(&t));
-        match primary {
-            Ok(j) => Ok((j, false)),
-            Err(e1) => match Self::read_bounded(&secure_fs::backup_path(&self.path)).map_err(|e| e.to_string()).and_then(|t| parse(&t)) {
-                Ok(j) => Ok((j, true)),
-                Err(_) => Err(e1),
-            },
+        let mut candidates = vec![self.path.clone(), secure_fs::backup_path(&self.path)];
+        if let Some(old) = &self.legacy {
+            candidates.push(old.clone());
+            candidates.push(secure_fs::backup_path(old));
         }
+        let mut first_err = None;
+        for (i, path) in candidates.iter().enumerate() {
+            match Self::read_bounded(path).map_err(|e| e.to_string()).and_then(|t| parse(&t)) {
+                Ok(j) => return Ok((j, i != 0)),
+                Err(e) if first_err.is_none() => first_err = Some(e),
+                Err(_) => {}
+            }
+        }
+        Err(first_err.unwrap_or_else(|| "no journal".into()))
     }
 
     /// Start-up recovery. A leftover journal means the previous host died. The primary file is
     /// moved aside to `.restoring` before it is applied, so a journal that itself crashes the
     /// host is never retried (the next start finds only the marker and starts fresh).
     pub fn recover(&mut self, wm: &mut WindowManager) -> Recovery {
-        let has_files = self.path.exists() || secure_fs::backup_path(&self.path).exists();
+        let legacy_files = self.legacy.as_ref().is_some_and(|p| p.exists() || secure_fs::backup_path(p).exists());
+        let has_files = self.path.exists() || secure_fs::backup_path(&self.path).exists() || legacy_files;
         if self.restoring.exists() {
             self.discard();
             tracing::warn!("host journal crashed the host during restore; discarded");
@@ -217,9 +307,12 @@ impl HostJournalStore {
             }
             Ok((mut j, from_backup)) => {
                 j.bound(true);
+                let stopped = j.session.quit_reason.is_some();
+                let agents = j.session.panes.iter().filter(|p| p.agent.as_ref().is_some_and(|a| !a.agent.is_empty())).count();
                 let panes = wm.restore_host_journal(&j.session);
+                wm.restore_adopt_pending(std::mem::take(&mut j.others));
                 tracing::info!(panes, from_backup, "restored workspace from host journal");
-                Recovery::Restored { panes, saved_at_epoch_secs: j.saved_at_epoch_secs, from_backup }
+                Recovery::Restored { panes, saved_at_epoch_secs: j.saved_at_epoch_secs, from_backup, stopped, agents }
             }
         };
         self.discard();
@@ -260,8 +353,15 @@ impl HostJournalStore {
 
     fn flush_inner(&mut self, wm: &WindowManager) -> bool {
         let mut journal = wm.host_journal_snapshot(&self.host_name);
+        if let Some(previous) = &self.final_of {
+            wm.mark_clean_quit(&mut journal.session, previous.as_ref());
+            journal.others.iter_mut().for_each(|s| {
+                s.mid_wave = false;
+                s.quit_reason = journal.session.quit_reason.clone();
+            });
+        }
         journal.bound(true);
-        let mut body = match toml::to_string(&journal.session) {
+        let mut body = match journal.body() {
             Ok(b) => b,
             Err(e) => {
                 tracing::warn!(error = %e, "host journal serialize failed");
@@ -270,7 +370,7 @@ impl HostJournalStore {
         };
         if body.len() > MAX_JOURNAL_BYTES {
             journal.bound(false);
-            body = toml::to_string(&journal.session).unwrap_or_default();
+            body = journal.body().unwrap_or_default();
             if body.len() > MAX_JOURNAL_BYTES {
                 tracing::warn!(bytes = body.len(), "host journal over the size cap even without tails; not written");
                 return false;
@@ -309,6 +409,7 @@ impl WindowManager {
             saved_at_epoch_secs: 0,
             host_name: host_name.to_string(),
             session: self.snapshot_session(name),
+            others: self.other_live_sessions(),
         }
     }
 
@@ -317,6 +418,9 @@ impl WindowManager {
     pub fn restore_host_journal(&mut self, saved: &SavedWorkspaceSession) -> usize {
         self.config.history_session = saved.name.clone();
         self.config.active_layout_profile = saved.name.clone();
+        if saved.mid_wave {
+            self.restore_safe_mode_next();
+        }
         let n = self.apply_saved_session_snapshot(saved);
         self.client_detached = false;
         self.daemon_state.session_panes.insert(saved.name.clone(), n);

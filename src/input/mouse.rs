@@ -696,6 +696,10 @@ pub(super) fn route_wm_mouse_event(
         }
     }
 
+    if super::restore_mouse::handle_restore_chip_click(wm, mouse, workspace_area) {
+        return Ok(AppAction::Handled);
+    }
+
     if matches!(mouse.kind, MouseEventKind::Down(MouseButton::Left)) && wm.is_framed() {
         let active = wm.active_pane_id();
         let hit = wm

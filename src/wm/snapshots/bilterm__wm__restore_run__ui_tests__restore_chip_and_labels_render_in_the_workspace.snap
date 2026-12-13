@@ -1,0 +1,5 @@
+---
+source: src/wm/restore_ui_tests.rs
+expression: "top.split_whitespace().collect::<Vec<_>>().join(\" \")"
+---
+┌⠿ #1 ─ PANE #1 (Z:1/2) ────────────── ⏸ parked ─[_][□][X]─┐╔⠿ #2 ═ ● ACTIVE ═ PANE #2 (Z:2… ═ ⏳ #1 queued ═[_][□][X]═╗

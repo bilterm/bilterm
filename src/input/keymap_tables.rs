@@ -177,6 +177,9 @@ pub const DEFAULT_LEADER_BINDINGS: &[(KeyCode, Action)] = &[
     (KeyCode::Backspace, Action::Send(crate::wm::send_bytes::SendOp::MetaPrefix)),
     (KeyCode::PageUp, Action::BlockPrev),
     (KeyCode::PageDown, Action::ScrollModeTogglePage),
+    // Launch every parked / queued pane of the restore (`:restore all`): bare `Ctrl+R` is the prompt's
+    // fuzzy history search and the pane program's readline, so the chord is `Ctrl+X Insert` (`End` belongs to the find table).
+    (KeyCode::Insert, Action::RestoreAll),
 ];
 
 /// Multi-key daemon supervisor sub-chord bindings (`Ctrl+X D <key>`, `DAEM-05..08`).

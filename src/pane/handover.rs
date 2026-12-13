@@ -63,6 +63,12 @@ pub struct PaneBundle {
     /// Agent-mailbox name (absent from senders that predate default pane names).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mail_name: Option<super::PaneMailName>,
+    /// The command typed into the pane, so a later restore still knows what ran there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub running_command: Option<String>,
+    /// Conversation identity of the agent in the pane (session id and where it came from).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<super::SavedAgent>,
 }
 
 impl CompositePane {
@@ -106,6 +112,8 @@ impl CompositePane {
             tracked_cwd: self.tracked_cwd.clone(),
             replay: self.vt.export_replay(),
             mail_name: self.mail_name.clone(),
+            running_command: self.resolve_running_command(),
+            agent: self.saved_agent().cloned(),
         }
     }
 
@@ -125,6 +133,8 @@ impl CompositePane {
         pane.shell_args = b.shell_args.clone();
         pane.tracked_cwd = b.tracked_cwd.clone();
         pane.mail_name = b.mail_name.clone();
+        pane.prompt_mut().running_command = b.running_command.clone();
+        pane.seed_saved_agent(b.agent.clone());
         pane.vt.process(&b.replay);
         let _ = pane.vt.take_query_responses();
         pane.restore_persisted_history();

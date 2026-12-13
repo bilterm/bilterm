@@ -1,0 +1,5 @@
+---
+source: tests/focus_dim.rs
+expression: "bilterm::ui::focus_dim::describe(&b, b.area)"
+---
+a[c8dcf0] b[c8dcf0] c[c8dcf0]

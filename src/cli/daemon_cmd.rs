@@ -50,7 +50,8 @@ Usage:
                                             (MemoryMax, no swap, OOM kill) on Linux, else a best-effort RSS
                                             watchdog (SIGTERM, then SIGKILL). --memory-high must be below
                                             --memory-max and only throttles/warns
-                                            --host-ptys: the host owns real PTYs (session host)
+                                            --host-ptys: the host owns real PTYs (session host); a bare NAME 'main'
+                                            starts as a session host (PTYs, attach, crash recovery)
   bilterm daemon new [NAME] [--host-ptys] [--restart ..] [--memory-max SIZE] [--memory-high SIZE] [--json]
                                             Create a NEW daemon; without NAME the first free daemon-N is
                                             used and printed. Refuses a NAME that already exists
@@ -254,6 +255,14 @@ pub fn run(cmd: &DaemonCmd, runtime_dir: &Path) -> (String, i32) {
                 Err(e) => (format!("bilterm: {e}"), 1),
             }
         }
+        // `main` is the session host every plain `bilterm` attaches to: a bare start needs real PTYs, the
+        // attach socket and the journal recovery that only a host start does. An explicit `--host-ptys`
+        // keeps the plain start (a host without attach).
+        #[cfg(unix)]
+        DaemonCmd::Start { name, host_ptys: false, .. } if name == crate::thin::ensure::HOST_NAME => match crate::thin::ensure::ensure_host_named(runtime_dir, name) {
+            Ok(sock) => (format!("daemon '{name}' is running as a session host (socket {})", sock.display()), 0),
+            Err(e) => (format!("bilterm: failed to start daemon '{name}': {e}"), 1),
+        },
         DaemonCmd::Start { name, restart, limits, host_ptys } => match ensure_started_opts(runtime_dir, name, *restart, *limits, *host_ptys) {
             Ok(DaemonStartResult::Started { pid, socket_path }) => {
                 (format!("daemon '{name}' started (PID {pid}, socket {})", socket_path.display()), 0)

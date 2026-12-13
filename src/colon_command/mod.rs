@@ -27,6 +27,7 @@ mod parse_agents_hud;
 mod parse_agents_list;
 mod parse_clipboard;
 mod parse_quick;
+mod parse_restore;
 mod parse_command_window;
 mod parse_config;
 mod parse_daemon;

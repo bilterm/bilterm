@@ -1,0 +1,47 @@
+# session window command   (`-` = idle shell). Invented inventory: no real hosts, paths or ids.
+alpha 1 claude
+alpha 1 claude --model sonnet
+alpha 1 agy --mode accept-edits
+alpha 1 -
+alpha 2 codex
+alpha 2 cursor-agent
+alpha 2 ssh dev@build.example.test
+alpha 2 -
+alpha 3 grok
+alpha 3 claude
+alpha 3 htop
+alpha 3 make deploy
+alpha 4 agy
+alpha 4 -
+beta 1 claude
+beta 1 agy
+beta 1 claude
+beta 1 ssh ops@build.example.test
+beta 2 agy --mode accept-edits
+beta 2 codex --sandbox workspace-write
+beta 2 -
+beta 2 cargo run --release
+beta 3 claude
+beta 3 agy
+beta 3 -
+beta 3 ssh build.example.test
+gamma 1 claude
+gamma 1 agy
+gamma 1 cursor-agent
+gamma 1 tail -f /srv/demo/app.log
+gamma 2 claude --model opus
+gamma 2 agy
+gamma 2 ./serve.sh
+gamma 2 -
+gamma 3 codex
+gamma 3 claude
+delta 1 claude
+delta 1 agy
+delta 1 grok
+delta 1 -
+delta 2 claude
+delta 2 agy
+delta 2 ssh admin@nas.example.test
+delta 2 docker compose up
+delta 3 -
+delta 3 python3 -m http.server

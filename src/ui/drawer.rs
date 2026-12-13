@@ -504,6 +504,14 @@ pub fn render_workspace_drawer(
                 };
                 write_clipped_line(buf, inner.x, y, row_text_w, &h_clip(&line, drawer.h_scroll), row_style);
             }
+            if cfg.ui.dim_inactive_sessions
+                && !is_sel
+                && !is_hov
+                && !row.is_focused_pane
+                && row_sessions.get(row_idx).copied().flatten().is_some_and(|n| n != active_session)
+            {
+                crate::ui::focus_dim::dim_rect(buf, Rect::new(inner.x, y, inner.width, row_step as u16), cfg.ui.session_dim_strength, palette.window_frame_bg);
+            }
             if dcfg.color_by_session
                 && let Some(sess_name) = row_sessions.get(row_idx).copied().flatten()
             {

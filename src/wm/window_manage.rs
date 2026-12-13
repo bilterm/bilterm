@@ -190,6 +190,8 @@ pub struct WindowManageState {
     pub rename_dialog: Option<crate::wm::rename_dialog::RenameDialogState>,
     pub context_menu_anchor: Option<(u16, u16)>,
     pub background_sessions: BTreeMap<String, BackgroundSessionState>,
+    /// Sessions of the previous run not brought up yet: restored when first focused.
+    pub pending_restore: BTreeMap<String, SavedWorkspaceSession>,
     /// Sessions ended in this run (`:session kill`, last window gone). Their saved layouts stay
     /// restorable by name, but ending another session never falls back to them.
     pub ended_sessions: BTreeSet<String>,
@@ -578,7 +580,7 @@ impl WindowManager {
     /// Ensures `target` is a live parked session. A session that exists only as a saved layout is
     /// restored through the normal restore path into a full [`BackgroundSessionState`], then the
     /// active session is put back. On any failure the active session is untouched.
-    fn hydrate_saved_session(&mut self, target: &str) -> Result<(), String> {
+    pub(in crate::wm) fn hydrate_saved_session(&mut self, target: &str) -> Result<(), String> {
         if self
             .window_manage
             .background_sessions
@@ -591,7 +593,8 @@ impl WindowManager {
             .resolve_session_dir()
             .map(|d| d.join(format!("{target}.toml")).is_file())
             .unwrap_or(false);
-        if !on_disk && !self.layout_profiles_mem.contains_key(target) {
+        let pending = self.window_manage.pending_restore.contains_key(target);
+        if !on_disk && !pending && !self.layout_profiles_mem.contains_key(target) {
             // Known by name only (no layout anywhere): the attach below starts it fresh.
             return Ok(());
         }
@@ -602,7 +605,9 @@ impl WindowManager {
         self.park_active_session();
         self.config.history_session = target.to_string();
         self.config.active_layout_profile = target.to_string();
-        let built = if on_disk {
+        let built = if pending {
+            Ok(self.restore_materialize(target))
+        } else if on_disk {
             self.restore_session(target).map_err(|e| e.to_string())
         } else {
             self.switch_layout_profile(target).map_err(|e| e.to_string())

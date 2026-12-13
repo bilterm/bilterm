@@ -50,21 +50,49 @@ impl WindowManager {
     }
 }
 
-#[cfg(unix)]
 impl Drop for WindowManager {
     fn drop(&mut self) {
+        // Before any child is signalled (the panes drop after this). A panic is a crash: the
+        // last checkpoint and the running marker stay for recovery.
+        if std::thread::panicking() {
+            return;
+        }
+        let may_clear = self.write_final_snapshot();
         if !self.keep_sessions_on_exit {
+            if may_clear {
+                self.clear_run_marker();
+            }
             return;
         }
         self.keep_sessions_on_exit = false;
-        let Ok(dir) = crate::daemon::supervisor::resolve_runtime_dir() else { return };
+        let Ok(dir) = crate::daemon::supervisor::resolve_runtime_dir() else {
+            if may_clear {
+                self.clear_run_marker();
+            }
+            return;
+        };
         match crate::daemon::quit_handoff::hand_off_sessions(self, &dir) {
-            Ok(Some(r)) => eprintln!(
-                "[bilterm: UI closed; {} terminal(s) in {} session(s) keep running in daemon '{d}' - `bilterm attach {d}` to resume, `bilterm daemon stop {d}` to end them]",
-                r.panes, r.sessions.len(), d = r.daemon
-            ),
-            Ok(None) => {}
-            Err(e) => eprintln!("bilterm: could not keep sessions running ({e}); terminals will be closed"),
+            Ok(Some(r)) => {
+                let held = self.final_snapshot_held(&r.pids);
+                if may_clear && held {
+                    self.clear_run_marker();
+                }
+                eprintln!(
+                    "[bilterm: UI closed; {} terminal(s) in {} session(s) keep running in daemon '{d}' - `bilterm attach {d}` to resume, `bilterm daemon stop {d}` to end them]",
+                    r.panes, r.sessions.len(), d = r.daemon
+                );
+            }
+            Ok(None) => {
+                if may_clear {
+                    self.clear_run_marker();
+                }
+            }
+            Err(e) => {
+                if may_clear {
+                    self.clear_run_marker();
+                }
+                eprintln!("bilterm: could not keep sessions running ({e}); terminals will be closed");
+            }
         }
     }
 }

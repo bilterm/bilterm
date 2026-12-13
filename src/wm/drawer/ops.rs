@@ -200,6 +200,14 @@ impl WindowManager {
     /// target, hands the keyboard to that pane in the same step (`FOCUS-01`). The drawer is only
     /// blurred, so it stays on screen; rows that are not a jump target leave the keyboard here.
     pub fn drawer_jump_to_selected(&mut self) -> bool {
+        // Enter / double-click on a parked or queued pane's row launches it (`:restore now <pane>`).
+        // Only rows of the live session: a background session's pane ids may repeat ours.
+        let rows = self.drawer_rows();
+        if let Some(DrawerRowKind::Pane(id)) = rows.get(self.drawer.selected_index).map(|r| &r.kind)
+            && rows[self.drawer.selected_index].navigator.as_ref().and_then(|m| m.session_name.as_deref()).is_none_or(|s| s == self.config.history_session)
+        {
+            self.restore_launch_gesture(*id);
+        }
         let jumped = self.drawer_activate_selected(false);
         if jumped {
             self.release_keyboard();

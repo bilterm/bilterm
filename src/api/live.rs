@@ -136,8 +136,9 @@ impl GuiLive {
     pub fn pump(&mut self, wm: &mut WindowManager) -> bool {
         self.handler.poll_waiters(wm);
         let mut any = false;
-        while let Some((line, reply)) = self.rx.try_recv() {
-            self.handler.handle(wm, &line, reply);
+        while let Some(req) = self.rx.try_recv() {
+            let super::http::RpcRequest { line, reply, peer_pid } = req;
+            self.handler.handle(wm, &line, reply, peer_pid);
             any = true;
         }
         any
@@ -155,9 +156,9 @@ impl LiveRpcHandler {
     }
 
     /// Runs one request line against the live `wm` and replies.
-    pub fn handle(&mut self, wm: &mut WindowManager, line: &str, reply: oneshot::Sender<String>) {
+    pub fn handle(&mut self, wm: &mut WindowManager, line: &str, reply: oneshot::Sender<String>, peer_pid: Option<u32>) {
         std::mem::swap(&mut self.plane.wm, wm);
-        self.waiters.handle(&mut self.plane, line, reply);
+        self.waiters.handle(&mut self.plane, line, reply, peer_pid);
         std::mem::swap(&mut self.plane.wm, wm);
     }
 
