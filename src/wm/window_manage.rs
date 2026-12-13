@@ -353,7 +353,11 @@ impl WindowManager {
             } => {
                 if target_session.trim().is_empty() {
                     self.open_window_move_dialog(*window_id, *switch);
-                    return Ok("Move window dialog opened".to_string());
+                    if self.rename_dialog_open() {
+                        return Ok("Move window dialog opened".to_string());
+                    }
+                    // Refused: hand the reason to the caller instead of claiming a dialog opened.
+                    return Err(self.active_pane().status_message().unwrap_or("Move refused").to_string());
                 }
                 self.window_manage.rename_dialog = None;
                 self.window_manage.inline_rename = None;

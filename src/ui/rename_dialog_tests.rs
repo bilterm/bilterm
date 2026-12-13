@@ -15,8 +15,9 @@ fn wm_with_move_dialog(rows: u16, cols: u16, choices: Vec<String>) -> WindowMana
     wm.open_window_move_dialog(None, false);
     let d = wm.rename_dialog_mut().expect("dialog open");
     d.choices = choices;
-    d.current_input = d.choices.get(1).cloned().unwrap_or_default();
-    d.cursor = d.char_len();
+    d.current_input.clear();
+    d.cursor = 0;
+    d.selected = 1;
     wm
 }
 
@@ -142,13 +143,13 @@ fn long_list_scrolls_inside_a_fixed_frame_and_keeps_selection_visible() {
     let mut wm = wm_with_move_dialog(40, 100, sessions(20));
     let (_, r0) = render(&wm, 100, 40);
     assert_eq!(r0.height, 8 + 1 + 6, "list capped at six rows");
+    let name = |wm: &WindowManager| wm.rename_dialog().unwrap().highlighted_name().unwrap().to_string();
     wm.rename_dialog_mut().unwrap().pick_choice(-1);
-    let sel = wm.rename_dialog().unwrap().current_input.clone();
-    assert_eq!(sel, "session-0");
+    assert_eq!(name(&wm), "session-0");
     for _ in 0..19 {
         wm.rename_dialog_mut().unwrap().pick_choice(1);
     }
-    assert_eq!(wm.rename_dialog().unwrap().current_input, "session-19");
+    assert_eq!(name(&wm), "session-19");
     let (buf, r1) = render(&wm, 100, 40);
     assert_eq!(r0, r1, "frame does not change while scrolling");
     let t = all_text(&buf);
@@ -191,14 +192,14 @@ fn hit_testing_and_up_down_pick_a_session() {
         modifiers: crossterm::event::KeyModifiers::NONE,
     };
     assert!(wm.handle_rename_dialog_mouse(click, area));
-    assert_eq!(wm.rename_dialog().unwrap().current_input, "session-3");
+    assert_eq!(wm.rename_dialog().unwrap().highlighted_name(), Some("session-3"));
     let key = |c| crossterm::event::KeyEvent::new(c, crossterm::event::KeyModifiers::NONE);
     wm.handle_rename_dialog_key(key(crossterm::event::KeyCode::Down));
     assert_eq!(
-        wm.rename_dialog().unwrap().current_input,
-        "session-0",
+        wm.rename_dialog().unwrap().highlighted_name(),
+        Some("session-0"),
         "wraps"
     );
     wm.handle_rename_dialog_key(key(crossterm::event::KeyCode::Up));
-    assert_eq!(wm.rename_dialog().unwrap().current_input, "session-3");
+    assert_eq!(wm.rename_dialog().unwrap().highlighted_name(), Some("session-3"));
 }

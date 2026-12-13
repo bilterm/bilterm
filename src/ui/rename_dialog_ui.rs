@@ -400,13 +400,20 @@ fn render_choices(buf: &mut Buffer, rect: Rect, dialog: &RenameDialogState, pale
         return;
     }
     let inner_w = rect.width.saturating_sub(4);
-    let header = format!("Sessions ({}):", dialog.choices.len());
+    let matches = dialog.matches();
+    let header = if matches.is_empty() {
+        "No match (Enter uses the typed name)".to_string()
+    } else if matches.len() == dialog.choices.len() {
+        format!("Sessions ({}):", matches.len())
+    } else {
+        format!("Sessions ({}/{}):", matches.len(), dialog.choices.len())
+    };
     let head_style = Style::default().fg(palette.title_fg).bg(palette.window_frame_bg).add_modifier(Modifier::BOLD);
     put_str_clipped(buf, rect.x + 2, rect.y + 5, inner_w, &header, head_style);
-    let sel = dialog.choice_index();
-    let start = choice_window_start(sel, dialog.choices.len(), rows);
-    let more_below = start + rows < dialog.choices.len();
-    for (i, name) in dialog.choices.iter().enumerate().skip(start).take(rows) {
+    let sel = dialog.highlighted();
+    let start = choice_window_start(sel, matches.len(), rows);
+    let more_below = start + rows < matches.len();
+    for (i, name) in matches.iter().enumerate().skip(start).take(rows) {
         let y = rect.y + 6 + (i - start) as u16;
         let selected = sel == Some(i);
         let style = if selected {

@@ -9,9 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Drag-to-session feedback: the drawer row under a dragged window is inverse with a `Drop to move into <session>` label, invalid targets are struck through with the reason, and the SESSION MAP highlights only the session under the pointer; all clear on release or `Esc`.
-- Move-window dialog lists existing sessions (`Up`/`Down`/click to pick, scrolls).
+- Move-window dialog lists existing sessions (`Up`/`Down`/click to pick, scrolls). Typing filters the list (case-insensitive substring) and `Enter` acts on the highlighted match; an unmatched name is submitted as typed. The drawer `m` key opens this dialog directly instead of pre-filling `:window move`, and a window row of another session is refused with a hint instead of moving the active session's window of the same id.
 
 ### Fixed
+- Move-window dialog: `:window move` from the palette, colon prompt or RPC no longer moves the active session's same-id window when a drawer row of another session is selected; typing the current session's exact name reports "already in session" instead of picking a longer match; a dialog left open across a session switch moves nothing.
 - The move-window-to-session dialog is no longer clipped or flat: it sizes to its content, stays inside the terminal at any size (list shrinks first, never the frame), always casts a drop shadow and shows key hints.
 
 ### Added (focus dimming)
