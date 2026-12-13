@@ -132,11 +132,9 @@ All lower to `Action` and `WindowManager::apply`.
 
 E1 is useful on its own and comes first.
 
-## 9. Open questions
+## 9. Decisions (2026-12-12)
 
-1. Should detection be on by default? Proposed: yes, data stays local until export.
-2. Should `backup` be encrypted (for example with `age`) from the start? Proposed: no, E5.
-3. Should sharing support a single session by default rather than all? Proposed: `share`
-   requires `--session` or `--all`.
-4. Is per-conversation history wanted in a backup? Agent conversations live in each agent's own
-   files and are out of scope here; only their ids are recorded.
+1. Remote detection is on by default. Data stays local until export.
+2. `backup` is not encrypted at first; encryption belongs to E5.
+3. `share` requires `--session` or `--all`.
+4. A backup records agent conversation ids only, not their history.
