@@ -351,6 +351,10 @@ impl WalkCtx<'_> {
             };
             let is_selected = self.wm.is_window_selected(id);
             let raw_title = sanitize_display(&kind_tagged_title(pane), TITLE_MAX_CHARS);
+            let raw_title = match self.wm.restore_tile_label(id) {
+                Some(label) => format!("{label} {raw_title}"),
+                None => raw_title,
+            };
             let title = if is_selected {
                 format!("[✓] {raw_title}")
             } else {

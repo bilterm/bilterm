@@ -14,6 +14,7 @@ use crate::ui::theme::ThemePalette;
 use crate::ui::visual_style::render_liquid_ambient_halo;
 use crate::vt::sanitize_display;
 use crate::wm::WindowManager;
+use crate::wm::session_map::SessionMapDrag;
 
 /// Title string of the session packing viewer.
 pub const SESSION_MAP_TITLE: &str = "SESSION MAP";
@@ -106,7 +107,12 @@ pub fn render_session_map(
     // Subheader status row
     let subheader_y = rect.y + 1;
     let target_sess = map_state.target_session.as_deref().unwrap_or("main");
-    let holding_info = if let Some(pid) = map_state.holding_pane_id {
+    let holding_info = if let Some(SessionMapDrag::WindowDrag { pane_id, source_session, target_session, .. }) = &map_state.drag {
+        match target_session {
+            Some(t) => format!("Drop to move #{pane_id} into '{t}'"),
+            None => format!("No drop here: #{pane_id} stays in '{source_session}' (drop on another session)"),
+        }
+    } else if let Some(pid) = map_state.holding_pane_id {
         format!("Holding: #{pid} -> '{target_sess}'")
     } else {
         format!("Target: '{target_sess}'")
@@ -138,7 +144,12 @@ pub fn render_session_map(
             continue;
         }
 
-        let is_target = map_state.target_session.as_deref() == Some(&sess.session_name);
+        let dragging = matches!(map_state.drag, Some(SessionMapDrag::WindowDrag { .. }));
+        // While a window is dragged only the session under the pointer counts (the keyboard target is stale).
+        let is_target = match &map_state.drag {
+            Some(SessionMapDrag::WindowDrag { target_session, .. }) => target_session.as_deref() == Some(&sess.session_name),
+            _ => map_state.target_session.as_deref() == Some(&sess.session_name),
+        };
         let border_fg = if is_target && (map_state.holding_pane_id.is_some() || map_state.drag.is_some()) {
             Color::Yellow
         } else if sess.active {
@@ -152,8 +163,14 @@ pub fn render_session_map(
         draw_container_box(buf, sess.outer, container_style);
 
         // Session name header
-        let s_title = format!(" {} ", sanitize_display(&sess.session_name, 18));
-        let header_style = if is_target {
+        let s_title = if dragging && is_target {
+            format!(" Drop to move into {} ", sanitize_display(&sess.session_name, 18))
+        } else {
+            format!(" {} ", sanitize_display(&sess.session_name, 18))
+        };
+        let header_style = if dragging && is_target {
+            container_style.add_modifier(Modifier::BOLD | Modifier::REVERSED)
+        } else if is_target {
             container_style.add_modifier(Modifier::BOLD)
         } else {
             container_style

@@ -475,6 +475,8 @@ pub(super) fn handle_active_modal_overlay_key(
                                 ":window rename" | ":pane rename" | ":title" => {
                                     wm.open_window_rename_dialog(None);
                                 }
+                                ":window move" => wm.open_window_move_dialog(None, false),
+                                ":window bulk move" => wm.open_bulk_move_dialog(),
                                 _ => {}
                             }
                         } else {

@@ -99,24 +99,8 @@ impl<'a> HostView<'a> {
             || wm.active_pane().prompt().history_popup_open
             || wm.active_pane().pending_unsafe_paste().is_some()
             || (wm.layout_mode() == crate::wm::WorkspaceLayoutMode::Stacked && wm.pane_count() > 1);
-        let rects = [
-            modal_open.then_some(modal_rect).flatten(),
-            wm.menubar_state().map(|(cat, _)| crate::ui::modals::menubar_dropdown_rect(cat, ws)),
-            wm.is_quick_terminal_visible().then(|| wm.quick_terminal().overlay_rect(ws)),
-            wm.drawer_rect(ws),
-            wm.drawer_preview_rect(ws),
-            wm.mcp_console().panel_rect(ws),
-            wm.agents_window_rect(ws),
-            wm.agents_list_rect(ws),
-            wm.clipboard_window_rect(ws),
-            wm.traffic_monitor_rect(ws),
-            wm.group_view_rect(ws),
-            wm.fonts_window_rect(ws),
-            wm.command_window_rect(ws),
-            wm.daemon_window_rect(ws),
-            wm.script_studio_rect(ws),
-        ];
-        let mut out: Vec<CellRect> = rects.into_iter().flatten().map(|r| r.intersection(area)).filter(|r| r.width > 0 && r.height > 0).map(CellRect::from).collect();
+        let rects = crate::wm::overlays::Overlay::ALL.iter().map(|o| o.rect(wm, area));
+        let mut out: Vec<CellRect> = rects.flatten().map(|r| r.intersection(area)).filter(|r| r.width > 0 && r.height > 0).map(CellRect::from).collect();
         out.dedup();
         if rectless || out.len() > MAX_GUI_OVERLAYS {
             return vec![CellRect::from(area)];

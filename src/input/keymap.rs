@@ -266,6 +266,11 @@ pub(super) fn handle_wm_leader_key(wm: &mut WindowManager, key: KeyEvent) -> Res
     }
 
     if let Some(action) = wm.keymap().leader_action(lookup_key) {
+        // Paste follows the keyboard: it never lands in the pane under a window that holds it.
+        if action == Action::PasteClipboard && !wm.keyboard_owner().is_pane() {
+            wm.note_key_refused();
+            return Ok(AppAction::Handled);
+        }
         if drawer_was_focused && !matches!(action, Action::DrawerToggle | Action::DrawerFocus) {
             wm.release_keyboard();
         }

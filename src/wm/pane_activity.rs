@@ -14,6 +14,10 @@ use crate::ui::glyphs::GlyphPack;
 use crate::vt::sanitize_display;
 use crate::wm::WindowManager;
 use crate::wm::agent_registry::{self, Badge};
+use crate::wm::agent_ident;
+use crate::wm::agent_ident::IdSource;
+use crate::wm::agent_scrape::{self, Claimant};
+use crate::wm::fg_probe::start_unix_ms;
 use crate::wm::fg_probe::{Foreground, LABEL_CAP, probe_foreground};
 use crate::wm::pane_names::{KindSignals, detect_agent, head_word, slug};
 
@@ -35,6 +39,9 @@ impl WindowManager {
     pub(crate) fn refresh_pane_activity(&mut self, profiles: &[String]) -> HashMap<PaneId, Foreground> {
         let mut fgs = HashMap::new();
         let mut updates = Vec::new();
+        let now = std::time::Instant::now();
+        let home = self.restore_run.agent_home();
+        let mut due = false;
         for (&id, pane) in self.window_panes() {
             let fg = probe_foreground(pane);
             let running = pane.resolve_running_command();
@@ -49,15 +56,75 @@ impl WindowManager {
                 },
                 profiles,
             );
-            updates.push((id, activity));
+            // Conversation identity: at most once per `IDENT_EVERY` per agent pane; cleared when
+            // the agent is gone. The checkpoint reads the cached value, never the disk.
+            let ident = match &activity.agent {
+                Some(agent) if pane.agent_ident_due(now) => {
+                    due = true;
+                    let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                    let prev = pane.saved_agent();
+                    Some(home.as_deref().map_or_else(
+                        || prev.cloned(),
+                        |h| Some(agent_ident::capture(agent, &fg, running.as_deref(), prev, h, unix)),
+                    ))
+                }
+                None if pane.saved_agent().is_some() => Some(None),
+                _ => None,
+            };
+            updates.push((id, activity, ident));
             fgs.insert(id, fg);
         }
-        for (id, activity) in updates {
+        for (id, activity, ident) in updates {
             if let Some(p) = self.panes.get_mut(&id) {
                 p.set_activity(activity);
+                if let Some(saved) = ident {
+                    p.set_saved_agent(saved, now);
+                }
             }
         }
+        if due && let Some(home) = home.as_deref() {
+            self.scrape_agent_ids(home, &fgs, now);
+        }
         fgs
+    }
+
+    /// Scrape fallback (`agent_scrape`) for the panes no better source could name.
+    /// The directory walk runs on one background thread; this tick only collects claimants
+    /// and applies a result that has already arrived.
+    fn scrape_agent_ids(&mut self, home: &std::path::Path, fgs: &HashMap<PaneId, Foreground>, now: std::time::Instant) {
+        if let Some(found) = self.restore_run.take_scrape() {
+            for (id, session_id) in found {
+                if let Some(p) = self.panes.get_mut(&id)
+                    && let Some(mut saved) = p.saved_agent().cloned()
+                    && saved.session_id.is_none()
+                {
+                    saved.session_id = Some(session_id);
+                    saved.id_source = IdSource::Scrape;
+                    p.set_saved_agent(Some(saved), now);
+                }
+            }
+        }
+        if self.restore_run.scrape_inflight() {
+            return;
+        }
+        let mut claimants = Vec::new();
+        let mut taken = std::collections::BTreeSet::new();
+        for (&id, pane) in &self.panes {
+            let Some(saved) = pane.saved_agent() else { continue };
+            // Any id already held, including one scraped earlier, is kept. Never overwritten.
+            if saved.session_id.is_some() {
+                taken.extend(saved.session_id.clone());
+                continue;
+            }
+            let started = fgs.get(&id).filter(|f| !f.shell).and_then(|f| f.start).and_then(start_unix_ms);
+            if let Some(started_ms) = started
+                && agent_scrape::supports(&saved.agent)
+            {
+                let cwd = pane.resolve_cwd().to_string_lossy().into_owned();
+                claimants.push(Claimant { pane: id, agent: saved.agent.clone(), cwd, started_ms });
+            }
+        }
+        self.restore_run.begin_scrape(home.to_path_buf(), claimants, taken);
     }
 
     fn badge_ascii(&self) -> bool {

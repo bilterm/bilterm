@@ -8,6 +8,7 @@ pub use ui::UiConfig;
 pub mod dotted;
 pub mod keys;
 pub mod coords;
+pub mod restore;
 pub mod tray;
 pub mod session_empty;
 pub use session_empty::SessionOnEmpty;
@@ -160,6 +161,8 @@ pub struct BiltermConfig {
     pub coords: coords::CoordsConfig,
     /// Minimize tray inside the session window (`[tray]`, TR1).
     pub tray: tray::TrayConfig,
+    /// Session restore pacing (`[restore]`, R1).
+    pub restore: restore::RestoreConfig,
     /// Dynamic, memory-aware scrollback sizing (`[scrollback]`).
     pub scrollback: ScrollbackConfig,
     /// Recording memory cap (`[recording] max_bytes`).
@@ -293,6 +296,7 @@ impl Default for BiltermConfig {
             clipboard: clipboard::ClipboardConfig::default(),
             coords: coords::CoordsConfig::default(),
             tray: tray::TrayConfig::default(),
+            restore: restore::RestoreConfig::default(),
             scrollback: ScrollbackConfig::default(),
             recording: Default::default(),
             scroll_mode: PaneScrollMode::Smooth,

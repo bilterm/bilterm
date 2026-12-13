@@ -181,11 +181,12 @@ impl AgentWaiters {
         plane: &mut AutomationControlPlane,
         line: &str,
         reply: oneshot::Sender<String>,
+        peer_pid: Option<u32>,
     ) {
         match self.parkable_wait(plane, line) {
             Some((id, spec)) => self.pending.push(PendingWait { id, spec, reply }),
             None => {
-                let _ = reply.send(plane.handle_jsonrpc_line(line));
+                let _ = reply.send(plane.handle_jsonrpc_line_with_peer(line, peer_pid));
             }
         }
         self.poll(plane);

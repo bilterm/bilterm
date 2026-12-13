@@ -96,7 +96,7 @@ fn live_window_rename_all_modes_and_surfaces() {
     );
     driver.assert_screen_contains("RENAME WINDOW");
     driver.clear_and_type("palette-win");
-    let dialog_rect = rename_dialog_rect(driver.viewport);
+    let dialog_rect = rename_dialog_rect(driver.viewport, driver.wm.rename_dialog().expect("dialog open"));
     let (save_rect, _cancel_rect, _clear_rect) = rename_dialog_button_rects(dialog_rect);
     driver.click(save_rect.x + 2, save_rect.y);
     assert!(!driver.wm.rename_dialog_open());

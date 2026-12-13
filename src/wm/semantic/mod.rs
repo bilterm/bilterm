@@ -102,3 +102,5 @@ pub enum Outcome {
     /// Nothing matched (or the query had no meaningful tokens).
     None,
 }
+#[cfg(test)]
+mod named_agent_tests;

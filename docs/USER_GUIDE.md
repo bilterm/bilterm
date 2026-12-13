@@ -28,7 +28,7 @@ Any number of named daemons run side by side. Without `-l/--listen`, each named 
 Manage them from the shell (works with no daemon running, and for daemons started by hand):
 ```bash
 bilterm daemon list [--json]            # NAME / STATUS / PID / VERSION / SOCKET of every daemon
-bilterm daemon start [NAME] [--host-ptys]  # start NAME in the background (no-op if already running)
+bilterm daemon start [NAME] [--host-ptys]  # start NAME in the background (no-op if already running) ; a bare NAME main starts as a session host (PTYs, attach)
 bilterm daemon new [NAME] [--host-ptys] [--json]  # create a NEW daemon; no NAME = first free daemon-N (printed); existing NAME refused
 bilterm daemon status [NAME] [--json]   # exit 0 when running, 3 when stopped or crashed
 bilterm daemon stop [NAME] [--force]    # SIGTERM (SIGKILL with --force)
@@ -128,6 +128,10 @@ Every window title bar carries a drag handle at its left end, before the title: 
 
 While you drag, every valid drop zone is outlined (dashed or single lines; the zone under the pointer gets heavy lines, a reversed fill and a label). Zones: the centre of each other window (`SWAP #n`), its four edge bands (`SPLIT LEFT/RIGHT/TOP/BOTTOM`, with arrows), a drawer session row (`MOVE TO SESSION`), and the `FLOAT` tray in the bottom-right corner. The source window is marked `MOVING #n`. The bottom row always states what a release does, or `NO DROP HERE` when the pointer is over nothing valid. Nothing is rearranged until release; `Esc` cancels. Meaning is carried by line weight, glyphs and text, not colour alone.
 
+Dragging a window over a drawer row (or a window box in the SESSION MAP) shows where the release lands, live: the row under the pointer is inverse and labelled `Drop to move into <session>`, the bottom banner repeats it, and a target that cannot take the drop (the window's own session, the quick terminal) is struck through and says why (`Already in <session>`, `No drop here`). Leaving the rows, releasing or pressing `Esc` clears the marks.
+
+The move-window-to-session dialog (`:window move`, drawer menu) is sized to its content, centred and clamped to the terminal, with a drop shadow, the typed session highlighted in a list of existing sessions (`Up`/`Down` or click to pick; the list scrolls and is dropped before the frame is ever clipped), and `Enter`/`Esc` key hints.
+
 `:drag zones on|off` (config `[appearance] drag_zones`) toggles the outlines; the drop itself is `:window place` / RPC `window.place`.
 
 
@@ -157,6 +161,12 @@ Actions: `:find-focus`, `:find-send <text>` (obeys the `pane.send` gates and a s
 The editor is a normal window (tile, float, close, belongs to a session, saved with it) for plain UTF-8 text and markdown. `:edit <file>` opens a file, `:scratch [name]` (or `Ctrl+X _`) opens or focuses an autosaved scratchpad that survives a restart; `Save As` promotes it to a file. Saves are atomic and refuse to overwrite without confirmation; files over 4 MiB are refused.
 
 The DOS EDIT style menu bar (File, Edit, Search, View, Help) is always visible. `F10` opens File, `Alt+F`/`Alt+E`/`Alt+S`/`Alt+V`/`Alt+H` open a given menu, arrows move, `Enter` runs, `Esc` closes; `Help > Keys` lists every editor key. `:editor menu open [name]` does the same from the prompt and `editor.*` over RPC/MCP.
+
+## Focus dimming
+
+The window you are working in keeps full brightness and its accent border (`● ACTIVE` chip, heavy outline); every other pane, tiled or floating, is dimmed. While a side window or the quick terminal holds the keyboard, the panes are dimmed and that window is the bright one. With a single pane nothing is dimmed. In the drawer, the active session keeps its highlight and the rows of other sessions are dimmed slightly (the selected and hovered rows stay bright). Only colours change: text stays readable and nothing sent to a PTY or stored in scrollback is affected.
+
+Floating side windows (agents, clipboard, traffic, GROUPS, fonts, command window) that do not hold the keyboard are dimmed only lightly (default 12%) and follow `dim_inactive_panes`. `:dim` toggles panes, `:dim sessions off` turns the drawer dimming off, `:dim side 15` sets the side-window strength (`:dim side off` = 0), `:dim panes 50` sets the strength (percent toward the background, capped at 90 when applied). Config (`[ui]`): `dim_inactive_panes = true`, `dim_strength = 38`, `dim_inactive_sessions = true`, `session_dim_strength = 20`, `side_window_dim_strength = 12`. Panels drawn at a non-100% GUI scale are not dimmed. Truecolor text is blended toward the background; on 16/256-colour terminals the terminal's dim attribute is used instead. Inline images are not dimmed.
 
 ## Pane-mail envelope and the `[R:host]` badge
 

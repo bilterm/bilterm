@@ -1,4 +1,5 @@
-//! Foreground program of a local pane: names for agent detection and a display label.
+//! Foreground program of a local pane: names for agent detection, a display label, and the
+//! foreground pid with its start time (agent session identification, `agent_ident`).
 //!
 //! The foreground process group is read with `tcgetpgrp` on the PTY master (Unix). Its name and
 //! first arguments come from `/proc` on Linux and from libproc (`proc_name`) plus the
@@ -12,8 +13,13 @@ use crate::wm::pane_names::head_word;
 
 /// Longest process label.
 pub const LABEL_CAP: usize = 24;
-/// Arguments read from a process (only argv0 and argv1 matter).
-const MAX_ARGS: usize = 4;
+/// Arguments read from a process (names use argv0/argv1; agent id parsing scans flags).
+const MAX_ARGS: usize = 16;
+/// Longest single argument kept (anything longer is cut, never an allocation hazard).
+const ARG_CAP: usize = 512;
+/// Largest `/proc/<pid>/stat` read.
+#[cfg(target_os = "linux")]
+const STAT_CAP: usize = 4096;
 /// Largest `KERN_PROCARGS2` buffer parsed (argv sits at the front; the environment follows).
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 const PROCARGS_CAP: usize = 256 * 1024;
@@ -26,6 +32,15 @@ pub struct Foreground {
     pub names: Vec<String>,
     /// Display label of the foreground program, the shell's own name included; empty if unknown.
     pub process: String,
+    /// Foreground process-group leader (the shell's own pid while the shell is in front).
+    pub pid: Option<u32>,
+    /// Start time of `pid` (Linux: `starttime` clock ticks since boot; macOS: microseconds since
+    /// the epoch). Together with the pid it identifies a process even after pid reuse.
+    pub start: Option<u64>,
+    /// `true` while the pane's shell itself is in the foreground (no program running).
+    pub shell: bool,
+    /// First arguments of the foreground program, each capped; empty while the shell is in front.
+    pub args: Vec<String>,
 }
 
 /// Interpreters whose script argument names the real program.
@@ -56,6 +71,69 @@ pub fn process_label(comm: &str, args: &[String]) -> String {
     sanitize_display(&label, LABEL_CAP)
 }
 
+/// `arg` cut to [`ARG_CAP`] bytes on a char boundary.
+fn cap_arg(arg: &str) -> String {
+    let mut end = arg.len().min(ARG_CAP);
+    while !arg.is_char_boundary(end) {
+        end -= 1;
+    }
+    arg[..end].to_string()
+}
+
+/// `starttime` (field 22, clock ticks since boot) of a `/proc/<pid>/stat` line. The command name
+/// in field 2 may contain spaces and parentheses, so fields are counted after the last `)`.
+pub fn parse_stat_starttime(stat: &str) -> Option<u64> {
+    let rest = stat.get(stat.rfind(')')? + 1..)?;
+    // After `)`: state is field 3, so starttime (field 22) is the 20th token.
+    rest.split_whitespace().nth(19)?.parse().ok()
+}
+
+/// Wall-clock start (Unix milliseconds) of a [`Foreground::start`] value.
+#[cfg(target_os = "linux")]
+pub fn start_unix_ms(start: u64) -> Option<u64> {
+    let boot = crate::wm::restore_sys::cached_btime()?;
+    // SAFETY: `sysconf` takes no pointers.
+    let hz = u64::try_from(unsafe { libc::sysconf(libc::_SC_CLK_TCK) }).ok().filter(|h| *h > 0)?;
+    Some(boot.saturating_mul(1000).saturating_add(start.saturating_mul(1000) / hz))
+}
+
+/// Wall-clock start (Unix milliseconds) of a [`Foreground::start`] value.
+#[cfg(target_os = "macos")]
+pub fn start_unix_ms(start: u64) -> Option<u64> {
+    Some(start / 1000)
+}
+
+/// No process probe on this platform.
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+pub fn start_unix_ms(_start: u64) -> Option<u64> {
+    None
+}
+
+#[cfg(target_os = "linux")]
+fn process_start(pid: u32) -> Option<u64> {
+    use std::io::Read;
+    let mut buf = String::new();
+    std::fs::File::open(format!("/proc/{pid}/stat")).ok()?.take(STAT_CAP as u64).read_to_string(&mut buf).ok()?;
+    parse_stat_starttime(&buf)
+}
+
+/// Start time of `pid` in microseconds since the epoch (`proc_pidinfo(PROC_PIDTBSDINFO)`).
+#[cfg(target_os = "macos")]
+fn process_start(pid: u32) -> Option<u64> {
+    let pid = libc::c_int::try_from(pid).ok()?;
+    // SAFETY: an all-zero `proc_bsdinfo` is a valid plain-data value.
+    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
+    // SAFETY: the pointer and size describe `info`; libproc writes at most `size` bytes.
+    let n = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, (&raw mut info).cast(), size) };
+    (n == size).then(|| info.pbi_start_tvsec.saturating_mul(1_000_000).saturating_add(info.pbi_start_tvusec))
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn process_start(_pid: u32) -> Option<u64> {
+    None
+}
+
 /// argv of a `KERN_PROCARGS2` buffer: `i32 argc`, the exec path, NUL padding, then `argc`
 /// NUL-terminated strings (the environment follows and is ignored). Returns at most
 /// [`MAX_ARGS`] arguments; `None` for a truncated or empty buffer.
@@ -72,22 +150,22 @@ pub fn parse_procargs2(buf: &[u8]) -> Option<Vec<String>> {
     let mut out = Vec::new();
     while out.len() < argc && cur < rest.len() {
         let end = rest[cur..].iter().position(|b| *b == 0).map_or(rest.len(), |p| cur + p);
-        out.push(String::from_utf8_lossy(&rest[cur..end]).to_string());
+        out.push(cap_arg(&String::from_utf8_lossy(&rest[cur..end])));
         cur = end + 1;
     }
     (!out.is_empty()).then_some(out)
 }
 
 #[cfg(target_os = "linux")]
-fn comm_and_args(pid: u32) -> Option<(String, Vec<String>)> {
+pub(crate) fn comm_and_args(pid: u32) -> Option<(String, Vec<String>)> {
     let comm = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?;
     let raw = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
-    let args = raw.split(|b| *b == 0).take(MAX_ARGS).map(|a| String::from_utf8_lossy(a).to_string()).collect();
+    let args = raw.split(|b| *b == 0).take(MAX_ARGS).map(|a| cap_arg(&String::from_utf8_lossy(a))).collect();
     Some((comm.trim().to_string(), args))
 }
 
 #[cfg(target_os = "macos")]
-fn comm_and_args(pid: u32) -> Option<(String, Vec<String>)> {
+pub(crate) fn comm_and_args(pid: u32) -> Option<(String, Vec<String>)> {
     let pid = libc::c_int::try_from(pid).ok()?;
     let mut name = [0u8; 256];
     // SAFETY: the pointer and length describe `name`; libproc writes at most that many bytes.
@@ -132,10 +210,11 @@ pub fn probe_foreground(pane: &CompositePane) -> Foreground {
         };
         let Some((comm, args)) = comm_and_args(pg) else { return Foreground::default() };
         let process = process_label(&comm, &args);
+        let (pid, start) = (Some(pg), process_start(pg));
         if pane.child_pid() == Some(pg) {
-            return Foreground { names: Vec::new(), process };
+            return Foreground { names: Vec::new(), process, pid, start, shell: true, args: Vec::new() };
         }
-        Foreground { names: names_from(&comm, &args), process }
+        Foreground { names: names_from(&comm, &args), process, pid, start, shell: false, args }
     }
     #[cfg(not(unix))]
     {
@@ -183,8 +262,13 @@ mod tests {
         let few = procargs(9, "/bin/sh", 0, &["sh"], &[]);
         assert_eq!(parse_procargs2(&few), Some(s(&["sh"])));
         // argc capped.
-        let many = procargs(100, "/bin/x", 0, &["a", "b", "c", "d", "e", "f"], &[]);
+        let list: Vec<String> = (0..40).map(|i| format!("a{i}")).collect();
+        let refs: Vec<&str> = list.iter().map(String::as_str).collect();
+        let many = procargs(100, "/bin/x", 0, &refs, &[]);
         assert_eq!(parse_procargs2(&many).unwrap().len(), MAX_ARGS);
+        // A huge argument is cut.
+        let big = "z".repeat(5000);
+        assert_eq!(parse_procargs2(&procargs(1, "/bin/x", 0, &[big.as_str()], &[])).unwrap()[0].len(), ARG_CAP);
         // Garbage: short, negative argc, zero argc, no path terminator, only padding.
         assert_eq!(parse_procargs2(&[1, 0]), None);
         assert_eq!(parse_procargs2(&(-5i32).to_ne_bytes()), None);
@@ -194,6 +278,24 @@ mod tests {
         assert_eq!(parse_procargs2(&nopath), None);
         assert_eq!(parse_procargs2(&procargs(1, "/bin/x", 5, &[], &[])), None);
         assert_eq!(parse_procargs2(&[]), None);
+    }
+
+    #[test]
+    fn stat_starttime_survives_hostile_comm() {
+        let tail = "S 1 1 1 0 -1 4194560 100 0 0 0 1 2 0 0 20 0 1 0 683873 1000 50 18446744073709551615";
+        assert_eq!(parse_stat_starttime(&format!("42 (claude) {tail}")), Some(683_873));
+        // A comm with spaces and `)` must not shift the fields.
+        assert_eq!(parse_stat_starttime(&format!("42 (a b) c) {tail}")), Some(683_873));
+        assert_eq!(parse_stat_starttime("42 (x) S 1 2"), None);
+        assert_eq!(parse_stat_starttime("garbage"), None);
+        assert_eq!(parse_stat_starttime(""), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn own_process_start_is_readable() {
+        assert!(process_start(std::process::id()).is_some_and(|s| s > 0));
+        assert_eq!(process_start(u32::MAX - 1), None);
     }
 
     #[cfg(target_os = "linux")]
