@@ -103,3 +103,69 @@ fn every_keyboard_window_is_an_overlay() {
     }
     assert!(Overlay::for_owner(KeyboardOwner::Pane).is_none());
 }
+
+/// GUI: a pane drawn at its own font scale (and a scaled panel) must not paint over any overlay.
+#[test]
+fn the_gui_renderer_paints_nothing_scaled_over_an_overlay() {
+    use crate::ui::renderer::{GuiFrameSurface, GuiWorkspaceRenderer};
+    use crate::ui::typography::PanelTarget;
+    use crate::wm::{WindowManager, rect_contains};
+    use ratatui::layout::Rect;
+
+    let screen = Rect::new(0, 0, 160, 48);
+    let (cw, ch) = (8u16, 16u16);
+    let run = |wm: &mut WindowManager, c: &str| {
+        let action = crate::colon_command::parse_colon_command(c).expect(c).unwrap();
+        wm.apply(action).unwrap();
+    };
+    let cases: [(&str, Overlay); 4] = [
+        ("session map", Overlay::SessionMap),
+        ("hud", Overlay::AgentsHud),
+        ("context menu", Overlay::ContextMenu),
+        ("rename", Overlay::RenameDialog),
+    ];
+    let mut failures = Vec::new();
+    for scaled_drawer in [false, true] {
+        for (name, overlay) in cases {
+            let mut wm = WindowManager::new_headless(screen.width, screen.height);
+            wm.set_gui_surface(true);
+            wm.resize_all(screen).unwrap();
+            wm.active_pane_mut().font_options_mut().scale_pct = Some(200);
+            for _ in 0..100 {
+                wm.active_pane_mut().process_pty_output(format!("{}\r\n", "x".repeat(150)).as_bytes());
+            }
+            if scaled_drawer {
+                wm.set_scale(PanelTarget::Drawer, 150);
+                wm.toggle_drawer();
+            }
+            match overlay {
+                Overlay::SessionMap => wm.open_session_map(),
+                Overlay::AgentsHud => run(&mut wm, ":agents hud"),
+                Overlay::ContextMenu => wm.open_context_menu_at(20, 10),
+                _ => wm.open_window_rename_dialog(None),
+            }
+            let rect = match overlay {
+                Overlay::RenameDialog => crate::ui::rename_dialog_ui::rename_dialog_rect(screen),
+                o => o.rect(&wm, screen).unwrap_or_else(|| panic!("{name} did not open")),
+            };
+            let mut surface = GuiFrameSurface::default();
+            GuiWorkspaceRenderer::new(cw, ch).render_workspace_with_cell_size(&wm, screen, cw, ch, &mut surface);
+            let base_pt = surface.font_size_pt;
+            assert!(surface.glyphs.iter().any(|g| g.font_size_pt > base_pt), "nothing scaled was drawn");
+            let over = surface
+                .glyphs
+                .iter()
+                .filter(|g| g.font_size_pt != base_pt)
+                .filter(|g| {
+                    let x = g.x_px + f32::from(g.cell_width_px) / 2.0;
+                    let y = g.y_px + f32::from(g.cell_height_px) / 2.0;
+                    rect_contains(rect, (x / f32::from(cw)) as u16, (y / f32::from(ch)) as u16)
+                })
+                .count();
+            if over > 0 {
+                failures.push(format!("{name} (scaled drawer {scaled_drawer}): {over} scaled glyphs on top"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

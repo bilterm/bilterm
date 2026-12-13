@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Unclaimed pointer events on an overlay, and the drag/release of a consumed press, are swallowed; wheel and pointer motion afterwards work normally, a pane selection released over an overlay still ends, and any drag or release that starts in the focused quick terminal stays in it.
   - While a window holds the keyboard, no key reaches the pane except F-keys and Alt chords (so pane-scoped Ctrl/Shift chords such as copy and paste are held too), paste follows the keyboard, and the quick terminal is not part of broadcast.
   - RPC/MCP `pane.send_keys` chords that a window keeps from the pane now return an error (`key not delivered: ...`) instead of `"status": "dispatched"`; chords before it stay delivered and the rest are not sent. `pane.send`, `pane.exec`, raw `bytes`/`hex` and web input address a pane directly and are unaffected.
+  - A restore chip, pane frame button or link banner hidden under an overlay (the quick terminal included) no longer acts on a click.
+  - Panels at their own font scale (GUI) are hit-tested where they are drawn.
+  - The GUI renderer takes the registry too, so a pane or panel at its own font scale no longer paints over the session map, HUD, which-key popup, menus or the rename dialog.
+  - Leader paste (`p`, `v`, `]`) is refused while a window holds the keyboard.
   - Tests: `input::containment_tests`, `wm::overlays::tests`, `tests/api_error_paths.rs`.
 
 ### Added (focus dimming)

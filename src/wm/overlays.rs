@@ -7,6 +7,8 @@
 
 use ratatui::layout::Rect;
 
+use crate::ui::typography::{PanelTarget, scaled_panel_real_rect};
+
 use super::keyboard_focus::KeyboardOwner;
 use super::{Modal, WindowManager};
 
@@ -31,9 +33,47 @@ overlay_registry! {
 }
 
 impl Overlay {
-    /// Where the overlay is drawn on `screen`; `None` while it is closed.
+    /// The panel whose own font scale (GUI only) sizes this overlay.
+    const fn panel_target(self) -> Option<PanelTarget> {
+        Some(match self {
+            Self::Drawer => PanelTarget::Drawer,
+            Self::McpConsole => PanelTarget::Mcp,
+            Self::AgentsWindow => PanelTarget::Agents,
+            Self::AgentsList => PanelTarget::AgentsList,
+            Self::SessionMap => PanelTarget::SessionMap,
+            Self::Clipboard => PanelTarget::Clipboard,
+            Self::TrafficMonitor => PanelTarget::Traffic,
+            _ => return None,
+        })
+    }
+
+    /// The screen cells the overlay occupies for the pointer; `None` while it is closed. A scaled
+    /// panel (GUI) is laid out in its own virtual grid and mapped back to real cells.
     pub fn rect(self, wm: &WindowManager, screen: Rect) -> Option<Rect> {
         let ws = wm.shell_layout(screen).workspace;
+        match self.panel_target().map(|t| (t, wm.scale_pct(t))) {
+            Some((target, scale)) if scale != 100 => self
+                .rect_in(wm, screen, wm.panel_virtual_area(ws, target))
+                .map(|r| scaled_panel_real_rect(ws, r, scale)),
+            _ => self.rect_in(wm, screen, ws),
+        }
+    }
+
+    /// The cells the overlay paints, for renderers that must not draw over it. Differs from
+    /// [`Self::rect`] for the rename dialog (which captures the whole screen) and for a scaled
+    /// session map (which the GUI does not draw).
+    pub fn drawn_rect(self, wm: &WindowManager, screen: Rect) -> Option<Rect> {
+        match self {
+            Self::RenameDialog => {
+                wm.rename_dialog_open().then(|| crate::ui::rename_dialog_ui::rename_dialog_rect(screen))
+            }
+            Self::SessionMap if wm.scale_pct(PanelTarget::SessionMap) != 100 => None,
+            _ => self.rect(wm, screen),
+        }
+    }
+
+    /// The overlay's rect with its panel laid out in `ws`.
+    fn rect_in(self, wm: &WindowManager, screen: Rect, ws: Rect) -> Option<Rect> {
         match self {
             Self::Drawer => wm.drawer_rect(ws),
             Self::DrawerPreview => wm.drawer_preview_rect(ws),
@@ -66,6 +106,13 @@ impl Overlay {
                 .and_then(|m| crate::ui::url_menu_ui::url_menu_layout(m, screen))
                 .map(|l| l.rect),
         }
+    }
+
+    /// Whether the GUI's scaled panels must leave this overlay's cells alone. Not the scaled
+    /// panels themselves (they are drawn in their own pass) nor the surfaces below the windows.
+    pub fn above_scaled_panels(self, wm: &WindowManager) -> bool {
+        !matches!(self, Self::Drawer | Self::DrawerPreview | Self::TrayStrip)
+            && self.panel_target().is_none_or(|t| self == Self::SessionMap && wm.scale_pct(t) == 100)
     }
 
     /// `true` when a pointer event on the overlay that no handler claimed is swallowed. The quick

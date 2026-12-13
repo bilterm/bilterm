@@ -652,7 +652,7 @@ pub(super) fn route_wm_mouse_event(
         .active_modal_rect(workspace_area)
         .is_some_and(|r| rect_contains(r, mouse.column, mouse.row))
         || (!matches!(mouse.kind, MouseEventKind::Drag(_) | MouseEventKind::Up(_))
-            && wm.mcp_console().panel_rect(workspace_area).is_some_and(|r| rect_contains(r, mouse.column, mouse.row)));
+            && crate::wm::overlays::Overlay::McpConsole.rect(wm, screen_area).is_some_and(|r| rect_contains(r, mouse.column, mouse.row)));
     if wm.menubar_state().is_none() && !under_top {
         if let Some(action) = super::overlay_capture::route_window_mouse(wm, mouse, workspace_area) {
             return Ok(action);
@@ -662,11 +662,13 @@ pub(super) fn route_wm_mouse_event(
         }
     }
 
-    if super::restore_mouse::handle_restore_chip_click(wm, mouse, workspace_area) {
+    // The chip, frame buttons and link banner are drawn on a pane: an overlay above hides them.
+    let pane_hidden = super::overlay_capture::pane_hidden_at(wm, mouse, screen_area);
+    if !pane_hidden && super::restore_mouse::handle_restore_chip_click(wm, mouse, workspace_area) {
         return Ok(AppAction::Handled);
     }
 
-    if matches!(mouse.kind, MouseEventKind::Down(MouseButton::Left)) && wm.is_framed() {
+    if !pane_hidden && matches!(mouse.kind, MouseEventKind::Down(MouseButton::Left)) && wm.is_framed() {
         let active = wm.active_pane_id();
         let hit = wm
             .compute_workspace_rects(workspace_area)
@@ -775,7 +777,9 @@ pub(super) fn route_wm_mouse_event(
         return Ok(action);
     }
 
-    if let Some(action) = super::link_mouse::handle_link_banner_click(wm, mouse, workspace_area) {
+    if !pane_hidden
+        && let Some(action) = super::link_mouse::handle_link_banner_click(wm, mouse, workspace_area)
+    {
         return Ok(action);
     }
 

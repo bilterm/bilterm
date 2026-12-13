@@ -50,6 +50,15 @@ pub(super) fn route_window_mouse(wm: &mut WindowManager, mouse: MouseEvent, ws: 
     Overlay::ALL.iter().rev().filter_map(|&o| window_handler(o)).find_map(|handle| handle(wm, mouse, ws))
 }
 
+/// `true` when any overlay, the quick terminal included, covers the pointer: whatever a pane
+/// draws there (restore chip, frame buttons, link banner) is hidden and must not act.
+pub(super) fn pane_hidden_at(wm: &WindowManager, mouse: MouseEvent, screen: Rect) -> bool {
+    Overlay::ALL
+        .iter()
+        .filter_map(|o| o.rect(wm, screen))
+        .any(|r| rect_contains(r, mouse.column, mouse.row))
+}
+
 fn on_overlay(wm: &WindowManager, mouse: MouseEvent, screen: Rect) -> bool {
     Overlay::ALL
         .iter()

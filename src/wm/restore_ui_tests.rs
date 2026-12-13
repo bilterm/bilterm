@@ -169,3 +169,23 @@ fn restore_chip_and_labels_render_in_the_workspace() {
     assert!(top.contains("#1 queued"), "{top}");
     insta::assert_snapshot!(top.split_whitespace().collect::<Vec<_>>().join(" "));
 }
+
+#[test]
+fn a_chip_under_the_quick_terminal_does_not_launch() {
+    use crate::wm::quick_terminal::{QuickOp, QuickPreset};
+    let (mut wm, a, b) = parked_pair();
+    let points = [(a, chip_col(&wm, a)), (b, chip_col(&wm, b))];
+    wm.apply(Action::QuickTerminal(QuickOp::Size(QuickPreset::Full))).unwrap();
+    let quick = wm.quick_terminal().overlay_rect(wm.shell_layout(AREA).workspace);
+    let mut covered = 0;
+    for (id, (col, row)) in points {
+        if !crate::wm::rect_contains(quick, col, row) {
+            continue;
+        }
+        covered += 1;
+        let ev = MouseEvent { kind: MouseEventKind::Down(MouseButton::Left), column: col, row, modifiers: KeyModifiers::NONE };
+        crate::input::handle_wm_mouse_event(&mut wm, ev, AREA).unwrap();
+        assert!(writes(&wm, id).is_empty(), "the hidden chip of pane {id} launched it");
+    }
+    assert!(covered > 0, "the quick terminal covers no chip: {quick:?}");
+}

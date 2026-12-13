@@ -9,7 +9,7 @@ use crate::action::Action;
 use crate::pane::{CompositePane, PaneId};
 use crate::wm::keyboard_focus::KeyboardOwner;
 use crate::wm::quick_terminal::{QuickOp, QuickPreset};
-use crate::wm::{WindowManager, rect_contains};
+use crate::wm::{Focus, WindowManager, rect_contains};
 
 const SCREEN: Rect = Rect { x: 0, y: 0, width: 160, height: 48 };
 
@@ -499,4 +499,112 @@ fn pane_chords_are_refused_and_alt_and_f_keys_pass_while_a_window_holds_the_keyb
         handle_wm_key_event(&mut wm, KeyEvent::new(KeyCode::Char(c), ctrl_shift)).unwrap();
     }
     assert_eq!(below_state(&wm, &ids), before);
+}
+
+/// Frame buttons and the link banner belong to the pane: an overlay covering them keeps the press.
+#[test]
+fn frame_buttons_and_the_link_banner_do_not_act_under_an_overlay() {
+    use crate::wm::split_tree::SplitDirection;
+    let (mut buttons, mut banners) = (0, 0);
+    // `None` is the which-key popup: it claims no press of its own.
+    let overlays = [Some(Overlay::Help), Some(Overlay::Palette), Some(Overlay::McpPinned), None];
+    for (banner, overlay) in [false, true].into_iter().flat_map(|b| overlays.map(|o| (b, o))) {
+        for target in 0..4 {
+            let mut wm = WindowManager::new_headless(SCREEN.width, SCREEN.height);
+            wm.config_mut().appearance.profile = Some(crate::ui::design::AppearanceProfile::Obsidian);
+            let first = wm.active_pane_id();
+            let second = wm.split_focused(SplitDirection::Vertical).unwrap();
+            wm.split_focused(SplitDirection::Horizontal).unwrap();
+            wm.focus_and_raise(first);
+            wm.split_focused(SplitDirection::Horizontal).unwrap();
+            wm.resize_all(SCREEN).unwrap();
+            wm.focus_and_raise(second);
+            let ws = wm.shell_layout(SCREEN).workspace;
+            let (id, outer) = wm.compute_workspace_rects(ws)[target];
+            let point = if banner {
+                // The banner sits on a pane that is not focused, so acting on it moves the focus.
+                if id == wm.active_pane_id() {
+                    continue;
+                }
+                let pane = wm.pane_mut(id).unwrap();
+                pane.set_link_banner(Some(crate::pane::LinkBanner { text: "lost".into(), interactive: true }));
+                let canvas = wm.pane(id).unwrap().canvas_rect(crate::wm::inset_window_frame(outer));
+                (canvas.x + canvas.width / 2, canvas.y + canvas.height - 1)
+            } else {
+                wm.focus_and_raise(id);
+                let close = crate::ui::pane_actions::buttons(outer).pop().unwrap();
+                assert_eq!(close.2, Action::ClosePane);
+                (close.0, outer.y)
+            };
+            let rect = match overlay {
+                Some(overlay) => open(&mut wm, overlay),
+                None => {
+                    handle_wm_key_event(&mut wm, KeyEvent::new(KeyCode::Char('b'), KeyModifiers::CONTROL)).unwrap();
+                    wm.pin_which_key();
+                    crate::ui::which_key_ui::which_key_rect(&wm, ws)
+                }
+            };
+            if !rect_contains(rect.unwrap(), point.0, point.1) {
+                continue;
+            }
+            if banner { banners += 1 } else { buttons += 1 }
+            let before = (wm.pane_count(), wm.z_stack().top());
+            mouse(&mut wm, MouseEventKind::Down(MouseButton::Left), point);
+            mouse(&mut wm, MouseEventKind::Up(MouseButton::Left), point);
+            assert_eq!((wm.pane_count(), wm.z_stack().top()), before, "banner={banner} under {overlay:?} pane {target}");
+        }
+    }
+    assert!(buttons > 0 && banners > 0, "no overlay covered a button ({buttons}) or banner ({banners})");
+}
+
+/// A GUI workspace with the clipboard window drawn at `scale` percent.
+fn scaled_clipboard(scale: u16) -> (WindowManager, Rect, Rect) {
+    use crate::ui::typography::{PanelTarget, scaled_panel_real_rect};
+    let mut wm = workspace(Below::RawChild);
+    wm.set_gui_surface(true);
+    wm.set_scale(PanelTarget::Clipboard, scale);
+    open(&mut wm, Overlay::Window(KeyboardOwner::Clipboard)).unwrap();
+    let ws = wm.shell_layout(SCREEN).workspace;
+    let unscaled = wm.clipboard_window_rect(ws).unwrap();
+    let virtual_rect = wm.clipboard_window_rect(wm.panel_virtual_area(ws, PanelTarget::Clipboard)).unwrap();
+    (wm, unscaled, scaled_panel_real_rect(ws, virtual_rect, scale))
+}
+
+#[test]
+fn a_scaled_panel_is_hit_tested_where_it_is_drawn() {
+    use crate::wm::overlays::Overlay as Registered;
+    for scale in [75, 150] {
+        let (wm, _, drawn) = scaled_clipboard(scale);
+        assert_eq!(Registered::Clipboard.rect(&wm, SCREEN), Some(drawn), "{scale}%");
+    }
+    // At 75 % the window shrinks: the pane cells it no longer covers take the pointer again.
+    let (mut wm, unscaled, drawn) = scaled_clipboard(75);
+    let ws = wm.shell_layout(SCREEN).workspace;
+    // The focused pane: a first press on any other is consumed by focusing it.
+    let focused = Focus::Pane(wm.active_pane_id());
+    let point = (unscaled.y..unscaled.bottom())
+        .flat_map(|r| (unscaled.x..unscaled.right()).map(move |c| (c, r)))
+        .find(|&(c, r)| {
+            !rect_contains(drawn, c, r)
+                && wm.hit_test_pane(c, r, ws).is_some_and(|(hit, _, inner)| hit == focused && rect_contains(inner, c, r))
+        })
+        .expect("a pane cell uncovered at 75 %");
+    mouse(&mut wm, MouseEventKind::Down(MouseButton::Left), point);
+    assert!(!wm.press_swallowed(), "press on the visible pane at {point:?} was swallowed");
+}
+
+#[test]
+fn leader_paste_is_refused_while_a_window_holds_the_keyboard() {
+    for key in ['p', 'v', ']'] {
+        let mut wm = workspace(Below::Prompt);
+        open(&mut wm, Overlay::Window(KeyboardOwner::CommandWindow)).unwrap();
+        wm.active_pane_mut().record_yank("SEEDED");
+        let ids = pane_ids(&wm);
+        let before = below_state(&wm, &ids);
+        handle_wm_key_event(&mut wm, KeyEvent::new(KeyCode::Char('b'), KeyModifiers::CONTROL)).unwrap();
+        assert!(wm.is_leader_pending());
+        handle_wm_key_event(&mut wm, KeyEvent::new(KeyCode::Char(key), KeyModifiers::NONE)).unwrap();
+        assert_eq!(below_state(&wm, &ids), before, "leader {key}");
+        assert!(wm.take_key_refused(), "leader {key} is reported as refused");
+    }
 }
