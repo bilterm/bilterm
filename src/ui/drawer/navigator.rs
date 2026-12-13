@@ -829,7 +829,7 @@ pub fn render_navigator_drawer(
         {
             style = style.fg(tokens.accent).add_modifier(Modifier::BOLD);
         }
-        let mark = RowMark::with_drop(row_idx, selected, hover, wm.drawer().drop_target_row());
+        let mark = RowMark::with_drop_state(row_idx, selected, hover, wm.drawer_drop_marks());
         if mark != RowMark::Plain {
             style = mark_style(style, palette, is_modern, mark);
             fill_rect(buf, Rect::new(inner.x, y, inner.width, height), style);
@@ -907,8 +907,8 @@ pub fn render_navigator_drawer(
         if let Some(c) = plus {
             write_clipped_line(buf, c.x, y, PLUS_COLS, "[+]", style);
         }
-        if let Some(chip) = wm.drawer_drop_chip(row_idx) {
-            let chip = format!("[{chip}]");
+        if let Some(hint) = wm.drawer_drop_hint(row_idx) {
+            let chip = format!("[{}{}]", if hint.ok { "" } else { "x " }, hint.text);
             let w = chip.width().min(usize::from(inner.width));
             let cx = inner.x + inner.width - w as u16;
             write_clipped_line(buf, cx, y, w as u16, &chip, style.add_modifier(Modifier::BOLD));

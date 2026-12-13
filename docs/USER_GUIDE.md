@@ -128,6 +128,10 @@ Every window title bar carries a drag handle at its left end, before the title: 
 
 While you drag, every valid drop zone is outlined (dashed or single lines; the zone under the pointer gets heavy lines, a reversed fill and a label). Zones: the centre of each other window (`SWAP #n`), its four edge bands (`SPLIT LEFT/RIGHT/TOP/BOTTOM`, with arrows), a drawer session row (`MOVE TO SESSION`), and the `FLOAT` tray in the bottom-right corner. The source window is marked `MOVING #n`. The bottom row always states what a release does, or `NO DROP HERE` when the pointer is over nothing valid. Nothing is rearranged until release; `Esc` cancels. Meaning is carried by line weight, glyphs and text, not colour alone.
 
+Dragging a window over a drawer row (or a window box in the SESSION MAP) shows where the release lands, live: the row under the pointer is inverse and labelled `Drop to move into <session>`, the bottom banner repeats it, and a target that cannot take the drop (the window's own session, the quick terminal) is struck through and says why (`Already in <session>`, `No drop here`). Leaving the rows, releasing or pressing `Esc` clears the marks.
+
+The move-window-to-session dialog (`:window move`, drawer menu) is sized to its content, centred and clamped to the terminal, with a drop shadow, the typed session highlighted in a list of existing sessions (`Up`/`Down` or click to pick; the list scrolls and is dropped before the frame is ever clipped), and `Enter`/`Esc` key hints.
+
 `:drag zones on|off` (config `[appearance] drag_zones`) toggles the outlines; the drop itself is `:window place` / RPC `window.place`.
 
 

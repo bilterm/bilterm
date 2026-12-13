@@ -65,7 +65,7 @@ impl Overlay {
     pub fn drawn_rect(self, wm: &WindowManager, screen: Rect) -> Option<Rect> {
         match self {
             Self::RenameDialog => {
-                wm.rename_dialog_open().then(|| crate::ui::rename_dialog_ui::rename_dialog_rect(screen))
+                wm.rename_dialog().map(|d| crate::ui::rename_dialog_ui::rename_dialog_rect(screen, d))
             }
             Self::SessionMap if wm.scale_pct(PanelTarget::SessionMap) != 100 => None,
             _ => self.rect(wm, screen),

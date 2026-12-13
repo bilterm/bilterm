@@ -11,6 +11,13 @@ use crate::wm::WindowManager;
 use crate::wm::drawer::{DrawerRow, DrawerRowKind, RowDrag, WorkspaceDrawer};
 use crate::wm::window_manage::{SessionManageOp, WindowManageOp};
 
+/// Feedback for the drawer row under a drag: what a release does, or why it does nothing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DropHint {
+    pub ok: bool,
+    pub text: String,
+}
+
 /// Why the quick terminal row cannot be dragged into another session.
 pub const QUICK_TERMINAL_REFUSAL: &str = "the quick terminal belongs to its session";
 
@@ -64,15 +71,45 @@ impl WindowManager {
         changed
     }
 
-    /// Chip text for the row under a window drag that would move the window into another session
-    /// (the drop indicator already marks the row; the chip says what the drop does).
-    pub fn drawer_drop_chip(&self, row: usize) -> Option<String> {
-        let d = self.drawer.row_drag.as_ref().filter(|d| d.active && d.target == Some(row))?;
-        match self.drawer_drop_action(&d.source, row)? {
-            Action::WindowManage(WindowManageOp::Move { target_session, .. }) => {
-                Some(format!("move to {target_session}"))
+    /// Source and drawer row under the pointer of the drag in progress (row drag, else window zone drag).
+    fn drawer_drag_point(&self) -> Option<(DrawerRowKind, usize)> {
+        if let Some(d) = self.drawer.row_drag.as_ref().filter(|d| d.active) {
+            return Some((d.source.clone(), d.target?));
+        }
+        let (pane, row) = self.window_drag_drawer_row()?;
+        Some((DrawerRowKind::Pane(pane), row))
+    }
+
+    /// What a release of `source` over drawer row `row` would do, as a label for the user.
+    pub(crate) fn drop_hint_for(&self, source: &DrawerRowKind, row: usize) -> Option<DropHint> {
+        let rows = self.drawer_rows();
+        let tsess = session_of_row(&rows, row)?;
+        let ssess = rows.iter().position(|r| r.kind == *source).and_then(|i| session_of_row(&rows, i));
+        Some(match self.drawer_drop_action(source, row) {
+            Some(Action::WindowManage(WindowManageOp::Move { target_session, .. })) => {
+                DropHint { ok: true, text: format!("Drop to move into {target_session}") }
             }
-            _ => None,
+            Some(_) => DropHint { ok: true, text: "Drop to reorder here".to_string() },
+            None if ssess.as_deref() == Some(tsess.as_str()) => {
+                DropHint { ok: false, text: format!("Already in {tsess}") }
+            }
+            None => DropHint { ok: false, text: "No drop here".to_string() },
+        })
+    }
+
+    /// Drop feedback for drawer row `row` while a drag is over it (`None` for every other row or no drag).
+    pub fn drawer_drop_hint(&self, row: usize) -> Option<DropHint> {
+        let (source, target) = self.drawer_drag_point()?;
+        (target == row).then(|| self.drop_hint_for(&source, row)).flatten()
+    }
+
+    /// `(valid_row, invalid_row)` the drag currently hovers, for the row highlight.
+    pub fn drawer_drop_marks(&self) -> (Option<usize>, Option<usize>) {
+        let Some((_, row)) = self.drawer_drag_point() else { return (None, None) };
+        match self.drawer_drop_hint(row) {
+            Some(h) if h.ok => (Some(row), None),
+            Some(_) => (None, Some(row)),
+            None => (None, None),
         }
     }
 

@@ -22,6 +22,7 @@ pub mod menu;
 pub mod preview;
 mod ops;
 mod drag;
+pub use drag::DropHint;
 pub(crate) mod navigator_detail;
 pub use navigator::{CommsIndicator, DrawerStyle, NavigatorLevel, NavigatorRowMeta};
 pub use nav::{DrawerNavOp, ENTER_DOUBLE_TAP_WINDOW};

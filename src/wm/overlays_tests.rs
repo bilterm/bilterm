@@ -145,7 +145,7 @@ fn the_gui_renderer_paints_nothing_scaled_over_an_overlay() {
                 _ => wm.open_window_rename_dialog(None),
             }
             let rect = match overlay {
-                Overlay::RenameDialog => crate::ui::rename_dialog_ui::rename_dialog_rect(screen),
+                Overlay::RenameDialog => crate::ui::rename_dialog_ui::rename_dialog_rect(screen, wm.rename_dialog().unwrap()),
                 o => o.rect(&wm, screen).unwrap_or_else(|| panic!("{name} did not open")),
             };
             let mut surface = GuiFrameSurface::default();

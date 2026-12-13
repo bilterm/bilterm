@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Drag-to-session feedback: the drawer row under a dragged window is inverse with a `Drop to move into <session>` label, invalid targets are struck through with the reason, and the SESSION MAP highlights only the session under the pointer; all clear on release or `Esc`.
+- Move-window dialog lists existing sessions (`Up`/`Down`/click to pick, scrolls). Typing filters the list (case-insensitive substring) and `Enter` acts on the highlighted match; an unmatched name is submitted as typed. The drawer `m` key opens this dialog directly instead of pre-filling `:window move`, and a window row of another session is refused with a hint instead of moving the active session's window of the same id.
+
+### Fixed
+- Move-window dialog: `:window move` from the palette, colon prompt or RPC no longer moves the active session's same-id window when a drawer row of another session is selected; typing the current session's exact name reports "already in session" instead of picking a longer match; a dialog left open across a session switch moves nothing.
+- The move-window-to-session dialog is no longer clipped or flat: it sizes to its content, stays inside the terminal at any size (list shrinks first, never the frame), always casts a drop shadow and shows key hints.
+
 ### Fixed
 - Input containment (`INPUT-C1`): an open overlay captures mouse, paste and keys, and nothing aimed at it reaches a pane drawn below. Root cause: pointer routing was a chain of per-window handlers that each hit-tested their own rect, so anything a handler did not claim (the part of Help, Palette, the menubar dropdown, the rename dialog, MCP and the side windows that no row or chip owned), and the drag/release after a press that closed an overlay, fell through to the panes; paste ignored overlays entirely (and the quick terminal pasted into the editor or browser under it); side windows that held the keyboard let unhandled keys, Ctrl chords and paste chords through to the pane; broadcast Enter in the quick terminal fanned out to every pane.
   - Everything drawn above the panes is listed once, in draw order, in the overlay registry (`src/wm/overlays.rs`). Pointer containment, window mouse dispatch (now top-most first where windows overlap) and the GUI's pane-pixel occlusion (which now also covers the session map, Mission Control HUD, tray strip, which-key popup, context and URL menus) read it; a new side window or modal does not compile, and a new renderer fails a test, until it joins.
