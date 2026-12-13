@@ -379,6 +379,7 @@ pub const PALETTE_CATALOG: &[(&str, &str, &str)] = &[
     (":find-flash", "—", "Briefly highlight the border of matching panes"),
     (":find-select", "—", "Mark all matching panes as selected; :find-select clear drops the marks"),
     (":find-prefill", "Ctrl+X & / Ctrl+Alt+D", "Put :find --text on the prompt to type the filters"),
+    (":alias ", "—", "Per-pane alias for @phrase (the strongest signal; saved with the layout): :alias build; :alias clear; :alias ci --pane 3"),
     (":sem resolve ", "—", "Semantic address: ranked, explainable panes for @phrase (typos, synonyms, spoken forms; reads titles, cwd, program names, never screen text): :sem resolve @build; :sem explain @claud shows why"),
     (":sem explain ", "—", "Like :sem resolve, plus the normalised tokens and the facts each hit matched on"),
     (":go ", "—", "Focus the best pane for @phrase (:go @build); an ambiguous phrase focuses the top hit and says so on the status line"),

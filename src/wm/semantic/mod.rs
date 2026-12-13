@@ -8,15 +8,20 @@
 //! [`phonetic`] (`SemKey`) -> [`distance`] (bounded Damerau-Levenshtein) -> [`rank`] (tiers, why,
 //! ambiguity policy).
 
+pub mod alias;
 pub mod collect;
 pub mod concepts;
+pub mod concepts_file;
 pub mod distance;
 pub mod exec;
 pub mod normalize;
 pub mod op;
 pub mod phonetic;
 pub mod rank;
+pub mod target;
 
+#[cfg(test)]
+mod alias_tests;
 #[cfg(test)]
 mod engine_tests;
 #[cfg(test)]
@@ -97,3 +102,5 @@ pub enum Outcome {
     /// Nothing matched (or the query had no meaningful tokens).
     None,
 }
+#[cfg(test)]
+mod named_agent_tests;

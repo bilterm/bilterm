@@ -97,6 +97,9 @@ pub struct SavedPaneState {
     /// shells and for files written by v1 builds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<SavedAgent>,
+    /// Semantic-addressing alias (`:alias`); absent in older files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alias: Option<String>,
 }
 
 pub use crate::pane::SavedAgent;
@@ -506,6 +509,7 @@ impl WindowManager {
             agent_name_auto,
             browser: Self::saved_browser(p),
             agent: p.saved_agent().cloned(),
+            alias: p.alias().map(str::to_string),
         };
         if saved.editor.is_none() && saved.browser.is_none() {
             saved.running_command = saved.effective_command();

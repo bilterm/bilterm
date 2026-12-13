@@ -81,8 +81,8 @@ impl WindowManager {
     /// Executes one session-find operation; never quits.
     pub fn session_find_apply(&mut self, op: SessionFindOp) -> bool {
         let result = match op {
-            SessionFindOp::Locate(q) => Ok(self.sf_locate(&q)),
-            SessionFindOp::Act { act, query } => self.sf_act(act, &query),
+            SessionFindOp::Locate(q) => self.sf_pane_target(*q).map(|q| self.sf_locate(&q)),
+            SessionFindOp::Act { act, query } => self.sf_pane_target(*query).and_then(|q| self.sf_act(act, &q)),
             SessionFindOp::Prefill => Ok(self.sf_prefill()),
             SessionFindOp::ClearSelection => {
                 self.session_find.selected.clear();
@@ -96,6 +96,14 @@ impl WindowManager {
         self.set_command_data(data.to_json_string());
         self.active_pane_mut().set_status_message(Some(msg));
         false
+    }
+
+    /// Resolves a `--pane @phrase` filter to a pane id; a refusal (ambiguous, no match) aborts.
+    fn sf_pane_target(&self, mut q: FindQuery) -> Result<FindQuery, String> {
+        if let Some(phrase) = q.pane_sem.take() {
+            q.pane = Some(self.resolve_target(&phrase, None)?);
+        }
+        Ok(q)
     }
 
     fn sf_locate(&mut self, q: &FindQuery) -> (String, JsonValue) {

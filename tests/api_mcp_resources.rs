@@ -156,6 +156,7 @@ fn tools_list_only_gains_find() {
             "bilterm_tmux",
             "bilterm_restore",
             "bilterm_sem_resolve",
+            "bilterm_sem_alias",
             "bilterm_session_find",
         ]
     );

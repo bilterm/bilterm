@@ -90,6 +90,7 @@ impl AutomationControlPlane {
                     "bilterm_find" => Some(Self::find_method_for_kind(&args).unwrap_or("")),
                     "bilterm_session_find" => Some(Self::session_find_method(&args).unwrap_or("")),
                     "bilterm_sem_resolve" => Some("sem.resolve"),
+                    "bilterm_sem_alias" => Some("sem.alias"),
                     "bilterm_agents_list" => Some(Self::agents_list_method(&args).unwrap_or("")),
                     "bilterm_agents_demo" => Some("agents.demo"),
                     "bilterm_session_map" => Some("session.map"),
@@ -586,14 +587,6 @@ impl AutomationControlPlane {
                 ],
             ),
             Self::mcp_tool_schema(
-                "bilterm_sem_resolve",
-                "Semantic addressing: resolve an @phrase (for example @build, @claude bilterm; typos, synonyms and spoken forms tolerated) to ranked panes with the reasons each matched. Deterministic; reads titles, session, cwd, program names and agent kind, never screen text. mode=go focuses the top hit (an ambiguous result still focuses it and says so).",
-                &[
-                    ("phrase", "string", "The phrase, with or without a leading @ (max 256 bytes)"),
-                    ("mode", "string", "resolve (default) | explain (adds tokens and facts) | go (focus the top hit)"),
-                ],
-            ),
-            Self::mcp_tool_schema(
                 "bilterm_session_find",
                 "Locate panes by OS identifying attributes (shell/foreground PID, process group, session id, pty path, cwd, process name/command, user, env marker, title, screen/scrollback text; all given filters must match) and optionally act on the matches. send skips read-only and password panes and is capped at 16 panes.",
                 &[
@@ -618,6 +611,10 @@ impl AutomationControlPlane {
                 ],
             ),
         ];
+        let mut tools = tools;
+        // semantic addressing tools sit just before `bilterm_session_find` (see `rpc_semantic`)
+        let at = tools.iter().position(|t| t.get("name").and_then(JsonValue::as_str) == Some("bilterm_session_find")).unwrap_or(tools.len());
+        tools.splice(at..at, Self::sem_mcp_tools());
         JsonValue::obj([("tools", JsonValue::Array(tools))])
     }
 
@@ -920,7 +917,7 @@ impl AutomationControlPlane {
         }
     }
 
-    fn mcp_tool_schema(name: &str, description: &str, props: &[(&str, &str, &str)]) -> JsonValue {
+    pub(super) fn mcp_tool_schema(name: &str, description: &str, props: &[(&str, &str, &str)]) -> JsonValue {
         let mut properties = BTreeMap::new();
         for (prop_name, prop_type, prop_desc) in props {
             properties.insert(

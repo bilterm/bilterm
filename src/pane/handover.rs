@@ -69,6 +69,9 @@ pub struct PaneBundle {
     /// Conversation identity of the agent in the pane (session id and where it came from).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<super::SavedAgent>,
+    /// Semantic-addressing alias (absent from older senders).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alias: Option<String>,
 }
 
 impl CompositePane {
@@ -114,6 +117,7 @@ impl CompositePane {
             mail_name: self.mail_name.clone(),
             running_command: self.resolve_running_command(),
             agent: self.saved_agent().cloned(),
+            alias: self.alias.clone(),
         }
     }
 
@@ -135,6 +139,7 @@ impl CompositePane {
         pane.mail_name = b.mail_name.clone();
         pane.prompt_mut().running_command = b.running_command.clone();
         pane.seed_saved_agent(b.agent.clone());
+        pane.alias = b.alias.clone();
         pane.vt.process(&b.replay);
         let _ = pane.vt.take_query_responses();
         pane.restore_persisted_history();

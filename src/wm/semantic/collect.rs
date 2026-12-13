@@ -28,13 +28,15 @@ pub struct RawFacts<'a> {
     /// Foreground program names (already program names, not command lines).
     pub foreground: &'a [String],
     pub profiles: &'a [String],
+    /// User alias (`:alias`), already validated; empty or absent when unset.
+    pub alias: Option<&'a str>,
 }
 
 fn clean(s: &str) -> String {
     sanitize_display(s, FIELD_CAP)
 }
 
-/// One target's facts. Alias and tags stay empty until S3.
+/// One target's facts. Tags stay empty (reserved).
 pub fn facts_from(raw: &RawFacts<'_>) -> Facts {
     let running = raw
         .running
@@ -82,7 +84,7 @@ pub fn facts_from(raw: &RawFacts<'_>) -> Facts {
     .unwrap_or_default();
     Facts {
         id: raw.id as u64,
-        alias: String::new(),
+        alias: raw.alias.map(clean).unwrap_or_default(),
         tags: Vec::new(),
         title: clean(title),
         session: clean(raw.session),
@@ -128,6 +130,7 @@ impl WindowManager {
                     running: running.as_deref(),
                     foreground: &fg.names,
                     profiles: &profiles,
+                    alias: pane.alias(),
                 }))
             })
             .collect();

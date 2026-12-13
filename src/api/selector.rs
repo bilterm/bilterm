@@ -106,17 +106,27 @@ impl AutomationControlPlane {
         selector: &str,
         exclude: Option<PaneId>,
     ) -> Result<PaneId, String> {
-        let sel = parse_selector(selector)?;
         if let Some(name) = selector.trim().strip_prefix('@') {
-            self.wm.sync_pane_names();
-            let mail = self.wm.agent_mail();
-            if let Some(id) = mail.pane_for_name(name).or_else(|| mail.pane_for_name(&name.to_ascii_lowercase()))
-                && Some(id) != exclude
-                && self.wm.pane(id).is_some()
-            {
-                return Ok(id);
+            let reserved = matches!(
+                name.to_ascii_lowercase().as_str(),
+                "idle" | "working" | "blocked" | "done" | "errored" | "error" | "focused" | "active"
+            );
+            if !reserved {
+                self.wm.sync_pane_names();
+                let mail = self.wm.agent_mail();
+                if let Some(id) = mail.pane_for_name(name).or_else(|| mail.pane_for_name(&name.to_ascii_lowercase()))
+                    && Some(id) != exclude
+                    && self.wm.pane(id).is_some()
+                {
+                    return Ok(id);
+                }
+                // Not a state word or an exact mailbox name: a semantic phrase. Only a unique,
+                // confident match is accepted; ambiguity and no-match are refused with candidates
+                // (a target is acted on, so it is never a guess).
+                return self.wm.resolve_target(selector, exclude);
             }
         }
+        let sel = parse_selector(selector)?;
         self.wm.update_agent_states(std::time::Instant::now());
         let statuses = self.wm.agent_statuses();
         let titles = |id: PaneId| self.wm.pane(id).map(|p| p.title().to_string()).unwrap_or_default();
@@ -133,6 +143,12 @@ impl AutomationControlPlane {
         }
         if let Some(sel) = params.get("selector").and_then(super::json::JsonValue::as_str) {
             return self.resolve_selector(sel, exclude);
+        }
+        // `pane_id` is a number, or an `@phrase` string through the same seam as `selector`.
+        if let Some(phrase) = params.get("pane_id").and_then(super::json::JsonValue::as_str)
+            && crate::wm::semantic::target::is_semantic_target(phrase)
+        {
+            return self.resolve_selector(phrase, exclude);
         }
         Ok(params
             .get("pane_id")

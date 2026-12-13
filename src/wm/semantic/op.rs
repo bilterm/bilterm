@@ -19,6 +19,9 @@ pub enum SemOp {
     Explain(String),
     /// Focus the top hit (`Unique`, or `Ambiguous` with a status-line note naming the choice).
     Go(String),
+    /// `:alias NAME|clear`: set or clear the alias of one pane (`pane` None = the active pane).
+    /// `name` None clears. Validated by `alias::validate_alias` before anything is stored.
+    Alias { name: Option<String>, pane: Option<usize> },
 }
 
 /// The phrase without its `@`: trimmed, one leading `@` removed, capped at [`MAX_QUERY_BYTES`].
@@ -49,6 +52,13 @@ impl SemOp {
             Self::Resolve(p) => format!(":sem resolve @{p}"),
             Self::Explain(p) => format!(":sem explain @{p}"),
             Self::Go(p) => format!(":go @{p}"),
+            Self::Alias { name, pane } => {
+                let n = name.as_deref().unwrap_or("clear");
+                match pane {
+                    Some(id) => format!(":alias {n} --pane {id}"),
+                    None => format!(":alias {n}"),
+                }
+            }
         }
     }
 }

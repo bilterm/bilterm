@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 pub const CONCEPTS_VERSION: u32 = 1;
 
 /// Limits for the user extension.
-const MAX_USER_LINES: usize = 256;
+pub const MAX_USER_LINES: usize = 256;
 const MAX_GROUP_TERMS: usize = 16;
 
 /// Built-in groups; terms are single lowercase tokens separated by `~`.
@@ -27,6 +27,29 @@ const BUILTIN: &[&str] = &[
     "docker~container~compose~podman",
     "monitor~top~htop~btop",
 ];
+
+/// Longest user term, in chars.
+const MAX_TERM_CHARS: usize = 48;
+
+/// One group line (comments already stripped) as terms, or why it is malformed.
+fn parse_group(line: &str) -> Result<Vec<String>, &'static str> {
+    let mut terms = Vec::new();
+    for t in line.split('~') {
+        let toks = split_tokens(t);
+        match toks.as_slice() {
+            [one] if one.chars().count() <= MAX_TERM_CHARS => terms.push(one.clone()),
+            [_] => return Err("term too long"),
+            _ => return Err("each term must be exactly one word"),
+        }
+    }
+    if terms.len() < 2 {
+        return Err("a group needs at least two terms");
+    }
+    if terms.len() > MAX_GROUP_TERMS {
+        return Err("too many terms in group");
+    }
+    Ok(terms)
+}
 
 /// Error from [`Concepts::with_user`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -74,6 +97,7 @@ impl Concepts {
 
     /// Built-in table extended with user groups. Format: one group per line, terms joined by `~`,
     /// `#` starts a comment, blank lines ignored. Each term must be a single token.
+    /// Strict: the first bad line is an error (see [`Concepts::with_user_lenient`]).
     pub fn with_user(text: &str) -> Result<Self, ConceptError> {
         let mut c = Self::builtin();
         let mut n = 0;
@@ -87,23 +111,33 @@ impl Concepts {
             if n > MAX_USER_LINES {
                 return Err(err("too many lines"));
             }
-            let mut terms = Vec::new();
-            for t in line.split('~') {
-                let toks = split_tokens(t);
-                match toks.as_slice() {
-                    [one] => terms.push(one.clone()),
-                    _ => return Err(err("each term must be exactly one word")),
-                }
-            }
-            if terms.len() < 2 {
-                return Err(err("a group needs at least two terms"));
-            }
-            if terms.len() > MAX_GROUP_TERMS {
-                return Err(err("too many terms in group"));
-            }
-            c.add_group(terms);
+            c.add_group(parse_group(line).map_err(err)?);
         }
         Ok(c)
+    }
+
+    /// Like [`Concepts::with_user`] but for a hand-edited file: a malformed line is skipped, never
+    /// fatal, and lines past [`MAX_USER_LINES`] are ignored. Returns the table and how many
+    /// non-blank lines were skipped.
+    pub fn with_user_lenient(text: &str) -> (Self, usize) {
+        let mut c = Self::builtin();
+        let (mut n, mut skipped) = (0, 0);
+        for raw in text.lines() {
+            let line = raw.split('#').next().unwrap_or("").trim();
+            if line.is_empty() {
+                continue;
+            }
+            n += 1;
+            if n > MAX_USER_LINES {
+                skipped += 1;
+                continue;
+            }
+            match parse_group(line) {
+                Ok(terms) => c.add_group(terms),
+                Err(_) => skipped += 1,
+            }
+        }
+        (c, skipped)
     }
 
     fn add_group(&mut self, terms: Vec<String>) {

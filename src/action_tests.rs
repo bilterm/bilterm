@@ -527,6 +527,8 @@ fn every_action_is_reachable_from_keymap_colon_or_rpc() {
         Action::Semantic(crate::wm::semantic::SemOp::Resolve("build".to_string())),
         Action::Semantic(crate::wm::semantic::SemOp::Explain("build".to_string())),
         Action::Semantic(crate::wm::semantic::SemOp::Go("build".to_string())),
+        Action::Semantic(crate::wm::semantic::SemOp::Alias { name: Some("build".to_string()), pane: None }),
+        Action::Semantic(crate::wm::semantic::SemOp::Alias { name: None, pane: Some(2) }),
         Action::FontZoomIn,
         Action::FontZoomOut,
         Action::FontZoomReset,

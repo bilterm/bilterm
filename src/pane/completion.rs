@@ -524,6 +524,7 @@ const COLON_COMMANDS: &[(&str, &[&str])] = &[
     (":find", &["next", "prev", "off", "agent", "session", "history"]),
     (":sem", &["resolve ", "explain "]),
     (":go", &[]),
+    (":alias", &[]),
     (":find-focus", &[]),
     (":find-send", &[]),
     (":find-beep", &[]),

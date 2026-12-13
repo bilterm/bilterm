@@ -16,6 +16,7 @@ pub mod fuzzy_history;
 pub mod highlight;
 mod image_paste;
 mod activity;
+mod alias;
 mod mail_name;
 #[cfg(unix)]
 pub mod handover;
@@ -111,6 +112,8 @@ pub struct CompositePane {
     title_locked: bool,
     /// Agent-mailbox name carried with the pane (`crate::wm::pane_names`).
     mail_name: Option<PaneMailName>,
+    /// User alias for semantic addressing (`:alias`); persisted with the layout.
+    alias: Option<String>,
     /// Agent and foreground program (`crate::wm::pane_activity`).
     activity: PaneActivity,
     /// Conversation identity of the agent in this pane, cached by the checkpoint probe.
@@ -222,6 +225,7 @@ impl CompositePane {
             title,
             title_locked: false,
             mail_name: None,
+            alias: None,
             activity: PaneActivity::default(),
             agent_ident: activity::AgentIdentSlot::default(),
             vt: VtParser::new(canvas_rows, canvas_cols, scrollback_lines),

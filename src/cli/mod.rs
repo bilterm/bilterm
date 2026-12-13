@@ -157,6 +157,7 @@ Usage:
   bilterm workspace new <NAME>
   bilterm workspace rename <NAME>
   bilterm editor open [PATH] | scratch [NAME] | save [--force] | saveas <PATH> [--force] | wrap [on|off] | find|findprev <TEXT> | undo | redo | goto <LINE> | revert | insert <TEXT> | text | status | close [--force]
+  bilterm sem alias <NAME|clear> [--pane SELECTOR]   (per-pane alias for @phrase)
   bilterm sem resolve|explain|go <PHRASE> [--json]   (semantic address, e.g. @build; reply is JSON; put -- before a phrase word that starts with --)
   bilterm repaint   (force a full repaint of the host screen; same as `bilterm ctl ui.repaint`)
   bilterm coords resolve <COORD>   (e.g. d0:w1:main:y2)

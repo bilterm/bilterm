@@ -148,6 +148,12 @@ The move-window-to-session dialog (`:window move`, drawer menu) is sized to its 
 
 Semantic addressing: `:sem resolve @build` ranks panes by meaning (typos, synonyms and spoken forms such as `@claud` work), `:sem explain @x` shows why, `:go @x` focuses the best match (an ambiguous phrase focuses the top hit and the status line says so). Also `bilterm sem resolve|explain|go PHRASE`, RPC `sem.resolve`, MCP `bilterm_sem_resolve`.
 
+Aliases: `:alias build` names the active pane (`:alias ci --pane 3` names pane 3, `:alias clear` removes it); an alias beats every other match for `@build`. Letters, digits, `-` and `_`, up to 64. Aliases are saved with the layout and come back after a restore. Also `bilterm sem alias NAME|clear [--pane SELECTOR]`, RPC `sem.alias`, MCP `bilterm_sem_alias`.
+
+Targets: wherever a pane is chosen (`bilterm pane send @build "..."`, `:find-send --pane @build --send ...`, RPC `selector`), `@phrase` works, but an action never guesses: if the phrase matches several panes or none, it is refused and the candidates are listed. Give one pane an alias to settle it.
+
+Your own words: put synonym groups in `~/.config/bilterm/semantic/concepts.txt` (or under `$XDG_CONFIG_HOME/bilterm/`), one per line, for example `deploy~ship~release`. Lines starting with `#` are comments; bad lines are skipped. The file is re-read when it changes. It must be yours and not writable by others (`chmod 600`).
+
 Actions: `:find-focus`, `:find-send <text>` (obeys the `pane.send` gates and a size cap), `:find-beep`, `:find-flash`, `:find-select`. Also `bilterm find`, RPC `find.*`, MCP `bilterm_session_find`. Platform support: Linux reads `/proc` (full), macOS uses `ps`/`lsof` (not yet verified on a Mac), Windows and others fall back to the attributes bilterm already tracks, and results say which probe ran (`platform`).
 
 ## Editor and scratchpad (`:edit`, `:scratch`, `Ctrl+X _`)

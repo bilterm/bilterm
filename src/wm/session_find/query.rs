@@ -22,6 +22,9 @@ pub struct FindQuery {
     pub sid: Option<u32>,
     /// Pane id.
     pub pane: Option<usize>,
+    /// `--pane @phrase`: a semantic target, resolved to `pane` (unique match only) before the
+    /// search runs; ambiguity or no match refuses the whole command.
+    pub pane_sem: Option<String>,
     pub limit: Option<usize>,
     /// Controlling tty / pty path: `/dev/pts/3`, `pts/3` or just `3`.
     pub pty: Option<String>,
@@ -67,7 +70,14 @@ impl FindQuery {
             "pid" => self.pid = Some(num(flag, v)?),
             "pgid" => self.pgid = Some(num(flag, v)?),
             "sid" => self.sid = Some(num(flag, v)?),
-            "pane" => self.pane = Some(num(flag, v)?),
+            "pane" if crate::wm::semantic::target::is_semantic_target(v) => {
+                self.pane = None;
+                self.pane_sem = Some(cap(v));
+            }
+            "pane" => {
+                self.pane_sem = None;
+                self.pane = Some(num(flag, v)?);
+            }
             "limit" => self.limit = Some(num::<usize>(flag, v)?.clamp(1, LIMIT_MAX)),
             "pty" | "tty" => self.pty = Some(cap(v)),
             "cwd" => self.cwd = Some(cap(v)),
@@ -99,7 +109,7 @@ impl FindQuery {
         n("pid", self.pid.map(|v| v.to_string()));
         n("pgid", self.pgid.map(|v| v.to_string()));
         n("sid", self.sid.map(|v| v.to_string()));
-        n("pane", self.pane.map(|v| v.to_string()));
+        n("pane", self.pane.map(|v| v.to_string()).or_else(|| self.pane_sem.clone()));
         n("pty", self.pty.clone());
         n("cwd", self.cwd.clone());
         n("cmd", self.cmd.clone());

@@ -1,6 +1,6 @@
 # Semantic addressing (`@name`)
 
-Status: S1 (engine) and S2 (surfaces: `:sem`, `:go`, `bilterm sem`, `sem.resolve`, MCP) implemented on `feat/semantic-s2`; S3+ not started. Branch `docs/semantic-addressing`.
+Status: S1 (engine), S2 (surfaces) and S3 (aliases, user concepts file, `@phrase` targets via `resolve_target`) implemented on `feat/semantic-s3`; S4+ not started. Branch `docs/semantic-addressing`.
 
 ## Problem
 
@@ -104,5 +104,5 @@ table first; the table format allows other languages later.
 - Scoring (review #5): tier dominates coverage, so one exact token can beat a full phrase matched at a lower tier. Left as is for now; revisit with per-token tier weights.
 
 - Which LLM provider should S4 use (the voice/STT config pattern exists in `src/stt/config.rs`)?
-- Should aliases be per session, per layout profile, or global?
+- Aliases (decided in S3): stored on the pane and saved in the session/layout file, so they are per session and travel with the window; there is no global alias store. Revisit if a cross-session alias is wanted.
 - Should spoken input (STT) feed `@` directly? The phonetic key is built for it.

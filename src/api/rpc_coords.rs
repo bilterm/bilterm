@@ -34,6 +34,7 @@ impl AutomationControlPlane {
     /// `coords.format` `{pane_id?, style?}` -> `{text, path}` (style defaults to compact).
     pub(super) fn rpc_coords_format(&mut self, params: &JsonValue) -> Result<JsonValue, String> {
         let id: PaneId = match params.get("pane_id") {
+            Some(JsonValue::String(s)) if crate::wm::semantic::target::is_semantic_target(s) => self.target_pane(params)? as PaneId,
             Some(v) => v.as_usize().ok_or_else(|| "invalid 'pane_id' parameter".to_string())? as PaneId,
             None => self.wm.active_pane_id(),
         };

@@ -533,6 +533,7 @@ impl WindowManager {
                 if let Some(n) = &sp.agent_name {
                     live.set_mail_name(Some(crate::pane::PaneMailName { name: n.clone(), auto: sp.agent_name_auto }));
                 }
+                live.set_alias(sp.alias.clone().filter(|a| crate::secure_fs::validate_safe_name(a).is_ok()));
                 new_panes.insert(sp.id, live);
                 continue;
             }
@@ -650,6 +651,8 @@ impl WindowManager {
             pane.set_mail_name(
                 sp.agent_name.clone().map(|name| crate::pane::PaneMailName { name, auto: sp.agent_name_auto }),
             );
+            // a hand-edited session file must not smuggle an invalid alias in
+            pane.set_alias(sp.alias.clone().filter(|a| crate::secure_fs::validate_safe_name(a).is_ok()));
             new_panes.insert(sp.id, pane);
         }
 

@@ -3,7 +3,7 @@
 
 use super::normalize::query_tokens;
 use super::op::SemOp;
-use super::{CONCEPTS_VERSION, Concepts, Facts, Hit, Outcome, Tier, resolve};
+use super::{CONCEPTS_VERSION, Facts, Hit, Outcome, Tier, resolve};
 use crate::api::JsonValue;
 use crate::vt::sanitize_display;
 use crate::wm::WindowManager;
@@ -121,13 +121,19 @@ impl WindowManager {
 
     /// Executes one semantic-addressing op; never quits.
     pub fn semantic_apply(&mut self, op: SemOp) -> bool {
+        let op = match op {
+            SemOp::Alias { name, pane } => return self.alias_apply(name, pane),
+            other => other,
+        };
         let (mode, phrase) = match &op {
             SemOp::Resolve(p) => ("resolve", p.as_str()),
             SemOp::Explain(p) => ("explain", p.as_str()),
             SemOp::Go(p) => ("go", p.as_str()),
+            SemOp::Alias { .. } => return false,
         };
         let facts = self.semantic_facts();
-        let outcome = resolve(&facts, phrase, Concepts::builtin_ref());
+        let concepts = super::concepts_file::current();
+        let outcome = resolve(&facts, phrase, &concepts);
         let mut json = self.sem_json(mode, phrase, &facts, &outcome);
         let top = outcome_hits(&outcome)
             .first()

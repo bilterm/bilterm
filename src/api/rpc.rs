@@ -51,6 +51,7 @@ pub const RPC_METHODS: &[&str] = &[
     "find.flash",
     "find.select",
     "sem.resolve",
+    "sem.alias",
     "canvas.command",
     "canvas.status",
     "session.save",
