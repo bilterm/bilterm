@@ -194,9 +194,9 @@ Each ends with `scripts/verify.sh` passing.
 
 L1 has no user surface, so links cannot be created before L2 and L3 are in.
 
-## 9. Open questions
+## 9. Decisions (owner, 2026-12-12: all proposed answers accepted)
 
-| # | Question | Proposed answer |
+| # | Question | Decision |
 |---|---|---|
 | 1 | Close in the home while links are live: destroy, or re-home? | Confirm, then destroy everywhere (as `tmux kill-window`); the prompt offers "move to A instead". `--force` and scripts skip it. |
 | 2 | Delete home: re-home, or refuse? | Re-home (section 3.1); no program dies because another session was deleted. |
