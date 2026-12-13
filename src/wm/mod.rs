@@ -77,6 +77,7 @@ pub mod find_cmd;
 pub mod journal;
 pub mod host_journal;
 pub mod keyboard_focus;
+pub mod overlays;
 pub mod session_find;
 pub mod key_mode;
 pub mod which_key_state;
@@ -246,6 +247,7 @@ pub struct WindowManager {
     layout_mode: WorkspaceLayoutMode,
     zoomed_pane: Option<PaneId>,
     quick_terminal: QuickTerminal,
+    input_capture: overlays::InputCapture,
     config: BiltermConfig,
     /// Active exclusive modal overlay (`Help`, `Inspector`, `Palette`, `Menubar`, or `None`).
     modal: Modal,
@@ -439,6 +441,7 @@ impl WindowManager {
             layout_mode: WorkspaceLayoutMode::Tiled,
             zoomed_pane: None,
             quick_terminal,
+            input_capture: Default::default(),
             config: {
                 let mut cfg = BiltermConfig::default();
                 if headless_mode {

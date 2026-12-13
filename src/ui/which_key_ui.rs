@@ -383,6 +383,14 @@ pub fn panel_title(wm: &WindowManager) -> String {
     }
 }
 
+/// Where [`render_which_key`] draws in `area`; `None` while the popup is not shown.
+pub fn which_key_rect(wm: &WindowManager, area: Rect) -> Option<Rect> {
+    if !wm.which_key_visible() {
+        return None;
+    }
+    panel_layout(area, &rows_for_wm(wm)).map(|(rect, ..)| rect)
+}
+
 /// Draws the popup when the workspace key mode wants it (delay elapsed or pinned).
 pub(super) fn render_which_key(
     wm: &WindowManager,

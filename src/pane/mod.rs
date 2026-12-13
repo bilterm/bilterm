@@ -158,8 +158,6 @@ pub struct CompositePane {
     last_pty_write: Vec<u8>,
     /// Count of PTY output batches fed to the VT (restore readiness probe).
     output_seq: u64,
-    /// GUARD-03: a focus-only click was consumed; its Drag/Up tail must not reach the child.
-    focus_click_pending: bool,
     last_canvas_size: (u16, u16),
     /// Number of canvas resizes applied to the VT/PTY (SIGWINCH sources); read by Phase 70 no-resize tests.
     resize_events: u64,
@@ -250,7 +248,6 @@ impl CompositePane {
             last_osc52_sequence: None,
             last_pty_write: Vec::new(),
             output_seq: 0,
-            focus_click_pending: false,
             last_canvas_size: (canvas_rows, canvas_cols),
             resize_events: 0,
             exited: false,
@@ -969,16 +966,6 @@ impl CompositePane {
                 MAX_PENDING_CLIPBOARD_RECORDS,
             );
         }
-    }
-
-    /// Marks (or clears) a consumed focus-only click whose Drag/Up tail must be swallowed.
-    pub fn set_focus_click_pending(&mut self, pending: bool) {
-        self.focus_click_pending = pending;
-    }
-
-    /// Whether a consumed focus-only click is still awaiting its button release.
-    pub fn focus_click_pending(&self) -> bool {
-        self.focus_click_pending
     }
 
     /// Returns the most recent byte payload passed to [`Self::write_to_pty`].

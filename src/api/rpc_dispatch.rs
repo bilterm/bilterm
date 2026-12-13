@@ -215,12 +215,22 @@ impl AutomationControlPlane {
                 let target = self.wm.active_pane_id();
                 let redact = self.wm.pane_mut(target).is_some_and(|p| p.is_password_prompt());
                 self.wm.set_api_origin(true);
+                let _ = self.wm.take_key_refused();
                 let sent = (|| {
-                    for chord in &chords {
+                    for (sent, chord) in chords.iter().enumerate() {
                         let key_ev = parse_key_chord_str(chord)
                             .ok_or_else(|| format!("unrecognized key chord: {chord}"))?;
                         handle_wm_key_event(&mut self.wm, key_ev)
                             .map_err(|e| format!("key dispatch error: {e}"))?;
+                        // A window holding the keyboard drops pane input: stop, never report it sent.
+                        if self.wm.take_key_refused() {
+                            return Err(format!(
+                                "key not delivered: the {} window holds the keyboard ({sent} of {} chords sent); \
+                                 use `:focus pane` first, or pane.send to address the pane",
+                                self.wm.keyboard_owner().name(),
+                                chords.len()
+                            ));
+                        }
                     }
                     Ok::<(), String>(())
                 })();
