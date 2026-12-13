@@ -4,11 +4,14 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 
-use crate::ui::chrome::{render_borland_frame_styled, render_drop_shadow_styled};
+use crate::ui::theme::ThemePalette;
+
+use crate::ui::chrome::{ShadowStyle, render_borland_frame_styled, render_drop_shadow_styled};
 use crate::ui::occlusion::occlude_rect;
 use crate::ui::visual_style::{
     apply_frosted_glass_surface, polish_glass_panel_rect, render_liquid_ambient_halo,
 };
+use crate::wm::rename_dialog::RenameDialogState;
 use crate::wm::{inset_window_frame, rect_contains, WindowManager};
 
 /// Hit-test target inside the interactive Rename / Move dialog.
@@ -24,20 +27,48 @@ pub enum RenameDialogHit {
     CancelButton,
     /// `[ Ctrl+U: Clear ]` button.
     ClearButton,
+    /// Session choice row (index relative to the first visible row).
+    Choice(usize),
 }
 
-/// Computes the centered bounding [`Rect`] of the Rename / Move popup dialog within `area`.
-pub fn rename_dialog_rect(area: Rect) -> Rect {
-    let w = 56.min(area.width.saturating_sub(2)).max(1);
-    let h = 8.min(area.height.saturating_sub(2)).max(1);
-    let x = area.x + area.width.saturating_sub(w) / 2;
-    let y = area.y + area.height.saturating_sub(h) / 2;
+const MIN_W: u16 = 56;
+const BASE_H: u16 = 8;
+/// Most session choices shown at once; more scroll.
+const MAX_LIST: usize = 6;
+
+/// Computes the bounding [`Rect`] of the Rename / Move popup dialog within `area`: sized to its content
+/// (title, subtitle, session choices), centred, and clamped so the box plus its drop shadow (2 columns
+/// right, 1 row below) stays inside `area` whenever the terminal allows it.
+pub fn rename_dialog_rect(area: Rect, d: &RenameDialogState) -> Rect {
+    let chars = |s: &str| u16::try_from(s.chars().count()).unwrap_or(u16::MAX);
+    let want_w = chars(&d.title).saturating_add(10).max(chars(&d.subtitle).saturating_add(4)).clamp(MIN_W, 80);
+    let w = want_w.min(area.width.saturating_sub(2)).max(1);
+    let list_n = d.choices.len().min(MAX_LIST) as u16;
+    let want_h = BASE_H + if list_n > 0 { 1 + list_n } else { 0 };
+    let h = want_h.min(area.height.saturating_sub(1)).max(1);
+    let slack = area.width.saturating_sub(w);
+    let x = area.x + (slack / 2).min(slack.saturating_sub(2));
+    let slack_y = area.height.saturating_sub(h);
+    let y = area.y + (slack_y / 2).min(slack_y.saturating_sub(1));
     Rect::new(x, y, w, h)
+}
+
+/// Number of session-choice rows visible inside a dialog of this height.
+pub fn choice_rows(dialog_rect: Rect) -> usize {
+    usize::from(dialog_rect.height.saturating_sub(BASE_H + 1)).min(MAX_LIST)
+}
+
+/// First visible choice so the selected one (if any) stays in view.
+pub fn choice_window_start(selected: Option<usize>, total: usize, rows: usize) -> usize {
+    if rows == 0 || total <= rows {
+        return 0;
+    }
+    (selected.unwrap_or(0) + 1).saturating_sub(rows).min(total - rows)
 }
 
 /// Returns the `(save_rect, cancel_rect, clear_rect)` button rectangles inside `dialog_rect`.
 pub fn rename_dialog_button_rects(dialog_rect: Rect) -> (Rect, Rect, Rect) {
-    let btn_y = (dialog_rect.y + 6).min(dialog_rect.bottom().saturating_sub(2));
+    let btn_y = dialog_rect.bottom().saturating_sub(2).max(dialog_rect.y);
     let save_rect = Rect::new(dialog_rect.x + 2, btn_y, 15, 1);
     let cancel_rect = Rect::new(dialog_rect.x + 19, btn_y, 15, 1);
     let clear_rect = Rect::new(dialog_rect.x + 36, btn_y, 17, 1);
@@ -52,22 +83,41 @@ pub fn hit_test_rename_dialog(dialog_rect: Rect, col: u16, row: u16) -> Option<R
     if row == dialog_rect.y && col >= dialog_rect.right().saturating_sub(6) {
         return Some(RenameDialogHit::Close);
     }
-    let (save_r, cancel_r, clear_r) = rename_dialog_button_rects(dialog_rect);
-    if rect_contains(save_r, col, row) {
-        return Some(RenameDialogHit::SaveButton);
+    if dialog_rect.height >= 6 {
+        let (save_r, cancel_r, clear_r) = rename_dialog_button_rects(dialog_rect);
+        for (r, hit) in [
+            (save_r, RenameDialogHit::SaveButton),
+            (cancel_r, RenameDialogHit::CancelButton),
+            (clear_r, RenameDialogHit::ClearButton),
+        ] {
+            if r.right() <= dialog_rect.right().saturating_sub(1) && rect_contains(r, col, row) {
+                return Some(hit);
+            }
+        }
     }
-    if rect_contains(cancel_r, col, row) {
-        return Some(RenameDialogHit::CancelButton);
-    }
-    if rect_contains(clear_r, col, row) {
-        return Some(RenameDialogHit::ClearButton);
-    }
-    if row >= dialog_rect.y + 2 && row <= dialog_rect.y + 4 {
+    let input_rows = if dialog_rect.height >= BASE_H { 3 } else { 1 };
+    if row >= dialog_rect.y + 2 && row < dialog_rect.y + 2 + input_rows {
         let text_start = dialog_rect.x + 4;
         let offset = usize::from(col.saturating_sub(text_start));
         return Some(RenameDialogHit::InputField(offset));
     }
+    let first = dialog_rect.y + 6;
+    if row >= first && usize::from(row - first) < choice_rows(dialog_rect) {
+        return Some(RenameDialogHit::Choice(usize::from(row - first)));
+    }
     None
+}
+
+fn truncate_ellipsis(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_string();
+    }
+    let keep = max.saturating_sub(1);
+    let mut t: String = text.chars().take(keep).collect();
+    if max > 0 {
+        t.push('…');
+    }
+    t
 }
 
 fn put_str_clipped(buf: &mut Buffer, x: u16, y: u16, max_w: u16, text: &str, style: Style) {
@@ -99,21 +149,31 @@ pub fn render_rename_dialog(wm: &WindowManager, area: Rect, buf: &mut Buffer) {
     let cfg = wm.config();
     let palette = cfg.palette();
     let glyphs = cfg.glyph_set();
-    let rect = rename_dialog_rect(area);
+    let bounds = area.intersection(buf.area);
+    let rect = rename_dialog_rect(bounds, dialog).intersection(bounds);
+    if rect.width < 4 || rect.height < 3 {
+        return;
+    }
 
     if cfg.liquid_glass {
         render_liquid_ambient_halo(buf, rect, area, &palette);
-    } else if cfg.drop_shadows {
-        render_drop_shadow_styled(buf, rect, area, cfg.shadow_style, &palette);
     }
+    // The dialog is modal: always cast a shadow (theme-tinted unless the user picked a style).
+    let shadow = if cfg.drop_shadows && cfg.shadow_style != ShadowStyle::None {
+        cfg.shadow_style
+    } else {
+        ShadowStyle::ThemeTinted
+    };
+    render_drop_shadow_styled(buf, rect, bounds, shadow, &palette);
     occlude_rect(buf, rect);
     if cfg.is_glass() {
         apply_frosted_glass_surface(buf, rect, palette.window_frame_bg, &palette);
     }
 
+    let title = truncate_ellipsis(&dialog.title, usize::from(rect.width.saturating_sub(10)));
     render_borland_frame_styled(
         rect,
-        &dialog.title,
+        &title,
         true,
         cfg.window_outline,
         &palette,
@@ -159,12 +219,16 @@ pub fn render_rename_dialog(wm: &WindowManager, area: Rect, buf: &mut Buffer) {
         inner.x + 1,
         rect.y + 1,
         inner.width.saturating_sub(2),
-        &dialog.subtitle,
+        &truncate_ellipsis(&dialog.subtitle, usize::from(inner.width.saturating_sub(2))),
         sub_style,
     );
 
     // Rows 2..=4: 3-row boxed editable input field
-    if rect.height >= 6 && inner.width >= 6 {
+    let boxed = rect.height >= BASE_H;
+    if rect.height >= 4 && inner.width >= 6 && !boxed {
+        compact_input(buf, rect, dialog, &palette);
+    }
+    if boxed && inner.width >= 6 {
         let box_x = rect.x + 2;
         let box_w = rect.width.saturating_sub(4);
         let border_style = Style::default()
@@ -266,6 +330,7 @@ pub fn render_rename_dialog(wm: &WindowManager, area: Rect, buf: &mut Buffer) {
     }
 
     // Row 6: Action buttons
+    render_choices(buf, rect, dialog, &palette);
     let (save_r, cancel_r, clear_r) = rename_dialog_button_rects(rect);
     let save_style = Style::default()
         .fg(Color::Black)
@@ -276,8 +341,11 @@ pub fn render_rename_dialog(wm: &WindowManager, area: Rect, buf: &mut Buffer) {
         .bg(palette.oia_bg)
         .add_modifier(Modifier::BOLD);
 
-    put_str_clipped(buf, save_r.x, save_r.y, save_r.width, "[ Enter: Save ]", save_style);
-    if cancel_r.right() <= rect.right().saturating_sub(1) {
+    if rect.height >= 6 {
+        let room = rect.right().saturating_sub(1).saturating_sub(save_r.x);
+        put_str_clipped(buf, save_r.x, save_r.y, save_r.width.min(room), "[ Enter: Save ]", save_style);
+    }
+    if rect.height >= 6 && cancel_r.right() <= rect.right().saturating_sub(1) {
         put_str_clipped(
             buf,
             cancel_r.x,
@@ -287,7 +355,7 @@ pub fn render_rename_dialog(wm: &WindowManager, area: Rect, buf: &mut Buffer) {
             btn_style,
         );
     }
-    if clear_r.right() <= rect.right().saturating_sub(1) {
+    if rect.height >= 6 && clear_r.right() <= rect.right().saturating_sub(1) {
         put_str_clipped(
             buf,
             clear_r.x,
@@ -298,7 +366,76 @@ pub fn render_rename_dialog(wm: &WindowManager, area: Rect, buf: &mut Buffer) {
         );
     }
 
+    if !dialog.choices.is_empty() && rect.width >= 40 {
+        let hint = " Up/Down: pick session ";
+        let st = Style::default().fg(palette.title_fg).bg(palette.window_frame_bg);
+        put_str_clipped(buf, rect.x + 3, rect.bottom() - 1, rect.width.saturating_sub(6), hint, st);
+    }
+
     if cfg.is_glass() {
         polish_glass_panel_rect(buf, rect, palette.window_frame_bg, &palette, true);
     }
 }
+
+/// Single-row input field used when the terminal is too short for the boxed field.
+fn compact_input(buf: &mut Buffer, rect: Rect, dialog: &RenameDialogState, palette: &ThemePalette) {
+    let y = rect.y + 2;
+    let x = rect.x + 2;
+    let w = rect.width.saturating_sub(4);
+    let style = Style::default().fg(Color::White).bg(Color::Rgb(16, 24, 40)).add_modifier(Modifier::BOLD);
+    for cx in x..x + w {
+        if let Some(c) = buf.cell_mut((cx, y)) {
+            c.set_symbol(" ");
+            c.set_style(style);
+        }
+    }
+    let shown = truncate_ellipsis(&dialog.current_input, usize::from(w.saturating_sub(2)));
+    put_str_clipped(buf, x + 1, y, w.saturating_sub(2), &format!("{shown}█"), style.fg(palette.active_border_fg));
+}
+
+/// Session choices: header plus a scrolling window of rows, the typed one highlighted.
+fn render_choices(buf: &mut Buffer, rect: Rect, dialog: &RenameDialogState, palette: &ThemePalette) {
+    let rows = choice_rows(rect);
+    if rows == 0 || dialog.choices.is_empty() {
+        return;
+    }
+    let inner_w = rect.width.saturating_sub(4);
+    let header = format!("Sessions ({}):", dialog.choices.len());
+    let head_style = Style::default().fg(palette.title_fg).bg(palette.window_frame_bg).add_modifier(Modifier::BOLD);
+    put_str_clipped(buf, rect.x + 2, rect.y + 5, inner_w, &header, head_style);
+    let sel = dialog.choice_index();
+    let start = choice_window_start(sel, dialog.choices.len(), rows);
+    let more_below = start + rows < dialog.choices.len();
+    for (i, name) in dialog.choices.iter().enumerate().skip(start).take(rows) {
+        let y = rect.y + 6 + (i - start) as u16;
+        let selected = sel == Some(i);
+        let style = if selected {
+            Style::default().fg(Color::Black).bg(palette.active_border_fg).add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(palette.text_fg.unwrap_or(palette.title_fg)).bg(palette.window_frame_bg)
+        };
+        for cx in rect.x + 2..rect.x + 2 + inner_w {
+            if let Some(c) = buf.cell_mut((cx, y)) {
+                c.set_symbol(" ");
+                c.set_style(style);
+            }
+        }
+        let mark = if selected { "> " } else { "  " };
+        let scroll_mark = if i == start && start > 0 {
+            " ^"
+        } else if i + 1 == start + rows && more_below {
+            " v"
+        } else {
+            ""
+        };
+        let label = truncate_ellipsis(name, usize::from(inner_w).saturating_sub(2 + scroll_mark.len()));
+        put_str_clipped(buf, rect.x + 2, y, inner_w, &format!("{mark}{label}"), style);
+        if !scroll_mark.is_empty() {
+            put_str_clipped(buf, rect.x + 2 + inner_w - 2, y, 2, scroll_mark, style);
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "rename_dialog_tests.rs"]
+mod tests;

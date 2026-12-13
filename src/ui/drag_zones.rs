@@ -187,9 +187,13 @@ fn paint(view: &WindowDragView, area: Rect, palette: &ThemePalette, glyphs: &Gly
 
     // Banner on the bottom row: always spells out what a release does, plus how to cancel.
     if area.width >= 20 && area.height >= 2 {
-        let (mark, msg) = match view.hover {
-            Some(k) => (glyphs.zone_ok, format!("DROP: {}", label(k, true))),
-            None => (glyphs.zone_no, "NO DROP HERE: release to leave the window where it was".to_string()),
+        let (mark, msg) = match (view.hover, &view.drawer_hint) {
+            (Some(DropZoneKind::Drawer(_)), Some(h)) => (glyphs.zone_ok, format!("DROP: {}", h.text)),
+            (Some(k), _) => (glyphs.zone_ok, format!("DROP: {}", label(k, true))),
+            (None, Some(h)) if !h.ok => {
+                (glyphs.zone_no, format!("NO DROP HERE ({}): release to leave the window where it was", h.text))
+            }
+            (None, _) => (glyphs.zone_no, "NO DROP HERE: release to leave the window where it was".to_string()),
         };
         let text = format!(" {mark} #{} {msg} | Esc cancels ", view.source);
         let y = area.y + area.height - 1;

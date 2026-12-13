@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Drag-to-session feedback: the drawer row under a dragged window is inverse with a `Drop to move into <session>` label, invalid targets are struck through with the reason, and the SESSION MAP highlights only the session under the pointer; all clear on release or `Esc`.
+- Move-window dialog lists existing sessions (`Up`/`Down`/click to pick, scrolls).
+
+### Fixed
+- The move-window-to-session dialog is no longer clipped or flat: it sizes to its content, stays inside the terminal at any size (list shrinks first, never the frame), always casts a drop shadow and shows key hints.
+
 ### Added (focus dimming)
 - Focus dimming: every pane except the focused one (tiled, stacked and floating) is drawn dimmed, and the drawer dims the rows of sessions other than the active one. Render-time only; terminal state, scrollback and PTY traffic are untouched. Config `[ui] dim_inactive_panes` (default true), `dim_strength` (0-100, default 38), `dim_inactive_sessions` (default true), `session_dim_strength` (default 20), `side_window_dim_strength` (default 12, unfocused floating side windows, follows `dim_inactive_panes`); runtime `:dim [panes|sessions|side] [on|off|toggle|<0-100>]` (`Action::Dim`). A lone pane is never dimmed. Truecolor text blends toward the background; 16/256-colour text uses the terminal's dim attribute. Inline images (sixel/kitty/pixel canvas) are not dimmed.
 

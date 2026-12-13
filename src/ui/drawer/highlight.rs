@@ -124,6 +124,8 @@ pub enum RowMark {
     Selected,
     /// Row a drag-and-drop would drop onto (the drop indicator).
     Drop,
+    /// Row a drag is over that cannot take the drop (same session, quick terminal, ...).
+    NoDrop,
 }
 
 impl RowMark {
@@ -140,7 +142,18 @@ impl RowMark {
 
     /// The same, but the drag-and-drop target row (`drop`) wins over selection and hover.
     pub fn with_drop(row: usize, selected: usize, hover: Option<usize>, drop: Option<usize>) -> Self {
-        if drop == Some(row) { Self::Drop } else { Self::of(row, selected, hover) }
+        Self::with_drop_state(row, selected, hover, (drop, None))
+    }
+
+    /// As [`Self::with_drop`], also marking the row of a drag that has no valid drop (`marks.1`).
+    pub fn with_drop_state(row: usize, selected: usize, hover: Option<usize>, marks: (Option<usize>, Option<usize>)) -> Self {
+        if marks.0 == Some(row) {
+            Self::Drop
+        } else if marks.1 == Some(row) {
+            Self::NoDrop
+        } else {
+            Self::of(row, selected, hover)
+        }
     }
 }
 
@@ -163,6 +176,7 @@ pub fn mark_style(style: Style, palette: &ThemePalette, is_modern: bool, mark: R
             .add_modifier(Modifier::BOLD),
         RowMark::Selected => style.add_modifier(Modifier::REVERSED),
         RowMark::Drop => style.add_modifier(Modifier::REVERSED | Modifier::UNDERLINED | Modifier::BOLD),
+        RowMark::NoDrop => style.fg(Color::Rgb(255, 85, 85)).add_modifier(Modifier::DIM | Modifier::CROSSED_OUT),
         RowMark::Hover => {
             let tint = blend(palette.window_frame_bg, palette.active_border_fg, 14);
             let style = if tint != palette.window_frame_bg { style.bg(tint) } else { style };
@@ -174,3 +188,7 @@ pub fn mark_style(style: Style, palette: &ThemePalette, is_modern: bool, mark: R
 #[cfg(test)]
 #[path = "highlight_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "drop_hover_tests.rs"]
+mod drop_hover_tests;

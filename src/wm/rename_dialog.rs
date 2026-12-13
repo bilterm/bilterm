@@ -5,7 +5,7 @@ use ratatui::layout::Rect;
 
 use crate::pane::PaneId;
 use crate::ui::rename_dialog_ui::{
-    RenameDialogHit, hit_test_rename_dialog, rename_dialog_rect,
+    RenameDialogHit, choice_window_start, hit_test_rename_dialog, rename_dialog_rect,
 };
 use crate::wm::drawer::{DrawerRow, DrawerRowKind};
 use crate::wm::window_manage::{
@@ -45,9 +45,32 @@ pub struct RenameDialogState {
     pub current_input: String,
     /// Character index of the editing caret (`0..=current_input.chars().count()`).
     pub cursor: usize,
+    /// Existing sessions offered by the move dialogs (empty for rename dialogs); `Up`/`Down` pick one.
+    pub choices: Vec<String>,
 }
 
 impl RenameDialogState {
+    /// Index into `choices` of the session currently typed (trimmed, exact match).
+    pub fn choice_index(&self) -> Option<usize> {
+        let t = self.current_input.trim();
+        self.choices.iter().position(|c| c == t)
+    }
+
+    /// Moves the choice selection by `delta` (wrapping) and copies it into the input field.
+    pub fn pick_choice(&mut self, delta: i32) {
+        let n = self.choices.len();
+        if n == 0 {
+            return;
+        }
+        let next = match self.choice_index() {
+            Some(i) => (i as i64 + i64::from(delta)).rem_euclid(n as i64) as usize,
+            None if delta < 0 => n - 1,
+            None => 0,
+        };
+        self.current_input = self.choices[next].clone();
+        self.cursor = self.char_len();
+    }
+
     pub fn char_len(&self) -> usize {
         self.current_input.chars().count()
     }
@@ -234,6 +257,7 @@ impl WindowManager {
             subtitle: format!("New name for Window #{target_id} (current: '{current_name}'):"),
             current_input: current_name,
             cursor,
+            choices: Vec::new(),
         });
     }
 
@@ -252,6 +276,7 @@ impl WindowManager {
             subtitle: format!("New name for session '{old_name}':"),
             current_input: old_name,
             cursor,
+            choices: Vec::new(),
         });
     }
 
@@ -272,6 +297,7 @@ impl WindowManager {
             subtitle: format!("Target session name for Window #{target_id}:"),
             current_input: default_target,
             cursor,
+            choices: self.move_target_choices(),
         });
     }
 
@@ -287,6 +313,7 @@ impl WindowManager {
             subtitle: "Target session name for selected windows:".to_string(),
             current_input: default_target,
             cursor,
+            choices: self.move_target_choices(),
         });
     }
 
@@ -300,6 +327,7 @@ impl WindowManager {
             subtitle: "Prefix to prepend to selected window names:".to_string(),
             current_input: String::new(),
             cursor: 0,
+            choices: Vec::new(),
         });
     }
 
@@ -324,6 +352,12 @@ impl WindowManager {
                 self.open_session_rename_dialog(None);
             }
         }
+    }
+
+    /// Sessions other than the current one, in drawer order, offered by the move dialogs.
+    fn move_target_choices(&self) -> Vec<String> {
+        let cur = self.config.history_session.trim();
+        self.ordered_sessions_with_active().into_iter().filter(|s| s != cur).collect()
     }
 
     fn default_other_session_name(&self) -> String {
@@ -377,6 +411,11 @@ impl WindowManager {
             KeyCode::Delete => {
                 if let Some(d) = self.window_manage.rename_dialog.as_mut() {
                     d.delete();
+                }
+            }
+            KeyCode::Up | KeyCode::Down => {
+                if let Some(d) = self.window_manage.rename_dialog.as_mut() {
+                    d.pick_choice(if key.code == KeyCode::Up { -1 } else { 1 });
                 }
             }
             KeyCode::Left => {
@@ -467,7 +506,9 @@ impl WindowManager {
             return false;
         }
         if let MouseEventKind::Down(MouseButton::Left) = mouse.kind {
-            let rect = rename_dialog_rect(area);
+            let Some(rect) = self.rename_dialog().map(|d| rename_dialog_rect(area, d)) else {
+                return true;
+            };
             if !rect_contains(rect, mouse.column, mouse.row) {
                 self.cancel_rename_dialog();
                 return true;
@@ -485,6 +526,15 @@ impl WindowManager {
                     }
                     if let Some(ir) = self.window_manage.inline_rename.as_mut() {
                         ir.current_input.clear();
+                    }
+                }
+                Some(RenameDialogHit::Choice(row)) => {
+                    if let Some(d) = self.window_manage.rename_dialog.as_mut() {
+                        let start = choice_window_start(d.choice_index(), d.choices.len(), usize::from(rect.height.saturating_sub(9)));
+                        if let Some(c) = d.choices.get(start + row).cloned() {
+                            d.current_input = c;
+                            d.cursor = d.char_len();
+                        }
                     }
                 }
                 Some(RenameDialogHit::InputField(col_offset)) => {
