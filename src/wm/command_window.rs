@@ -288,6 +288,8 @@ impl WindowManager {
             match cmd_str.as_str() {
                 ":rename" | ":session rename" => self.open_session_rename_dialog(None),
                 ":window rename" | ":pane rename" | ":title" => self.open_window_rename_dialog(None),
+                ":window move" => self.open_window_move_dialog(None, false),
+                ":window bulk move" => self.open_bulk_move_dialog(),
                 _ => {}
             }
             if !self.command_window.pinned {
