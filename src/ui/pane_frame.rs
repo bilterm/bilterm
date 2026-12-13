@@ -39,6 +39,9 @@ pub struct TopBar<'a> {
     pub chips: bool,
     /// `<glyph> <label>` of the agent or foreground program, with its accent colour.
     pub badge: Option<(&'a str, Color)>,
+    /// Restore state chip (`⏸ parked`, `⏳ #3 queued`, ...), drawn right-aligned on the top border.
+    /// Clicking it launches the pane (`restore_chip_span` is shared with the hit test).
+    pub restore: Option<&'a str>,
 }
 
 /// How the status chip is drawn.
@@ -209,6 +212,16 @@ pub fn content_limit(outer: Rect, glyphs: &GlyphSet) -> u16 {
     }
 }
 
+/// Columns `[start, end)` of the restore chip on the top border of `outer`: right-aligned, ending at
+/// the content limit. `None` when the frame is too narrow to keep the id chip beside it.
+pub fn restore_chip_span(outer: Rect, label: &str, glyphs: &GlyphSet) -> Option<(u16, u16)> {
+    const KEEP_LEFT: u16 = 12;
+    let end = content_limit(outer, glyphs);
+    let width = w(label) + 2;
+    let start = end.checked_sub(width)?;
+    (start >= outer.x + 2 + KEEP_LEFT).then_some((start, end))
+}
+
 /// Paints the top bar of a pane frame already drawn by `chrome::render_pane_frame_base`.
 /// Returns the first column after the painted content (for the coordinate badge).
 pub fn render_top_bar(outer: Rect, bar: &TopBar, palette: &ThemePalette, glyphs: &GlyphSet, buf: &mut Buffer) -> u16 {
@@ -216,7 +229,11 @@ pub fn render_top_bar(outer: Rect, bar: &TopBar, palette: &ThemePalette, glyphs:
     if outer.width < 4 || outer.height < 3 {
         return start;
     }
-    let limit = content_limit(outer, glyphs);
+    let mut limit = content_limit(outer, glyphs);
+    let chip = bar.restore.and_then(|l| restore_chip_span(outer, l, glyphs).map(|span| (l, span)));
+    if let Some((_, (cs, _))) = chip {
+        limit = cs.saturating_sub(1);
+    }
     let avail = limit.saturating_sub(start);
     let marker = glyphs.status_ready_icon;
     let p = plan(avail, bar, marker);
@@ -260,6 +277,10 @@ pub fn render_top_bar(outer: Rect, bar: &TopBar, palette: &ThemePalette, glyphs:
     if let Some(t) = &p.title {
         put(buf, &mut x, y, limit, t, title_style);
     }
+    if let Some((label, (cs, ce))) = chip {
+        let style = Style::default().fg(accent).bg(bg).add_modifier(Modifier::BOLD | Modifier::REVERSED);
+        buf.set_stringn(cs, y, format!(" {label} "), usize::from(ce - cs), style);
+    }
     x.saturating_sub(1)
 }
 
@@ -268,7 +289,7 @@ mod tests {
     use super::*;
 
     fn bar<'a>(active: bool, name: Option<&'a str>, title: &'a str) -> TopBar<'a> {
-        TopBar { id: 2, tmux: None, name, title, active, lights: false, chips: true, badge: None }
+        TopBar { id: 2, tmux: None, name, title, active, lights: false, chips: true, badge: None, restore: None }
     }
 
     #[test]

@@ -94,13 +94,9 @@ pub fn handle_navigator_drawer_key(wm: &mut WindowManager, key: KeyEvent) -> Opt
         ));
         return Some(AppAction::Handled);
     }
-    // m / M opens move prompt (SES-01).
+    // m / M opens the move-to-session picker (SES-01).
     if key.modifiers.is_empty() && matches!(key.code, KeyCode::Char('m') | KeyCode::Char('M')) {
-        wm.release_keyboard();
-        let prompt = wm.active_pane_mut().prompt_mut();
-        prompt.manual_raw_override = false;
-        prompt.force_command_prompt = true;
-        prompt.set_text(":window move ");
+        wm.open_drawer_move_dialog();
         return Some(AppAction::Handled);
     }
     // u / U undoes last window/session mutation (SES-04).

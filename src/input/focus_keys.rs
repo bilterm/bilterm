@@ -2,7 +2,7 @@
 //! one side window that owns the keyboard, and the pointer-event wrapper that keeps the
 //! single-owner invariant. The owner comes from [`WindowManager::keyboard_owner`].
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent, MouseEventKind};
 use ratatui::layout::Rect;
 
 use super::AppAction;
@@ -66,7 +66,19 @@ pub(super) fn dispatch_side_window_key(wm: &mut WindowManager, key: KeyEvent) ->
 /// Routes one pointer event through the window manager, then settles keyboard ownership: a window
 /// focused by the press becomes the only owner.
 pub fn handle_wm_mouse_event(wm: &mut WindowManager, mouse: MouseEvent, screen_area: Rect) -> Result<AppAction> {
+    // The swallowed state lives for one press: a new press or its release ends it, whichever
+    // handler claims them.
+    if matches!(mouse.kind, MouseEventKind::Down(_)) {
+        wm.set_press_swallowed(false);
+    }
+    let on_overlay = super::overlay_capture::press_on_overlay(wm, mouse, screen_area);
     let result = super::mouse::route_wm_mouse_event(wm, mouse, screen_area);
+    if on_overlay {
+        super::mouse_focus::mark_focus_click(wm);
+    }
+    if matches!(mouse.kind, MouseEventKind::Up(_)) {
+        wm.set_press_swallowed(false);
+    }
     wm.settle_keyboard_owner();
     result
 }

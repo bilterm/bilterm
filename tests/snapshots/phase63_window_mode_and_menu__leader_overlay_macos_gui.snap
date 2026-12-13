@@ -30,5 +30,5 @@ expression: "overlay(KeyEnv::new(HostOs::MacOs, Surface::Gui), KeyProfileName::A
 │             ║'         video                    b/B       prompt bottom            ║             ║
 │             ║1         Pane 1                   s         prompt split             ║             ║
 │             ║2         Pane 2                   e/E/F4    mode cycle               ║             ║
-│3270-OIA│ ● R║3         Pane 3                   +30 more                           ║● READY │ INP║
+│3270-OIA│ ● R║3         Pane 3                   +31 more                           ║● READY │ INP║
 └─────────────╚══════════════════════════════════════════════════════════════════════◢═════════════◢

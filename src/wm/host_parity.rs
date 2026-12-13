@@ -36,11 +36,19 @@ impl WindowManager {
     /// `session_on_empty` (per-client key handling is thin-client PR 3, lifecycle is PR 6). Disk persistence of
     /// sessions stays opt-in via `session_dir` (journal-backed recovery is PR 8; ending a session
     /// with persistence on changes what a transfer can pull).
-    pub fn apply_host_config(&mut self, mut cfg: BiltermConfig) {
+    pub fn apply_host_config(&mut self, cfg: BiltermConfig) {
+        self.apply_host_config_with(cfg, false);
+    }
+
+    /// [`Self::apply_host_config`]; `took_over` says the sessions came from a live transfer, so
+    /// their layout (stacked, tabbed, ...) is kept instead of being reset to `default_layout_mode`.
+    pub fn apply_host_config_with(&mut self, mut cfg: BiltermConfig, took_over: bool) {
         cfg.keys.profile = self.config.keys.profile;
         cfg.session_on_empty = self.config.session_on_empty;
         self.apply_config(cfg);
-        self.apply_default_layout_mode();
+        if !took_over {
+            self.apply_default_layout_mode();
+        }
     }
 
     /// The per-tick UI housekeeping the in-process loop runs beside `poll_all_ptys`

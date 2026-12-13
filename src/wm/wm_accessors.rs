@@ -106,6 +106,11 @@ impl WindowManager {
             return (!self.config.api.allow_config_write)
                 .then(|| "DOS setup/remove/reset/snapshot/restore over the API are disabled; set [api] allow_config_write = true in config.toml".to_string());
         }
+        // Launching saved commands over the API runs processes: same gate as other launches.
+        if matches!(action, Action::RestoreNow(_) | Action::RestoreAll) {
+            return (!self.config.api.allow_config_write)
+                .then(|| "restore now/all over the API are disabled; set [api] allow_config_write = true in config.toml".to_string());
+        }
         // Launching a host process (the system browser) is outside the workspace: gate it for API callers.
         if matches!(
             action,

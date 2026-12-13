@@ -3,6 +3,7 @@ pub mod app_icon;
 pub mod attention_ui;
 pub mod drag_zones;
 pub mod find_flash;
+pub mod focus_dim;
 pub mod pane_mail_ui;
 pub mod agents_hud_ui;
 pub mod agents_list_ui;
@@ -656,6 +657,8 @@ impl Widget for WorkspaceWidget<'_> {
             rects.sort_by_key(|(id, _)| !qt_visible && top_workspace_id == Some(*id));
         }
 
+        // A lone pane is never dimmed; otherwise every pane that is not the keyboard target is.
+        let dim_panes = cfg.ui.dim_inactive_panes && rects.len() > 1;
         for (id, outer) in rects {
             let Some(pane) = self.wm.pane(id) else {
                 continue;
@@ -737,7 +740,9 @@ impl Widget for WorkspaceWidget<'_> {
                 );
                 let tmux = self.wm.tmux_pane_of(id);
                 let badge = self.wm.pane_badge(id).map(|b| (b.text(), b.color()));
+                let restore_label = self.wm.restore_tile_label(id);
                 let bar = pane_frame::TopBar {
+                    restore: restore_label.as_deref(),
                     id, tmux: tmux.as_deref(), name: self.wm.agent_mail().frame_name_for_pane(id), title: &frame_title,
                     active: is_active, lights: cfg.is_modern(),
                     chips: emphasis,
@@ -779,6 +784,9 @@ impl Widget for WorkspaceWidget<'_> {
             pane_scrollbar::render_pane_scrollbar(
                 pane, outer, framed, is_active, &pane_cfg, &pane_palette, &pane_cfg.glyph_set(), buf,
             );
+            if dim_panes && !is_active {
+                focus_dim::dim_rect(buf, outer, cfg.ui.dim_strength, pane_palette.window_frame_bg);
+            }
         }
         if let Some(bar) = self.wm.tab_bar_rect(workspace_area) {
             tab_bar::render_tab_bar(self.wm, bar, &palette, buf);
@@ -831,23 +839,30 @@ impl Widget for WorkspaceWidget<'_> {
         // grid; an unscaled copy here would be a second, offset window.
         if self.wm.scale_pct(crate::ui::typography::PanelTarget::Agents) == 100 {
             agents_ui::render_agents_window(self.wm, workspace_area, cfg, &palette, &glyphs, buf);
+            focus_dim::dim_side_window(self.wm, self.wm.agents_window_rect(workspace_area), crate::wm::keyboard_focus::KeyboardOwner::AgentsWindow, buf);
         }
         if self.wm.scale_pct(crate::ui::typography::PanelTarget::AgentsList) == 100 {
             agents_list_ui::render_agents_list(self.wm, workspace_area, cfg, &palette, &glyphs, buf);
+            focus_dim::dim_side_window(self.wm, self.wm.agents_list_rect(workspace_area), crate::wm::keyboard_focus::KeyboardOwner::AgentsList, buf);
         }
         if self.wm.scale_pct(crate::ui::typography::PanelTarget::SessionMap) == 100 {
             session_map_ui::render_session_map(self.wm, workspace_area, cfg, &palette, &glyphs, buf);
         }
         fonts_window_ui::render_fonts_window(self.wm, workspace_area, cfg, &palette, &glyphs, buf);
+        focus_dim::dim_side_window(self.wm, self.wm.fonts_window_rect(workspace_area), crate::wm::keyboard_focus::KeyboardOwner::Fonts, buf);
         daemon_window_ui::render_daemon_window(self.wm, workspace_area, cfg, &palette, &glyphs, buf);
         command_window_ui::render_command_window(self.wm, workspace_area, cfg, &palette, &glyphs, buf);
+        focus_dim::dim_side_window(self.wm, self.wm.command_window_rect(workspace_area), crate::wm::keyboard_focus::KeyboardOwner::CommandWindow, buf);
         if self.wm.scale_pct(crate::ui::typography::PanelTarget::Clipboard) == 100 {
             clipboard_window_ui::render_clipboard_window(self.wm, workspace_area, cfg, &palette, &glyphs, buf);
+            focus_dim::dim_side_window(self.wm, self.wm.clipboard_window_rect(workspace_area), crate::wm::keyboard_focus::KeyboardOwner::Clipboard, buf);
         }
         if self.wm.scale_pct(crate::ui::typography::PanelTarget::Traffic) == 100 {
             traffic_monitor_ui::render_traffic_monitor(self.wm, workspace_area, cfg, &palette, &glyphs, buf);
+            focus_dim::dim_side_window(self.wm, self.wm.traffic_monitor_rect(workspace_area), crate::wm::keyboard_focus::KeyboardOwner::TrafficMonitor, buf);
         }
         group_view_ui::render_group_view(self.wm, workspace_area, cfg, &palette, &glyphs, buf);
+        focus_dim::dim_side_window(self.wm, self.wm.group_view_rect(workspace_area), crate::wm::keyboard_focus::KeyboardOwner::GroupView, buf);
         script_studio_ui::render_script_studio(self.wm, workspace_area, cfg, &palette, &glyphs, buf);
         agents_hud_ui::render_agents_hud(self.wm, workspace_area, cfg, &palette, &glyphs, buf);
 

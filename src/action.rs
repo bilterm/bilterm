@@ -98,6 +98,8 @@ pub enum Action {
     ChromeRing(bool),
     /// Window drag drop-zone overlay on/off (`:drag zones on|off`).
     DragZones(bool),
+    /// `:dim [panes|sessions] [on|off|toggle|<0-100>]`: focus dimming of inactive panes / drawer sessions.
+    Dim(crate::ui::focus_dim::DimOp),
     /// TRON light-cycle border animation: show, on, off or set the speed (`:cycles`).
     LightCycles(crate::ui::lightcycle::LightCycleOp),
     Cursor(CaretStyle),
@@ -336,6 +338,16 @@ pub enum Action {
     DosDoctor,
     /// `:dos remove [--all] [--yes]`: delete downloaded DOS data.
     DosRemove { all: bool, yes: bool },
+    /// `:restore status`: queue, parked and failed panes of the paced session restore (R1).
+    RestoreStatus,
+    /// `:restore now [pane]`: launch a parked or queued pane at once (default: the focused pane).
+    RestoreNow(Option<PaneId>),
+    /// `:restore all`: put every parked pane into the paced launch queue.
+    RestoreAll,
+    /// `:restore pause`: stop launching queued panes.
+    RestorePause,
+    /// `:restore resume`: continue launching.
+    RestoreResume,
     /// `:dos status`: emulator, downloads, images, snapshots, locks, running DOS job.
     DosStatus,
     /// `:dos reset [--name N] [--full] [--yes]` (`args` = the CLI flags, validated by the shared parser).
@@ -539,6 +551,12 @@ impl Action {
             Self::Editor(op) => op.colon_form(),
             Self::DosDoctor => ":dos doctor".to_string(),
             Self::DosStatus => ":dos status".to_string(),
+            Self::RestoreStatus => ":restore status".to_string(),
+            Self::RestoreNow(None) => ":restore now".to_string(),
+            Self::RestoreNow(Some(p)) => format!(":restore now {p}"),
+            Self::RestoreAll => ":restore all".to_string(),
+            Self::RestorePause => ":restore pause".to_string(),
+            Self::RestoreResume => ":restore resume".to_string(),
             Self::DosRemove { all, yes } => format!(":dos remove{}{}", if *all { " --all" } else { "" }, if *yes { " --yes" } else { "" }),
             Self::DosReset { args } => format!(":dos reset {}", args.join(" ")).trim_end().to_string(),
             Self::DosSnapshot { args } => format!(":dos snapshot {}", args.join(" ")).trim_end().to_string(),

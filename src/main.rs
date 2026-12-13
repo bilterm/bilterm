@@ -84,6 +84,23 @@ async fn real_main() -> color_eyre::Result<()> {
         std::process::exit(code);
     }
 
+    // `bilterm integration install|uninstall|status [agent]`; `hook` is what an installed hook runs.
+    if args.first().map(String::as_str) == Some("integration") {
+        if args.get(1).map(String::as_str) == Some("hook") {
+            // Never an error for the agent that runs it.
+            if let Some(agent) = args.get(2) {
+                bilterm::integration::hook::run(agent).await;
+            }
+            std::process::exit(0);
+        }
+        let (text, code) = match bilterm::integration::Dirs::from_env() {
+            Ok(dirs) => bilterm::integration::run(&args[1..], &dirs),
+            Err(e) => (e, 1),
+        };
+        println!("{text}");
+        std::process::exit(code);
+    }
+
     // `bilterm dos setup|remove|doctor|status|run|reset|snapshot|restore`: opt-in DOS mode (feature `dos`).
     if args.first().map(String::as_str) == Some("dos") {
         #[cfg(feature = "dos")]
@@ -471,6 +488,14 @@ async fn real_main() -> color_eyre::Result<()> {
             ListenEndpoint::Unix(p) => p.clone(),
             _ => bilterm::daemon::process::session_daemon_socket_path_in(&runtime_dir, daemon_name)?,
         };
+        // The first shells are spawned by takeover or `new_host`, before the listener serves.
+        // Announce the stable socket first so they inherit `BILTERM_SOCKET`.
+        #[cfg(unix)]
+        if has_switch(&args, &["--host-ptys"])
+            && let ListenEndpoint::Unix(p) = &cfg.endpoint
+        {
+            let _ = bilterm::daemon::host_adopt::announce_before_panes(&runtime_dir, daemon_name, p);
+        }
         // Live restart (`--takeover`, unix): receive the old host's sessions BEFORE taking the lock.
         #[cfg(unix)]
         let mut takeover_wm = if has_switch(&args, &["--takeover"]) {
@@ -522,15 +547,20 @@ async fn real_main() -> color_eyre::Result<()> {
             if let Some(e) = cfg_err {
                 eprintln!("bilterm: {e}");
             }
-            wm.apply_host_config(host_cfg);
-            // Crash recovery (thin-client PR 8): a leftover journal means the previous host died.
-            // A live takeover already carries the sessions, so it never restores.
-            let mut journal = bilterm::wm::host_journal::HostJournalStore::open(&runtime_dir, daemon_name).ok();
             #[cfg(unix)]
             let took_over = has_switch(&args, &["--takeover"]);
             #[cfg(not(unix))]
             let took_over = false;
+            wm.apply_host_config_with(host_cfg, took_over);
+            // Crash recovery (thin-client PR 8): a leftover journal means the previous host died.
+            // A live takeover already carries the sessions, so it never restores.
+            let state_dir = bilterm::wm::host_journal::HostJournalStore::durable_state_root().unwrap_or_else(|_| runtime_dir.clone());
+            let mut journal = bilterm::wm::host_journal::HostJournalStore::open_durable(&state_dir, &runtime_dir, daemon_name).ok();
             let mut recovered = false;
+            // A live restart moves running sessions only: the ones still waiting come from the file.
+            if took_over && let Some(Ok((j, _))) = journal.as_ref().map(|j| j.load()) {
+                wm.restore_adopt_pending(j.others);
+            }
             if let Some(j) = journal.as_mut() {
                 if took_over {
                     j.discard();
@@ -868,6 +898,7 @@ async fn real_main() -> color_eyre::Result<()> {
     if let Some(msg) = reattach_msg {
         app.wm.active_pane_mut().set_status_message(Some(msg));
     }
+    let mut restored_saved = false;
     if reattached {
         // The kept host's terminals are already live: nothing to restore. Armed at once so that if
         // the UI then fails to start, they are handed to a new keeper instead of being hung up.
@@ -883,6 +914,7 @@ async fn real_main() -> color_eyre::Result<()> {
             )));
         }
     } else if attach_subcmd || attach_flag || app.wm.has_detached_session(&session_to_restore) {
+        restored_saved = true;
         match app.wm.restore_session(&session_to_restore) {
             Ok(count) => {
                 let note = app.wm.take_restore_note().map(|n| format!(" — {n}")).unwrap_or_default();
@@ -921,7 +953,14 @@ async fn real_main() -> color_eyre::Result<()> {
     }
     // Crash recovery: a leftover running marker means the last run of this session died.
     app.wm.load_persisted_session_tree();
-    if let Some(note) = app.wm.begin_run(!(blank_session_flag || new_session_flag)) {
+    let fresh_flags = blank_session_flag || new_session_flag;
+    // Nothing else brought terminals back: resume what the last clean quit saved.
+    let resume_clean_quit = !(fresh_flags || reattached || restored_saved || explicit_profile.is_some());
+    // No session named: start in the one that was active at the last quit or crash.
+    if resume_clean_quit && switch_value(&args, &["-s", "--session"]).is_none() {
+        app.wm.resume_last_active_session();
+    }
+    if let Some(note) = app.wm.begin_run_resuming(!fresh_flags, resume_clean_quit) {
         app.wm.active_pane_mut().set_status_message(Some(note));
     }
 

@@ -829,7 +829,7 @@ pub fn render_navigator_drawer(
         {
             style = style.fg(tokens.accent).add_modifier(Modifier::BOLD);
         }
-        let mark = RowMark::with_drop(row_idx, selected, hover, wm.drawer().drop_target_row());
+        let mark = RowMark::with_drop_state(row_idx, selected, hover, wm.drawer_drop_marks());
         if mark != RowMark::Plain {
             style = mark_style(style, palette, is_modern, mark);
             fill_rect(buf, Rect::new(inner.x, y, inner.width, height), style);
@@ -907,8 +907,8 @@ pub fn render_navigator_drawer(
         if let Some(c) = plus {
             write_clipped_line(buf, c.x, y, PLUS_COLS, "[+]", style);
         }
-        if let Some(chip) = wm.drawer_drop_chip(row_idx) {
-            let chip = format!("[{chip}]");
+        if let Some(hint) = wm.drawer_drop_hint(row_idx) {
+            let chip = format!("[{}{}]", if hint.ok { "" } else { "x " }, hint.text);
             let w = chip.width().min(usize::from(inner.width));
             let cx = inner.x + inner.width - w as u16;
             write_clipped_line(buf, cx, y, w as u16, &chip, style.add_modifier(Modifier::BOLD));
@@ -922,6 +922,14 @@ pub fn render_navigator_drawer(
             let text = fit_width(detail, usize::from(inner.width).saturating_sub(indent + 1), hg.ellipsis);
             let line = format!("{}{text}", " ".repeat(indent));
             write_clipped_line(buf, inner.x, y + 1, inner.width, &line, style.remove_modifier(Modifier::BOLD));
+        }
+        if cfg.ui.dim_inactive_sessions
+            && row_idx != selected
+            && hover != Some(row_idx)
+            && !row.is_focused_pane
+            && row_sessions.get(row_idx).copied().flatten().is_some_and(|n| n != active_session)
+        {
+            crate::ui::focus_dim::dim_rect(buf, Rect::new(inner.x, y, inner.width, height), cfg.ui.session_dim_strength, palette.window_frame_bg);
         }
         if dcfg.color_by_session
             && let Some(sess_name) = row_sessions.get(row_idx).copied().flatten()

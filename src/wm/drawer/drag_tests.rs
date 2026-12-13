@@ -129,16 +129,26 @@ fn drop_chip_names_target_session_and_quick_terminal_drag_is_refused() {
     let other = wm.drawer_rows().iter().position(|r| r.kind == DrawerRowKind::SessionHeader("other".into())).unwrap();
     let first = window_ids(&wm)[0];
     wm.drawer_drag_begin(DrawerRowKind::Pane(first));
-    assert_eq!(wm.drawer_drop_chip(other), None, "no chip before the drag is active");
+    assert_eq!(wm.drawer_drop_hint(other), None, "no hint before the drag is active");
     wm.drawer_drag_update(Some(other));
-    assert_eq!(wm.drawer_drop_chip(other).as_deref(), Some("move to other"));
-    assert_eq!(wm.drawer_drop_chip(pane_row(&wm, first)), None);
+    let hint = wm.drawer_drop_hint(other).unwrap();
+    assert!(hint.ok);
+    assert_eq!(hint.text, "Drop to move into other");
+    assert_eq!(wm.drawer_drop_marks(), (Some(other), None));
+    // Over the window's own row (same session) the drop is refused and says why.
+    let own = pane_row(&wm, first);
+    wm.drawer_drag_update(Some(own));
+    let bad = wm.drawer_drop_hint(own).unwrap();
+    assert!(!bad.ok && bad.text.starts_with("Already in "), "{bad:?}");
+    assert_eq!(wm.drawer_drop_marks(), (None, Some(own)));
+    assert_eq!(wm.drawer_drop_hint(other), None, "only the row under the pointer carries a hint");
     wm.drawer_drag_cancel();
+    assert_eq!(wm.drawer_drop_marks(), (None, None), "cleared on cancel");
 
     // The quick terminal never moves: dragging it says why and drops nothing.
     wm.drawer_drag_begin(DrawerRowKind::QuickTerminal);
     wm.drawer_drag_update(Some(other));
     assert_eq!(wm.active_pane().status_message(), Some(QUICK_TERMINAL_REFUSAL));
-    assert_eq!(wm.drawer_drop_chip(other), None);
+    assert_eq!(wm.drawer_drop_hint(other).map(|h| h.ok), Some(false));
     let _ = std::fs::remove_dir_all(dir);
 }

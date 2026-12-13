@@ -102,7 +102,7 @@ pub const HOOK_MANIFEST: &[(&str, &str, &str, HookStatus)] = &[
     ("src/tmux/mod.rs", "if stdin.write_all(cmd.as_bytes()).await.is_err() {", ".tx(", Done),
     ("src/tmux/mod.rs", "while let Ok(Some(line)) = lines.next_line().await {", ".rx(", Done),
     ("src/tmux/transport.rs", "let pty = PtySession::spawn(cfg)?;", "traffic_cell", Done),
-    ("src/api/server.rs", "serve_jsonrpc_connection(stream, req_tx, token)", "Metered", Done),
+    ("src/api/server.rs", "serve_jsonrpc_connection(stream, req_tx, token, peer_pid)", "Metered", Done),
     ("src/api/http.rs", ".read(&mut chunk)", "Metered", Done),
     ("src/api/http.rs", "w.write_all(head.as_bytes()).await?;", "Metered", Done),
     ("src/api/http.rs", "stream.write_all(out.as_bytes()).await?;", "Metered", Done),

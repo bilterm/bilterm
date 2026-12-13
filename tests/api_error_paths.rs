@@ -351,6 +351,19 @@ fn pane_read_and_feed_output_errors() {
     assert_eq!(r.get("pane_id").and_then(JsonValue::as_usize), Some(p.wm.active_pane_id()));
 }
 
+/// A window that holds the keyboard keeps plain keys: the RPC says so instead of "dispatched".
+#[test]
+fn pane_send_keys_reports_keys_a_window_keeps_from_the_pane() {
+    let mut p = plane();
+    ok(&mut p, "wm.command", r#"{"command":":clipboard window"}"#);
+    ok(&mut p, "wm.command", r#"{"command":":focus clipboard"}"#);
+    // A key the window does not act on reaches no pane.
+    expect_err(&mut p, "pane.send_keys", r#"{"keys":"z"}"#, "key not delivered");
+    ok(&mut p, "wm.command", r#"{"command":":focus pane"}"#);
+    let r = ok(&mut p, "pane.send_keys", r#"{"keys":"a"}"#);
+    assert_eq!(r.get("status").and_then(JsonValue::as_str), Some("dispatched"));
+}
+
 #[test]
 fn pane_send_keys_errors() {
     let mut p = plane();

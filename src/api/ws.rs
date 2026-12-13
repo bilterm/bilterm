@@ -71,7 +71,7 @@ pub(super) async fn rpc(tx: &mpsc::Sender<RpcRequest>, method: &str, params: Jso
         ("params", params),
     ]);
     let (r_tx, r_rx) = oneshot::channel();
-    tx.send((req.to_json_string(), r_tx)).await.map_err(|_| "control plane unavailable".to_string())?;
+    tx.send(RpcRequest::local(req.to_json_string(), r_tx)).await.map_err(|_| "control plane unavailable".to_string())?;
     let resp = r_rx.await.map_err(|_| "control plane unavailable".to_string())?;
     let v = JsonValue::parse(&resp).ok_or_else(|| "bad control plane reply".to_string())?;
     if let Some(r) = v.get("result") {

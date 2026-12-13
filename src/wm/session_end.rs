@@ -41,6 +41,7 @@ impl WindowManager {
             .collect();
         live.sort_by_key(|&(_, seq)| Reverse(seq));
         let mut out: Vec<String> = live.into_iter().map(|(name, _)| name.clone()).collect();
+        out.extend(self.window_manage.pending_restore.keys().filter(|n| **n != ended).cloned());
         if self.should_persist_sessions_to_disk() {
             for name in self.list_sessions() {
                 if name != ended
@@ -71,6 +72,7 @@ impl WindowManager {
                     // `switch_to_session_preserving_panes` parked the outgoing panes; dropping
                     // them here is what ends that session's programs.
                     self.window_manage.background_sessions.remove(&ended);
+                    self.restore_forget_ended(&ended);
                     self.window_manage.ended_sessions.insert(sanitize_profile_name(&ended));
                     self.daemon_state.session_panes.remove(&sanitize_profile_name(&ended));
                     self.drawer.invalidate_saved_sessions();
@@ -104,6 +106,7 @@ impl WindowManager {
             let mut found = false;
             for key in [raw, target.as_str()] {
                 found |= self.window_manage.background_sessions.remove(key).is_some();
+                found |= self.window_manage.pending_restore.remove(key).is_some();
             }
             if !found {
                 return Err(format!(
@@ -111,13 +114,17 @@ impl WindowManager {
                 ));
             }
             self.daemon_state.session_panes.remove(&target);
+            self.restore_forget_ended(&target);
             self.window_manage.ended_sessions.insert(target.clone());
             self.drawer.invalidate_saved_sessions();
             return Ok(SessionEndOutcome::EndedOther { ended: target });
         }
         let outcome = match self.end_active_session_and_move_on() {
             Some(now_active) => SessionEndOutcome::Switched { ended: target.clone(), now_active },
-            None => SessionEndOutcome::LastSession { ended: target.clone() },
+            None => {
+                self.restore_end_last_session();
+                SessionEndOutcome::LastSession { ended: target.clone() }
+            }
         };
         if delete {
             self.forget_session_everywhere(&target);

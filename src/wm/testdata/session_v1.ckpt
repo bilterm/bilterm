@@ -1,0 +1,82 @@
+name = "work"
+format_version = 1
+layout_mode = "Tiled"
+z_order = [
+    1,
+    2,
+    3,
+]
+detached = false
+window_order = [
+    1,
+    2,
+    3,
+]
+
+[split_tree.root.Split]
+direction = "Vertical"
+ratio_pct = 50
+
+[split_tree.root.Split.first]
+Leaf = 1
+
+[split_tree.root.Split.second.Split]
+direction = "Horizontal"
+ratio_pct = 50
+
+[split_tree.root.Split.second.Split.first]
+Leaf = 2
+
+[split_tree.root.Split.second.Split.second]
+Leaf = 3
+
+[z_geometries]
+
+[[panes]]
+id = 1
+title = "PANE #1"
+cwd = "/work/proj"
+shell = "/bin/bash"
+running_command = "claude --model sonnet"
+prompt_anchor = "Top"
+prompt_height = 3
+prompt_input = ""
+scroll_mode = "smooth"
+scrollback_lines = []
+read_only = false
+history = ["ls"]
+agent_name = "claude-1"
+agent_name_auto = true
+
+[[panes]]
+id = 2
+title = "PANE #2"
+cwd = "/work/proj/api"
+shell = "/bin/bash"
+running_command = "agy"
+prompt_anchor = "Top"
+prompt_height = 3
+prompt_input = ""
+font_scale_pct = 100
+scroll_mode = "smooth"
+scrollback_lines = []
+read_only = false
+history = []
+agent_name = "agy-2"
+agent_name_auto = true
+
+[[panes]]
+id = 3
+title = "PANE #3"
+cwd = "/work/proj"
+shell = "/bin/bash"
+running_command = "tail -f /var/log/app.log"
+prompt_anchor = "Top"
+prompt_height = 3
+prompt_input = ""
+scroll_mode = "smooth"
+scrollback_lines = []
+read_only = false
+history = ["cargo test", "git status"]
+agent_name = "shell-3"
+agent_name_auto = true

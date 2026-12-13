@@ -212,3 +212,31 @@ fn submit_flushes_the_journal_at_once_so_no_stale_draft_survives() {
     assert_eq!(draft(&s), "", "the journal no longer holds the submitted draft");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// Logout deletes the runtime directory. The journal has to live under the state dir, and a
+/// copy still in the runtime dir is read once and then removed.
+#[test]
+fn the_journal_is_durable_under_the_state_dir_and_adopts_a_runtime_copy() {
+    let root = secure_fs::short_test_root().join(format!("bt-hj-dur-{}", secure_fs::unique_suffix()));
+    let state = root.join("state");
+    let runtime = root.join("run");
+    secure_fs::create_private_dir_all(&state).unwrap();
+    secure_fs::create_private_dir_all(&runtime).unwrap();
+    let mut old = HostJournalStore::open(&runtime, "main").unwrap();
+    let wm = workspace();
+    assert!(old.flush_now(&wm));
+    assert!(old.path().starts_with(&runtime));
+    let mut dur = HostJournalStore::open_durable(&state, &runtime, "main").unwrap();
+    assert!(dur.path().starts_with(&state) && !dur.path().starts_with(&runtime));
+    let mut fresh = WindowManager::new_headless(24, 80);
+    let rec = dur.recover(&mut fresh);
+    assert!(matches!(rec, Recovery::Restored { panes: 2, .. }), "{rec:?}");
+    assert!(dur.path().exists(), "adopted journal is rewritten under the state dir");
+    assert!(!old.path().exists(), "runtime copy is discarded after adopt");
+    let _ = std::fs::remove_dir_all(&runtime);
+    let mut again = HostJournalStore::open_durable(&state, &runtime, "main").unwrap();
+    let mut fresh2 = WindowManager::new_headless(24, 80);
+    let rec2 = again.recover(&mut fresh2);
+    assert!(matches!(rec2, Recovery::Restored { .. }), "{rec2:?}");
+    let _ = std::fs::remove_dir_all(&root);
+}

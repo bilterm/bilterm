@@ -236,7 +236,11 @@ fn render_rows(
         let mut dot_style = Style::default().fg(dot_color(row.state, t));
         dot_style = dot_style.bg(if selected { t.text_primary } else { palette.window_frame_bg });
         put(buf, clip, area.x + 1, y, &g.dot(row.state, tick), dot_style);
-        let name = sanitize_display(&row.name, name_w.max(1));
+        let shown = match &row.restore {
+            Some(label) => format!("{label} {}", row.name),
+            None => row.name.clone(),
+        };
+        let name = sanitize_display(&shown, name_w.max(1));
         let mut line = format!(" {} {}", fit_pad(row.state.as_str(), 7), fit_pad(&name, name_w));
         if row.unread_mail > 0 {
             line.push_str(&format!(" ✉{}", row.unread_mail));

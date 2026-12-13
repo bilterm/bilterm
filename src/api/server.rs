@@ -250,16 +250,39 @@ where
 /// `(endpoint, method, params)`. The endpoint is optional: a first argument without a `:`
 /// (`workspace.status`) is the method, so `bilterm ctl workspace.status` works against the default
 /// endpoint. Unparsable JSON params fall back to `{}` (legacy behaviour).
+/// `--name value` pairs as parameters (`ctl agent.session --pane 3 --agent claude --id X`);
+/// `pane` is a number, everything else a string. Values stay whole argv elements.
+fn flag_params(args: &[String]) -> JsonValue {
+    let pairs: Vec<(String, JsonValue)> = args
+        .chunks(2)
+        .filter_map(|c| {
+            let key = c.first()?.strip_prefix("--")?;
+            let value = c.get(1)?;
+            let json = match value.parse::<i64>() {
+                Ok(n) if key == "pane" => JsonValue::Number(n),
+                _ => JsonValue::String(value.clone()),
+            };
+            Some((key.to_string(), json))
+        })
+        .collect();
+    JsonValue::obj(pairs)
+}
+
 pub fn parse_ctl_args(rest: &[String], default_endpoint: &str) -> (String, String, JsonValue) {
     let (endpoint, tail) = match rest.first() {
         Some(first) if first.contains(':') => (first.as_str(), &rest[1..]),
         _ => (default_endpoint, rest),
     };
-    let method = tail.first().map_or("workspace.status", String::as_str);
-    let params = tail
-        .get(1)
-        .and_then(|raw| JsonValue::parse(raw))
-        .unwrap_or_else(|| JsonValue::obj([] as [(&str, JsonValue); 0]));
+    let mut method = tail.first().map_or("workspace.status", String::as_str);
+    let flags = matches!(method, "agent.session" | "agent.session.report");
+    if flags {
+        method = "agent.session.report";
+    }
+    let params = match tail.get(1) {
+        Some(first) if flags && first.starts_with("--") => Some(flag_params(&tail[1..])),
+        other => other.and_then(|raw| JsonValue::parse(raw)),
+    }
+    .unwrap_or_else(|| JsonValue::obj([] as [(&str, JsonValue); 0]));
     (endpoint.to_string(), method.to_string(), params)
 }
 
@@ -348,7 +371,8 @@ impl RpcAcceptor for tokio::net::UnixListener {
         let cred = stream.peer_cred()?;
         let peer_uid = cred.uid();
         crate::secure_fs::check_peer_uid(peer_uid, crate::secure_fs::current_euid())?;
-        Ok((stream, format!("unix:uid={peer_uid}")))
+        let pid = cred.pid().unwrap_or(0);
+        Ok((stream, format!("unix:uid={peer_uid};pid={pid}")))
     }
 }
 
@@ -503,7 +527,7 @@ async fn serve_loop<A: RpcAcceptor>(
     loop {
         tokio::select! {
             _ = &mut shutdown, if plane.is_host() => {
-                plane.host_shutdown();
+                plane.host_stop();
                 return Ok(());
             }
             accepted = acceptor.accept() => {
@@ -518,9 +542,10 @@ async fn serve_loop<A: RpcAcceptor>(
                             Err(_) => Origin::RpcTcp { remote: true },
                         };
                         let tap = meter.open_channel(origin, &format!("rpc#{conn_seq}"), None, Role::Wire);
+                        let peer_pid = unix_peer_pid(&peer);
                         let stream = super::metered::Metered::new(stream, tap);
                         tokio::spawn(async move {
-                            if let Err(e) = serve_jsonrpc_connection(stream, req_tx, token).await {
+                            if let Err(e) = serve_jsonrpc_connection(stream, req_tx, token, peer_pid).await {
                                 tracing::warn!(%peer, error = %e, "JSON-RPC connection closed");
                             }
                         });
@@ -528,8 +553,9 @@ async fn serve_loop<A: RpcAcceptor>(
                     Err(e) => tracing::warn!(error = %e, "JSON-RPC accept failed"),
                 }
             }
-            Some((line, reply_tx)) = req_rx.recv() => {
-                waiters.handle(&mut plane, &line, reply_tx);
+            Some(req) = req_rx.recv() => {
+                let RpcRequest { line, reply, peer_pid } = req;
+                waiters.handle(&mut plane, &line, reply, peer_pid);
             }
             _ = wait_tick.tick(), if !waiters.is_empty() => waiters.poll(&mut plane),
             _ = host_tick.tick(), if plane.is_host() => {
@@ -567,10 +593,15 @@ fn looks_like_http(line: &str) -> bool {
     starts_with_method || line.contains(" HTTP/1.")
 }
 
+fn unix_peer_pid(peer: &str) -> Option<u32> {
+    peer.split(';').find_map(|p| p.strip_prefix("pid="))?.parse().ok().filter(|p| *p > 0)
+}
+
 async fn serve_jsonrpc_connection<S>(
     stream: S,
-    req_tx: tokio::sync::mpsc::Sender<(String, tokio::sync::oneshot::Sender<String>)>,
+    req_tx: tokio::sync::mpsc::Sender<RpcRequest>,
     token: Option<std::sync::Arc<str>>,
+    peer_pid: Option<u32>,
 ) -> std::io::Result<()>
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
@@ -688,7 +719,7 @@ where
         }
 
         let (reply_tx, reply_rx) = tokio::sync::oneshot::channel();
-        if req_tx.send((trimmed.to_string(), reply_tx)).await.is_err() {
+        if req_tx.send(RpcRequest { line: trimmed.to_string(), reply: reply_tx, peer_pid }).await.is_err() {
             return Ok(());
         }
         let Ok(resp) = reply_rx.await else {
@@ -715,13 +746,14 @@ pub(super) fn spawn_unix_acceptor(
         let mut seq = 0u64;
         loop {
             match RpcAcceptor::accept(&listener).await {
-                Ok((stream, _peer)) => {
+                Ok((stream, peer)) => {
                     seq += 1;
+                    let peer_pid = unix_peer_pid(&peer);
                     let tap = meter.open_channel(Origin::RpcUnix, &format!("live#{seq}"), None, Role::Wire);
                     let stream = super::metered::Metered::new(stream, tap);
                     let tx = req_tx.clone();
                     tokio::spawn(async move {
-                        if let Err(e) = serve_jsonrpc_connection(stream, tx, None).await {
+                        if let Err(e) = serve_jsonrpc_connection(stream, tx, None, peer_pid).await {
                             tracing::debug!(error = %e, "live RPC connection closed");
                         }
                     });

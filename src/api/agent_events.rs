@@ -149,7 +149,7 @@ mod tests {
         let mut cp = plane();
         let mut waiters = AgentWaiters::default();
         let (tx, mut rx) = tokio::sync::oneshot::channel();
-        waiters.handle(&mut cp, &line(r#"{"timeout_ms":30000,"states":["blocked"]}"#), tx);
+        waiters.handle(&mut cp, &line(r#"{"timeout_ms":30000,"states":["blocked"]}"#), tx, None);
         assert!(!waiters.is_empty(), "no event yet: the request is parked, the loop is free");
         assert!(answer(&mut rx).is_none());
         let id = cp.wm.active_pane_id();
@@ -169,7 +169,7 @@ mod tests {
         let mut cp = plane();
         let mut waiters = AgentWaiters::default();
         let (tx, mut rx) = tokio::sync::oneshot::channel();
-        waiters.handle(&mut cp, &line(r#"{"timeout_ms":0}"#), tx);
+        waiters.handle(&mut cp, &line(r#"{"timeout_ms":0}"#), tx, None);
         waiters.poll(&mut cp);
         let r = answer(&mut rx).expect("deadline reached");
         assert_eq!(r.get("events").and_then(|e| e.as_array()).map(<[JsonValue]>::len), Some(0));
@@ -182,7 +182,7 @@ mod tests {
         let mut cp = plane();
         let mut waiters = AgentWaiters::default();
         let (tx, mut rx) = tokio::sync::oneshot::channel();
-        waiters.handle(&mut cp, &line(r#"{"timeout_ms":30000,"states":"errored"}"#), tx);
+        waiters.handle(&mut cp, &line(r#"{"timeout_ms":30000,"states":"errored"}"#), tx, None);
         let id = cp.wm.active_pane_id();
         cp.wm.report_agent_state(id, Some(AgentState::Done));
         waiters.poll(&mut cp);
@@ -195,7 +195,7 @@ mod tests {
         let mut cp = plane();
         let mut waiters = AgentWaiters::default();
         let (tx, mut rx) = tokio::sync::oneshot::channel();
-        waiters.handle(&mut cp, &line(r#"{"states":["sleeping"]}"#), tx);
+        waiters.handle(&mut cp, &line(r#"{"states":["sleeping"]}"#), tx, None);
         assert!(waiters.is_empty());
         let raw = rx.try_recv().expect("answered at once");
         assert!(raw.contains("unknown state"), "{raw}");

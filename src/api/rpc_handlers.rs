@@ -18,7 +18,12 @@ impl AutomationControlPlane {
             super::rpc::SnapshotPolicy::Confined => Some(self.resolved_snapshot_dir()?),
             super::rpc::SnapshotPolicy::Trusted => None,
         };
-        self.wm.apply_automation(action, confine.as_deref())
+        let outcome = self.wm.apply_automation(action, confine.as_deref())?;
+        // The foreground app owns the event loop: tell it to leave, as a typed `:quit` does.
+        if outcome == crate::input::AppAction::Quit {
+            self.wm.request_quit();
+        }
+        Ok(outcome)
     }
 
     /// Handles the JSON-RPC `workspace.fontsize` method (`FONT-01`, `FONT-02`).
