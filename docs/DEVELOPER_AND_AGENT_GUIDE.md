@@ -466,7 +466,7 @@ Session and window topology mutations dispatch through typed actions lowering to
   - `Undo`: Session-level topology undo (`SES-04`).
 
 Surface Uniformity (`UNI-R01`):
-- **Keyboard**: Leader chords (`Ctrl+X m`, `Ctrl+X r`), Navigator keys (`Space` toggle selection, `Shift+Up/Down` range, `Ctrl+A` select all, `m` move, `r` rename, `x` close / bulk close, `u` undo).
+- **Keyboard**: no dedicated leader chord for move or rename (`Ctrl+X m` opens the menu bar); Navigator keys (`Space` toggle selection, `Shift+Up/Down` range, `Ctrl+A` select all, `m` move, `r` rename, `x` close / bulk close, `u` undo).
 - **Mouse**: Navigator `Ctrl+Click` multi-select toggle, right-click context menu (`Move to session...`, `Rename`, `Bulk move...`, `Bulk close`, `Bulk tile`).
 - **Colon**: Full `:window <move|rename|select|bulk|undo>` and `:session <rename|move|undo>` grammar.
 - **Control Plane**: JSON-RPC endpoints (`window.move`, `window.rename`, `session.rename`, `window.select`, `window.bulk`, `window.undo`), MCP tool `bilterm_window_manage`, and `bilterm ctl` CLI forwarding.

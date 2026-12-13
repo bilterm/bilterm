@@ -195,11 +195,14 @@ fn hit_testing_and_up_down_pick_a_session() {
     assert_eq!(wm.rename_dialog().unwrap().highlighted_name(), Some("session-3"));
     let key = |c| crossterm::event::KeyEvent::new(c, crossterm::event::KeyModifiers::NONE);
     wm.handle_rename_dialog_key(key(crossterm::event::KeyCode::Down));
+    assert!(wm.rename_dialog().unwrap().on_new_session_row(), "the new-session row is last");
+    wm.handle_rename_dialog_key(key(crossterm::event::KeyCode::Down));
     assert_eq!(
         wm.rename_dialog().unwrap().highlighted_name(),
         Some("session-0"),
         "wraps"
     );
+    wm.handle_rename_dialog_key(key(crossterm::event::KeyCode::Up));
     wm.handle_rename_dialog_key(key(crossterm::event::KeyCode::Up));
     assert_eq!(wm.rename_dialog().unwrap().highlighted_name(), Some("session-3"));
 }

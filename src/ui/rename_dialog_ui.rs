@@ -11,7 +11,7 @@ use crate::ui::occlusion::occlude_rect;
 use crate::ui::visual_style::{
     apply_frosted_glass_surface, polish_glass_panel_rect, render_liquid_ambient_halo,
 };
-use crate::wm::rename_dialog::RenameDialogState;
+use crate::wm::rename_dialog::{NEW_SESSION_LABEL, RenameDialogState};
 use crate::wm::{inset_window_frame, rect_contains, WindowManager};
 
 /// Hit-test target inside the interactive Rename / Move dialog.
@@ -43,7 +43,7 @@ pub fn rename_dialog_rect(area: Rect, d: &RenameDialogState) -> Rect {
     let chars = |s: &str| u16::try_from(s.chars().count()).unwrap_or(u16::MAX);
     let want_w = chars(&d.title).saturating_add(10).max(chars(&d.subtitle).saturating_add(4)).clamp(MIN_W, 80);
     let w = want_w.min(area.width.saturating_sub(2)).max(1);
-    let list_n = d.choices.len().min(MAX_LIST) as u16;
+    let list_n = (d.choices.len() + usize::from(d.offers_new_session())).min(MAX_LIST) as u16;
     let want_h = BASE_H + if list_n > 0 { 1 + list_n } else { 0 };
     let h = want_h.min(area.height.saturating_sub(1)).max(1);
     let slack = area.width.saturating_sub(w);
@@ -366,7 +366,7 @@ pub fn render_rename_dialog(wm: &WindowManager, area: Rect, buf: &mut Buffer) {
         );
     }
 
-    if !dialog.choices.is_empty() && rect.width >= 40 {
+    if dialog.offers_new_session() && rect.width >= 40 {
         let hint = " Up/Down: pick session ";
         let st = Style::default().fg(palette.title_fg).bg(palette.window_frame_bg);
         put_str_clipped(buf, rect.x + 3, rect.bottom() - 1, rect.width.saturating_sub(6), hint, st);
@@ -396,12 +396,14 @@ fn compact_input(buf: &mut Buffer, rect: Rect, dialog: &RenameDialogState, palet
 /// Session choices: header plus a scrolling window of rows, the typed one highlighted.
 fn render_choices(buf: &mut Buffer, rect: Rect, dialog: &RenameDialogState, palette: &ThemePalette) {
     let rows = choice_rows(rect);
-    if rows == 0 || dialog.choices.is_empty() {
+    if rows == 0 || !dialog.offers_new_session() {
         return;
     }
     let inner_w = rect.width.saturating_sub(4);
     let matches = dialog.matches();
-    let header = if matches.is_empty() {
+    let header = if matches.is_empty() && dialog.on_new_session_row() && !dialog.current_input.is_empty() {
+        "No match (Enter creates a new session)".to_string()
+    } else if matches.is_empty() && !dialog.current_input.is_empty() {
         "No match (Enter uses the typed name)".to_string()
     } else if matches.len() == dialog.choices.len() {
         format!("Sessions ({}):", matches.len())
@@ -411,9 +413,11 @@ fn render_choices(buf: &mut Buffer, rect: Rect, dialog: &RenameDialogState, pale
     let head_style = Style::default().fg(palette.title_fg).bg(palette.window_frame_bg).add_modifier(Modifier::BOLD);
     put_str_clipped(buf, rect.x + 2, rect.y + 5, inner_w, &header, head_style);
     let sel = dialog.highlighted();
-    let start = choice_window_start(sel, matches.len(), rows);
-    let more_below = start + rows < matches.len();
-    for (i, name) in matches.iter().enumerate().skip(start).take(rows) {
+    let mut list = matches;
+    list.push(NEW_SESSION_LABEL);
+    let start = choice_window_start(sel, list.len(), rows);
+    let more_below = start + rows < list.len();
+    for (i, name) in list.iter().enumerate().skip(start).take(rows) {
         let y = rect.y + 6 + (i - start) as u16;
         let selected = sel == Some(i);
         let style = if selected {

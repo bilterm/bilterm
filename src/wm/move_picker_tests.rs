@@ -142,7 +142,10 @@ fn typing_filters_case_insensitive_and_arrows_stay_inside_the_matches() {
     let second = highlighted_name(&wm).unwrap();
     assert_ne!(first, second);
     press(&mut wm, KeyCode::Down);
-    assert_eq!(highlighted_name(&wm).unwrap(), first, "wraps within matches");
+    assert!(wm.rename_dialog().unwrap().on_new_session_row(), "the new-session row follows the matches");
+    press(&mut wm, KeyCode::Down);
+    assert_eq!(highlighted_name(&wm).unwrap(), first, "wraps");
+    press(&mut wm, KeyCode::Up);
     press(&mut wm, KeyCode::Up);
     assert_eq!(highlighted_name(&wm).unwrap(), second);
     assert_eq!(wm.rename_dialog().unwrap().current_input, "PHA", "arrows keep the filter");
@@ -165,14 +168,105 @@ fn enter_moves_to_the_highlighted_match() {
     assert!(msg.contains("to session 'beta'"), "{msg}");
 }
 
+fn window_count(wm: &mut WindowManager, session: &str) -> usize {
+    wm.switch_to_session_preserving_panes(session).unwrap()
+}
+
 #[test]
-fn unmatched_name_is_submitted_as_typed() {
-    let mut wm = open("nomatch");
+fn unmatched_name_offers_to_create_it_and_moves_the_window() {
+    let mut wm = open("create");
+    let home = wm.config().history_session.clone();
+    wm.cancel_rename_dialog();
+    let id = wm.split_focused(crate::wm::SplitDirection::Horizontal).unwrap();
+    wm.open_window_move_dialog(Some(id), false);
     type_str(&mut wm, "zzz");
-    assert!(highlighted_name(&wm).is_none());
     press(&mut wm, KeyCode::Enter);
-    let msg = wm.active_pane().status_message().unwrap_or("").to_string();
-    assert!(msg.contains("'zzz' not found"), "{msg}");
+    let prompt = wm.rename_dialog().expect("name prompt");
+    assert!(matches!(prompt.kind, RenameDialogKind::NewSession { .. }));
+    assert_eq!(prompt.current_input, "zzz");
+    assert!(!wm.session_exists("zzz"), "nothing created before the name is confirmed");
+    press(&mut wm, KeyCode::Enter);
+    assert!(wm.rename_dialog().is_none());
+    assert_eq!(wm.config().history_session, home);
+    assert!(!wm.ordered_pane_ids().contains(&id));
+    assert!(wm.ordered_sessions_with_active().iter().any(|s| s == "zzz"));
+    assert_eq!(window_count(&mut wm, "zzz"), 1, "only the moved window");
+}
+
+#[test]
+fn cancelling_either_step_creates_nothing() {
+    for at_prompt in [false, true] {
+        let mut wm = open(if at_prompt { "cancel2" } else { "cancel1" });
+        let sessions = wm.ordered_sessions_with_active();
+        let panes = wm.ordered_pane_ids();
+        type_str(&mut wm, "zzz");
+        if at_prompt {
+            press(&mut wm, KeyCode::Enter);
+        }
+        press(&mut wm, KeyCode::Esc);
+        assert!(wm.rename_dialog().is_none());
+        assert!(!wm.session_exists("zzz"));
+        assert_eq!(wm.ordered_sessions_with_active(), sessions);
+        assert_eq!(wm.ordered_pane_ids(), panes);
+    }
+}
+
+#[test]
+fn invalid_and_duplicate_names_keep_the_prompt_open() {
+    let home = WindowManager::new_headless(30, 100).config().history_session.clone();
+    for (name, want) in [
+        ("", "Invalid session name"),
+        ("a b", "Invalid session name"),
+        ("../x", "Invalid session name"),
+        ("CON", "Invalid session name"),
+        ("beta", "already exists"),
+        (home.as_str(), "already exists"),
+    ] {
+        let mut wm = open("badname");
+        let sessions = wm.ordered_sessions_with_active();
+        let panes = wm.ordered_pane_ids();
+        press(&mut wm, KeyCode::Up); // wraps to the new-session row
+        press(&mut wm, KeyCode::Enter);
+        type_str(&mut wm, name);
+        let err = wm.commit_rename_dialog().unwrap_err();
+        assert!(err.contains(want), "{name:?}: {err}");
+        assert!(wm.rename_dialog().is_some(), "{name:?}: prompt stays open");
+        assert_eq!(wm.ordered_sessions_with_active(), sessions, "{name:?}");
+        assert_eq!(wm.ordered_pane_ids(), panes, "{name:?}");
+    }
+}
+
+#[test]
+fn bulk_move_into_a_new_session() {
+    let mut wm = wm("bulknew");
+    let a = wm.split_focused(crate::wm::SplitDirection::Horizontal).unwrap();
+    let b = wm.split_focused(crate::wm::SplitDirection::Horizontal).unwrap();
+    for id in [a, b] {
+        wm.select_window(&crate::wm::window_manage::WindowSelectTarget::Toggle(id)).unwrap();
+    }
+    wm.open_bulk_move_dialog();
+    press(&mut wm, KeyCode::Up);
+    press(&mut wm, KeyCode::Enter);
+    type_str(&mut wm, "fresh");
+    press(&mut wm, KeyCode::Enter);
+    assert_eq!(wm.ordered_pane_ids().len(), 1);
+    assert_eq!(window_count(&mut wm, "fresh"), 2);
+}
+
+#[test]
+fn picker_without_other_sessions_still_offers_a_new_one() {
+    let mut wm = WindowManager::new_headless(30, 100);
+    let dir = std::env::temp_dir().join(format!("bilterm_pick_lonely_{}", std::process::id()));
+    wm.config_mut().session_dir = Some(dir.to_string_lossy().into_owned());
+    wm.open_window_move_dialog(None, false);
+    if wm.rename_dialog().unwrap().choices.is_empty() {
+        assert!(wm.rename_dialog().unwrap().on_new_session_row());
+    }
+    let area = Rect::new(0, 0, 100, 30);
+    let mut buf = ratatui::buffer::Buffer::empty(area);
+    crate::ui::rename_dialog_ui::render_rename_dialog(&wm, area, &mut buf);
+    let text: String = buf.content.iter().map(|c| c.symbol()).collect();
+    assert!(text.contains("+ New session..."), "{text}");
 }
 
 #[test]
