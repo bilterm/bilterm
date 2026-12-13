@@ -9,6 +9,7 @@ use crate::input::handle_wm_key_event;
 use crate::ui::rename_dialog_ui::rename_dialog_rect;
 use crate::wm::command_window::CommandWindowOp;
 use crate::wm::drawer::{DrawerNavOp, DrawerRowKind, DrawerStyle, NavigatorMenuEntry};
+use crate::wm::window_manage::WindowManageOp;
 use crate::wm::{RenameDialogKind, WindowManager};
 
 /// Headless manager with background sessions `alpha`, `beta`, `alpha-2`.
@@ -43,7 +44,7 @@ fn assert_move_picker(wm: &WindowManager) {
 
 fn assert_bulk_picker(wm: &WindowManager) {
     let d = wm.rename_dialog().expect("dialog open");
-    assert_eq!(d.kind, RenameDialogKind::BulkMove);
+    assert!(matches!(d.kind, RenameDialogKind::BulkMove { .. }), "{:?}", d.kind);
     assert_eq!(d.matches().len(), 3);
 }
 
@@ -206,4 +207,67 @@ fn render_shows_only_matches_and_says_so_when_there_are_none() {
     assert!(t.contains("Sessions (1/3):") && t.contains("> beta") && !t.contains("  alpha"), "{t}");
     type_str(&mut wm, "zz");
     assert!(text(&wm).contains("No match"));
+}
+
+#[test]
+fn every_unaddressed_move_refuses_a_foreign_drawer_row() {
+    // The palette calls `open_window_move_dialog(None, ..)` directly; the focused drawer owns the
+    // keyboard, so it cannot be typed into from a test here.
+    for path in ["palette", "colon", "rpc"] {
+        let mut wm = wm(&format!("foreign_{path}"));
+        wm.set_drawer_style(Some(DrawerStyle::Navigator));
+        wm.focus_drawer();
+        wm.apply(Action::DrawerNav(DrawerNavOp::ExpandAll)).unwrap();
+        let rows = wm.drawer_rows();
+        let header = rows.iter().position(|r| r.kind == DrawerRowKind::SessionHeader("beta".into())).unwrap();
+        let row = header + rows[header..].iter().position(|r| matches!(r.kind, DrawerRowKind::Pane(_))).unwrap();
+        wm.drawer_mut().selected_index = row;
+        match path {
+            "palette" => wm.open_window_move_dialog(None, false),
+            "colon" => {
+                wm.command_window_apply(&CommandWindowOp::ExecuteCommand(":window move".into()));
+            }
+            _ => {
+                let op = WindowManageOp::Move { window_id: None, target_session: String::new(), switch: false };
+                let err = wm.window_manage_apply(&op).expect_err("refused");
+                assert!(err.contains("beta"), "{err}");
+            }
+        }
+        assert!(wm.rename_dialog().is_none(), "{path}");
+        let status = wm.active_pane().status_message().unwrap_or("").to_string();
+        assert!(status.contains("beta"), "{path}: {status:?}");
+    }
+}
+
+#[test]
+fn typing_the_current_session_name_is_not_a_substring_match() {
+    let mut wm = wm("self");
+    let home = wm.config().history_session.clone();
+    let longer = format!("{home}-2");
+    wm.create_new_session(Some(&longer), false).unwrap();
+    wm.switch_to_session_preserving_panes(&home).unwrap();
+    wm.open_window_move_dialog(None, false);
+    type_str(&mut wm, &home);
+    assert_eq!(highlighted_name(&wm), None);
+    let err = wm.commit_rename_dialog().unwrap_err();
+    assert!(err.contains("already in session"), "{err}");
+
+    // Arrows still pick a listed row.
+    wm.open_window_move_dialog(None, false);
+    type_str(&mut wm, &home);
+    press(&mut wm, KeyCode::Down);
+    assert_eq!(highlighted_name(&wm), Some(longer));
+}
+
+#[test]
+fn commit_is_refused_when_the_active_session_changed() {
+    for bulk in [false, true] {
+        let mut wm = wm(if bulk { "swapb" } else { "swap" });
+        if bulk { wm.open_bulk_move_dialog() } else { wm.open_window_move_dialog(None, false) }
+        wm.switch_to_session_preserving_panes("beta").unwrap();
+        let before = wm.ordered_pane_ids();
+        let err = wm.commit_rename_dialog().unwrap_err();
+        assert!(err.contains("Active session changed"), "{err}");
+        assert_eq!(wm.ordered_pane_ids(), before);
+    }
 }
