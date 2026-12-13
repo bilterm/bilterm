@@ -240,6 +240,8 @@ impl DrawerRow {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RowDrag {
     pub source: DrawerRowKind,
+    /// Session of the source row: window ids are only unique inside one session.
+    pub session: String,
     pub active: bool,
     /// Row index under the pointer (the drop indicator), `None` outside the rows.
     pub target: Option<usize>,

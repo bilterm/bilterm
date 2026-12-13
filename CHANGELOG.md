@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Move-window dialog: `:window move` from the palette, colon prompt or RPC no longer moves the active session's same-id window when a drawer row of another session is selected; typing the current session's exact name reports "already in session" instead of picking a longer match; a dialog left open across a session switch moves nothing.
+- Dragging a drawer window row of a non-active session no longer moves (or reorders) the active session's window of the same id: the drop is refused with a hint. A drop of the active session's window is no longer lost when an earlier-listed session has a window with the same id.
 - The move-window-to-session dialog is no longer clipped or flat: it sizes to its content, stays inside the terminal at any size (list shrinks first, never the frame), always casts a drop shadow and shows key hints.
 
 ## [3.7.0] - 2026-12-06
