@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.8.0] - 2026-12-13
+
 ### Added
 - The move-to-session picker (single and bulk) ends with a `+ New session...` row: it prompts for a name (prefilled with the typed filter), then creates the session holding the moved window(s). Invalid or existing names keep the prompt open, and `Esc` at either step creates nothing. An unmatched typed name highlights this row.
 - Drag-to-session feedback: the drawer row under a dragged window is inverse with a `Drop to move into <session>` label, invalid targets are struck through with the reason, and the SESSION MAP highlights only the session under the pointer; all clear on release or `Esc`.
