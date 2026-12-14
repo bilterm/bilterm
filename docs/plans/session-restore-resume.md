@@ -1,6 +1,6 @@
 # Session restore & agent resume, with a paced relaunch (herdr-style)
 
-Status: R1-R5 (#291-#295) and all-session resume implemented, none merged. Review findings being fixed before merge. Branch `docs/restore-design`.
+Status: shipped in 3.8.0: R1-R5 (#291-#295), all-session resume (#296) and the review and trial fixes (#297, #300, #302). This is the design as written beforehand; where it differs from the program, `CHANGELOG.md` and the code are right.
 
 ## Goal
 
@@ -9,7 +9,7 @@ same window layout, same working directory, same program. Agent CLIs (`claude`, 
 `cursor-agent`, `grok`, `codex`, ...) reopen **the same conversation**, not a fresh one.
 The relaunch must not stampede the machine, the network or the model providers.
 
-## What exists today (verified in source, 2026-12-09)
+## What existed before this work (verified in source, 2026-12-09)
 
 | Piece | Where | Gap |
 |---|---|---|
@@ -198,7 +198,7 @@ carries no format change.
 2. Background sessions restore **lazily** (on first focus) to balance load; `restore.background = "on-focus"` is the default.
 3. Hook integration is approved, but only through an explicit `bilterm integration install`, never automatically.
 
-## Not verified
+## Not verified when designed
 
 No code was run for this design. Resume flags are from each CLI's `--help`; `gemini` id form,
 `grok --resume` behaviour with several panes in one cwd, and whether `claude` pidfiles survive
