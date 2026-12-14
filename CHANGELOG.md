@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.8.1] - 2026-12-13
+
 ### Fixed
-- Windows: the build failed on 3.8.0 (a Unix-only kept-host lookup was called from session restore), so 3.8.0 has no Windows archives.
+- Windows: 3.8.0 did not compile for Windows (a Unix-only kept-host lookup was called from session restore), so it shipped without Windows archives. 3.8.1 has them.
+
+### Changed
+- `scripts/ci-local.sh` type-checks the Windows build (stage `windows`; `SKIP` when the `x86_64-pc-windows-msvc` target is not installed).
 
 ## [3.8.0] - 2026-12-13
 
