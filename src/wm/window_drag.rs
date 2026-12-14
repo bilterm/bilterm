@@ -12,6 +12,7 @@ use super::window_drag_place::PlaceHow;
 use super::{WindowManager, WorkspaceLayoutMode, rect_contains};
 use crate::action::Action;
 use crate::pane::PaneId;
+use crate::ui::typography::{PanelTarget, scaled_panel_real_rect};
 use crate::wm::drawer::DrawerRowKind;
 use crate::wm::drawer::DropHint;
 use crate::wm::window_manage::WindowManageOp;
@@ -192,7 +193,10 @@ impl WindowManager {
             pointer: d.pointer,
             zones,
             hover: d.hover,
-            drawer_rect: self.drawer_rect(workspace_area),
+            // Where the drawer is drawn: a scaled GUI drawer is laid out in its own grid.
+            drawer_rect: self.drawer_rect(self.panel_virtual_area(workspace_area, PanelTarget::Drawer)).map(|r| {
+                scaled_panel_real_rect(workspace_area, r, self.scale_pct(PanelTarget::Drawer))
+            }),
             drawer_hint: d.drawer_row.and_then(|r| self.drop_hint_for(&DrawerRowKind::Pane(d.source), r)),
         })
     }

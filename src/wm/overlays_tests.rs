@@ -169,3 +169,33 @@ fn the_gui_renderer_paints_nothing_scaled_over_an_overlay() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// GUI: a scaled session map takes input where it is drawn, so it must be drawn.
+#[test]
+fn the_gui_renderer_draws_a_scaled_session_map() {
+    use crate::ui::renderer::{GuiFrameSurface, GuiWorkspaceRenderer};
+    use crate::ui::typography::PanelTarget;
+    use crate::wm::{WindowManager, rect_contains};
+    use ratatui::layout::Rect;
+
+    let screen = Rect::new(0, 0, 160, 48);
+    let (cw, ch) = (8u16, 16u16);
+    for scale in [75, 150] {
+        let mut wm = WindowManager::new_headless(screen.width, screen.height);
+        wm.set_gui_surface(true);
+        wm.resize_all(screen).unwrap();
+        wm.set_scale(PanelTarget::SessionMap, scale);
+        wm.open_session_map();
+        let rect = Overlay::SessionMap.rect(&wm, screen).expect("session map did not open");
+        assert_eq!(Overlay::SessionMap.drawn_rect(&wm, screen), Some(rect), "{scale}%");
+        let mut surface = GuiFrameSurface::default();
+        GuiWorkspaceRenderer::new(cw, ch).render_workspace_with_cell_size(&wm, screen, cw, ch, &mut surface);
+        let base_pt = surface.font_size_pt;
+        let drawn = surface.glyphs.iter().filter(|g| g.font_size_pt != base_pt).any(|g| {
+            let x = g.x_px + f32::from(g.cell_width_px) / 2.0;
+            let y = g.y_px + f32::from(g.cell_height_px) / 2.0;
+            rect_contains(rect, (x / f32::from(cw)) as u16, (y / f32::from(ch)) as u16)
+        });
+        assert!(drawn, "{scale}%: nothing drawn in the session map's cells");
+    }
+}
