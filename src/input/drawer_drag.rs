@@ -17,9 +17,8 @@ pub(super) fn handle_drawer_row_drag(wm: &mut WindowManager, mouse: &MouseEvent,
             if wm.is_drawer_effectively_visible()
                 && !wm.drawer().resizing_drag
                 && let Some(idx) = super::drawer_hover::drawer_row_at(wm, area, mouse.column, mouse.row)
-                && let Some(row) = wm.drawer_rows().get(idx)
             {
-                wm.drawer_drag_begin(row.kind.clone());
+                wm.drawer_drag_begin_row(idx);
             }
             None
         }

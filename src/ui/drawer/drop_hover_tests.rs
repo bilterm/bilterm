@@ -22,7 +22,11 @@ fn fixture() -> WindowManager {
     let mut wm = WindowManager::new_headless(30, 100);
     wm.config_mut().drawer.style = DrawerStyle::Navigator;
     let _ = wm.split_focused(crate::wm::SplitDirection::Horizontal);
+    // `two` stays in the background: the dragged window is one of the active session, and its id
+    // also exists in `two`.
+    let home = wm.config().history_session.clone();
     let _ = wm.create_new_session(Some("two"), false);
+    wm.switch_to_session_preserving_panes(&home).unwrap();
     wm.toggle_drawer();
     wm
 }

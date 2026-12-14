@@ -1,6 +1,6 @@
 use super::*;
 use crate::wm::SplitDirection;
-use crate::wm::drawer::DrawerNavOp;
+use crate::wm::drawer::{DrawerNavOp, DrawerStyle};
 
 fn session_dir(wm: &mut WindowManager, tag: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("bilterm_drag_{tag}_{}", std::process::id()));
@@ -150,5 +150,60 @@ fn drop_chip_names_target_session_and_quick_terminal_drag_is_refused() {
     wm.drawer_drag_update(Some(other));
     assert_eq!(wm.active_pane().status_message(), Some(QUICK_TERMINAL_REFUSAL));
     assert_eq!(wm.drawer_drop_hint(other).map(|h| h.ok), Some(false));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Navigator drawer over home (two windows), `beta` and `gamma`; window ids repeat across sessions.
+fn three_sessions(tag: &str) -> (WindowManager, std::path::PathBuf, String) {
+    let mut wm = WindowManager::new_headless(40, 100);
+    let dir = session_dir(&mut wm, tag);
+    let home = wm.config().history_session.clone();
+    wm.split_focused(SplitDirection::Horizontal).unwrap();
+    wm.create_new_session(Some("beta"), false).unwrap();
+    wm.create_new_session(Some("gamma"), false).unwrap();
+    wm.switch_to_session_preserving_panes(&home).unwrap();
+    wm.set_drawer_style(Some(DrawerStyle::Navigator));
+    wm.apply(Action::DrawerNav(DrawerNavOp::ExpandAll)).unwrap();
+    (wm, dir, home)
+}
+
+fn header_row(wm: &WindowManager, name: &str) -> usize {
+    wm.drawer_rows().iter().position(|r| r.kind == DrawerRowKind::SessionHeader(name.into())).unwrap()
+}
+
+#[test]
+fn dragging_a_background_sessions_window_never_moves_the_active_one() {
+    let (mut wm, dir, _) = three_sessions("bgsrc");
+    let before = wm.ordered_pane_ids();
+    let start = header_row(&wm, "beta");
+    let row = start + 1;
+    assert_eq!(wm.drawer_rows()[row].kind, DrawerRowKind::Pane(1), "beta's window shares its id with an active one");
+    wm.drawer_drag_begin_row(row);
+    let gamma = header_row(&wm, "gamma");
+    wm.drawer_drag_update(Some(gamma));
+    let hint = wm.drawer_drop_hint(gamma).unwrap();
+    assert!(!hint.ok && hint.text.contains("beta"), "{hint:?}");
+    assert!(wm.active_pane().status_message().unwrap_or("").contains("beta"));
+    wm.drawer_drag_drop();
+    assert_eq!(wm.ordered_pane_ids(), before, "a window of the active session was moved");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn dragging_the_active_window_is_not_confused_with_an_earlier_listed_id() {
+    let (mut wm, dir, _) = three_sessions("earlier");
+    wm.switch_to_session_preserving_panes("gamma").unwrap();
+    // The first listed session with a window 1 is the one the old kind-only lookup picked as source.
+    let first = wm.drawer_rows().iter().find_map(|r| match &r.kind {
+        DrawerRowKind::SessionHeader(s) => Some(s.clone()),
+        _ => None,
+    })
+    .unwrap();
+    assert_ne!(first, "gamma");
+    let action = wm.drawer_drop_action(&DrawerRowKind::Pane(1), header_row(&wm, &first));
+    assert_eq!(
+        action,
+        Some(Action::WindowManage(WindowManageOp::Move { window_id: Some(1), target_session: first, switch: false }))
+    );
     let _ = std::fs::remove_dir_all(dir);
 }
