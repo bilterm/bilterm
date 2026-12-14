@@ -60,14 +60,12 @@ impl Overlay {
     }
 
     /// The cells the overlay paints, for renderers that must not draw over it. Differs from
-    /// [`Self::rect`] for the rename dialog (which captures the whole screen) and for a scaled
-    /// session map (which the GUI does not draw).
+    /// [`Self::rect`] for the rename dialog, which captures the whole screen.
     pub fn drawn_rect(self, wm: &WindowManager, screen: Rect) -> Option<Rect> {
         match self {
             Self::RenameDialog => {
                 wm.rename_dialog().map(|d| crate::ui::rename_dialog_ui::rename_dialog_rect(screen, d))
             }
-            Self::SessionMap if wm.scale_pct(PanelTarget::SessionMap) != 100 => None,
             _ => self.rect(wm, screen),
         }
     }

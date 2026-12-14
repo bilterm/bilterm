@@ -550,6 +550,9 @@ impl GuiWorkspaceRenderer {
         let traffic_scale = wm.scale_pct(crate::ui::typography::PanelTarget::Traffic);
         let traffic_overlay_rect = real_rect(crate::ui::typography::PanelTarget::Traffic, traffic_scale, &|a| wm.traffic_monitor_rect(a));
 
+        let map_scale = wm.scale_pct(crate::ui::typography::PanelTarget::SessionMap);
+        let map_overlay_rect = real_rect(crate::ui::typography::PanelTarget::SessionMap, map_scale, &|a| wm.session_map_rect(a));
+
         // Everything drawn above the panes, from the overlay registry (`INPUT-C1`).
         let overlay_rects: Vec<Rect> = Overlay::ALL.iter().filter_map(|o| o.drawn_rect(wm, viewport)).collect();
         // Those that also stay above the scaled panels: their cells come from the composed cell layer.
@@ -593,11 +596,13 @@ impl GuiWorkspaceRenderer {
         let list_rect = (list_scale != 100).then_some(list_overlay_rect).flatten();
         let clip_rect = (clip_scale != 100).then_some(clip_overlay_rect).flatten();
         let traffic_rect = (traffic_scale != 100).then_some(traffic_overlay_rect).flatten();
+        let map_rect = (map_scale != 100).then_some(map_overlay_rect).flatten();
         let cell_in_scaled_panel = |abs_c: u16, abs_r: u16| -> bool {
             (drawer_scale != 100 && drawer_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
                 || mcp_scale != 100 && mcp_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
                 || agents_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
                 || list_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
+                || map_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
                 || clip_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
                 || traffic_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r)))
                 && !on_top(abs_c, abs_r)
@@ -730,7 +735,7 @@ impl GuiWorkspaceRenderer {
             }
         }
 
-        if drawer_scale != 100 || mcp_scale != 100 || agents_scale != 100 || list_scale != 100 || clip_scale != 100 || traffic_scale != 100 {
+        if drawer_scale != 100 || mcp_scale != 100 || agents_scale != 100 || list_scale != 100 || clip_scale != 100 || traffic_scale != 100 || map_scale != 100 {
             let cfg = wm.config();
             let (pal, glyphs) = (cfg.palette(), cfg.glyph_set());
             let mut draw_panel = |scratch: &Buffer, vr: Rect, scale: u16| {
@@ -784,6 +789,15 @@ impl GuiWorkspaceRenderer {
                         wm, ws_area, vws, viewport, eff_cw, eff_ch, agents_scale, &mut scratch, &mut surface.images, gui_tick,
                     );
                     draw_panel(&scratch, vr, agents_scale);
+                }
+            }
+            // Before the clipboard and traffic windows: the registry draws them above the map.
+            if map_scale != 100 {
+                let vws = wm.panel_virtual_area(ws_area, crate::ui::typography::PanelTarget::SessionMap);
+                if let Some(vr) = wm.session_map_rect(vws) {
+                    let mut scratch = Buffer::empty(vws);
+                    crate::ui::session_map_ui::render_session_map(wm, vws, cfg, &pal, &glyphs, &mut scratch);
+                    draw_panel(&scratch, vr, map_scale);
                 }
             }
             if clip_scale != 100 {
