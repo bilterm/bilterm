@@ -199,3 +199,124 @@ fn the_gui_renderer_draws_a_scaled_session_map() {
         assert!(drawn, "{scale}%: nothing drawn in the session map's cells");
     }
 }
+
+/// GUI: a scaled panel stays under every window the registry draws above it, at any scale of that
+/// window.
+#[test]
+fn a_scaled_panel_stays_under_the_windows_above_it() {
+    use crate::ui::renderer::{GuiFrameSurface, GuiWorkspaceRenderer};
+    use crate::ui::typography::PanelTarget;
+    use crate::wm::{WindowManager, rect_contains};
+    use ratatui::layout::Rect;
+
+    let screen = Rect::new(0, 0, 160, 48);
+    let (cw, ch) = (8u16, 16u16);
+    let run = |wm: &mut WindowManager, c: &str| {
+        let action = crate::colon_command::parse_colon_command(c).expect(c).unwrap();
+        wm.apply(action).unwrap();
+    };
+    let open = |wm: &mut WindowManager, o: Overlay| match o {
+        Overlay::Drawer => wm.toggle_drawer(),
+        Overlay::AgentsWindow => wm.open_agents_window(None),
+        Overlay::AgentsList => wm.open_agents_list(),
+        Overlay::SessionMap => wm.open_session_map(),
+        Overlay::Clipboard => run(wm, ":clipboard window"),
+        Overlay::TrafficMonitor => run(wm, ":traffic"),
+        _ => run(wm, ":mcp"),
+    };
+    let below = [
+        (Overlay::Drawer, PanelTarget::Drawer),
+        (Overlay::AgentsWindow, PanelTarget::Agents),
+        (Overlay::AgentsList, PanelTarget::AgentsList),
+        (Overlay::SessionMap, PanelTarget::SessionMap),
+        (Overlay::Clipboard, PanelTarget::Clipboard),
+        (Overlay::TrafficMonitor, PanelTarget::Traffic),
+    ];
+    let above = [
+        (Overlay::AgentsList, PanelTarget::AgentsList),
+        (Overlay::SessionMap, PanelTarget::SessionMap),
+        (Overlay::Clipboard, PanelTarget::Clipboard),
+        (Overlay::TrafficMonitor, PanelTarget::Traffic),
+        (Overlay::McpConsole, PanelTarget::Mcp),
+    ];
+    let order = |o| Overlay::ALL.iter().position(|&x| x == o).unwrap();
+    let (mut failures, mut overlapping) = (Vec::new(), 0);
+    for (low, low_target) in below {
+        for (high, high_target) in above.into_iter().filter(|&(high, _)| order(high) > order(low)) {
+            for high_scale in [100, 125] {
+                let mut wm = WindowManager::new_headless(screen.width, screen.height);
+                wm.set_gui_surface(true);
+                wm.resize_all(screen).unwrap();
+                wm.set_scale(low_target, 150);
+                wm.set_scale(high_target, high_scale);
+                open(&mut wm, low);
+                open(&mut wm, high);
+                let (Some(l), Some(h)) = (low.rect(&wm, screen), high.rect(&wm, screen)) else {
+                    panic!("{low:?} or {high:?} did not open");
+                };
+                if l.intersection(h).area() == 0 {
+                    continue;
+                }
+                overlapping += 1;
+                let mut surface = GuiFrameSurface::default();
+                GuiWorkspaceRenderer::new(cw, ch).render_workspace_with_cell_size(&wm, screen, cw, ch, &mut surface);
+                let pt = |pct: u16| (u32::from(surface.font_size_pt) * u32::from(pct) + 50) / 100;
+                let shared = surface
+                    .glyphs
+                    .iter()
+                    .filter(|g| u32::from(g.font_size_pt) == pt(150))
+                    .filter(|g| {
+                        let x = g.x_px + f32::from(g.cell_width_px) / 2.0;
+                        let y = g.y_px + f32::from(g.cell_height_px) / 2.0;
+                        rect_contains(h, (x / f32::from(cw)) as u16, (y / f32::from(ch)) as u16)
+                    })
+                    .count();
+                if shared > 0 {
+                    failures.push(format!("scaled {low:?} over {high:?} at {high_scale}%: {shared} glyphs"));
+                }
+            }
+        }
+    }
+    assert!(overlapping >= 8, "only {overlapping} overlapping pairs were exercised");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// GUI: the agents graph texture is not painted over a window above the agents window.
+#[test]
+fn the_agents_graph_texture_stays_under_the_windows_above_it() {
+    use crate::ui::agents_gui::GRAPH_TEXTURE_ID;
+    use crate::ui::renderer::{GuiFrameSurface, GuiWorkspaceRenderer};
+    use crate::ui::typography::PanelTarget;
+    use crate::wm::WindowManager;
+    use ratatui::layout::Rect;
+
+    let screen = Rect::new(0, 0, 160, 48);
+    let (cw, ch) = (8u16, 16u16);
+    let mut overlapping = 0;
+    for scale in [100, 150] {
+        for command in [":clipboard window", ":traffic"] {
+            let mut wm = WindowManager::new_headless(screen.width, screen.height);
+            wm.set_gui_surface(true);
+            wm.resize_all(screen).unwrap();
+            wm.set_scale(PanelTarget::Agents, scale);
+            wm.open_agents_window(None);
+            let render = |wm: &WindowManager| {
+                let mut surface = GuiFrameSurface::default();
+                GuiWorkspaceRenderer::new(cw, ch).render_workspace_with_cell_size(wm, screen, cw, ch, &mut surface);
+                surface.images.into_iter().find(|i| i.id == GRAPH_TEXTURE_ID)
+            };
+            let graph = render(&wm).expect("graph texture");
+            let action = crate::colon_command::parse_colon_command(command).expect(command).unwrap();
+            wm.apply(action).unwrap();
+            let over = if command == ":traffic" { Overlay::TrafficMonitor } else { Overlay::Clipboard };
+            let r = over.rect(&wm, screen).unwrap();
+            let (x0, y0) = (u32::from(r.x * cw), u32::from(r.y * ch));
+            let (x1, y1) = (u32::from(r.right() * cw), u32::from(r.bottom() * ch));
+            if graph.x_px < x1 && x0 < graph.x_px + graph.width_px && graph.y_px < y1 && y0 < graph.y_px + graph.height_px {
+                overlapping += 1;
+                assert!(render(&wm).is_none(), "graph texture painted over {command} at {scale}%");
+            }
+        }
+    }
+    assert!(overlapping > 0, "no window overlapped the graph");
+}

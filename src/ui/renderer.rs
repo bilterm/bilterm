@@ -524,44 +524,15 @@ impl GuiWorkspaceRenderer {
         let pane_rects = wm.compute_workspace_rects(ws_area);
         let vp_scale = wm.viewport_scale_pct();
         let framed = wm.is_framed();
-        // Panel scales first: a scaled panel owns the real cells under the pixels it paints (its rect
-        // lives in a virtual grid), and its unscaled copy is not rendered into the cell buffer.
-        let drawer_scale = wm.scale_pct(crate::ui::typography::PanelTarget::Drawer);
-        let mcp_scale = wm.scale_pct(crate::ui::typography::PanelTarget::Mcp);
-        let agents_scale = wm.scale_pct(crate::ui::typography::PanelTarget::Agents);
-        let real_rect = |target: crate::ui::typography::PanelTarget, scale: u16, at: &dyn Fn(Rect) -> Option<Rect>| {
-            if scale == 100 {
-                at(ws_area)
-            } else {
-                let vws = wm.panel_virtual_area(ws_area, target);
-                at(vws).map(|vr| crate::ui::typography::scaled_panel_real_rect(ws_area, vr, scale))
-            }
+        // Everything drawn above the panes, bottom to top, from the overlay registry (`INPUT-C1`). A
+        // scaled panel owns the real cells under the pixels it paints (its rect lives in a virtual
+        // grid), and its unscaled copy is not rendered into the cell buffer.
+        let drawn: Vec<(Overlay, Rect)> =
+            Overlay::ALL.iter().filter_map(|&o| o.drawn_rect(wm, viewport).map(|r| (o, r))).collect();
+        // Whether the topmost overlay on a cell is a scaled panel, which the panel pass draws.
+        let scaled_on_top = |c: u16, r: u16| {
+            drawn.iter().rev().find(|&&(_, t)| crate::wm::rect_contains(t, c, r)).is_some_and(|&(o, _)| o.is_scaled(wm))
         };
-        let drawer_rect = real_rect(crate::ui::typography::PanelTarget::Drawer, drawer_scale, &|a| wm.drawer_rect(a));
-        let mcp_rect = real_rect(crate::ui::typography::PanelTarget::Mcp, mcp_scale, &|a| wm.mcp_console().panel_rect(a));
-        // The traffic window floats above panes: a pane drawn at its own font scale must not paint
-        // over its cells (they would show through as a frameless, see-through window).
-        let agents_overlay_rect = real_rect(crate::ui::typography::PanelTarget::Agents, agents_scale, &|a| wm.agents_window_rect(a));
-        // The AGENTS list floats above the traffic window; same masking rules (51-06).
-        let list_scale = wm.scale_pct(crate::ui::typography::PanelTarget::AgentsList);
-        let list_overlay_rect = real_rect(crate::ui::typography::PanelTarget::AgentsList, list_scale, &|a| wm.agents_list_rect(a));
-        let clip_scale = wm.scale_pct(crate::ui::typography::PanelTarget::Clipboard);
-        let clip_overlay_rect = real_rect(crate::ui::typography::PanelTarget::Clipboard, clip_scale, &|a| wm.clipboard_window_rect(a));
-        let traffic_scale = wm.scale_pct(crate::ui::typography::PanelTarget::Traffic);
-        let traffic_overlay_rect = real_rect(crate::ui::typography::PanelTarget::Traffic, traffic_scale, &|a| wm.traffic_monitor_rect(a));
-
-        let map_scale = wm.scale_pct(crate::ui::typography::PanelTarget::SessionMap);
-        let map_overlay_rect = real_rect(crate::ui::typography::PanelTarget::SessionMap, map_scale, &|a| wm.session_map_rect(a));
-
-        // Everything drawn above the panes, from the overlay registry (`INPUT-C1`).
-        let overlay_rects: Vec<Rect> = Overlay::ALL.iter().filter_map(|o| o.drawn_rect(wm, viewport)).collect();
-        // Those that also stay above the scaled panels: their cells come from the composed cell layer.
-        let top_rects: Vec<Rect> = Overlay::ALL
-            .iter()
-            .filter(|o| o.above_scaled_panels(wm))
-            .filter_map(|o| o.drawn_rect(wm, viewport))
-            .collect();
-        let on_top = |c: u16, r: u16| top_rects.iter().any(|&t| crate::wm::rect_contains(t, c, r));
 
         // GUI-only textures (agents graph, Navigator icons): they clear the cells they cover, so they
         // run before cells become quads and glyphs.
@@ -570,7 +541,7 @@ impl GuiWorkspaceRenderer {
 
         let is_overlay_cell = |abs_c: u16, abs_r: u16| -> bool {
             !crate::wm::rect_contains(ws_area, abs_c, abs_r)
-                || overlay_rects.iter().any(|&r| crate::wm::rect_contains(r, abs_c, abs_r))
+                || drawn.iter().any(|&(_, r)| crate::wm::rect_contains(r, abs_c, abs_r))
         };
 
         let cell_in_scaled_pane = |abs_c: u16, abs_r: u16| -> bool {
@@ -589,23 +560,6 @@ impl GuiWorkspaceRenderer {
                 }
             }
             false
-        };
-
-        // Drawer / :mcp panels drawn at their own font scale (46-04d); identity (never true) at 100%.
-        let agents_rect = (agents_scale != 100).then_some(agents_overlay_rect).flatten();
-        let list_rect = (list_scale != 100).then_some(list_overlay_rect).flatten();
-        let clip_rect = (clip_scale != 100).then_some(clip_overlay_rect).flatten();
-        let traffic_rect = (traffic_scale != 100).then_some(traffic_overlay_rect).flatten();
-        let map_rect = (map_scale != 100).then_some(map_overlay_rect).flatten();
-        let cell_in_scaled_panel = |abs_c: u16, abs_r: u16| -> bool {
-            (drawer_scale != 100 && drawer_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
-                || mcp_scale != 100 && mcp_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
-                || agents_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
-                || list_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
-                || map_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
-                || clip_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
-                || traffic_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r)))
-                && !on_top(abs_c, abs_r)
         };
 
         let mut push_cell = |cell: &ratatui::buffer::Cell, r: u16, c: u16, x_px: f32, y_px: f32, w_f: f32, h_f: f32, cw_u: u16, ch_u: u16, pt: u16| {
@@ -653,7 +607,7 @@ impl GuiWorkspaceRenderer {
         for r in 0..viewport.height {
             for c in 0..viewport.width {
                 let (abs_c, abs_r) = (viewport.x + c, viewport.y + r);
-                if cell_in_scaled_pane(abs_c, abs_r) || cell_in_scaled_panel(abs_c, abs_r) {
+                if cell_in_scaled_pane(abs_c, abs_r) || scaled_on_top(abs_c, abs_r) {
                     continue;
                 }
                 if let Some(cell) = cell_buf.cell((abs_c, abs_r)) {
@@ -735,10 +689,10 @@ impl GuiWorkspaceRenderer {
             }
         }
 
-        if drawer_scale != 100 || mcp_scale != 100 || agents_scale != 100 || list_scale != 100 || clip_scale != 100 || traffic_scale != 100 || map_scale != 100 {
+        if drawn.iter().any(|&(o, _)| o.is_scaled(wm)) {
             let cfg = wm.config();
             let (pal, glyphs) = (cfg.palette(), cfg.glyph_set());
-            let mut draw_panel = |scratch: &Buffer, vr: Rect, scale: u16| {
+            let mut draw_panel = |panel: Overlay, scratch: &Buffer, vr: Rect, scale: u16| {
                 let k = f32::from(scale) / 100.0;
                 let (pcw, pch) = (cw * k, ch * k);
                 let (pcw_u, pch_u) = (pcw.round().clamp(4.0, 128.0) as u16, pch.round().clamp(8.0, 256.0) as u16);
@@ -748,19 +702,20 @@ impl GuiWorkspaceRenderer {
                         let Some(cell) = scratch.cell((vr_col, vr_row)) else { continue };
                         let x_px = f32::from(ws_area.x.saturating_sub(viewport.x)) * cw + f32::from(vr_col - ws_area.x) * pcw;
                         let y_px = f32::from(ws_area.y.saturating_sub(viewport.y)) * ch + f32::from(vr_row - ws_area.y) * pch;
-                        // Glyphs draw above every quad, so cells under an overlay on top
+                        // Glyphs draw above every quad, so cells under an overlay above this panel
                         // must not be pushed at all (they would show through as transparency).
                         let (abs_c, abs_r) = (
                             viewport.x + ((x_px + pcw * 0.5) / cw) as u16,
                             viewport.y + ((y_px + pch * 0.5) / ch) as u16,
                         );
-                        if on_top(abs_c, abs_r) {
+                        if drawn.iter().any(|&(o, t)| o as u8 > panel as u8 && crate::wm::rect_contains(t, abs_c, abs_r)) {
                             continue;
                         }
                         push_cell(cell, vr_row.saturating_sub(viewport.y), vr_col.saturating_sub(viewport.x), x_px, y_px, pcw, pch, pcw_u, pch_u, ppt);
                     }
                 }
             };
+            let drawer_scale = wm.scale_pct(crate::ui::typography::PanelTarget::Drawer);
             if drawer_scale != 100 {
                 let vws = wm.panel_virtual_area(ws_area, crate::ui::typography::PanelTarget::Drawer);
                 if let Some(vr) = wm.drawer_rect(vws) {
@@ -769,17 +724,19 @@ impl GuiWorkspaceRenderer {
                     crate::ui::agents_gui::push_scaled_navigator_icons(
                         wm, ws_area, vws, viewport, eff_cw, eff_ch, drawer_scale, &mut scratch, &mut surface.images, gui_tick,
                     );
-                    draw_panel(&scratch, vr, drawer_scale);
+                    draw_panel(Overlay::Drawer, &scratch, vr, drawer_scale);
                 }
             }
+            let mcp_scale = wm.scale_pct(crate::ui::typography::PanelTarget::Mcp);
             if mcp_scale != 100 {
                 let vws = wm.panel_virtual_area(ws_area, crate::ui::typography::PanelTarget::Mcp);
                 if let Some(vr) = wm.mcp_console().panel_rect(vws) {
                     let mut scratch = Buffer::empty(vws);
                     crate::ui::mcp_ui::render_mcp_console_overlay(wm, vws, cfg, &pal, &mut scratch);
-                    draw_panel(&scratch, vr, mcp_scale);
+                    draw_panel(Overlay::McpConsole, &scratch, vr, mcp_scale);
                 }
             }
+            let agents_scale = wm.scale_pct(crate::ui::typography::PanelTarget::Agents);
             if agents_scale != 100 {
                 let vws = wm.panel_virtual_area(ws_area, crate::ui::typography::PanelTarget::Agents);
                 if let Some(vr) = wm.agents_window_rect(vws) {
@@ -788,55 +745,51 @@ impl GuiWorkspaceRenderer {
                     crate::ui::agents_gui::push_scaled_agents_graph(
                         wm, ws_area, vws, viewport, eff_cw, eff_ch, agents_scale, &mut scratch, &mut surface.images, gui_tick,
                     );
-                    draw_panel(&scratch, vr, agents_scale);
+                    draw_panel(Overlay::AgentsWindow, &scratch, vr, agents_scale);
                 }
             }
-            // Before the clipboard and traffic windows: the registry draws them above the map.
+            let map_scale = wm.scale_pct(crate::ui::typography::PanelTarget::SessionMap);
             if map_scale != 100 {
                 let vws = wm.panel_virtual_area(ws_area, crate::ui::typography::PanelTarget::SessionMap);
                 if let Some(vr) = wm.session_map_rect(vws) {
                     let mut scratch = Buffer::empty(vws);
                     crate::ui::session_map_ui::render_session_map(wm, vws, cfg, &pal, &glyphs, &mut scratch);
-                    draw_panel(&scratch, vr, map_scale);
+                    draw_panel(Overlay::SessionMap, &scratch, vr, map_scale);
                 }
             }
+            let clip_scale = wm.scale_pct(crate::ui::typography::PanelTarget::Clipboard);
             if clip_scale != 100 {
                 let vws = wm.panel_virtual_area(ws_area, crate::ui::typography::PanelTarget::Clipboard);
                 if let Some(vr) = wm.clipboard_window_rect(vws) {
                     let mut scratch = Buffer::empty(vws);
                     crate::ui::clipboard_window_ui::render_clipboard_window(wm, vws, cfg, &pal, &glyphs, &mut scratch);
-                    draw_panel(&scratch, vr, clip_scale);
+                    draw_panel(Overlay::Clipboard, &scratch, vr, clip_scale);
                 }
             }
+            let traffic_scale = wm.scale_pct(crate::ui::typography::PanelTarget::Traffic);
             if traffic_scale != 100 {
                 let vws = wm.panel_virtual_area(ws_area, crate::ui::typography::PanelTarget::Traffic);
                 if let Some(vr) = wm.traffic_monitor_rect(vws) {
                     let mut scratch = Buffer::empty(vws);
                     crate::ui::traffic_monitor_ui::render_traffic_monitor(wm, vws, cfg, &pal, &glyphs, &mut scratch);
-                    draw_panel(&scratch, vr, traffic_scale);
+                    draw_panel(Overlay::TrafficMonitor, &scratch, vr, traffic_scale);
                 }
             }
+            let list_scale = wm.scale_pct(crate::ui::typography::PanelTarget::AgentsList);
             if list_scale != 100 {
                 let vws = wm.panel_virtual_area(ws_area, crate::ui::typography::PanelTarget::AgentsList);
                 if let Some(vr) = wm.agents_list_rect(vws) {
                     let mut scratch = Buffer::empty(vws);
                     crate::ui::agents_list_ui::render_agents_list(wm, vws, cfg, &pal, &glyphs, &mut scratch);
-                    draw_panel(&scratch, vr, list_scale);
-                }
-            } else if agents_scale != 100 && let Some(lr) = list_overlay_rect {
-                // An unscaled list stays above the scaled traffic window: re-push its cells last.
-                for (abs_r, abs_c) in (lr.y..lr.y + lr.height).flat_map(|y| (lr.x..lr.x + lr.width).map(move |x| (y, x))) {
-                    if let Some(cell) = cell_buf.cell((abs_c, abs_r)).filter(|_| !on_top(abs_c, abs_r) && abs_c >= viewport.x && abs_r >= viewport.y) {
-                        let (c, r) = (abs_c - viewport.x, abs_r - viewport.y);
-                        push_cell(cell, r, c, f32::from(c) * cw, f32::from(r) * ch, cw, ch, eff_cw, eff_ch, surface.font_size_pt);
-                    }
+                    draw_panel(Overlay::AgentsList, &scratch, vr, list_scale);
                 }
             }
-            // Modals, menus, the quick terminal and the like stay above the scaled panels.
+            // A scaled cell can overhang its rounded rect: repaint the unscaled windows above it.
             for r in 0..viewport.height {
                 for c in 0..viewport.width {
                     let (abs_c, abs_r) = (viewport.x + c, viewport.y + r);
-                    if on_top(abs_c, abs_r) && let Some(cell) = cell_buf.cell((abs_c, abs_r)) {
+                    let over_scaled = drawn.iter().any(|&(o, t)| o.is_scaled(wm) && crate::wm::rect_contains(t, abs_c, abs_r));
+                    if over_scaled && !scaled_on_top(abs_c, abs_r) && let Some(cell) = cell_buf.cell((abs_c, abs_r)) {
                         push_cell(cell, r, c, f32::from(c) * cw, f32::from(r) * ch, cw, ch, eff_cw, eff_ch, surface.font_size_pt);
                     }
                 }
