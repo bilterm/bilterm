@@ -220,6 +220,7 @@ fn quick_terminal_fleet_left() {
             remote_osc133_bootstrap: false,
             tags: vec!["db".to_string()],
             rpc_endpoint: None,
+            bilterm_path: None,
         });
         open_drawer(&mut wm);
         finish("quick_terminal_fleet_left", &wm, area);

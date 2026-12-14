@@ -588,6 +588,7 @@ impl AutomationControlPlane {
             "context.list" => self.rpc_context_list(params),
             "agent.queue" => self.rpc_agent_queue(params),
             "agent.guide" => self.rpc_agent_guide(params),
+            "hosts.list" | "hosts.connect" | "hosts.disconnect" | "hosts.reconnect" | "hosts.call" => self.rpc_hosts(method, params),
             "swarm.status" => self.rpc_swarm_status(params),
             "swarm.load" => self.rpc_swarm_load(params),
             "swarm.clear" => self.rpc_swarm_clear(params),

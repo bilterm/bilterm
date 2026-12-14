@@ -1390,7 +1390,7 @@ The keyboard model (per-OS key profiles, the `Primary` modifier, leader and Wind
 All API-originated operations (invoked via RPC `wm.command` or MCP `bilterm_colon_command`) are subject to strict policy enforcement:
 1. **Default Off**: In `config.toml`, `[api] allow_config_write = false` by default.
 2. **Refusal Behavior**:
-   When `allow_config_write` is `false`, any attempt to execute `:set`, `:config save`, or `:appearance save` over JSON-RPC or MCP fails with the message below. Key-profile switches, Window mode and menu-bar opening (`keys.profile <name>`, `keys.window_mode`, `menu.open`) are gated by the same switch:
+   When `allow_config_write` is `false`, any attempt to execute `:set`, `:config save`, or `:appearance save` over JSON-RPC or MCP fails with the message below. Key-profile switches, Window mode and menu-bar opening (`keys.profile <name>`, `keys.window_mode`, `menu.open`) are gated by the same switch, as are host links (`hosts.connect`, `hosts.disconnect`, `hosts.reconnect`, `hosts.call` and their `:hosts` forms; `hosts.list` stays open, local operator use is never gated):
    ```
    config writes over the API are disabled; set [api] allow_config_write = true in config.toml
    ```

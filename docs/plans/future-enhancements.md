@@ -2,6 +2,41 @@
 
 Ideas that are not scheduled for a release yet. Add new items at the top; move an item into a milestone plan when it is picked up.
 
+## Floating macro bar and programmable macro keys
+
+**Status:** requested by the owner. Not designed.
+
+**Goal.** A floating bar of buttons and a set of programmable macro keys that run common workflow steps in the focused pane, so a repeated instruction to an agent or shell is one click or key.
+
+**Scope asked for.**
+- A floating macro bar (movable window, like the other side windows).
+- Programmable, configurable macro keys.
+- Three ways to define macros: a UI editor, the config file, and MCP.
+- The macros also appear in the visualizer.
+
+**Suggested default macros** (text typed into the pane, then Enter):
+
+| Label | Sends | Note |
+|---|---|---|
+| Checkpoint | `checkpoint` | |
+| Compact | `/compact` | |
+| Clear | `/clear` | drops the agent's context |
+| Continue | `continue from checkpoint` | |
+| Commit + push | `commit and push` | outward-facing |
+| Merge PR | `merge PR` | outward-facing, hard to undo |
+
+Further candidates: `run the tests`, `verify`, `review the diff`, `open a PR`, `status`, `update the docs`, `cut a release`.
+
+**Multi-step macros.** For example Checkpoint, then Clear, then Continue. Each step has to wait for the agent to finish the one before it, so this needs an idle or prompt-ready signal, not a fixed delay.
+
+**Design points to settle.**
+- One path: every key, button, RPC and MCP call lowers to `crate::action::Action`; text goes through the existing send path, with its `PROT`, `!ECHO LOCK` and browser-window refusals.
+- MCP definitions are untrusted input: a macro added over MCP must not run, or change an existing key, without the user seeing and accepting it.
+- Confirm before Clear, Commit + push and Merge PR (configurable per macro).
+- Target is the focused pane only, never broadcast by default; refuse while a password prompt or full-screen program has the pane.
+- Keys must not take over F-keys or Alt chords that the pane or bilterm already use.
+- Macros may be global, per session or per agent kind (`/compact` means nothing to a plain shell).
+
 ## Optimize redraw, especially with large scrollback buffers
 
 **Status:** observed by the owner, not yet profiled or diagnosed.

@@ -14,11 +14,14 @@ use crate::attach::client::EXIT_USAGE;
 pub struct ProxyOpts {
     pub host: String,
     pub no_start: bool,
+    /// `rpc-proxy`: relay to the host's JSON-RPC control socket (line-delimited JSON) instead of
+    /// its attach socket. Same contract, same safety checks.
+    pub rpc: bool,
 }
 
 /// Parses the arguments after `attach-proxy`.
 pub fn parse_args(rest: &[String]) -> Result<ProxyOpts, String> {
-    let mut opts = ProxyOpts { host: "main".to_string(), no_start: false };
+    let mut opts = ProxyOpts { host: "main".to_string(), no_start: false, rpc: false };
     let mut it = rest.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -34,7 +37,16 @@ pub fn parse_args(rest: &[String]) -> Result<ProxyOpts, String> {
 
 /// Entry point; returns the process exit code. Must be called outside any tokio runtime.
 pub fn run_cli(rest: &[String]) -> i32 {
-    let opts = match parse_args(rest) {
+    run_cli_as(rest, false)
+}
+
+/// `bilterm rpc-proxy [--host NAME] [--no-start]`: like `attach-proxy`, for the JSON-RPC socket.
+pub fn run_cli_rpc(rest: &[String]) -> i32 {
+    run_cli_as(rest, true)
+}
+
+fn run_cli_as(rest: &[String], rpc: bool) -> i32 {
+    let opts = match parse_args(rest).map(|o| ProxyOpts { rpc, ..o }) {
         Ok(o) => o,
         Err(e) => {
             eprintln!("bilterm attach-proxy: {e}");
@@ -87,6 +99,13 @@ mod imp {
     /// The host's attach socket: found (or, unless `--no-start`, started) like the thin client.
     fn locate(opts: &ProxyOpts) -> io::Result<PathBuf> {
         let runtime_dir = crate::daemon::supervisor::resolve_runtime_dir()?;
+        if opts.rpc {
+            if !opts.no_start {
+                crate::thin::ensure::ensure_host_named(&runtime_dir, &opts.host)?;
+            }
+            return crate::daemon::process::running_daemon_socket_in(&runtime_dir, &opts.host)
+                .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("host '{}' is not running; not starting it (--no-start)", opts.host)));
+        }
         if opts.no_start {
             let path = crate::attach::listener::attach_socket_path_in(&runtime_dir, &opts.host).map_err(io::Error::other)?;
             crate::attach::client::check_socket_file(&path)
@@ -207,12 +226,12 @@ mod tests {
 
     #[test]
     fn defaults_to_host_main_and_starting_it() {
-        assert_eq!(parse_args(&[]).unwrap(), ProxyOpts { host: "main".into(), no_start: false });
+        assert_eq!(parse_args(&[]).unwrap(), ProxyOpts { host: "main".into(), no_start: false, rpc: false });
     }
 
     #[test]
     fn parses_host_and_no_start() {
-        assert_eq!(parse_args(&v(&["--host", "work", "--no-start"])).unwrap(), ProxyOpts { host: "work".into(), no_start: true });
+        assert_eq!(parse_args(&v(&["--host", "work", "--no-start"])).unwrap(), ProxyOpts { host: "work".into(), no_start: true, rpc: false });
         assert_eq!(parse_args(&v(&["--host=x"])).unwrap().host, "x");
     }
 

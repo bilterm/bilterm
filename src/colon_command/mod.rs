@@ -49,6 +49,7 @@ mod parse_context;
 mod parse_agent_queue;
 mod execute_context;
 mod execute_swarm;
+mod execute_hosts;
 mod execute_coords;
 pub mod parse_session_map;
 pub mod parse_speech;

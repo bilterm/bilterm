@@ -127,10 +127,15 @@ fn session_host_alive() -> bool {
     {
         HOST_ALIVE.with(|c| c.get())
     }
-    #[cfg(not(test))]
+    #[cfg(all(not(test), unix))]
     {
         let Ok(dir) = crate::daemon::supervisor::resolve_runtime_dir() else { return false };
         !crate::daemon::auto_reattach::discover_kept_hosts(&dir).is_empty()
+    }
+    // Kept session hosts are Unix only.
+    #[cfg(all(not(test), not(unix)))]
+    {
+        false
     }
 }
 

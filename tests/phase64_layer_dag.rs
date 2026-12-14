@@ -124,6 +124,7 @@ pub const BOUNDARY_EXEMPT: &[(&str, &str)] = &[
     ("src/api/server.rs", "client fns belong to the separate `bilterm ctl` process (server side is in HOOK_MANIFEST)"),
     ("src/api/tests.rs", "test code"),
     ("src/secure_fs.rs", "file I/O, not terminal traffic"),
+    ("src/remote_cli.rs", "`bilterm remote check`: one-shot ssh probe from a plain CLI process (version line or ssh error), each stream capped, not terminal traffic"),
     ("src/pane/history_store.rs", "file I/O, not terminal traffic"),
     ("src/vt/recording.rs", "file I/O, not terminal traffic"),
     ("src/swarm/heal.rs", "verify_cmd child-process pipes, not terminal traffic"),

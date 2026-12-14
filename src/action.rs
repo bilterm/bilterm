@@ -256,6 +256,8 @@ pub enum Action {
     Send(crate::wm::send_bytes::SendOp),
     /// `:swarm status|load|clear` - worktree swarm DAG orchestrator (`UNI-R01`, Phase 69).
     Swarm(crate::wm::swarm_surface::SwarmOp),
+    /// `:hosts list|connect|disconnect|reconnect|call` - persistent links to other machines' bilterms (SOS phase 1).
+    Hosts(crate::hosts::HostsOp),
     /// `:script <verb>` / `:studio <verb>` - SCRIPT STUDIO floating window (Plan 51.2-03, WIN-03).
     ScriptStudio(crate::wm::script_studio::ScriptStudioOp),
     /// `:find agent|session|history [text]` and the `:finder` modal verbs (Phase 50.1, FND-R01).
@@ -640,6 +642,7 @@ impl Action {
             Self::AgentInterrupt { pane: None, .. } => ":agent interrupt".to_string(),
             Self::Send(op) => op.colon_form(),
             Self::Swarm(op) => op.colon_form(),
+            Self::Hosts(op) => op.colon_form(),
             Self::PaneFontCommand(sub) => format!(":font {sub}"),
             Self::AgentsList(op) => op.colon_form(),
             Self::SessionMap(op) => op.colon_form(),

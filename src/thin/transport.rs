@@ -70,18 +70,69 @@ pub fn parse(args: &[String]) -> Result<Transport, String> {
     }
 }
 
+/// Per-host ssh settings from a `[remotes.<name>]` profile (all optional).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RemoteOpts {
+    pub port: Option<u16>,
+    pub identity_file: Option<String>,
+    /// Remote `bilterm` binary; `None` searches `PATH` plus the usual install dirs.
+    pub bilterm_path: Option<String>,
+}
+
+/// Dirs a non-interactive ssh `PATH` usually lacks but `cargo install`, `~/.local` and Homebrew use.
+const REMOTE_EXTRA_PATH: &str = "$HOME/.cargo/bin:$HOME/.local/bin:/usr/local/bin:/opt/homebrew/bin";
+
+/// A remote binary path must survive the remote shell unquoted: no whitespace, quotes, `$`, `;` ...
+pub fn validate_bilterm_path(p: &str) -> Result<(), String> {
+    if p.is_empty() || p.chars().any(|c| c.is_whitespace() || c.is_control() || "'\"`$;&|<>()*?[]{}!#\\".contains(c)) {
+        return Err(format!("invalid bilterm_path {p:?}: no whitespace, quotes or shell characters"));
+    }
+    Ok(())
+}
+
+/// Resolves `--remote NAME`: a `[remotes.NAME]` profile gives the real destination and its ssh
+/// settings; any other value is used as the destination itself.
+pub fn resolve_profile(name: &str, remotes: &std::collections::BTreeMap<String, crate::remote::RemoteHostProfile>) -> (String, RemoteOpts) {
+    match remotes.get(name) {
+        Some(p) => (p.destination.clone(), RemoteOpts { port: p.port, identity_file: p.identity_file.clone(), bilterm_path: p.bilterm_path.clone() }),
+        None => (name.to_string(), RemoteOpts::default()),
+    }
+}
+
 /// The default remote command: `ssh -T` with keep-alives (a dead link is noticed in ~45 s),
-/// `--` before the destination, then `bilterm attach-proxy` on the remote side. A `reconnect`
-/// adds `BatchMode=yes` (the terminal is in raw mode: never prompt) and `--no-start` (only the
-/// launch may start the remote host; after `:quit --end` nothing must bring it back).
-pub fn default_remote_argv(dest: &str, reconnect: bool) -> Vec<String> {
+/// `--` before the destination, then `bilterm attach-proxy` on the remote side (found on `PATH`
+/// plus `~/.cargo/bin`, `~/.local/bin`, `/usr/local/bin`, `/opt/homebrew/bin`, or at
+/// `bilterm_path`). A `reconnect` adds `BatchMode=yes` (the terminal is in raw mode: never
+/// prompt) and `--no-start` (only the launch may start the remote host; after `:quit --end`
+/// nothing must bring it back).
+pub fn default_remote_argv(dest: &str, reconnect: bool, opts: &RemoteOpts) -> Vec<String> {
+    proxy_argv("attach-proxy", dest, reconnect, reconnect, opts)
+}
+
+/// `ssh ... DEST bilterm <sub>` (`sub` = `attach-proxy` or `rpc-proxy`). `batch` adds
+/// `BatchMode=yes` (nobody can answer a prompt); `no_start` adds `--no-start`.
+pub fn proxy_argv(sub: &str, dest: &str, batch: bool, no_start: bool, opts: &RemoteOpts) -> Vec<String> {
     let mut v: Vec<String> = ["ssh", "-T", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3"].map(String::from).to_vec();
-    if reconnect {
+    if batch {
         v.extend(["-o".to_string(), "BatchMode=yes".to_string()]);
     }
-    v.extend(["--".to_string(), dest.to_string(), "bilterm".to_string(), "attach-proxy".to_string()]);
-    if reconnect {
-        v.push("--no-start".to_string());
+    if let Some(p) = opts.port {
+        v.extend(["-p".to_string(), p.to_string()]);
+    }
+    if let Some(i) = opts.identity_file.as_deref().filter(|i| !i.starts_with('-')) {
+        v.extend(["-i".to_string(), i.to_string()]);
+    }
+    v.extend(["--".to_string(), dest.to_string()]);
+    let tail = if no_start { " --no-start" } else { "" };
+    match opts.bilterm_path.as_deref() {
+        Some(p) => {
+            v.extend([p.to_string(), sub.to_string()]);
+            if no_start {
+                v.push("--no-start".to_string());
+            }
+        }
+        // One argument for the remote login shell (sh, bash, zsh, fish and csh all take it).
+        None => v.push(format!("sh -c 'PATH=\"$PATH:{REMOTE_EXTRA_PATH}\"; export PATH; exec bilterm {sub}{tail}'")),
     }
     v
 }
@@ -96,8 +147,11 @@ pub fn expand_template(template: &str, dest: &str) -> Result<Vec<String>, String
 }
 
 /// The command to run for `--remote dest`: the template (env) when set and non-blank, else ssh.
-pub fn remote_argv(dest: &str, template: Option<&str>, reconnect: bool) -> Result<Vec<String>, String> {
+pub fn remote_argv(dest: &str, template: Option<&str>, reconnect: bool, opts: &RemoteOpts) -> Result<Vec<String>, String> {
     validate_dest(dest)?;
+    if let Some(p) = opts.bilterm_path.as_deref() {
+        validate_bilterm_path(p)?;
+    }
     match template.filter(|t| !t.trim().is_empty()) {
         Some(t) => expand_template(t, dest).map(|mut argv| {
             // A template that runs `attach-proxy` gets the same reconnect rule as the default.
@@ -106,7 +160,7 @@ pub fn remote_argv(dest: &str, template: Option<&str>, reconnect: bool) -> Resul
             }
             argv
         }),
-        None => Ok(default_remote_argv(dest, reconnect)),
+        None => Ok(default_remote_argv(dest, reconnect, opts)),
     }
 }
 
@@ -156,15 +210,44 @@ mod tests {
 
     #[test]
     fn remote_argv_defaults_to_ssh_with_double_dash_before_the_dest() {
-        let a = remote_argv("u@h", None, false).unwrap();
-        assert_eq!(a, v(&["ssh", "-T", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "--", "u@h", "bilterm", "attach-proxy"]));
-        let b = remote_argv("h", Some(" "), true).unwrap();
+        let o = RemoteOpts::default();
+        let a = remote_argv("u@h", None, false, &o).unwrap();
+        assert_eq!(&a[..8], &v(&["ssh", "-T", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "--", "u@h"])[..]);
+        assert!(a[8].starts_with("sh -c 'PATH=") && a[8].contains(".cargo/bin") && a[8].ends_with("exec bilterm attach-proxy'"), "{a:?}");
+        let b = remote_argv("h", Some(" "), true, &o).unwrap();
         assert!(b.windows(2).any(|w| w == ["-o", "BatchMode=yes"]) && b.iter().position(|x| x == "--") < b.iter().position(|x| x == "h"));
-        assert_eq!(b.last().map(String::as_str), Some("--no-start"), "a reconnect never starts the remote host");
-        assert_eq!(remote_argv("h", Some("relay {dest}"), true).unwrap(), v(&["relay", "h"]));
-        assert_eq!(remote_argv("h", Some("ssh -p 2 {dest} bilterm attach-proxy"), true).unwrap().last().map(String::as_str), Some("--no-start"));
-        assert_eq!(remote_argv("h", Some("ssh {dest} bilterm attach-proxy"), false).unwrap().last().map(String::as_str), Some("attach-proxy"), "the launch may start the host");
-        assert_eq!(remote_argv("h", Some("bilterm attach-proxy --no-start"), true).unwrap().iter().filter(|a| *a == "--no-start").count(), 1);
-        assert!(remote_argv("-x", Some("relay {dest}"), false).is_err(), "validated even with a template");
+        assert!(b.last().unwrap().ends_with("attach-proxy --no-start'"), "a reconnect never starts the remote host");
+        assert_eq!(remote_argv("h", Some("relay {dest}"), true, &o).unwrap(), v(&["relay", "h"]));
+        assert_eq!(remote_argv("h", Some("ssh -p 2 {dest} bilterm attach-proxy"), true, &o).unwrap().last().map(String::as_str), Some("--no-start"));
+        assert_eq!(remote_argv("h", Some("ssh {dest} bilterm attach-proxy"), false, &o).unwrap().last().map(String::as_str), Some("attach-proxy"), "the launch may start the host");
+        assert_eq!(remote_argv("h", Some("bilterm attach-proxy --no-start"), true, &o).unwrap().iter().filter(|a| *a == "--no-start").count(), 1);
+        assert!(remote_argv("-x", Some("relay {dest}"), false, &o).is_err(), "validated even with a template");
+    }
+
+    #[test]
+    fn profile_supplies_destination_port_identity_and_binary() {
+        let mut remotes = std::collections::BTreeMap::new();
+        let mut p = crate::remote::RemoteHostProfile::new("monster", "me@monster.lan");
+        p.port = Some(2222);
+        p.identity_file = Some("/k/id".into());
+        p.bilterm_path = Some("/opt/bt/bilterm".into());
+        remotes.insert("monster".to_string(), p);
+        let (dest, o) = resolve_profile("monster", &remotes);
+        assert_eq!(dest, "me@monster.lan");
+        let a = remote_argv(&dest, None, true, &o).unwrap();
+        assert_eq!(a[a.len() - 3..], v(&["/opt/bt/bilterm", "attach-proxy", "--no-start"])[..]);
+        assert!(a.windows(2).any(|w| w == ["-p", "2222"]) && a.windows(2).any(|w| w == ["-i", "/k/id"]));
+        assert!(a.iter().position(|x| x == "-p") < a.iter().position(|x| x == "--"), "ssh options come before `--`");
+        assert_eq!(resolve_profile("u@other", &remotes), ("u@other".to_string(), RemoteOpts::default()));
+    }
+
+    #[test]
+    fn bilterm_path_rejects_shell_metacharacters() {
+        assert!(validate_bilterm_path("/opt/bt/bilterm").is_ok() && validate_bilterm_path("~/bin/bilterm").is_ok());
+        for bad in ["", "a b", "a;b", "$(x)", "a'b", "a|b", "a\nb"] {
+            assert!(validate_bilterm_path(bad).is_err(), "{bad:?}");
+        }
+        let o = RemoteOpts { bilterm_path: Some("x;y".into()), ..Default::default() };
+        assert!(remote_argv("h", None, false, &o).is_err());
     }
 }

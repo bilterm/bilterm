@@ -46,6 +46,7 @@ bilterm --in-process                            # The old in-process UI (default
 bilterm --thin                                  # Thin client of the per-user host `main` (the bare-launch default on Linux/macOS)
 bilterm --thin-gui                              # Opt-in thin GUI window of host `main` (Linux/X11, macOS; config gui_ui_mode = "thin" for -G/desktop launches; --in-process wins)
 bilterm --fresh                                 # (in-process UI) Skip auto-reattach to terminals kept running by the last quit (see user guide 15; config auto_reattach)
+bilterm remote list|add|check                  # Named machines for `bilterm --remote NAME` (user guide 15)
 bilterm attach [session] / -a / --attach        # Re-attach to live background daemon or restore saved multi-pane layout
 bilterm ls / sessions / --list-sessions         # List live background daemon sockets & saved .toml session layouts
 bilterm -G / --gui                              # Launch standalone native desktop GUI window (X11 / Win32 / Cocoa)

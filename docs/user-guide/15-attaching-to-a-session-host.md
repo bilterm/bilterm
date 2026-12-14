@@ -170,6 +170,21 @@ Your terminals can live on one machine (a workstation, a server) while the UI ru
 | `bilterm --thin --remote [user@]server` (or just `bilterm --remote server`) | The thin client runs on the laptop; it spawns `ssh -T ... -- server bilterm attach-proxy`, which finds or starts the host `main` on the server and relays the attach protocol over the ssh channel. | You want the laptop's clipboard (image paste uploads the pixels), terminal graphics, `oom_score_adj` and environment, and a client that reconnects by itself when the link drops. |
 | `ssh -N -L "$HOME/.bt-main.sock:/run/user/1000/bilterm/host-main.attach.sock" server` then `bilterm --socket "$HOME/.bt-main.sock"` (the server path is `$XDG_RUNTIME_DIR/bilterm/host-main.attach.sock` there) | ssh forwards the server's attach socket to a local unix socket; the thin client connects to it. | You already keep an ssh tunnel open, or want one long-lived forward shared by several launches. The host must already be running on the server (`--socket` never starts one). |
 
+### Named machines: `[remotes.NAME]` and `bilterm remote`
+
+Give a machine a name once, then connect with `bilterm --remote NAME`:
+
+```sh
+bilterm remote add monster me@monster.lan --port 2222 --identity ~/.ssh/id_ed25519
+bilterm remote check monster     # ssh reachable? bilterm installed? same version? says how to fix each
+bilterm --remote monster         # attach
+bilterm remote list              # profiles, then the Host aliases in ~/.ssh/config
+```
+
+`add` appends a `[remotes.monster]` table to `config.toml` (it never rewrites the file; it refuses a name that exists). The keys `--remote NAME` uses are `destination`, `port`, `identity_file` and `bilterm_path`. A `--remote` value that is not a profile name is used as the ssh destination, as before (your `~/.ssh/config` aliases, `ProxyJump` and so on keep working).
+
+`bilterm` does not have to be on the remote `PATH` of a non-interactive ssh session any more: the default remote command also searches `~/.cargo/bin`, `~/.local/bin`, `/usr/local/bin` and `/opt/homebrew/bin`. For any other location set `bilterm_path` (no spaces, quotes or shell characters). `BILTERM_REMOTE_COMMAND` still overrides everything.
+
 `--remote` and `--socket` select the thin client by themselves (no `--thin` needed) and cannot be combined.
 
 - **`bilterm` must be installed and on the remote `PATH`** of a non-interactive ssh session (`ssh server bilterm --version` must work). If it lives elsewhere, override the remote command: `BILTERM_REMOTE_COMMAND="ssh -p 2222 {dest} /opt/bilterm/bin/bilterm attach-proxy"`. The value is split on whitespace into an argv (never run through a shell) and the token `{dest}` becomes the `--remote` argument; without `{dest}` the destination is not added. When the command runs `attach-proxy`, reconnects append `--no-start` to it.

@@ -364,6 +364,8 @@ pub struct WindowManager {
     /// Per-pane prompt queues (`BEYOND-03`, Phase 68).
     prompt_queue: prompt_queue::PromptQueue,
     swarm_surface: swarm_surface::SwarmSurface,
+    /// Persistent control links to other machines' bilterms (`:hosts`, SOS phase 1).
+    host_links: crate::hosts::HostLinks,
     agents_demo: agents_demo::AgentsDemoState,
     /// Active mouse drag gesture for moving or resizing workspace windows/splits.
     pub(crate) wm_mouse_drag: Option<WmMouseDrag>,
@@ -522,6 +524,7 @@ impl WindowManager {
             context_bus: context_bus::ContextBus::new(),
             prompt_queue: prompt_queue::PromptQueue::new(),
             swarm_surface: swarm_surface::SwarmSurface::default(),
+            host_links: crate::hosts::HostLinks::new(),
             agents_demo: agents_demo::AgentsDemoState::default(),
             wm_mouse_drag: None,
             window_drag: None,
@@ -639,6 +642,8 @@ impl WindowManager {
     pub fn quick_terminal_mut(&mut self) -> &mut QuickTerminal { &mut self.quick_terminal }
     pub fn is_quick_terminal_visible(&self) -> bool { self.quick_terminal.visible }
     pub fn config(&self) -> &BiltermConfig { &self.config }
+    pub fn host_links(&self) -> &crate::hosts::HostLinks { &self.host_links }
+    pub fn host_links_mut(&mut self) -> &mut crate::hosts::HostLinks { &mut self.host_links }
     pub fn config_mut(&mut self) -> &mut BiltermConfig { &mut self.config }
     pub fn modal(&self) -> &Modal { &self.modal }
     pub fn modal_mut(&mut self) -> &mut Modal { &mut self.modal }

@@ -7,8 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `bilterm --remote NAME` resolves a `[remotes.NAME]` profile (`destination`, `port`, `identity_file`, new `bilterm_path`).
+- `bilterm remote list|add|check`: manage named machines and verify ssh, the remote `bilterm` and its version, with a fix for each failure.
+
+### Changed
+- The default `--remote` command also searches `~/.cargo/bin`, `~/.local/bin`, `/usr/local/bin` and `/opt/homebrew/bin` on the remote, so `bilterm` no longer has to be on a non-interactive ssh `PATH`.
+- API and MCP callers need `[api] allow_config_write = true` for `hosts.*` (all but `list`).
+
 ### Fixed
 - GUI: a panel at its own font scale (drawer, agents window and list, session map, clipboard window, traffic monitor) no longer paints over a window drawn above it, and the agents graph and Navigator icon textures stay under those windows too (#317).
+
+## [3.8.1] - 2026-12-13
+
+### Fixed
+- Windows: 3.8.0 did not compile for Windows (a Unix-only kept-host lookup was called from session restore), so it shipped without Windows archives. 3.8.1 has them.
+
+### Changed
+- `scripts/ci-local.sh` type-checks the Windows build (stage `windows`; `SKIP` when the `x86_64-pc-windows-msvc` target is not installed).
 
 ## [3.8.0] - 2026-12-13
 

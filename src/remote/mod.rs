@@ -42,6 +42,10 @@ pub struct RemoteHostProfile {
     /// Optional remote `bilterm --headless --listen <addr>` JSON-RPC endpoint if federated.
     #[serde(default)]
     pub rpc_endpoint: Option<String>,
+    /// Where `bilterm` lives on that host when it is not on a non-interactive ssh `PATH`
+    /// (`bilterm --remote <name>` runs `<bilterm_path> attach-proxy`). No whitespace or quotes.
+    #[serde(default)]
+    pub bilterm_path: Option<String>,
 }
 
 fn default_true() -> bool {
@@ -105,6 +109,7 @@ impl RemoteHostProfile {
             remote_osc133_bootstrap: false,
             tags: Vec::new(),
             rpc_endpoint: None,
+            bilterm_path: None,
         }
     }
 
