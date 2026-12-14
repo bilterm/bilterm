@@ -53,6 +53,14 @@ fn main() -> color_eyre::Result<()> {
     if argv.first().map(String::as_str) == Some("attach-proxy") {
         std::process::exit(bilterm::attach::proxy::run_cli(&argv[1..]));
     }
+    // `bilterm rpc-proxy`: stdio <-> JSON-RPC socket relay (swarm host links, over ssh).
+    if argv.first().map(String::as_str) == Some("rpc-proxy") {
+        std::process::exit(bilterm::attach::proxy::run_cli_rpc(&argv[1..]));
+    }
+    // `bilterm remote list|add|check`: manage and verify `--remote NAME` machines (blocking, no runtime).
+    if argv.first().map(String::as_str) == Some("remote") {
+        std::process::exit(bilterm::remote_cli::run_cli(&argv[1..]));
+    }
     // `bilterm bridge init|check|run`: opt-in chat bridge (feature `chat-bridge`). Before the
     // runtime: the bridge is a plain RPC client and drives its own blocking socket calls.
     if argv.first().map(String::as_str) == Some("bridge") {
@@ -129,7 +137,8 @@ async fn real_main() -> color_eyre::Result<()> {
                bilterm attach [SESSION] / bilterm -a [SESSION]\n  \
                bilterm                           (Unix default: thin client of the per-user background host 'main'; :quit detaches, :quit --end ends it)\n  \
                bilterm --in-process              (the old in-process UI that owns its terminals; config: ui_mode = \"in-process\"; Windows default)\n  \
-               bilterm --remote [USER@]HOST   (thin client of HOST's host 'main' over ssh; implies --thin; env BILTERM_REMOTE_COMMAND overrides the ssh command)\n  \
+               bilterm --remote [USER@]HOST|NAME   (thin client of HOST's host 'main' over ssh; implies --thin; env BILTERM_REMOTE_COMMAND overrides the ssh command)\n  \
+               bilterm remote list | add NAME DEST [--port N] [--identity F] [--bilterm-path P] | check NAME|DEST   (named machines for --remote NAME; check verifies ssh, bilterm and version)\n  \
                bilterm --socket PATH          (thin client of a forwarded attach socket; implies --thin; exclusive with --remote)\n  \
                bilterm --thin-gui             (opt-in preview: GUI window as a thin client of the per-user host 'main'; Linux/X11 and macOS; font zoom Ctrl+=/Ctrl+-/Ctrl+0 (macOS: Cmd+=/Cmd+-/Cmd+0) is local to the window; -G and desktop launches stay the in-process GUI unless config gui_ui_mode = \"thin\"; --in-process wins)\n  \
                bilterm attach-proxy [--host NAME] [--no-start]   (stdio relay to a host's attach socket for remote thin clients; used over ssh)\n  \

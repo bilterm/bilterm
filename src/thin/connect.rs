@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, ReadBuf};
 use tokio::process::{Child, ChildStdin, ChildStdout};
 
-use super::transport::{remote_argv, Transport, REMOTE_COMMAND_ENV};
+use super::transport::{remote_argv, RemoteOpts, Transport, REMOTE_COMMAND_ENV};
 use crate::attach::client::link::{connect_unix_stream, ComposeOpts, Link, LinkError};
 use crate::attach::limits::HANDSHAKE_TIMEOUT;
 use crate::attach::msg::Role;
@@ -141,7 +141,7 @@ pub fn spawn_relay(argv: &[String]) -> io::Result<(ChildStream, Arc<StderrTail>)
 enum Kind {
     Local { runtime_dir: PathBuf, name: String, sock: PathBuf },
     Socket(PathBuf),
-    Remote { dest: String, template: Option<String>, tail: Mutex<Option<Arc<StderrTail>>> },
+    Remote { dest: String, template: Option<String>, opts: RemoteOpts, tail: Mutex<Option<Arc<StderrTail>>> },
 }
 
 /// How to (re)open the link for one launch.
@@ -155,11 +155,11 @@ impl Connector {
     }
 
     /// For [`Transport::Socket`] / [`Transport::Remote`]; `None` for `Local` (see [`Self::local`]).
-    pub fn for_transport(t: &Transport) -> Option<Self> {
+    pub fn for_transport(t: &Transport, opts: RemoteOpts) -> Option<Self> {
         let kind = match t {
             Transport::Local => return None,
             Transport::Socket(p) => Kind::Socket(p.clone()),
-            Transport::Remote(d) => Kind::Remote { dest: d.clone(), template: std::env::var(REMOTE_COMMAND_ENV).ok(), tail: Mutex::new(None) },
+            Transport::Remote(d) => Kind::Remote { dest: d.clone(), template: std::env::var(REMOTE_COMMAND_ENV).ok(), opts, tail: Mutex::new(None) },
         };
         Some(Self { kind })
     }
@@ -183,8 +183,8 @@ impl Connector {
                 let s: BoxStream = Box::new(connect_unix_stream(sock).await?);
                 Link::connect_with_timeout(s, Role::Rw, cols, rows, Some(opts), HANDSHAKE_TIMEOUT).await
             }
-            Kind::Remote { dest, template, tail } => {
-                let argv = remote_argv(dest, template.as_deref(), !first).map_err(|e| LinkError::Io(io::Error::new(io::ErrorKind::InvalidInput, e)))?;
+            Kind::Remote { dest, template, opts: ropts, tail } => {
+                let argv = remote_argv(dest, template.as_deref(), !first, ropts).map_err(|e| LinkError::Io(io::Error::new(io::ErrorKind::InvalidInput, e)))?;
                 let (stream, t) = spawn_relay(&argv).map_err(LinkError::Io)?;
                 *tail.lock().unwrap_or_else(|e| e.into_inner()) = Some(t);
                 let limit = if first { REMOTE_FIRST_HANDSHAKE } else { REMOTE_HANDSHAKE };
@@ -278,14 +278,14 @@ mod tests {
 
     #[test]
     fn labels_and_reconnect_text_name_the_remote() {
-        let r = Connector::for_transport(&Transport::Remote("u@box".into())).unwrap();
+        let r = Connector::for_transport(&Transport::Remote("u@box".into()), RemoteOpts::default()).unwrap();
         assert_eq!(r.label(), "host main on u@box");
         assert!(r.reconnect_text("eof").starts_with("connection to u@box lost (eof); reconnecting"));
         assert_eq!(r.attached_notice().as_deref(), Some("attached to host main on u@box"));
         assert!(r.host_may_return());
-        let s = Connector::for_transport(&Transport::Socket("/s.sock".into())).unwrap();
+        let s = Connector::for_transport(&Transport::Socket("/s.sock".into()), RemoteOpts::default()).unwrap();
         assert!(s.attached_notice().is_none() && s.label().contains("/s.sock"));
-        assert!(Connector::for_transport(&Transport::Local).is_none());
+        assert!(Connector::for_transport(&Transport::Local, RemoteOpts::default()).is_none());
         let l = Connector::local("/nonexistent-rt".into(), "main".into(), "/x".into());
         assert_eq!(l.reconnect_text("x"), "host unavailable (x); reconnecting... Ctrl-C to quit");
     }

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `bilterm --remote NAME` resolves a `[remotes.NAME]` profile (`destination`, `port`, `identity_file`, new `bilterm_path`).
+- `bilterm remote list|add|check`: manage named machines and verify ssh, the remote `bilterm` and its version, with a fix for each failure.
+
+### Changed
+- The default `--remote` command also searches `~/.cargo/bin`, `~/.local/bin`, `/usr/local/bin` and `/opt/homebrew/bin` on the remote, so `bilterm` no longer has to be on a non-interactive ssh `PATH`.
+- API and MCP callers need `[api] allow_config_write = true` for `hosts.*` (all but `list`).
+
 ## [3.8.1] - 2026-12-13
 
 ### Fixed

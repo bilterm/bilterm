@@ -14,6 +14,7 @@ pub(super) fn parse_agent_ops(head: &str, parts: &[&str]) -> Option<Result<Colon
     match head {
         "agent" => {}
         "swarm" => return Some(parse_swarm(&parts[1..])),
+        "hosts" => return Some(crate::hosts::HostsOp::parse(&parts[1..]).map(Action::Hosts)),
         _ => return None,
     }
     match parts.get(1).copied()? {

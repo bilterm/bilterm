@@ -217,7 +217,19 @@ pub async fn run(args: &[String]) -> i32 {
         eprintln!("bilterm: {e}");
         return EXIT_USAGE;
     }
-    let Ok(transport) = transport::parse(args) else { return EXIT_USAGE };
+    let Ok(mut transport) = transport::parse(args) else { return EXIT_USAGE };
+    // `--remote NAME` may name a `[remotes.NAME]` profile: its destination, port, identity and binary.
+    let mut remote_opts = transport::RemoteOpts::default();
+    if let transport::Transport::Remote(name) = &transport {
+        let remotes = load_config(args).map(|c| c.remotes).unwrap_or_default();
+        let (dest, o) = transport::resolve_profile(name, &remotes);
+        if let Err(e) = transport::validate_dest(&dest) {
+            eprintln!("bilterm: remote profile '{name}': {e}");
+            return EXIT_USAGE;
+        }
+        transport = transport::Transport::Remote(dest);
+        remote_opts = o;
+    }
     let auto_upgrade = has(args, UPGRADE_HOST_FLAG);
     if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
         eprintln!("bilterm: --thin needs an interactive terminal");
@@ -228,7 +240,7 @@ pub async fn run(args: &[String]) -> i32 {
     let kitty = load_config(args).map_or(crate::config::keys::KittyProtocol::Auto, |c| c.keys.kitty_protocol);
     let enter_tui = || crate::error::TerminalRestoreGuard::enter_host_tui_with(kitty).map_err(|e| eprintln!("bilterm: cannot enter raw mode: {e}"));
     // Raw mode, alternate screen, mouse, bracketed paste (+ kitty keys); restored on drop and by the panic hook.
-    let (connector, link, guard) = match connect::Connector::for_transport(&transport) {
+    let (connector, link, guard) = match connect::Connector::for_transport(&transport, remote_opts) {
         // `--socket` / `--remote`: connect BEFORE raw mode, so `ssh` can ask for a passphrase or a
         // host-key confirmation on the terminal as usual. Nothing local is started or checked.
         Some(c) => {
