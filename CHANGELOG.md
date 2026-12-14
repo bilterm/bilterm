@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The default `--remote` command also searches `~/.cargo/bin`, `~/.local/bin`, `/usr/local/bin` and `/opt/homebrew/bin` on the remote, so `bilterm` no longer has to be on a non-interactive ssh `PATH`.
 - API and MCP callers need `[api] allow_config_write = true` for `hosts.*` (all but `list`).
 
+### Fixed
+- GUI: a panel at its own font scale (drawer, agents window and list, session map, clipboard window, traffic monitor) no longer paints over a window drawn above it, and the agents graph and Navigator icon textures stay under those windows too (#317).
+
 ## [3.8.1] - 2026-12-13
 
 ### Fixed

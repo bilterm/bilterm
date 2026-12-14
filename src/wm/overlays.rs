@@ -106,11 +106,9 @@ impl Overlay {
         }
     }
 
-    /// Whether the GUI's scaled panels must leave this overlay's cells alone. Not the scaled
-    /// panels themselves (they are drawn in their own pass) nor the surfaces below the windows.
-    pub fn above_scaled_panels(self, wm: &WindowManager) -> bool {
-        !matches!(self, Self::Drawer | Self::DrawerPreview | Self::TrayStrip)
-            && self.panel_target().is_none_or(|t| self == Self::SessionMap && wm.scale_pct(t) == 100)
+    /// Whether the GUI draws this overlay in its own grid, at a panel font scale other than 100 %.
+    pub fn is_scaled(self, wm: &WindowManager) -> bool {
+        self.panel_target().is_some_and(|t| wm.scale_pct(t) != 100)
     }
 
     /// `true` when a pointer event on the overlay that no handler claimed is swallowed. The quick

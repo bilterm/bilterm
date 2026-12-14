@@ -22,6 +22,7 @@ use crate::ui::renderer::{GuiFrameSurface, GuiImageTexture, ratatui_color_to_rgb
 use crate::ui::typography::PanelTarget;
 use crate::wm::WindowManager;
 use crate::wm::drawer::DrawerStyle;
+use crate::wm::overlays::Overlay;
 
 /// Texture id of the agents graph.
 pub const GRAPH_TEXTURE_ID: u32 = 950_000;
@@ -110,43 +111,15 @@ fn pixel_rects_overlap(a: (u32, u32, u32, u32), b: (u32, u32, u32, u32)) -> bool
 
 type PxRect = (u32, u32, u32, u32);
 
-/// Pixel rectangles drawn above the agents window and the drawer (`:mcp` console, modal, menu
-/// dropdown, quick terminal, AGENTS list).
-fn overlay_rects(wm: &WindowManager, ws_area: Rect, base: &PanelFrame) -> Vec<PxRect> {
-    [
-        wm.mcp_console().panel_rect(ws_area),
-        wm.active_modal_rect(ws_area),
-        wm.menubar_state().map(|(cat, _)| crate::ui::modals::menubar_dropdown_rect(cat, ws_area)),
-        wm.is_quick_terminal_visible().then(|| wm.quick_terminal().overlay_rect(ws_area)),
-    ]
-    .into_iter()
-    .flatten()
-    .map(|r| base.real_pixel_rect(r))
-    .chain(agents_list_pixels(wm, ws_area, base))
-    .collect()
-}
-
-/// Pixel rectangle of the open AGENTS list at its own scale (it floats above the graph and the
-/// Navigator icons, so no texture may paint over it). `base` supplies the cell size and origin.
-fn agents_list_pixels(wm: &WindowManager, ws_area: Rect, base: &PanelFrame) -> Option<PxRect> {
-    let vws = wm.panel_virtual_area(ws_area, PanelTarget::AgentsList);
-    let outer = wm.agents_list_rect(vws)?;
-    let k = f32::from(wm.scale_pct(PanelTarget::AgentsList)) / 100.0;
-    let f = PanelFrame { cell: (base.base.0 * k, base.base.1 * k), ..*base };
-    let (x0, y0) = f.px(outer.x, outer.y);
-    let (x1, y1) = f.px(outer.x + outer.width, outer.y + outer.height);
-    Some((x0 as u32, y0 as u32, (x1 - x0).max(0.0) as u32, (y1 - y0).max(0.0) as u32))
-}
-
-/// Pixel rectangle of the open agents window (any scale), `None` when it is closed.
-fn agents_window_pixels(wm: &WindowManager, ws_area: Rect, viewport: Rect, cell_w: u16, cell_h: u16) -> Option<PxRect> {
-    let scale = wm.scale_pct(PanelTarget::Agents);
-    let vws = wm.panel_virtual_area(ws_area, PanelTarget::Agents);
-    let outer = wm.agents_window_rect(vws)?;
-    let f = PanelFrame::scaled(ws_area, viewport, cell_w, cell_h, scale);
-    let (x0, y0) = f.px(outer.x, outer.y);
-    let (x1, y1) = f.px(outer.x + outer.width, outer.y + outer.height);
-    Some((x0 as u32, y0 as u32, (x1 - x0).max(0.0) as u32, (y1 - y0).max(0.0) as u32))
+/// Pixel rectangles of every overlay the registry draws above `base`: no texture of `base` may
+/// paint over them. `frame` supplies the cell size and origin.
+fn rects_above(wm: &WindowManager, viewport: Rect, frame: &PanelFrame, base: Overlay) -> Vec<PxRect> {
+    Overlay::ALL
+        .iter()
+        .filter(|&&o| o as u8 > base as u8)
+        .filter_map(|o| o.drawn_rect(wm, viewport))
+        .map(|r| frame.real_pixel_rect(r))
+        .collect()
 }
 
 /// Replaces the agents window graph pane by one opaque 1:1 texture and keeps only the node labels as
@@ -258,12 +231,12 @@ pub fn push_agents_gui_textures(
     tick: u64,
 ) {
     let frame = PanelFrame::unscaled(ws_area, viewport, cell_w, cell_h);
-    let mut overlays = overlay_rects(wm, ws_area, &frame);
+    let overlays = rects_above(wm, viewport, &frame, Overlay::AgentsWindow);
     if wm.scale_pct(PanelTarget::Agents) == 100 {
         push_graph(wm, ws_area, &frame, &overlays, cell_buf, &mut surface.images, tick);
     }
     if wm.scale_pct(PanelTarget::Drawer) == 100 {
-        overlays.extend(agents_window_pixels(wm, ws_area, viewport, cell_w, cell_h));
+        let overlays = rects_above(wm, viewport, &frame, Overlay::Drawer);
         push_icons(wm, ws_area, &frame, &overlays, cell_buf, &mut surface.images, tick);
     }
     crate::ui::chrome_gui::push_chrome_gui_textures(wm, ws_area, viewport, cell_w, cell_h, &mut surface.images);
@@ -286,7 +259,8 @@ pub fn push_scaled_agents_graph(
     tick: u64,
 ) {
     let frame = PanelFrame::scaled(ws_area, viewport, cell_w, cell_h, scale_pct);
-    let overlays = overlay_rects(wm, ws_area, &PanelFrame::unscaled(ws_area, viewport, cell_w, cell_h));
+    let unscaled = PanelFrame::unscaled(ws_area, viewport, cell_w, cell_h);
+    let overlays = rects_above(wm, viewport, &unscaled, Overlay::AgentsWindow);
     push_graph(wm, vws, &frame, &overlays, scratch, images, tick);
 }
 
@@ -305,7 +279,7 @@ pub fn push_scaled_navigator_icons(
     tick: u64,
 ) {
     let frame = PanelFrame::scaled(ws_area, viewport, cell_w, cell_h, scale_pct);
-    let mut overlays = overlay_rects(wm, ws_area, &PanelFrame::unscaled(ws_area, viewport, cell_w, cell_h));
-    overlays.extend(agents_window_pixels(wm, ws_area, viewport, cell_w, cell_h));
+    let unscaled = PanelFrame::unscaled(ws_area, viewport, cell_w, cell_h);
+    let overlays = rects_above(wm, viewport, &unscaled, Overlay::Drawer);
     push_icons(wm, vws, &frame, &overlays, scratch, images, tick);
 }
