@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.8.0] - 2026-12-13
+
 ### Added
 - The move-to-session picker (single and bulk) ends with a `+ New session...` row: it prompts for a name (prefilled with the typed filter), then creates the session holding the moved window(s). Invalid or existing names keep the prompt open, and `Esc` at either step creates nothing. An unmatched typed name highlights this row.
 - Drag-to-session feedback: the drawer row under a dragged window is inverse with a `Drop to move into <session>` label, invalid targets are struck through with the reason, and the SESSION MAP highlights only the session under the pointer; all clear on release or `Esc`.
@@ -16,8 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Move-window dialog: `:window move` from the palette, colon prompt or RPC no longer moves the active session's same-id window when a drawer row of another session is selected; typing the current session's exact name reports "already in session" instead of picking a longer match; a dialog left open across a session switch moves nothing.
 - Dragging a drawer window row of a non-active session no longer moves (or reorders) the active session's window of the same id: the drop is refused with a hint. A drop of the active session's window is no longer lost when an earlier-listed session has a window with the same id.
 - The move-window-to-session dialog is no longer clipped or flat: it sizes to its content, stays inside the terminal at any size (list shrinks first, never the frame), always casts a drop shadow and shows key hints.
-
-### Fixed
+- GUI: dragging a tiled window by its title bar onto a drawer at its own font scale now drops on the row drawn under the pointer, and the drag outline matches the drawer.
+- GUI: a session map at its own font scale is drawn (it took input but was not painted).
 - Input containment (`INPUT-C1`): an open overlay captures mouse, paste and keys, and nothing aimed at it reaches a pane drawn below. Root cause: pointer routing was a chain of per-window handlers that each hit-tested their own rect, so anything a handler did not claim (the part of Help, Palette, the menubar dropdown, the rename dialog, MCP and the side windows that no row or chip owned), and the drag/release after a press that closed an overlay, fell through to the panes; paste ignored overlays entirely (and the quick terminal pasted into the editor or browser under it); side windows that held the keyboard let unhandled keys, Ctrl chords and paste chords through to the pane; broadcast Enter in the quick terminal fanned out to every pane.
   - Everything drawn above the panes is listed once, in draw order, in the overlay registry (`src/wm/overlays.rs`). Pointer containment, window mouse dispatch (now top-most first where windows overlap) and the GUI's pane-pixel occlusion (which now also covers the session map, Mission Control HUD, tray strip, which-key popup, context and URL menus) read it; a new side window or modal does not compile, and a new renderer fails a test, until it joins.
   - Unclaimed pointer events on an overlay, and the drag/release of a consumed press, are swallowed; wheel and pointer motion afterwards work normally, a pane selection released over an overlay still ends, and any drag or release that starts in the focused quick terminal stays in it.
@@ -39,8 +41,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `bilterm daemon start main` with no flags starts the per-user session host with real PTYs, the attach socket and crash-journal recovery, the same as a plain `bilterm` does. It used to start a model-only host that showed one empty pane.
 - codex is resumed: `codex resume <id>` in the typed line gives the pane its conversation id, so the restore relaunches it instead of parking it.
 - Regression tests for a crash relaunch (with and without `layout_autosave`); both already hold on this branch.
-
-### Fixed
 - A shell that runs a command (`bash -c`, `zsh -lic`, `bash script.sh`, a pipeline) is parked on restore, as is `watch`. Load and memory gates, including the boot guard, apply to shells too.
 - An agent restore slot stays occupied until a foreground program has produced output, or until any output when the foreground cannot be probed. Shell echo does not count as ready; the 25 s timeout still releases the slot. Back-pressure matches `429` only as its own number, and only in output written after the launch.
 - Resume lines drop `env` / `exec` and other wrappers. A wrapper argument that is not the agent (`sudo -u user claude`) parks the original command.
@@ -57,8 +57,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added (restore every session, R6)
 - Every session that was live at a quit, crash or host stop is recorded and comes back with its windows, panes, working directories and commands/agents, not only the one bilterm is started in. The session in front at quit is reopened (unless one is named); the others are restored when first focused (`background = "trickle"`: one at a time in the background). Ended sessions do not return; waiting ones are shown by `:session list` and `:restore status` / RPC / MCP.
-
-### Fixed
 - Switching sessions during a restore could type a queued command into the same pane id of the other session; restore jobs now belong to their session.
 - Resuming after a clean quit kept the freshly started shell of a window instead of restoring it, so its command was not relaunched.
 
@@ -68,8 +66,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Boot guard: with uptime under 90 s or load per core above 0.5, the first launch waits for the load to settle (10 s quiet after a fresh boot, at most 60 s).
 - Safe mode: if bilterm or its host died while a restore was still launching, the next start queues bare shells and parks agents, ssh and other commands (`:restore status`, then `:restore now <pane>`).
 - Calibration replay test (46 panes, 27 agents, invented inventory).
-
-### Fixed
 - An agent started by a pane's own agent (for example `claude -p`) could replace the pane's session id through the hook. A hook report must come from the pane's foreground agent (process ancestry of the RPC connection's peer). A report with no peer, or whose ancestry cannot be shown, is refused.
 - A parked pane restored a second time kept its pre-typed command after it was launched.
 

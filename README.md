@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/bsommers/bilterm/releases/tag/v3.7.0"><img src="https://img.shields.io/badge/version-v3.7.0-blue" alt="Version v3.7.0" /></a>
+  <a href="https://github.com/bsommers/bilterm/releases/tag/v3.8.0"><img src="https://img.shields.io/badge/version-v3.8.0-blue" alt="Version v3.8.0" /></a>
   <img src="https://img.shields.io/badge/rust-1.88%2B%20(2024)-orange" alt="Rust 1.88+ Edition 2024" />
   <img src="https://img.shields.io/badge/tests-31%2F31%20suites%20passing-brightgreen" alt="Tests" />
   <img src="https://img.shields.io/badge/coverage-84%2B%25-brightgreen" alt="Coverage" />
@@ -18,10 +18,10 @@
 ```bash
 curl -fsSL https://raw.githubusercontent.com/bsommers/bilterm/main/scripts/install.sh | bash
 # A pinned tag:
-curl -fsSL https://raw.githubusercontent.com/bsommers/bilterm/main/scripts/install.sh | bash -s -- --tag v3.7.0
+curl -fsSL https://raw.githubusercontent.com/bsommers/bilterm/main/scripts/install.sh | bash -s -- --tag v3.8.0
 ```
 
-Linux and macOS (x86_64 and arm64). It downloads the prebuilt `bilterm-<target>.tar.gz` from GitHub Releases, verifies it against `SHA256SUMS`, installs to `~/.local/bin` (no sudo; add `--prefix DIR` to change it), and clears the macOS quarantine flag. Latest release: **v3.7.0**. The Windows archives of 3.7.0 are unverified on a real display.
+Linux and macOS (x86_64 and arm64). It downloads the prebuilt `bilterm-<target>.tar.gz` from GitHub Releases, verifies it against `SHA256SUMS`, installs to `~/.local/bin` (no sudo; add `--prefix DIR` to change it), and clears the macOS quarantine flag. Latest release: **v3.8.0**. The Windows archives of 3.8.0 are unverified on a real display.
 
 ## About
 
@@ -47,7 +47,15 @@ Linux and macOS (x86_64 and arm64). It downloads the prebuilt `bilterm-<target>.
 
 ---
 
-## What's New in Bilterm v3.7 and v3.6
+## What's New in Bilterm v3.8, v3.7 and v3.6
+
+**v3.8.0 (released 2026-12-13)** (see the [Changelog](CHANGELOG.md)):
+- **Session restore and agent resume**: every live session comes back after a quit, crash or host stop. Agents resume their conversations where an id is known, launches are paced, and `:restore status|now|all|pause|resume` controls the queue. Other typed commands are parked until you run them.
+- **Semantic addressing**: `:go @phrase` and `:sem resolve|explain` find a pane by what it is; `:alias` names one.
+- **Focus dimming**: unfocused panes and inactive sessions are drawn dimmed (`[ui] dim_inactive_panes`).
+- **Move-to-session**: a filterable picker with `+ New session...`, clearer drag feedback, and fixes for moving the wrong window.
+- **Input containment**: open windows and dialogs keep mouse, paste and keys away from the panes below.
+- **Upgrade note**: session files move to format v2, which 3.7.0 and older refuse to load.
 
 **v3.7.0 (released 2026-12-06)**, session UX wave 1 (on by default; see the [Changelog](CHANGELOG.md)):
 - **DW1 Drawer drag-to-session**: drag a window onto another session in the drawer (`[move to <session>]` chip).
@@ -111,7 +119,7 @@ Linux and macOS (x86_64 and arm64). It downloads the prebuilt `bilterm-<target>.
 # One-line installer (Linux / macOS) — downloads a prebuilt binary (no Rust needed), manpage & completions.
 # It never builds from source unless you pass --from-source (needs Rust).
 curl -fsSL https://raw.githubusercontent.com/bsommers/bilterm/main/scripts/install.sh | bash
-# Pin a release or prerelease:  ... | bash -s -- --tag v3.7.0     Build instead: ... | bash -s -- --from-source
+# Pin a release or prerelease:  ... | bash -s -- --tag v3.8.0     Build instead: ... | bash -s -- --from-source
 
 # Or build & install from source (Rust 1.88+, Edition 2024)
 cargo build --release && install -m 0755 target/release/bilterm ~/.local/bin/bilterm

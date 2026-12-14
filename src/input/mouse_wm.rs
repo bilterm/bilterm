@@ -500,7 +500,8 @@ pub(super) fn handle_wm_window_drag_event(
                         )));
                     } else {
                         // Tiled: only the pointer is tracked; the drop zones outline where a release lands.
-                        let drawer_row = super::drawer_hover::drawer_row_at(wm, workspace_area, mouse.column, mouse.row);
+                        let (pm, pws) = wm.panel_space(mouse, workspace_area, PanelTarget::Drawer);
+                        let drawer_row = super::drawer_hover::drawer_row_at(wm, pws, pm.column, pm.row);
                         wm.window_drag_update(pane_id, mouse.column, mouse.row, workspace_area, drawer_row);
                     }
                     Ok(Some(AppAction::Handled))

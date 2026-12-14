@@ -7,6 +7,7 @@ use ratatui::layout::Rect;
 use super::{AppAction, handle_wm_key_event, handle_wm_mouse_event, handle_wm_paste_event};
 use crate::action::Action;
 use crate::pane::{CompositePane, PaneId};
+use crate::wm::SplitDirection;
 use crate::wm::keyboard_focus::KeyboardOwner;
 use crate::wm::quick_terminal::{QuickOp, QuickPreset};
 use crate::wm::{Focus, WindowManager, rect_contains};
@@ -606,5 +607,53 @@ fn leader_paste_is_refused_while_a_window_holds_the_keyboard() {
         handle_wm_key_event(&mut wm, KeyEvent::new(KeyCode::Char(key), KeyModifiers::NONE)).unwrap();
         assert_eq!(below_state(&wm, &ids), before, "leader {key}");
         assert!(wm.take_key_refused(), "leader {key} is reported as refused");
+    }
+}
+
+/// A tiled window dragged by its title bar onto a scaled drawer drops on the row drawn under the pointer.
+#[test]
+fn a_window_drag_over_a_scaled_drawer_targets_the_drawn_row() {
+    use crate::ui::typography::PanelTarget;
+    use crate::wm::drawer::{DrawerNavOp, DrawerRowKind, DrawerStyle};
+    use crate::wm::overlays::Overlay as Registered;
+    use crate::wm::window_drag::DropZoneKind;
+    for scale in [75u16, 100, 150] {
+        let mut wm = WindowManager::new_headless(SCREEN.width, SCREEN.height);
+        let dir = std::env::temp_dir().join(format!("bilterm_sdrag_{}_{scale}", std::process::id()));
+        wm.config_mut().session_dir = Some(dir.to_string_lossy().into_owned());
+        let home = wm.config().history_session.clone();
+        let source = wm.active_pane_id();
+        wm.split_focused(SplitDirection::Vertical).unwrap();
+        wm.create_new_session(Some("beta"), false).unwrap();
+        wm.create_new_session(Some("gamma"), false).unwrap();
+        wm.switch_to_session_preserving_panes(&home).unwrap();
+        wm.set_drawer_style(Some(DrawerStyle::Navigator));
+        wm.apply(Action::DrawerNav(DrawerNavOp::ExpandAll)).unwrap();
+        wm.toggle_drawer();
+        wm.set_gui_surface(true);
+        wm.set_scale(PanelTarget::Drawer, scale);
+        let ws = wm.shell_layout(SCREEN).workspace;
+        wm.resize_all(ws).unwrap();
+        wm.set_wm_mouse_drag(Some(crate::wm::WmMouseDrag::MoveWindow { pane_id: source, grab_dx: 1, grab_dy: 0 }));
+        let drawn = Registered::Drawer.rect(&wm, SCREEN).unwrap();
+        let mut targeted = std::collections::BTreeSet::new();
+        for row in drawn.y..drawn.bottom() {
+            let point = (drawn.x + drawn.width / 2, row);
+            let ev = MouseEvent { kind: MouseEventKind::Moved, column: point.0, row, modifiers: KeyModifiers::NONE };
+            let (ev, virtual_ws) = wm.panel_space(ev, ws, PanelTarget::Drawer);
+            let under = super::drawer_hover::drawer_row_at(&wm, virtual_ws, ev.column, ev.row)
+                .filter(|&r| wm.drawer_drop_action(&DrawerRowKind::Pane(source), r).is_some());
+            mouse(&mut wm, MouseEventKind::Drag(MouseButton::Left), point);
+            let view = wm.window_drag_view(ws).expect("drag in progress");
+            let got = match view.hover {
+                Some(DropZoneKind::Drawer(r)) => Some(r),
+                _ => None,
+            };
+            assert_eq!(got, under, "{scale}%: pointer at {point:?}");
+            assert_eq!(view.drawer_rect, Some(drawn), "{scale}%: outline");
+            targeted.extend(got);
+        }
+        assert!(targeted.len() > 1, "{scale}%: only {targeted:?} reachable");
+        let _ = std::fs::remove_dir_all(dir);
     }
 }
