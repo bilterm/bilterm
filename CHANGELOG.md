@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Windows: the build failed on 3.8.0 (a Unix-only kept-host lookup was called from session restore), so 3.8.0 has no Windows archives.
+
 ## [3.8.0] - 2026-12-13
 
 ### Added
