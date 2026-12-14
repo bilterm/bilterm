@@ -5,7 +5,7 @@ use ratatui::layout::Rect;
 
 use crate::pane::PaneId;
 use crate::ui::rename_dialog_ui::{
-    RenameDialogHit, hit_test_rename_dialog, rename_dialog_rect,
+    RenameDialogHit, choice_rows, choice_window_start, hit_test_rename_dialog, rename_dialog_rect,
 };
 use crate::wm::drawer::{DrawerRow, DrawerRowKind};
 use crate::wm::window_manage::{
@@ -29,11 +29,15 @@ pub enum RenameDialogKind {
     MoveWindow {
         pane_id: PaneId,
         switch: bool,
+        /// Session that was active when the dialog opened; window ids are only unique inside it.
+        from: String,
     },
-    /// Moves all currently selected windows to a target session.
-    BulkMove,
+    /// Moves all currently selected windows of session `from` to a target session.
+    BulkMove { from: String },
     /// Prepends a prefix to all currently selected windows.
     BulkRenamePrefix,
+    /// Name prompt behind the move picker's [`NEW_SESSION_LABEL`] row; `then` is the pending move.
+    NewSession { then: Box<RenameDialogKind> },
 }
 
 /// Runtime state of the interactive TUI Rename / Move popup dialog.
@@ -45,9 +49,84 @@ pub struct RenameDialogState {
     pub current_input: String,
     /// Character index of the editing caret (`0..=current_input.chars().count()`).
     pub cursor: usize,
+    /// Existing sessions offered by the move dialogs (empty for rename dialogs). The input filters
+    /// them; `Up`/`Down` and click move the highlight.
+    pub choices: Vec<String>,
+    /// Highlighted row, as an index into [`Self::matches`].
+    pub selected: usize,
 }
 
+/// `selected` value meaning "no row": the typed name is used as it stands.
+const NO_ROW: usize = usize::MAX;
+
+/// Last row of the move pickers. Not a valid session name, so it cannot collide with one.
+pub const NEW_SESSION_LABEL: &str = "+ New session...";
+
 impl RenameDialogState {
+    /// Choices containing the typed text (trimmed, case-insensitive), in drawer order.
+    pub fn matches(&self) -> Vec<&str> {
+        let q = self.current_input.trim().to_lowercase();
+        self.choices.iter().filter(|c| c.to_lowercase().contains(&q)).map(String::as_str).collect()
+    }
+
+    /// Whether the list ends with the [`NEW_SESSION_LABEL`] row (move pickers only).
+    pub fn offers_new_session(&self) -> bool {
+        matches!(self.kind, RenameDialogKind::MoveWindow { .. } | RenameDialogKind::BulkMove { .. })
+    }
+
+    /// Selectable rows: the matches, then the new-session row.
+    pub fn row_count(&self) -> usize {
+        self.matches().len() + usize::from(self.offers_new_session())
+    }
+
+    /// Whether the new-session row is highlighted.
+    pub fn on_new_session_row(&self) -> bool {
+        self.offers_new_session() && self.highlighted() == Some(self.matches().len())
+    }
+
+    /// Index of the highlighted row (see [`Self::row_count`]), `None` when there is none.
+    pub fn highlighted(&self) -> Option<usize> {
+        let n = self.row_count();
+        (n > 0 && self.selected != NO_ROW).then(|| self.selected.min(n - 1))
+    }
+
+    /// Name on the highlighted row.
+    pub fn highlighted_name(&self) -> Option<&str> {
+        self.highlighted().and_then(|i| self.matches().get(i).copied())
+    }
+
+    /// Moves the highlight by `delta` rows, wrapping within the matches.
+    pub fn pick_choice(&mut self, delta: i32) {
+        let n = self.row_count() as i64;
+        if n > 0 {
+            let from = self.highlighted().map_or(if delta > 0 { -1 } else { 0 }, |i| i as i64);
+            self.selected = (from + i64::from(delta)).rem_euclid(n) as usize;
+        }
+    }
+
+    /// Session a move dialog was opened in, `None` for rename dialogs.
+    fn move_source(&self) -> Option<&str> {
+        match &self.kind {
+            RenameDialogKind::MoveWindow { from, .. } | RenameDialogKind::BulkMove { from } => Some(from),
+            RenameDialogKind::NewSession { then } => match then.as_ref() {
+                RenameDialogKind::MoveWindow { from, .. } | RenameDialogKind::BulkMove { from } => Some(from),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// Re-aims the highlight after the text changed: an exact name wins over an earlier substring hit,
+    /// and the exact name of the source session highlights nothing (it is not a substring choice).
+    fn refilter(&mut self) {
+        let typed = self.current_input.trim();
+        self.selected = if self.move_source() == Some(typed) {
+            NO_ROW
+        } else {
+            self.matches().iter().position(|c| *c == typed).unwrap_or(0)
+        };
+    }
+
     pub fn char_len(&self) -> usize {
         self.current_input.chars().count()
     }
@@ -68,6 +147,7 @@ impl RenameDialogState {
         let byte_idx = self.byte_index_of_char(cursor);
         self.current_input.insert(byte_idx, ch);
         self.cursor = cursor + 1;
+        self.refilter();
     }
 
     pub fn backspace(&mut self) {
@@ -79,6 +159,7 @@ impl RenameDialogState {
         let end = self.byte_index_of_char(cursor);
         self.current_input.replace_range(start..end, "");
         self.cursor = cursor - 1;
+        self.refilter();
     }
 
     pub fn delete(&mut self) {
@@ -90,6 +171,7 @@ impl RenameDialogState {
         let start = self.byte_index_of_char(cursor);
         let end = self.byte_index_of_char(cursor + 1);
         self.current_input.replace_range(start..end, "");
+        self.refilter();
     }
 
     pub fn move_left(&mut self) {
@@ -112,6 +194,7 @@ impl RenameDialogState {
     pub fn clear(&mut self) {
         self.current_input.clear();
         self.cursor = 0;
+        self.refilter();
     }
 
     pub fn delete_word(&mut self) {
@@ -134,6 +217,7 @@ impl RenameDialogState {
         let end = self.byte_index_of_char(cursor);
         self.current_input.replace_range(start..end, "");
         self.cursor = new_cur;
+        self.refilter();
     }
 }
 
@@ -234,6 +318,8 @@ impl WindowManager {
             subtitle: format!("New name for Window #{target_id} (current: '{current_name}'):"),
             current_input: current_name,
             cursor,
+            choices: Vec::new(),
+            selected: 0,
         });
     }
 
@@ -252,41 +338,72 @@ impl WindowManager {
             subtitle: format!("New name for session '{old_name}':"),
             current_input: old_name,
             cursor,
+            choices: Vec::new(),
+            selected: 0,
         });
+    }
+
+    /// Refuses a move of the drawer's selected window when it belongs to another session: window ids
+    /// are only unique per session, so its id would pick a window of the active one.
+    fn refuse_foreign_drawer_window(&mut self) -> bool {
+        let rows = self.drawer_rows();
+        if self.selected_drawer_pane_id().is_some()
+            && let Some(sess) = self.selected_navigator_session(&rows)
+            && sess != self.config.history_session
+        {
+            self.active_pane_mut()
+                .set_status_message(Some(format!("Switch to session '{sess}' to move its windows")));
+            return true;
+        }
+        false
     }
 
     /// Opens the interactive Move Window to Session dialog.
     pub fn open_window_move_dialog(&mut self, pane_id: Option<PaneId>, switch: bool) {
-        let target_id = pane_id
-            .or_else(|| self.selected_drawer_pane_id())
-            .unwrap_or_else(|| self.active_pane_id());
-        let default_target = self.default_other_session_name();
-        let cursor = default_target.chars().count();
-        self.window_manage.inline_rename = None;
-        self.window_manage.rename_dialog = Some(RenameDialogState {
-            kind: RenameDialogKind::MoveWindow {
-                pane_id: target_id,
-                switch,
-            },
-            title: format!("MOVE WINDOW #{target_id} TO SESSION"),
-            subtitle: format!("Target session name for Window #{target_id}:"),
-            current_input: default_target,
-            cursor,
-        });
+        if pane_id.is_none() && self.drawer.focused && self.refuse_foreign_drawer_window() {
+            return;
+        }
+        let drawer_pane = if self.drawer.focused { self.selected_drawer_pane_id() } else { None };
+        let target_id = pane_id.or(drawer_pane).unwrap_or_else(|| self.active_pane_id());
+        self.open_move_picker(
+            RenameDialogKind::MoveWindow { pane_id: target_id, switch, from: self.config.history_session.clone() },
+            format!("MOVE WINDOW #{target_id} TO SESSION"),
+            format!("Target session for Window #{target_id} (type to filter):"),
+        );
+    }
+
+    /// Opens the move dialog for the drawer's selected window (menu entry and `m` key).
+    pub fn open_drawer_move_dialog(&mut self) {
+        if self.refuse_foreign_drawer_window() {
+            return;
+        }
+        let pane_id = self.selected_drawer_pane_id().unwrap_or_else(|| self.active_pane_id());
+        self.release_keyboard();
+        self.open_window_move_dialog(Some(pane_id), false);
     }
 
     /// Opens the interactive Bulk Move Windows dialog.
     pub fn open_bulk_move_dialog(&mut self) {
         let count = self.window_manage.selected_windows.len();
-        let default_target = self.default_other_session_name();
-        let cursor = default_target.chars().count();
+        self.open_move_picker(
+            RenameDialogKind::BulkMove { from: self.config.history_session.clone() },
+            format!("BULK MOVE ({count} SELECTED)"),
+            "Target session for selected windows (type to filter):".to_string(),
+        );
+    }
+
+    /// Shared body of the move dialogs: an empty filter field over the session list.
+    fn open_move_picker(&mut self, kind: RenameDialogKind, title: String, subtitle: String) {
+        let choices = self.move_target_choices();
         self.window_manage.inline_rename = None;
         self.window_manage.rename_dialog = Some(RenameDialogState {
-            kind: RenameDialogKind::BulkMove,
-            title: format!("BULK MOVE ({count} SELECTED)"),
-            subtitle: "Target session name for selected windows:".to_string(),
-            current_input: default_target,
-            cursor,
+            kind,
+            title,
+            subtitle,
+            current_input: String::new(),
+            cursor: 0,
+            choices,
+            selected: 0,
         });
     }
 
@@ -300,6 +417,8 @@ impl WindowManager {
             subtitle: "Prefix to prepend to selected window names:".to_string(),
             current_input: String::new(),
             cursor: 0,
+            choices: Vec::new(),
+            selected: 0,
         });
     }
 
@@ -326,19 +445,10 @@ impl WindowManager {
         }
     }
 
-    fn default_other_session_name(&self) -> String {
+    /// Sessions other than the current one, in drawer order, offered by the move dialogs.
+    fn move_target_choices(&self) -> Vec<String> {
         let cur = self.config.history_session.trim();
-        for s in self.ordered_sessions_with_active() {
-            if s != cur {
-                return s;
-            }
-        }
-        for node in &self.daemon_state.session_tree.nodes {
-            if node.name != cur {
-                return node.name.clone();
-            }
-        }
-        String::new()
+        self.ordered_sessions_with_active().into_iter().filter(|s| s != cur).collect()
     }
 
     fn clear_prefilled_rename_prompt(&mut self) {
@@ -377,6 +487,11 @@ impl WindowManager {
             KeyCode::Delete => {
                 if let Some(d) = self.window_manage.rename_dialog.as_mut() {
                     d.delete();
+                }
+            }
+            KeyCode::Up | KeyCode::Down => {
+                if let Some(d) = self.window_manage.rename_dialog.as_mut() {
+                    d.pick_choice(if key.code == KeyCode::Up { -1 } else { 1 });
                 }
             }
             KeyCode::Left => {
@@ -467,7 +582,9 @@ impl WindowManager {
             return false;
         }
         if let MouseEventKind::Down(MouseButton::Left) = mouse.kind {
-            let rect = rename_dialog_rect(area);
+            let Some(rect) = self.rename_dialog().map(|d| rename_dialog_rect(area, d)) else {
+                return true;
+            };
             if !rect_contains(rect, mouse.column, mouse.row) {
                 self.cancel_rename_dialog();
                 return true;
@@ -485,6 +602,15 @@ impl WindowManager {
                     }
                     if let Some(ir) = self.window_manage.inline_rename.as_mut() {
                         ir.current_input.clear();
+                    }
+                }
+                Some(RenameDialogHit::Choice(row)) => {
+                    if let Some(d) = self.window_manage.rename_dialog.as_mut() {
+                        let total = d.row_count();
+                        let start = choice_window_start(d.highlighted(), total, choice_rows(rect));
+                        if start + row < total {
+                            d.selected = start + row;
+                        }
                     }
                 }
                 Some(RenameDialogHit::InputField(col_offset)) => {
@@ -506,7 +632,20 @@ impl WindowManager {
         self.window_manage.inline_rename = None;
         self.clear_prefilled_rename_prompt();
 
-        let input = dialog.current_input.trim().to_string();
+        if dialog.move_source().is_some_and(|from| from != self.config.history_session) {
+            let err = "Active session changed; nothing was moved".to_string();
+            self.active_pane_mut().set_status_message(Some(err.clone()));
+            return Err(err);
+        }
+        if dialog.on_new_session_row() {
+            self.open_new_session_prompt(dialog);
+            return Ok("Name the new session".to_string());
+        }
+        if matches!(dialog.kind, RenameDialogKind::NewSession { .. }) {
+            return self.commit_new_session_prompt(dialog);
+        }
+
+        let input = dialog.highlighted_name().unwrap_or(dialog.current_input.trim()).to_string();
         if input.is_empty() {
             let err = "Input cannot be empty".to_string();
             self.active_pane_mut().set_status_message(Some(err.clone()));
@@ -523,14 +662,14 @@ impl WindowManager {
                     new_name: input,
                 },
             ),
-            RenameDialogKind::MoveWindow { pane_id, switch } => self.window_manage_apply(
+            RenameDialogKind::MoveWindow { pane_id, switch, .. } => self.window_manage_apply(
                 &WindowManageOp::Move {
                     window_id: Some(pane_id),
                     target_session: input,
                     switch,
                 },
             ),
-            RenameDialogKind::BulkMove => self.window_manage_apply(&WindowManageOp::Bulk(
+            RenameDialogKind::BulkMove { .. } => self.window_manage_apply(&WindowManageOp::Bulk(
                 BulkWindowOp::Move {
                     target_session: input,
                 },
@@ -538,6 +677,7 @@ impl WindowManager {
             RenameDialogKind::BulkRenamePrefix => self.window_manage_apply(&WindowManageOp::Bulk(
                 BulkWindowOp::RenamePrefix { prefix: input },
             )),
+            RenameDialogKind::NewSession { .. } => Err("No name prompt".to_string()),
         };
 
         match &res {
@@ -556,3 +696,7 @@ impl WindowManager {
             .set_status_message(Some("Dialog canceled".to_string()));
     }
 }
+
+#[cfg(test)]
+#[path = "move_picker_tests.rs"]
+mod move_picker_tests;

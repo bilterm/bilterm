@@ -136,6 +136,7 @@ fn tron_frame_uses_black_canvas_cyan_active_border_and_dim_teal_idle_border() {
     let area = Rect::new(0, 0, 100, 24);
     w.split_focused(SplitDirection::Vertical).unwrap();
     run(&mut w, ":tron on");
+    run(&mut w, ":dim panes off"); // this test pins the undimmed idle-border colour
     w.resize_all(area).unwrap();
     let buf = render(&w, area);
     let pal = tron_palette();

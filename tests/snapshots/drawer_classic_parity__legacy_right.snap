@@ -32,4 +32,4 @@ expression: text
 │                               │║                               ║║                                ║
 │3270-OIA│ ● READY │ INPUT: CMD │║3270-OIA│ ● READY │ INPUT: CMD ║║[+Win][+Sess] JK:Move <>:Par F7 ║
 └───────────────────────────────◢╚═══════════════════════════════◢╚════════════════════════════════◢
-style-digest: 264972dd9329108a
+style-digest: 0377efa90b10ecf4

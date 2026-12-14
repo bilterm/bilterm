@@ -3,8 +3,9 @@
 # (.github/workflows/ci.yml is manual-only), so run this before pushing or merging.
 #
 #   scripts/ci-local.sh              build, full verify (clippy + unit + every tests/*.rs), goldens, cargo-deny,
-#                                    N-1 -> N live hand-over (scripts/handover-n1.sh; build cached, SKIP on Windows)
-#   scripts/ci-local.sh --quick      build, clippy + unit, goldens, cargo-deny (no N-1)
+#                                    N-1 -> N live hand-over (scripts/handover-n1.sh; build cached, SKIP on Windows),
+#                                    Windows type-check (SKIP without the x86_64-pc-windows-msvc target)
+#   scripts/ci-local.sh --quick      build, clippy + unit, goldens, cargo-deny, Windows type-check (no N-1)
 #   scripts/ci-local.sh --coverage   the default gate, then scripts/coverage.sh (floor ratchet)
 #
 # Output: one line per stage, then `CI-LOCAL PASS` or `CI-LOCAL FAIL: <stages>`. Logs: target/ci-local/<stage>.log
@@ -18,7 +19,7 @@ for a in "$@"; do
   case "$a" in
     --quick) quick=1 ;;
     --coverage) coverage=1 ;;
-    -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $a" >&2; exit 2 ;;
   esac
 done
@@ -43,7 +44,15 @@ stage() { # name, command...   (exit 3 = SKIP: reported, not a failure)
   fi
 }
 
+# Release archives include Windows: code that compiles only on Unix must fail here, not after tagging.
+windows_check() {
+  local t=x86_64-pc-windows-msvc
+  rustup target list --installed 2>/dev/null | grep -qx "$t" || { echo "windows: SKIP: rustup target add $t"; return 3; }
+  cargo check --locked --target "$t"
+}
+
 stage build cargo build --locked
+stage windows windows_check
 if [ "$quick" = 1 ]; then stage verify scripts/verify.sh --quick; else stage verify scripts/verify.sh; fi
 stage goldens scripts/check_classic_goldens.sh
 if command -v cargo-deny >/dev/null 2>&1; then

@@ -47,6 +47,7 @@ pub(crate) const EXTRA: &[(&str, &str, &str)] = &[
     (":artifact", "", "Open or focus a shared artifact editor window (`:artifact [name]`): synced live with ContextBus (`artifact:<name>`), interactive Markdown checklists, and broadcast/preview."),
     (":board", "", "Open or focus the interactive Shared Artifact Studio webpage in a side pane (`:board [name]`): live Board, Markdown, HTML/JS sandbox, and agent broadcast."),
     (":editor", "", "Editor window verbs: `:editor save|saveas|wrap|render|check|broadcast|preview|find|findprev|undo|redo|goto|revert|insert|text|status|close` (same as `editor.*` RPC and `bilterm_editor` MCP)."),
+    (":restore", "", "Paced session restore (`:restore status|now [pane]|all|pause|resume`; `session.restore.*` RPC): agents, ssh and watchers relaunch gradually, other typed commands are parked pre-typed in the prompt until you press Enter or run `:restore now` / `:restore all`. See `[restore]` in config."),
     (":dos", "", "DOS mode (feature `dos`): `:dos run [--name N | --image FILE] [--drive-c DIR]` opens a FreeDOS pane running QEMU (qemu-curses); `:dos setup|doctor|status|remove|reset|snapshot|restore` manage the host image (same verbs as `bilterm dos`, `dos.*` RPC, `bilterm_dos` MCP)."),
     (":repaint", "", "Force a full repaint of the screen (clears stale or garbled cells, like a resize); Ctrl+X ), `ui.repaint` RPC, `bilterm repaint`, `bilterm_repaint` MCP."),
     (":redraw", ":repaint", "Alias of :repaint."),

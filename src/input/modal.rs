@@ -377,6 +377,7 @@ pub(super) fn handle_wm_modal_key(
                 {
                     return Ok(None);
                 }
+                wm.note_key_refused();
             }
         }
         return Ok(Some(AppAction::Handled));
@@ -386,6 +387,12 @@ pub(super) fn handle_wm_modal_key(
         && !wm.is_leader_pending()
         && !is_drawer_toggle_fkey
         && let Some(action) = modal_palette::handle_mcp_console_key(wm, key)?
+    {
+        return Ok(Some(action));
+    }
+
+    if matches!(wm.modal(), crate::wm::Modal::None)
+        && let Some(action) = super::overlay_capture::swallow_held_plain_key(wm, key)
     {
         return Ok(Some(action));
     }

@@ -11,6 +11,13 @@ use crate::wm::WindowManager;
 use crate::wm::drawer::{DrawerRow, DrawerRowKind, RowDrag, WorkspaceDrawer};
 use crate::wm::window_manage::{SessionManageOp, WindowManageOp};
 
+/// Feedback for the drawer row under a drag: what a release does, or why it does nothing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DropHint {
+    pub ok: bool,
+    pub text: String,
+}
+
 /// Why the quick terminal row cannot be dragged into another session.
 pub const QUICK_TERMINAL_REFUSAL: &str = "the quick terminal belongs to its session";
 
@@ -19,6 +26,10 @@ impl WorkspaceDrawer {
     pub fn drop_target_row(&self) -> Option<usize> {
         self.row_drag.as_ref().filter(|d| d.active).and_then(|d| d.target)
     }
+}
+
+fn foreign_window_refusal(session: &str) -> String {
+    format!("Switch to session '{session}' to move its windows")
 }
 
 /// Session header the row at `idx` belongs to (itself when it is a header).
@@ -35,44 +46,105 @@ impl WindowManager {
         self.drawer.row_drag.as_ref().is_some_and(|d| d.active)
     }
 
-    /// Records a press on a draggable row (session header or window); nothing is active yet.
+    /// Records a press on drawer row `row`, keeping the session it belongs to.
+    pub fn drawer_drag_begin_row(&mut self, row: usize) {
+        let rows = self.drawer_rows();
+        let Some(source) = rows.get(row).map(|r| r.kind.clone()) else { return };
+        self.drawer_drag_begin(source);
+        if let (Some(d), Some(session)) = (self.drawer.row_drag.as_mut(), session_of_row(&rows, row)) {
+            d.session = session;
+        }
+    }
+
+    /// Records a press on a draggable row (session header or window) of the active session;
+    /// nothing is active yet.
     pub fn drawer_drag_begin(&mut self, source: DrawerRowKind) {
         // The quick terminal is recorded too, only so a drag attempt can say why it will not move.
         self.drawer.row_drag = matches!(
             source,
             DrawerRowKind::Pane(_) | DrawerRowKind::SessionHeader(_) | DrawerRowKind::QuickTerminal
         )
-        .then_some(RowDrag { source, active: false, target: None });
+        .then(|| RowDrag { source, session: self.config.history_session.clone(), active: false, target: None });
     }
 
     /// Pointer over row `target` (or none). Returns `true` when the indicator changed.
     pub fn drawer_drag_update(&mut self, target: Option<usize>) -> bool {
         let rows = self.drawer_rows();
         let Some(d) = self.drawer.row_drag.as_mut() else { return false };
-        let on_source = target.and_then(|t| rows.get(t)).is_some_and(|r| r.kind == d.source);
+        let on_source = target.is_some_and(|t| {
+            rows.get(t).is_some_and(|r| r.kind == d.source)
+                && (!matches!(d.source, DrawerRowKind::Pane(_))
+                    || session_of_row(&rows, t).as_ref() == Some(&d.session))
+        });
         let was = (d.active, d.target);
-        let mut refused = false;
+        let mut refused = None;
         if !d.active && target.is_some() && !on_source {
             d.active = true;
-            refused = d.source == DrawerRowKind::QuickTerminal;
+            refused = match d.source {
+                DrawerRowKind::QuickTerminal => Some(QUICK_TERMINAL_REFUSAL.to_string()),
+                DrawerRowKind::Pane(_) if d.session != self.config.history_session => {
+                    Some(foreign_window_refusal(&d.session))
+                }
+                _ => None,
+            };
         }
         d.target = target;
         let changed = was != (d.active, d.target);
-        if refused {
-            self.active_pane_mut().set_status_toast(QUICK_TERMINAL_REFUSAL.to_string(), 3000);
+        if let Some(text) = refused {
+            self.active_pane_mut().set_status_toast(text, 3000);
         }
         changed
     }
 
-    /// Chip text for the row under a window drag that would move the window into another session
-    /// (the drop indicator already marks the row; the chip says what the drop does).
-    pub fn drawer_drop_chip(&self, row: usize) -> Option<String> {
-        let d = self.drawer.row_drag.as_ref().filter(|d| d.active && d.target == Some(row))?;
-        match self.drawer_drop_action(&d.source, row)? {
-            Action::WindowManage(WindowManageOp::Move { target_session, .. }) => {
-                Some(format!("move to {target_session}"))
+    /// Source and drawer row under the pointer of the drag in progress (row drag, else window zone drag).
+    fn drawer_drag_point(&self) -> Option<(DrawerRowKind, String, usize)> {
+        if let Some(d) = self.drawer.row_drag.as_ref().filter(|d| d.active) {
+            return Some((d.source.clone(), d.session.clone(), d.target?));
+        }
+        let (pane, row) = self.window_drag_drawer_row()?;
+        Some((DrawerRowKind::Pane(pane), self.config.history_session.clone(), row))
+    }
+
+    /// What a release of `source` over drawer row `row` would do, as a label for the user.
+    pub(crate) fn drop_hint_for(&self, source: &DrawerRowKind, row: usize) -> Option<DropHint> {
+        self.drop_hint_from(source, &self.config.history_session, row)
+    }
+
+    fn drop_hint_from(&self, source: &DrawerRowKind, from: &str, row: usize) -> Option<DropHint> {
+        if matches!(source, DrawerRowKind::Pane(_)) && from != self.config.history_session {
+            return Some(DropHint { ok: false, text: foreign_window_refusal(from) });
+        }
+        let rows = self.drawer_rows();
+        let tsess = session_of_row(&rows, row)?;
+        let ssess = match source {
+            DrawerRowKind::Pane(_) => Some(from.to_string()),
+            _ => rows.iter().position(|r| r.kind == *source).and_then(|i| session_of_row(&rows, i)),
+        };
+        Some(match self.drawer_drop_action(source, row) {
+            Some(Action::WindowManage(WindowManageOp::Move { target_session, .. })) => {
+                DropHint { ok: true, text: format!("Drop to move into {target_session}") }
             }
-            _ => None,
+            Some(_) => DropHint { ok: true, text: "Drop to reorder here".to_string() },
+            None if ssess.as_deref() == Some(tsess.as_str()) => {
+                DropHint { ok: false, text: format!("Already in {tsess}") }
+            }
+            None => DropHint { ok: false, text: "No drop here".to_string() },
+        })
+    }
+
+    /// Drop feedback for drawer row `row` while a drag is over it (`None` for every other row or no drag).
+    pub fn drawer_drop_hint(&self, row: usize) -> Option<DropHint> {
+        let (source, from, target) = self.drawer_drag_point()?;
+        (target == row).then(|| self.drop_hint_from(&source, &from, row)).flatten()
+    }
+
+    /// `(valid_row, invalid_row)` the drag currently hovers, for the row highlight.
+    pub fn drawer_drop_marks(&self) -> (Option<usize>, Option<usize>) {
+        let Some((_, _, row)) = self.drawer_drag_point() else { return (None, None) };
+        match self.drawer_drop_hint(row) {
+            Some(h) if h.ok => (Some(row), None),
+            Some(_) => (None, Some(row)),
+            None => (None, None),
         }
     }
 
@@ -87,13 +159,13 @@ impl WindowManager {
     }
 
     /// The Action a drop of `source` onto row `target` lowers to, `None` when it would change nothing.
+    /// A window `source` is one of the active session; windows of other sessions cannot be dropped.
     pub fn drawer_drop_action(&self, source: &DrawerRowKind, target: usize) -> Option<Action> {
         let rows = self.drawer_rows();
         let tsess = session_of_row(&rows, target)?;
         match source {
             DrawerRowKind::Pane(id) => {
-                let src_idx = rows.iter().position(|r| r.kind == *source)?;
-                let ssess = session_of_row(&rows, src_idx)?;
+                let ssess = self.config.history_session.clone();
                 if tsess != ssess {
                     return Some(Action::WindowManage(WindowManageOp::Move {
                         window_id: Some(*id),
@@ -136,9 +208,20 @@ impl WindowManager {
         if !d.active {
             return false;
         }
-        if let Some(action) = d.target.and_then(|t| self.drawer_drop_action(&d.source, t)) {
+        let foreign = matches!(d.source, DrawerRowKind::Pane(_)) && d.session != self.config.history_session;
+        if !foreign && let Some(action) = d.target.and_then(|t| self.drawer_drop_action(&d.source, t)) {
+            let landed = match &action {
+                Action::WindowManage(WindowManageOp::Move { target_session, .. }) => target_session.clone(),
+                _ => d.session.clone(),
+            };
             let _ = self.apply(action);
-            if let Some(pos) = self.drawer_rows().iter().position(|r| r.kind == d.source) {
+            let rows = self.drawer_rows();
+            let same_row = |i: usize| {
+                rows[i].kind == d.source
+                    && (!matches!(d.source, DrawerRowKind::Pane(_))
+                        || session_of_row(&rows, i).as_ref() == Some(&landed))
+            };
+            if let Some(pos) = (0..rows.len()).find(|&i| same_row(i)) {
                 self.drawer.selected_index = pos;
             }
         }

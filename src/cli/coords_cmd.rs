@@ -20,7 +20,10 @@ pub(super) fn parse_coords(p: &Parsed, env: &CliEnv) -> Result<RpcCall, String> 
         }
         "format" => {
             let mut e = Vec::new();
-            if let Some(n) = p.flag("pane") {
+            if let Some(n) = p.flag("pane").filter(|n| crate::wm::semantic::target::is_semantic_target(n)) {
+                // `@phrase`: resolved by the host (unique match only)
+                e.push(("pane_id", str_val(n)));
+            } else if let Some(n) = p.flag("pane") {
                 let id: i64 = n.parse().map_err(|_| format!("--pane needs a numeric pane id, got '{n}'"))?;
                 e.push(("pane_id", JsonValue::Number(id)));
             }

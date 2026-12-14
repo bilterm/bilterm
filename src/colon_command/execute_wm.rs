@@ -377,7 +377,11 @@ pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bo
             false
         }
         ColonCommand::SessionList => {
-            let sessions = wm.list_sessions();
+            let sessions: Vec<String> = wm
+                .list_sessions()
+                .into_iter()
+                .map(|n| if wm.restore_is_pending(&n) { format!("{n} (pending restore)") } else { n })
+                .collect();
             wm.active_pane_mut().set_status_message(Some(if sessions.is_empty() {
                 "Saved sessions: (none)".to_string()
             } else {
@@ -592,6 +596,11 @@ pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bo
                 "Drag drop zones: {} (outlines every drop target while dragging a window by its grip)",
                 if on { "on" } else { "off" }
             )));
+            false
+        }
+        ColonCommand::Dim(op) => {
+            let msg = crate::ui::focus_dim::apply_dim_op(&mut wm.config_mut().ui, op);
+            wm.active_pane_mut().set_status_message(Some(msg));
             false
         }
         ColonCommand::ChromeRing(on) => {
@@ -1063,6 +1072,7 @@ pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bo
         }
         ColonCommand::Find(op) => super::execute_find::execute_find_command(wm, op),
         ColonCommand::SessionFind(op) => wm.session_find_apply(op),
+        ColonCommand::Semantic(op) => wm.semantic_apply(op),
         ColonCommand::DosRun { name, image, drive_c, backend } => {
             super::execute_dos::execute_dos_run(wm, name, image, drive_c, backend);
             false
@@ -1075,6 +1085,14 @@ pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bo
         | ColonCommand::DosSnapshot { .. }
         | ColonCommand::DosRestore { .. }) => {
             super::execute_dos::execute_dos_op(wm, a);
+            false
+        }
+        a @ (ColonCommand::RestoreStatus
+        | ColonCommand::RestoreNow(_)
+        | ColonCommand::RestoreAll
+        | ColonCommand::RestorePause
+        | ColonCommand::RestoreResume) => {
+            wm.apply_restore_op(a);
             false
         }
         ColonCommand::Editor(op) => {

@@ -40,6 +40,16 @@ pub fn host_control_socket(runtime_dir: &Path, name: &str) -> Option<PathBuf> {
     super::process::session_daemon_socket_path_in(runtime_dir, name).ok()
 }
 
+/// Announces the stable control socket before any pane is spawned, so the first shells inherit
+/// `BILTERM_SOCKET`. A keeper (`kept-*`) announces nothing: its shells keep the path their
+/// previous UI exported. Returns the path children receive.
+pub fn announce_before_panes(runtime_dir: &Path, name: &str, host_socket: &Path) -> Option<PathBuf> {
+    if name.starts_with(KEPT_PREFIX) {
+        return None;
+    }
+    crate::api::stable_socket::announce_hosted(runtime_dir, name, host_socket)
+}
+
 /// A session host finished loading its workspace. Announces the constant stable socket to its
 /// shells (`host_socket`: its unix control socket, `None` for a TCP-only host) and, for `main`,
 /// adopts live keepers. `pristine`: the workspace is the untouched startup one (no journal
@@ -47,7 +57,7 @@ pub fn host_control_socket(runtime_dir: &Path, name: &str) -> Option<PathBuf> {
 pub fn host_started(wm: &mut WindowManager, runtime_dir: &Path, name: &str, host_socket: Option<&Path>, pristine: bool, took_over: bool) -> Option<String> {
     // A keeper is a transient holder: its shells keep their old paths, it announces nothing.
     if let Some(sock) = host_socket.filter(|_| !name.starts_with(KEPT_PREFIX)) {
-        let _ = crate::api::stable_socket::announce_hosted(runtime_dir, name, sock);
+        let _ = announce_before_panes(runtime_dir, name, sock);
     }
     if took_over || name != ADOPTING_HOST || !wm.config().auto_reattach {
         return None;
@@ -83,4 +93,23 @@ pub fn adopt_into_running_host(runtime_dir: &Path, name: &str) -> Vec<(String, R
             (k.name, r)
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_keeper_announces_nothing() {
+        assert!(announce_before_panes(Path::new("/nowhere"), "kept-9", Path::new("/nowhere/s.sock")).is_none());
+    }
+
+    #[test]
+    fn main_announces_the_socket_before_the_first_host_pane() {
+        let src = include_str!("../main.rs");
+        let announce = src.find("announce_before_panes").expect("host startup announces the socket");
+        let takeover = src.find("takeover_receive(").expect("takeover");
+        let spawn = src.find("WindowManager::new_host").expect("host spawns");
+        assert!(announce < takeover && announce < spawn, "panes must inherit BILTERM_SOCKET");
+    }
 }

@@ -12,7 +12,9 @@ use super::window_drag_place::PlaceHow;
 use super::{WindowManager, WorkspaceLayoutMode, rect_contains};
 use crate::action::Action;
 use crate::pane::PaneId;
+use crate::ui::typography::{PanelTarget, scaled_panel_real_rect};
 use crate::wm::drawer::DrawerRowKind;
+use crate::wm::drawer::DropHint;
 use crate::wm::window_manage::WindowManageOp;
 
 /// What a drop at a zone does.
@@ -38,6 +40,8 @@ pub struct WindowDragState {
     source: PaneId,
     pointer: (u16, u16),
     hover: Option<DropZoneKind>,
+    /// Drawer row under the pointer, valid drop or not.
+    drawer_row: Option<usize>,
 }
 
 /// Everything the renderer needs while a window drag is in progress.
@@ -50,6 +54,8 @@ pub struct WindowDragView {
     /// Zone under the pointer; `None` = "no drop here".
     pub hover: Option<DropZoneKind>,
     pub drawer_rect: Option<Rect>,
+    /// Feedback for the drawer row under the pointer (valid drop or the reason there is none).
+    pub drawer_hint: Option<DropHint>,
 }
 
 /// The five zones of a pane rect: four edge bands and the centre (swap). Small panes get swap only.
@@ -111,6 +117,12 @@ impl WindowManager {
         changed
     }
 
+    /// Pane being dragged and the drawer row under the pointer, `None` unless the pointer is over a row.
+    pub fn window_drag_drawer_row(&self) -> Option<(PaneId, usize)> {
+        let d = self.window_drag?;
+        d.drawer_row.map(|r| (d.source, r))
+    }
+
     /// `true` while a window drag with drop zones is in progress.
     pub fn window_drag_active(&self) -> bool {
         self.window_drag.is_some()
@@ -131,7 +143,7 @@ impl WindowManager {
     pub fn window_drag_update(&mut self, source: PaneId, col: u16, row: u16, workspace_area: Rect, drawer_row: Option<usize>) -> bool {
         let hover = self.zone_at(source, col, row, workspace_area, drawer_row);
         let was = self.window_drag.map(|d| (d.hover, d.pointer));
-        self.window_drag = Some(WindowDragState { source, pointer: (col, row), hover });
+        self.window_drag = Some(WindowDragState { source, pointer: (col, row), hover, drawer_row });
         was != Some((hover, (col, row)))
     }
 
@@ -181,7 +193,11 @@ impl WindowManager {
             pointer: d.pointer,
             zones,
             hover: d.hover,
-            drawer_rect: self.drawer_rect(workspace_area),
+            // Where the drawer is drawn: a scaled GUI drawer is laid out in its own grid.
+            drawer_rect: self.drawer_rect(self.panel_virtual_area(workspace_area, PanelTarget::Drawer)).map(|r| {
+                scaled_panel_real_rect(workspace_area, r, self.scale_pct(PanelTarget::Drawer))
+            }),
+            drawer_hint: d.drawer_row.and_then(|r| self.drop_hint_for(&DrawerRowKind::Pane(d.source), r)),
         })
     }
 

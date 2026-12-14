@@ -29,6 +29,9 @@ pub fn parse_colon_command(input: &str) -> Option<Result<ColonCommand, String>> 
     if let Some(res) = super::parse_find::parse_find_colon_command(head, &parts) {
         return Some(res);
     }
+    if let Some(res) = super::parse_semantic::parse_semantic_colon_command(head, &parts) {
+        return Some(res);
+    }
     if let Some(res) = super::parse_link::parse_link_colon_command(head, &parts) {
         return Some(res);
     }
@@ -170,6 +173,7 @@ pub fn parse_colon_command(input: &str) -> Option<Result<ColonCommand, String>> 
             (Some("zones"), Some("off" | "false" | "no")) => Some(Ok(ColonCommand::DragZones(false))),
             _ => Some(Err("Usage: :drag zones on|off".to_string())),
         },
+        "dim" => Some(crate::ui::focus_dim::parse_dim_args(&parts[1..]).map(ColonCommand::Dim)),
         "help" | "h" | "?" => Some(Ok(ColonCommand::HelpToggle)),
         "history" | "hist" => match parts.get(1).copied() {
             None | Some("popup" | "list" | "show") => Some(Ok(ColonCommand::HistoryPopupToggle)),
@@ -312,6 +316,7 @@ pub fn parse_colon_command(input: &str) -> Option<Result<ColonCommand, String>> 
             };
             Some(Ok(ColonCommand::LayoutProfileCommand(sub)))
         }
+        "restore" => Some(super::parse_restore::parse(&parts[1..])),
         "quake" | "guake" => Some(super::parse_quick::parse(&parts[1..])),
         "search" | "find" => match parts.get(1).copied() {
             None | Some("off" | "clear") => Some(Ok(ColonCommand::SearchOff)),

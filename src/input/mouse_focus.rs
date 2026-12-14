@@ -7,7 +7,8 @@ use ratatui::layout::Rect;
 use crate::wm::{Focus, WindowManager};
 
 /// Resolves the focus target plus its outer and inner rects for a mouse event. While the active
-/// pane owns a drag, Drag/Up events stay bound to it even when the pointer leaves its rect.
+/// pane owns a drag, Drag/Up events stay bound to it even when the pointer leaves its rect. The
+/// focused quick terminal keeps every Drag/Up (any button): it covers panes that must not get them.
 pub(super) fn resolve_hit(
     wm: &WindowManager,
     mouse: MouseEvent,
@@ -17,7 +18,10 @@ pub(super) fn resolve_hit(
         && matches!(
             mouse.kind,
             MouseEventKind::Drag(MouseButton::Left) | MouseEventKind::Up(MouseButton::Left)
-        );
+        )
+        || matches!(mouse.kind, MouseEventKind::Drag(_) | MouseEventKind::Up(_))
+            && wm.focus() == Focus::Quick
+            && wm.is_quick_terminal_visible();
     if !drag_owned {
         return wm.hit_test_pane(mouse.column, mouse.row, workspace_area);
     }
@@ -72,25 +76,8 @@ pub(super) fn consumes_inactive_click(was_active: bool, kind: MouseEventKind) ->
         )
 }
 
-/// Tracks the press/release pair of a focus-only click. A new press clears stale state; the Drag
-/// and Up that follow a consumed press are swallowed (returns `true`) so a release never reaches
-/// the child or selection code without its press.
-pub(super) fn swallow_focus_click_tail(wm: &mut WindowManager, kind: MouseEventKind) -> bool {
-    match kind {
-        MouseEventKind::Down(_) => {
-            wm.active_pane_mut().set_focus_click_pending(false);
-            false
-        }
-        MouseEventKind::Drag(_) if wm.active_pane().focus_click_pending() => true,
-        MouseEventKind::Up(_) if wm.active_pane().focus_click_pending() => {
-            wm.active_pane_mut().set_focus_click_pending(false);
-            true
-        }
-        _ => false,
-    }
-}
-
-/// Records that the press just consumed by [`consumes_inactive_click`] awaits its release.
+/// Records that the press just consumed (by [`consumes_inactive_click`] or an overlay) owns its
+/// drag and release; `overlay_capture::swallow_unclaimed` then keeps them from any pane.
 pub(super) fn mark_focus_click(wm: &mut WindowManager) {
-    wm.active_pane_mut().set_focus_click_pending(true);
+    wm.set_press_swallowed(true);
 }

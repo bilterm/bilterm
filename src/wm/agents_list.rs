@@ -89,6 +89,8 @@ pub struct AgentsListRow {
     pub is_active_pane: bool,
     /// Unread messages in the pane's mailbox (`AGT-03`).
     pub unread_mail: usize,
+    /// Restore state of the pane (`⏸ parked`, `⏳ #3 queued`, ...); Enter on the row launches it.
+    pub restore: Option<String>,
 }
 
 /// Machine-readable summary of the window (RPC `agents_list` object, 51-10).
@@ -152,12 +154,14 @@ impl WindowManager {
             .into_iter()
             .map(|s| {
                 let unread_mail = self.agent_mail.unread_count_by_pane(s.pane_id);
+                let restore = self.restore_tile_label(s.pane_id);
                 AgentsListRow {
                     pane_id: s.pane_id,
                     name: sanitize_display(&s.name, LIST_NAME_CAP),
                     state: s.state,
                     since_ms: s.since_ms,
-                    is_agent: s.profile.is_some() || s.reported,
+                    is_agent: s.profile.is_some() || s.reported || self.restore_launchable(s.pane_id),
+                    restore,
                     is_active_pane: s.pane_id == active,
                     unread_mail,
                 }
@@ -278,7 +282,7 @@ impl WindowManager {
     fn rows_signature(&self) -> u64 {
         let mut h = DefaultHasher::new();
         for r in self.agents_list_rows() {
-            (r.pane_id, &r.name, std::mem::discriminant(&r.state), r.is_agent, r.is_active_pane)
+            (r.pane_id, &r.name, std::mem::discriminant(&r.state), r.is_agent, r.is_active_pane, &r.restore)
                 .hash(&mut h);
         }
         h.finish()
@@ -432,9 +436,11 @@ impl WindowManager {
         if !self.panes.contains_key(&id) {
             return Some(format!("No agent in pane {id}"));
         }
+        // A parked or queued pane launches on Enter / click; the pane is focused either way.
+        let launched = self.restore_launch_gesture(id);
         self.focus_and_raise(id);
         self.release_keyboard();
-        Some(format!("Focused pane {id}"))
+        Some(if launched { format!("Focused pane {id}; restore launched its command") } else { format!("Focused pane {id}") })
     }
 
     /// `Zoom`: open the traffic window on the pane's node (no target: without a node).

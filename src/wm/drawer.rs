@@ -22,6 +22,7 @@ pub mod menu;
 pub mod preview;
 mod ops;
 mod drag;
+pub use drag::DropHint;
 pub(crate) mod navigator_detail;
 pub use navigator::{CommsIndicator, DrawerStyle, NavigatorLevel, NavigatorRowMeta};
 pub use nav::{DrawerNavOp, ENTER_DOUBLE_TAP_WINDOW};
@@ -239,6 +240,8 @@ impl DrawerRow {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RowDrag {
     pub source: DrawerRowKind,
+    /// Session of the source row: window ids are only unique inside one session.
+    pub session: String,
     pub active: bool,
     /// Row index under the pointer (the drop indicator), `None` outside the rows.
     pub target: Option<usize>,
@@ -611,6 +614,7 @@ impl WindowManager {
             if notif_count > 0 { mode_badges.push(format!("🔔 {notif_count}")); }
             let unread_mail = self.agent_mail.unread_count_by_pane(id);
             if unread_mail > 0 { mode_badges.push(format!("✉ {unread_mail}")); }
+            if let Some(label) = self.restore_tile_label(id) { mode_badges.push(label); }
 
             let mut transport_badges = Vec::new();
             let is_ssh = pane.remote_target().is_some()

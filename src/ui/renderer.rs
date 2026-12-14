@@ -16,6 +16,7 @@ use crate::pane::PaneId;
 use crate::ui::WorkspaceWidget;
 use crate::vt::TerminalGraphicPlacement;
 use crate::vt::snapshot::GridSnapshot;
+use crate::wm::overlays::Overlay;
 use crate::wm::{WindowManager, WorkspaceLayoutMode};
 
 /// Point-in-time frame snapshot of a single [`CompositePane`](crate::pane::CompositePane) for GPU/GUI renderers (`GPUI` / `egui`).
@@ -538,13 +539,6 @@ impl GuiWorkspaceRenderer {
         };
         let drawer_rect = real_rect(crate::ui::typography::PanelTarget::Drawer, drawer_scale, &|a| wm.drawer_rect(a));
         let mcp_rect = real_rect(crate::ui::typography::PanelTarget::Mcp, mcp_scale, &|a| wm.mcp_console().panel_rect(a));
-        let modal_rect = wm.active_modal_rect(ws_area);
-        let dropdown_rect = wm
-            .menubar_state()
-            .map(|(cat, _)| crate::ui::modals::menubar_dropdown_rect(cat, ws_area));
-        let qt_rect = wm
-            .is_quick_terminal_visible()
-            .then(|| wm.quick_terminal().overlay_rect(ws_area));
         // The traffic window floats above panes: a pane drawn at its own font scale must not paint
         // over its cells (they would show through as a frameless, see-through window).
         let agents_overlay_rect = real_rect(crate::ui::typography::PanelTarget::Agents, agents_scale, &|a| wm.agents_window_rect(a));
@@ -555,12 +549,19 @@ impl GuiWorkspaceRenderer {
         let clip_overlay_rect = real_rect(crate::ui::typography::PanelTarget::Clipboard, clip_scale, &|a| wm.clipboard_window_rect(a));
         let traffic_scale = wm.scale_pct(crate::ui::typography::PanelTarget::Traffic);
         let traffic_overlay_rect = real_rect(crate::ui::typography::PanelTarget::Traffic, traffic_scale, &|a| wm.traffic_monitor_rect(a));
-        let group_overlay_rect = wm.group_view_rect(ws_area);
-        let fonts_overlay_rect = wm.fonts_window_rect(ws_area);
-        let cmd_overlay_rect = wm.command_window_rect(ws_area);
-        let daemon_overlay_rect = wm.daemon_window_rect(ws_area);
-        let script_overlay_rect = wm.script_studio_rect(ws_area);
-        let drawer_preview_overlay_rect = wm.drawer_preview_rect(ws_area);
+
+        let map_scale = wm.scale_pct(crate::ui::typography::PanelTarget::SessionMap);
+        let map_overlay_rect = real_rect(crate::ui::typography::PanelTarget::SessionMap, map_scale, &|a| wm.session_map_rect(a));
+
+        // Everything drawn above the panes, from the overlay registry (`INPUT-C1`).
+        let overlay_rects: Vec<Rect> = Overlay::ALL.iter().filter_map(|o| o.drawn_rect(wm, viewport)).collect();
+        // Those that also stay above the scaled panels: their cells come from the composed cell layer.
+        let top_rects: Vec<Rect> = Overlay::ALL
+            .iter()
+            .filter(|o| o.above_scaled_panels(wm))
+            .filter_map(|o| o.drawn_rect(wm, viewport))
+            .collect();
+        let on_top = |c: u16, r: u16| top_rects.iter().any(|&t| crate::wm::rect_contains(t, c, r));
 
         // GUI-only textures (agents graph, Navigator icons): they clear the cells they cover, so they
         // run before cells become quads and glyphs.
@@ -569,21 +570,7 @@ impl GuiWorkspaceRenderer {
 
         let is_overlay_cell = |abs_c: u16, abs_r: u16| -> bool {
             !crate::wm::rect_contains(ws_area, abs_c, abs_r)
-                || drawer_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
-                || drawer_preview_overlay_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
-                || mcp_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
-                || modal_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
-                || dropdown_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
-                || qt_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
-                || agents_overlay_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
-                || list_overlay_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
-                || clip_overlay_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
-                || traffic_overlay_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
-                || group_overlay_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
-                || fonts_overlay_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
-                || cmd_overlay_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
-                || daemon_overlay_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
-                || script_overlay_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
+                || overlay_rects.iter().any(|&r| crate::wm::rect_contains(r, abs_c, abs_r))
         };
 
         let cell_in_scaled_pane = |abs_c: u16, abs_r: u16| -> bool {
@@ -609,16 +596,16 @@ impl GuiWorkspaceRenderer {
         let list_rect = (list_scale != 100).then_some(list_overlay_rect).flatten();
         let clip_rect = (clip_scale != 100).then_some(clip_overlay_rect).flatten();
         let traffic_rect = (traffic_scale != 100).then_some(traffic_overlay_rect).flatten();
+        let map_rect = (map_scale != 100).then_some(map_overlay_rect).flatten();
         let cell_in_scaled_panel = |abs_c: u16, abs_r: u16| -> bool {
             (drawer_scale != 100 && drawer_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
                 || mcp_scale != 100 && mcp_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
                 || agents_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
                 || list_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
+                || map_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
                 || clip_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
                 || traffic_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r)))
-                && !(modal_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
-                    || dropdown_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
-                    || qt_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r)))
+                && !on_top(abs_c, abs_r)
         };
 
         let mut push_cell = |cell: &ratatui::buffer::Cell, r: u16, c: u16, x_px: f32, y_px: f32, w_f: f32, h_f: f32, cw_u: u16, ch_u: u16, pt: u16| {
@@ -698,10 +685,13 @@ impl GuiWorkspaceRenderer {
             let is_active = top_id == Some(id) && kbd_owner.is_pane();
             let (pane_cfg, pane_pal) = wm.pane_chrome(id).resolve_config_and_palette(wm.config());
             crate::ui::CompositePaneWidget::with_config(pane, is_active, &pane_cfg)
-                .with_palette(Some(pane_pal))
+                .with_palette(Some(pane_pal.clone()))
                 .with_surface_badge(wm.is_gui_surface())
                 .with_keyboard_owner(kbd_owner)
                 .render(local_inner, &mut pane_buf);
+            if wm.config().ui.dim_inactive_panes && pane_rects.len() > 1 && !is_active {
+                crate::ui::focus_dim::dim_rect(&mut pane_buf, local_inner, wm.config().ui.dim_strength, pane_pal.window_frame_bg);
+            }
             let pane_x0 = f32::from(inner.x.saturating_sub(viewport.x)) * cw;
             let pane_y0 = f32::from(inner.y.saturating_sub(viewport.y)) * ch;
             let pane_cw_f = (f32::from(inner.width) * cw) / f32::from(local_inner.width.max(1));
@@ -745,7 +735,7 @@ impl GuiWorkspaceRenderer {
             }
         }
 
-        if drawer_scale != 100 || mcp_scale != 100 || agents_scale != 100 || list_scale != 100 || clip_scale != 100 || traffic_scale != 100 {
+        if drawer_scale != 100 || mcp_scale != 100 || agents_scale != 100 || list_scale != 100 || clip_scale != 100 || traffic_scale != 100 || map_scale != 100 {
             let cfg = wm.config();
             let (pal, glyphs) = (cfg.palette(), cfg.glyph_set());
             let mut draw_panel = |scratch: &Buffer, vr: Rect, scale: u16| {
@@ -758,16 +748,13 @@ impl GuiWorkspaceRenderer {
                         let Some(cell) = scratch.cell((vr_col, vr_row)) else { continue };
                         let x_px = f32::from(ws_area.x.saturating_sub(viewport.x)) * cw + f32::from(vr_col - ws_area.x) * pcw;
                         let y_px = f32::from(ws_area.y.saturating_sub(viewport.y)) * ch + f32::from(vr_row - ws_area.y) * pch;
-                        // Glyphs draw above every quad, so cells under a modal, menu or the quick terminal
+                        // Glyphs draw above every quad, so cells under an overlay on top
                         // must not be pushed at all (they would show through as transparency).
                         let (abs_c, abs_r) = (
                             viewport.x + ((x_px + pcw * 0.5) / cw) as u16,
                             viewport.y + ((y_px + pch * 0.5) / ch) as u16,
                         );
-                        if modal_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
-                            || dropdown_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
-                            || qt_rect.is_some_and(|r| crate::wm::rect_contains(r, abs_c, abs_r))
-                        {
+                        if on_top(abs_c, abs_r) {
                             continue;
                         }
                         push_cell(cell, vr_row.saturating_sub(viewport.y), vr_col.saturating_sub(viewport.x), x_px, y_px, pcw, pch, pcw_u, pch_u, ppt);
@@ -804,6 +791,15 @@ impl GuiWorkspaceRenderer {
                     draw_panel(&scratch, vr, agents_scale);
                 }
             }
+            // Before the clipboard and traffic windows: the registry draws them above the map.
+            if map_scale != 100 {
+                let vws = wm.panel_virtual_area(ws_area, crate::ui::typography::PanelTarget::SessionMap);
+                if let Some(vr) = wm.session_map_rect(vws) {
+                    let mut scratch = Buffer::empty(vws);
+                    crate::ui::session_map_ui::render_session_map(wm, vws, cfg, &pal, &glyphs, &mut scratch);
+                    draw_panel(&scratch, vr, map_scale);
+                }
+            }
             if clip_scale != 100 {
                 let vws = wm.panel_virtual_area(ws_area, crate::ui::typography::PanelTarget::Clipboard);
                 if let Some(vr) = wm.clipboard_window_rect(vws) {
@@ -830,38 +826,17 @@ impl GuiWorkspaceRenderer {
             } else if agents_scale != 100 && let Some(lr) = list_overlay_rect {
                 // An unscaled list stays above the scaled traffic window: re-push its cells last.
                 for (abs_r, abs_c) in (lr.y..lr.y + lr.height).flat_map(|y| (lr.x..lr.x + lr.width).map(move |x| (y, x))) {
-                    let under_top = modal_rect.is_some_and(|m| crate::wm::rect_contains(m, abs_c, abs_r))
-                        || dropdown_rect.is_some_and(|m| crate::wm::rect_contains(m, abs_c, abs_r))
-                        || qt_rect.is_some_and(|m| crate::wm::rect_contains(m, abs_c, abs_r))
-                        || cmd_overlay_rect.is_some_and(|m| crate::wm::rect_contains(m, abs_c, abs_r));
-                    if let Some(cell) = cell_buf.cell((abs_c, abs_r)).filter(|_| !under_top && abs_c >= viewport.x && abs_r >= viewport.y) {
+                    if let Some(cell) = cell_buf.cell((abs_c, abs_r)).filter(|_| !on_top(abs_c, abs_r) && abs_c >= viewport.x && abs_r >= viewport.y) {
                         let (c, r) = (abs_c - viewport.x, abs_r - viewport.y);
                         push_cell(cell, r, c, f32::from(c) * cw, f32::from(r) * ch, cw, ch, eff_cw, eff_ch, surface.font_size_pt);
                     }
                 }
             }
-            if let Some(sr) = script_overlay_rect {
-                for (abs_r, abs_c) in (sr.y..sr.y + sr.height).flat_map(|y| (sr.x..sr.x + sr.width).map(move |x| (y, x))) {
-                    let under_top = modal_rect.is_some_and(|m| crate::wm::rect_contains(m, abs_c, abs_r))
-                        || dropdown_rect.is_some_and(|m| crate::wm::rect_contains(m, abs_c, abs_r))
-                        || qt_rect.is_some_and(|m| crate::wm::rect_contains(m, abs_c, abs_r));
-                    if let Some(cell) = cell_buf.cell((abs_c, abs_r)).filter(|_| !under_top && abs_c >= viewport.x && abs_r >= viewport.y) {
-                        let (c, r) = (abs_c - viewport.x, abs_r - viewport.y);
-                        push_cell(cell, r, c, f32::from(c) * cw, f32::from(r) * ch, cw, ch, eff_cw, eff_ch, surface.font_size_pt);
-                    }
-                }
-            }
-            // Modals, menus and the quick terminal stay above the scaled panels.
+            // Modals, menus, the quick terminal and the like stay above the scaled panels.
             for r in 0..viewport.height {
                 for c in 0..viewport.width {
                     let (abs_c, abs_r) = (viewport.x + c, viewport.y + r);
-                    let top = modal_rect.is_some_and(|m| crate::wm::rect_contains(m, abs_c, abs_r))
-                        || dropdown_rect.is_some_and(|m| crate::wm::rect_contains(m, abs_c, abs_r))
-                        || qt_rect.is_some_and(|m| crate::wm::rect_contains(m, abs_c, abs_r))
-                        || fonts_overlay_rect.is_some_and(|m| crate::wm::rect_contains(m, abs_c, abs_r))
-                        || daemon_overlay_rect.is_some_and(|m| crate::wm::rect_contains(m, abs_c, abs_r))
-                        || cmd_overlay_rect.is_some_and(|m| crate::wm::rect_contains(m, abs_c, abs_r));
-                    if top && let Some(cell) = cell_buf.cell((abs_c, abs_r)) {
+                    if on_top(abs_c, abs_r) && let Some(cell) = cell_buf.cell((abs_c, abs_r)) {
                         push_cell(cell, r, c, f32::from(c) * cw, f32::from(r) * ch, cw, ch, eff_cw, eff_ch, surface.font_size_pt);
                     }
                 }

@@ -485,7 +485,7 @@ pub fn render_workspace_drawer(
                     }
                     _ => base_style,
                 };
-                let mark = RowMark::with_drop(row_idx, selected, hover, drawer.drop_target_row());
+                let mark = RowMark::with_drop_state(row_idx, selected, hover, wm.drawer_drop_marks());
                 if mark != RowMark::Plain {
                     row_style = mark_style(row_style, palette, bar, mark);
                     fill_rect(buf, Rect::new(inner.x, y, row_text_w, 1), row_style);
@@ -503,6 +503,14 @@ pub fn render_workspace_drawer(
                     base_line
                 };
                 write_clipped_line(buf, inner.x, y, row_text_w, &h_clip(&line, drawer.h_scroll), row_style);
+            }
+            if cfg.ui.dim_inactive_sessions
+                && !is_sel
+                && !is_hov
+                && !row.is_focused_pane
+                && row_sessions.get(row_idx).copied().flatten().is_some_and(|n| n != active_session)
+            {
+                crate::ui::focus_dim::dim_rect(buf, Rect::new(inner.x, y, inner.width, row_step as u16), cfg.ui.session_dim_strength, palette.window_frame_bg);
             }
             if dcfg.color_by_session
                 && let Some(sess_name) = row_sessions.get(row_idx).copied().flatten()
@@ -635,7 +643,7 @@ pub fn render_workspace_drawer(
         {
             let y = inner.y + 1 + vis_idx as u16;
             let mut style = base_style;
-            let mark = RowMark::with_drop(row_idx, selected, drawer.hover_row, drawer.drop_target_row());
+            let mark = RowMark::with_drop_state(row_idx, selected, drawer.hover_row, wm.drawer_drop_marks());
             if mark != RowMark::Plain {
                 style = mark_style(style, palette, is_modern, mark);
                 fill_rect(buf, Rect::new(inner.x, y, inner.width, 1), style);

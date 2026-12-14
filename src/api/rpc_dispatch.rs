@@ -218,12 +218,22 @@ impl AutomationControlPlane {
                 let target = self.wm.active_pane_id();
                 let redact = self.wm.pane_mut(target).is_some_and(|p| p.is_password_prompt());
                 self.wm.set_api_origin(true);
+                let _ = self.wm.take_key_refused();
                 let sent = (|| {
-                    for chord in &chords {
+                    for (sent, chord) in chords.iter().enumerate() {
                         let key_ev = parse_key_chord_str(chord)
                             .ok_or_else(|| format!("unrecognized key chord: {chord}"))?;
                         handle_wm_key_event(&mut self.wm, key_ev)
                             .map_err(|e| format!("key dispatch error: {e}"))?;
+                        // A window holding the keyboard drops pane input: stop, never report it sent.
+                        if self.wm.take_key_refused() {
+                            return Err(format!(
+                                "key not delivered: the {} window holds the keyboard ({sent} of {} chords sent); \
+                                 use `:focus pane` first, or pane.send to address the pane",
+                                self.wm.keyboard_owner().name(),
+                                chords.len()
+                            ));
+                        }
                     }
                     Ok::<(), String>(())
                 })();
@@ -495,6 +505,8 @@ impl AutomationControlPlane {
             "find.sessions" => self.find_rpc(FindKind::Session, params),
             "find.history" => self.find_rpc(FindKind::History, params),
             "find.locate" | "find.focus" | "find.send" | "find.beep" | "find.flash" | "find.select" => self.dispatch_session_find(method, params),
+            "sem.resolve" => self.dispatch_semantic(params),
+            "sem.alias" => self.dispatch_sem_alias(params),
             "workspace.fontsize" => self.handle_rpc_fontsize(params),
             "canvas.command" | "canvas.status" => self.handle_rpc_canvas(params),
             "session.save" => self.handle_rpc_session_save(params),
@@ -515,6 +527,7 @@ impl AutomationControlPlane {
             "window.select" => self.handle_window_select(params),
             "window.bulk" => self.handle_window_bulk(params),
             "window.undo" => self.handle_window_undo(params),
+            "agent.session.report" => self.rpc_agent_session_report(params),
             "agent.name" => self.rpc_agent_name(params),
             "agent.send" => self.rpc_agent_send(params),
             "agent.broadcast" => self.rpc_agent_broadcast(params),
@@ -549,6 +562,7 @@ impl AutomationControlPlane {
             "daemon.new" => self.rpc_daemon_new(params),
             "daemon.stop" => super::rpc_daemon::handle_daemon_stop(params),
             "daemon.host_state" => self.rpc_daemon_host_state(params),
+            "session.restore.status" | "session.restore.now" | "session.restore.pause" | "session.restore.resume" => self.rpc_restore(method, params),
             "dos.run" | "dos.setup" | "dos.doctor" | "dos.remove" | "dos.status" | "dos.reset" | "dos.snapshot" | "dos.restore" => self.rpc_dos(method, params),
             "editor.open" | "editor.scratch" | "editor.artifact" | "editor.board" | "editor.save" | "editor.save_as" | "editor.wrap" | "editor.render" | "editor.check" | "editor.broadcast" | "editor.preview" | "editor.find" | "editor.undo" | "editor.redo" | "editor.goto" | "editor.revert" | "editor.insert" | "editor.text" | "editor.status" | "editor.close" | "editor.menu" => self.rpc_editor(method, params),
             "attach.clients" => self.rpc_attach_clients(),

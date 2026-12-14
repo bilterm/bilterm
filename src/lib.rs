@@ -20,6 +20,7 @@ pub mod error;
 pub mod ext_browser;
 pub mod url_open;
 pub mod input;
+pub mod integration;
 pub mod launcher;
 pub mod launcher_terminal;
 pub mod mcp_console;

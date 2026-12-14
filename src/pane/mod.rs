@@ -16,6 +16,7 @@ pub mod fuzzy_history;
 pub mod highlight;
 mod image_paste;
 mod activity;
+mod alias;
 mod mail_name;
 #[cfg(unix)]
 pub mod handover;
@@ -37,7 +38,7 @@ pub use canvas_scene::{
 pub use exit_guard::{
     ExitGuardChoice, ExitGuardState, ExitProtectionPolicy, HeldExitedShellState, LinkBanner,
 };
-pub use activity::PaneActivity;
+pub use activity::{IdSource, PaneActivity, SavedAgent};
 pub use mail_name::PaneMailName;
 pub use modes::{CanvasSearchState, CopyModeState, CopyOrigin, CopySelectionKind, HintsModeState};
 pub use prompt_editor::{FloatingPromptState, PromptAnchor, PromptMode, PromptMouseDrag};
@@ -111,8 +112,12 @@ pub struct CompositePane {
     title_locked: bool,
     /// Agent-mailbox name carried with the pane (`crate::wm::pane_names`).
     mail_name: Option<PaneMailName>,
+    /// User alias for semantic addressing (`:alias`); persisted with the layout.
+    alias: Option<String>,
     /// Agent and foreground program (`crate::wm::pane_activity`).
     activity: PaneActivity,
+    /// Conversation identity of the agent in this pane, cached by the checkpoint probe.
+    agent_ident: activity::AgentIdentSlot,
     pub(crate) vt: VtParser,
     /// Local PTY / remote link bridge / nothing (`GUARD-02`).
     transport: PaneTransport,
@@ -154,8 +159,8 @@ pub struct CompositePane {
     last_osc52_sequence: Option<String>,
     /// Last raw byte payload written to the underlying PTY (`write_to_pty`).
     last_pty_write: Vec<u8>,
-    /// GUARD-03: a focus-only click was consumed; its Drag/Up tail must not reach the child.
-    focus_click_pending: bool,
+    /// Count of PTY output batches fed to the VT (restore readiness probe).
+    output_seq: u64,
     last_canvas_size: (u16, u16),
     /// Number of canvas resizes applied to the VT/PTY (SIGWINCH sources); read by Phase 70 no-resize tests.
     resize_events: u64,
@@ -220,7 +225,9 @@ impl CompositePane {
             title,
             title_locked: false,
             mail_name: None,
+            alias: None,
             activity: PaneActivity::default(),
+            agent_ident: activity::AgentIdentSlot::default(),
             vt: VtParser::new(canvas_rows, canvas_cols, scrollback_lines),
             transport,
             payload_traffic: std::sync::OnceLock::new(),
@@ -244,7 +251,7 @@ impl CompositePane {
             status_message: None,
             last_osc52_sequence: None,
             last_pty_write: Vec::new(),
-            focus_click_pending: false,
+            output_seq: 0,
             last_canvas_size: (canvas_rows, canvas_cols),
             resize_events: 0,
             exited: false,
@@ -833,6 +840,7 @@ impl CompositePane {
 
     /// Feeds raw PTY output bytes into the pane's `VtParser` and updates line-discipline state.
     pub fn process_pty_output(&mut self, bytes: &[u8]) {
+        self.output_seq = self.output_seq.wrapping_add(1);
         self.observe_ingest(bytes);
         self.mirror_output_tap(bytes);
         self.vt.process(bytes);
@@ -890,6 +898,7 @@ impl CompositePane {
             // Every byte must reach the parser in order: truncating the stream splits escape
             // sequences and loses mode changes (DECSET 1049/2004, OSC 133). Per-frame work is
             // already bounded by `PtySession::drain_events` plus the bounded reader channel.
+            self.output_seq = self.output_seq.wrapping_add(1);
             self.observe_ingest(&coalesced);
             self.mirror_output_tap(&coalesced);
             self.vt.process(&coalesced);
@@ -961,16 +970,6 @@ impl CompositePane {
                 MAX_PENDING_CLIPBOARD_RECORDS,
             );
         }
-    }
-
-    /// Marks (or clears) a consumed focus-only click whose Drag/Up tail must be swallowed.
-    pub fn set_focus_click_pending(&mut self, pending: bool) {
-        self.focus_click_pending = pending;
-    }
-
-    /// Whether a consumed focus-only click is still awaiting its button release.
-    pub fn focus_click_pending(&self) -> bool {
-        self.focus_click_pending
     }
 
     /// Returns the most recent byte payload passed to [`Self::write_to_pty`].
@@ -1070,6 +1069,16 @@ impl CompositePane {
     pub fn set_link_raw_input(&mut self, on: bool) {
         self.prompt.manual_raw_override = on;
         self.prompt.force_command_prompt = !on;
+    }
+
+    /// Number of output batches this pane's VT has processed (changes whenever output arrives).
+    pub fn output_seq(&self) -> u64 {
+        self.output_seq
+    }
+
+    /// Visible screen text (plain, unsanitised) for pattern probes such as the restore breaker.
+    pub fn screen_text(&self) -> String {
+        self.vt.contents()
     }
 
     /// Last non-empty screen row, sanitised and at most 80 characters.

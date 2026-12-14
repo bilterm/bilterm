@@ -89,6 +89,8 @@ impl AutomationControlPlane {
                     "bilterm_canvas" => Some("canvas.command"),
                     "bilterm_find" => Some(Self::find_method_for_kind(&args).unwrap_or("")),
                     "bilterm_session_find" => Some(Self::session_find_method(&args).unwrap_or("")),
+                    "bilterm_sem_resolve" => Some("sem.resolve"),
+                    "bilterm_sem_alias" => Some("sem.alias"),
                     "bilterm_agents_list" => Some(Self::agents_list_method(&args).unwrap_or("")),
                     "bilterm_agents_demo" => Some("agents.demo"),
                     "bilterm_session_map" => Some("session.map"),
@@ -109,6 +111,7 @@ impl AutomationControlPlane {
                     "bilterm_video" => Some(Self::video_method(&args).unwrap_or("")),
                     "bilterm_keys" => Some(Self::keys_method(&args).unwrap_or("")),
                     "bilterm_agent_control" => Some(Self::agent_control_method(&args).unwrap_or("")),
+                    "bilterm_restore" => Some(Self::restore_method(&args).unwrap_or("")),
                     "bilterm_coords_resolve" => Some("coords.resolve"),
                     "bilterm_repaint" => Some("ui.repaint"),
                     "bilterm_coords_format" => Some("coords.format"),
@@ -131,7 +134,7 @@ impl AutomationControlPlane {
                         } else if tool_name == "bilterm_clipboard" {
                             Err("missing or invalid 'action' parameter: list, get, copy, paste, pin, delete, clear, or window".to_string())
                         } else if tool_name == "bilterm_agent_control" {
-                            Err("missing or invalid 'action' parameter: hud, replay, watchdog, approve, prompt, last_turn, interrupt, events, wait, guide, pane_list, window_list, pane_split, pane_focus, pane_zoom, pane_send, pane_mail_state, pane_mail_ack, remote_status, workspace_list, workspace_select, workspace_new or workspace_rename".to_string())
+                            Err("missing or invalid 'action' parameter: hud, replay, watchdog, approve, prompt, last_turn, interrupt, events, wait, guide, pane_list, window_list, pane_split, pane_focus, pane_zoom, pane_send, pane_mail_state, pane_mail_ack, remote_status, workspace_list, workspace_select, workspace_new, workspace_rename or session_report".to_string())
                         } else if tool_name == "bilterm_keys" {
                             Err("invalid 'action' parameter: list, check, explain, profile, window_mode or menu_open".to_string())
                         } else if tool_name == "bilterm_tmux" {
@@ -142,6 +145,8 @@ impl AutomationControlPlane {
                             Err("missing or invalid 'action' parameter: snapshot, history, window, reset, or config".to_string())
                         } else if tool_name == "bilterm_session_find" {
                             Err("invalid 'action' parameter: locate, focus, send, beep, flash or select".to_string())
+                        } else if tool_name == "bilterm_restore" {
+                            Err("invalid 'action' parameter: status, now, all, pause or resume".to_string())
                         } else if tool_name == "bilterm_speech" {
                             Err("invalid 'action' parameter: say, stop, status or voices".to_string())
                         } else if tool_name == "bilterm_voice" {
@@ -520,9 +525,11 @@ impl AutomationControlPlane {
                 "bilterm_agent_control",
                 "Live agent control: the Mission Control HUD snapshot (hud), per-turn replay (replay), the stall/loop watchdog (watchdog), answer, prompt or interrupt an agent pane (approve, prompt, interrupt), read its last turn (redact=true masks secret-looking lines), follow state transitions (events), and pane/workspace control. Each action is the RPC method of the same name (agent.hud, agent.replay, agent.approve, pane.split, ...).",
                 &[
-                    ("action", "string", "Operation: hud | replay | watchdog | approve | prompt | last_turn | interrupt | events | wait | guide | pane_list | window_list | pane_split | pane_focus | pane_zoom | pane_send | pane_mail_state | pane_mail_ack | remote_status | workspace_list | workspace_select | workspace_new | workspace_rename (required)"),
+                    ("action", "string", "Operation: hud | replay | watchdog | approve | prompt | last_turn | interrupt | events | wait | guide | pane_list | window_list | pane_split | pane_focus | pane_zoom | pane_send | pane_mail_state | pane_mail_ack | remote_status | workspace_list | workspace_select | workspace_new | workspace_rename | session_report (required)"),
                     ("selector", "string", "Pane selector (p3, @blocked, @focused, ...)"),
                     ("pane_id", "integer", "Pane id (alternative to selector)"),
+                    ("agent", "string", "session_report: claude | agy | cursor-agent | grok | codex"),
+                    ("id", "string", "session_report: the agent's conversation id (8-64 of A-Z a-z 0-9 - _)"),
                     ("op", "string", "Sub-operation for hud (open|close|toggle|next|prev|select|approve|prompt|diff|zoom) and replay (open|close|prev|next|first|last|turn|scroll); guide: get (default, returns the agent guide text) | inject (hand it to the selected pane, or target=all) | print"),
                     ("target", "string", "guide inject: 'all' = every detected agent pane"),
                     ("turn_id", "integer", "Replay: return this turn with its output"),
@@ -572,6 +579,14 @@ impl AutomationControlPlane {
                 ],
             ),
             Self::mcp_tool_schema(
+                "bilterm_restore",
+                "Paced session restore (same as :restore): status of every pane's restore job (queued, starting, started, parked, failed) and the sessions still waiting to be restored on focus, launch one parked or queued pane now, queue every parked pane, pause or resume the paced launches. now and all run saved commands, so they need [api] allow_config_write.",
+                &[
+                    ("action", "string", "status (default) | now | all | pause | resume"),
+                    ("pane", "integer", "now: the pane to launch (default the focused pane)"),
+                ],
+            ),
+            Self::mcp_tool_schema(
                 "bilterm_session_find",
                 "Locate panes by OS identifying attributes (shell/foreground PID, process group, session id, pty path, cwd, process name/command, user, env marker, title, screen/scrollback text; all given filters must match) and optionally act on the matches. send skips read-only and password panes and is capped at 16 panes.",
                 &[
@@ -596,6 +611,10 @@ impl AutomationControlPlane {
                 ],
             ),
         ];
+        let mut tools = tools;
+        // semantic addressing tools sit just before `bilterm_session_find` (see `rpc_semantic`)
+        let at = tools.iter().position(|t| t.get("name").and_then(JsonValue::as_str) == Some("bilterm_session_find")).unwrap_or(tools.len());
+        tools.splice(at..at, Self::sem_mcp_tools());
         JsonValue::obj([("tools", JsonValue::Array(tools))])
     }
 
@@ -649,6 +668,7 @@ impl AutomationControlPlane {
             "events" => "agent.events",
             "wait" => "agent.wait",
             "guide" => "agent.guide",
+            "session_report" => "agent.session.report",
             "pane_list" => "pane.list",
             "window_list" => "window.list",
             "pane_split" => "pane.split",
@@ -736,6 +756,17 @@ impl AutomationControlPlane {
             Some(JsonValue::String(v)) if v.is_empty() => Some("agents.list"),
             Some(JsonValue::String(v)) if v == "tree" => Some("groupview.tree"),
             Some(_) => None,
+        }
+    }
+
+    /// `bilterm_restore` `action` argument -> the `session.restore.*` RPC method; `None` when unknown.
+    fn restore_method(args: &JsonValue) -> Option<&'static str> {
+        match args.get("action").and_then(JsonValue::as_str).unwrap_or("status") {
+            "status" => Some("session.restore.status"),
+            "now" | "all" => Some("session.restore.now"),
+            "pause" => Some("session.restore.pause"),
+            "resume" => Some("session.restore.resume"),
+            _ => None,
         }
     }
 
@@ -851,7 +882,11 @@ impl AutomationControlPlane {
     /// Normalizes arguments from `bilterm_window_manage` to match the target RPC method schema.
     fn normalize_window_manage_args(method: &str, mut args: JsonValue) -> JsonValue {
         if let JsonValue::Object(ref mut map) = args {
-            if method == "window.select" {
+            if method == "session.restore.now" {
+                if map.get("action").and_then(JsonValue::as_str) == Some("all") {
+                    map.insert("all".to_string(), JsonValue::Bool(true));
+                }
+            } else if method == "window.select" {
                 if let Some(sub) = map.get("select_action").cloned() {
                     map.insert("action".to_string(), sub);
                 } else if map.get("action").and_then(JsonValue::as_str) == Some("select")
@@ -882,7 +917,7 @@ impl AutomationControlPlane {
         }
     }
 
-    fn mcp_tool_schema(name: &str, description: &str, props: &[(&str, &str, &str)]) -> JsonValue {
+    pub(super) fn mcp_tool_schema(name: &str, description: &str, props: &[(&str, &str, &str)]) -> JsonValue {
         let mut properties = BTreeMap::new();
         for (prop_name, prop_type, prop_desc) in props {
             properties.insert(
