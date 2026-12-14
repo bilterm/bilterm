@@ -26,3 +26,42 @@ impl AutomationControlPlane {
         self.apply_with_data(Action::Hosts(op))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::wm::WindowManager;
+
+    #[test]
+    fn mutating_hosts_verbs_need_allow_config_write_for_api_callers_only() {
+        let mut plane = AutomationControlPlane::new(WindowManager::new_headless(80, 24), ratatui::layout::Rect::new(0, 0, 80, 24));
+        let mut rpc = |method: &str, params: &str| plane.handle_jsonrpc_line_with_peer(&format!("{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{method}\",\"params\":{params}}}"), None);
+        for (method, params) in [
+            ("hosts.connect", r#"{"target":"box"}"#),
+            ("hosts.disconnect", r#"{"name":"box"}"#),
+            ("hosts.reconnect", r#"{"name":"box"}"#),
+            ("hosts.call", r#"{"name":"box","method":"a.b"}"#),
+            ("wm.command", r#"{"command":":hosts connect box"}"#),
+            ("wm.command", r#"{"command":":hosts call box a.b"}"#),
+        ] {
+            let out = rpc(method, params);
+            assert!(out.contains("allow_config_write"), "{method} {params}: {out}");
+        }
+        for (method, params) in [("hosts.list", "{}"), ("wm.command", r#"{"command":":hosts list"}"#)] {
+            let out = rpc(method, params);
+            assert!(!out.contains("\"error\""), "{out}");
+        }
+
+        // The nested path (API-typed keys) is gated too; the local operator never is.
+        let op = HostsOp::Disconnect("box".into());
+        let wm = &mut plane.wm;
+        wm.set_api_origin(true);
+        wm.apply(Action::Hosts(op.clone())).unwrap();
+        assert!(wm.active_pane_mut().status_message().is_some_and(|m| m.contains("allow_config_write")));
+        wm.set_api_origin(false);
+        wm.apply(Action::Hosts(op.clone())).unwrap();
+        assert!(wm.active_pane_mut().status_message().is_some_and(|m| m.contains("no link")));
+        wm.config_mut().api.allow_config_write = true;
+        assert!(wm.config_write_denied(&Action::Hosts(op)).is_none());
+    }
+}

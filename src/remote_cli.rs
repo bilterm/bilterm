@@ -16,7 +16,7 @@ use crate::thin::transport::{resolve_profile, validate_bilterm_path, validate_de
 
 const USAGE: &str = "usage: bilterm remote list | add NAME DEST [--port N] [--identity FILE] [--bilterm-path PATH] | check NAME|DEST";
 
-/// A profile name is a bare TOML key and a CLI word: letters, digits, `-`, `_`, `.`.
+/// A profile name is a TOML key (quoted when it has a `.`) and a CLI word: letters, digits, `-`, `_`, `.`.
 pub fn validate_name(name: &str) -> Result<(), String> {
     if name.is_empty() || name.len() > 64 || name.starts_with('-') || !name.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) {
         return Err(format!("invalid remote name {name:?}: use letters, digits, '-', '_' and '.'"));
@@ -30,7 +30,9 @@ fn toml_str(s: &str) -> String {
 
 /// The TOML table `remote add` appends (leading blank line included).
 pub fn profile_toml(p: &RemoteHostProfile) -> String {
-    let mut t = format!("\n[remotes.{}]\nname = {}\ndestination = {}\n", p.name, toml_str(&p.name), toml_str(&p.destination));
+    // A bare `a.b` would be the nested table `a` -> `b`.
+    let key = if p.name.contains('.') { toml_str(&p.name) } else { p.name.clone() };
+    let mut t = format!("\n[remotes.{key}]\nname = {}\ndestination = {}\n", toml_str(&p.name), toml_str(&p.destination));
     if let Some(port) = p.port {
         t.push_str(&format!("port = {port}\n"));
     }
@@ -178,11 +180,29 @@ fn add(p: &RemoteHostProfile, path: &std::path::Path, existing: &BTreeMap<String
     if existing.contains_key(&p.name) {
         return Err(format!("remote '{}' already exists in {}; edit it there", p.name, path.display()));
     }
+    let cannot = |what: &str, e: std::io::Error| format!("cannot {what} {}: {e}", path.display());
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+        crate::secure_fs::create_private_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     }
-    let mut f = std::fs::OpenOptions::new().append(true).create(true).open(path).map_err(|e| format!("cannot open {}: {e}", path.display()))?;
-    f.write_all(profile_toml(p).as_bytes()).map_err(|e| format!("cannot write {}: {e}", path.display()))
+    let old = match std::fs::read_to_string(path) {
+        Ok(s) => Some(s),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(cannot("read", e)),
+    };
+    let mut block = profile_toml(p);
+    if old.is_none() {
+        // A config file ends fresh-install mode (main.rs), so keep that look explicitly.
+        block.insert_str(0, "[appearance]\nprofile = \"obsidian\"\n");
+    }
+    // Never leave a file that does not load.
+    crate::config::BiltermConfig::from_toml_str(&format!("{}{block}", old.as_deref().unwrap_or_default()))
+        .map_err(|e| format!("not written: {} would no longer load: {e}", path.display()))?;
+    let mut f = match old {
+        Some(_) => std::fs::OpenOptions::new().append(true).open(path),
+        None => crate::secure_fs::create_private_file(path),
+    }
+    .map_err(|e| cannot("open", e))?;
+    f.write_all(block.as_bytes()).map_err(|e| cannot("write", e))
 }
 
 pub fn run_cli(rest: &[String]) -> i32 {
@@ -264,6 +284,42 @@ mod tests {
         assert!(text.starts_with("# my comment\n") && text.contains("[remotes.monster]"));
         existing.insert("monster".into(), p.clone());
         assert!(add(&p, &path, &existing).unwrap_err().contains("already exists"));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn add_never_leaves_an_unloadable_config() {
+        let dir = std::env::temp_dir().join(format!("bt-remote-load-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.toml");
+        std::fs::write(&path, "").unwrap();
+        for name in ["a.b", "a.c", "a"] {
+            add(&RemoteHostProfile::new(name, "host"), &path, &BTreeMap::new()).unwrap();
+        }
+        let cfg = crate::config::BiltermConfig::load(&path).unwrap().unwrap();
+        assert_eq!(cfg.remotes.keys().collect::<Vec<_>>(), ["a", "a.b", "a.c"]);
+
+        let inline = "remotes = {}\n";
+        std::fs::write(&path, inline).unwrap();
+        assert!(add(&RemoteHostProfile::new("m", "m"), &path, &BTreeMap::new()).unwrap_err().contains("not written"));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), inline);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn add_on_a_fresh_install_is_private_and_keeps_the_fresh_look() {
+        let dir = std::env::temp_dir().join(format!("bt-remote-fresh-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        let path = dir.join("bilterm").join("config.toml");
+        add(&RemoteHostProfile::new("m", "m"), &path, &BTreeMap::new()).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        let cfg = crate::config::BiltermConfig::load(&path).unwrap().unwrap();
+        assert_eq!(cfg.appearance, crate::config::BiltermConfig::fresh_install().appearance);
+        assert!(cfg.remotes.contains_key("m"));
         std::fs::remove_dir_all(&dir).ok();
     }
 

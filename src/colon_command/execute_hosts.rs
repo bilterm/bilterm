@@ -38,6 +38,12 @@ fn list(wm: &mut WindowManager) {
 }
 
 pub fn execute_hosts(wm: &mut WindowManager, op: HostsOp) -> bool {
+    // Also reached by API-typed keys (`pane.send_keys`), which skip `apply_automation`'s gate.
+    if wm.is_api_origin()
+        && let Some(err) = wm.config_write_denied(&crate::action::Action::Hosts(op.clone()))
+    {
+        return fail_false(wm, err);
+    }
     match op {
         HostsOp::List => list(wm),
         HostsOp::Connect { target, as_name } => {

@@ -96,6 +96,11 @@ impl WindowManager {
         if let Action::Editor(op) = action {
             return self.editor_write_denied(op);
         }
+        // Opening, dropping or driving a host link reaches another machine; only `list` is a read.
+        if let Action::Hosts(op) = action {
+            return (!matches!(op, crate::hosts::HostsOp::List) && !self.config.api.allow_config_write)
+                .then(|| "host link changes and calls over the API are disabled; set [api] allow_config_write = true in config.toml".to_string());
+        }
         // DOS lifecycle verbs that download, delete or overwrite images are mutations too.
         let dos_mutates = match action {
             Action::DosSetup { .. } | Action::DosRemove { .. } | Action::DosReset { .. } | Action::DosRestore { .. } => true,

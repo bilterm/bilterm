@@ -1,6 +1,7 @@
 //! One host link: a background task that keeps `ssh DEST bilterm rpc-proxy` (or a test template)
 //! open, heartbeats it, serves requests one at a time and reconnects with exponential backoff.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc as std_mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -30,7 +31,7 @@ pub struct LinkConfig {
 
 impl Default for LinkConfig {
     fn default() -> Self {
-        Self { backoff_base: Duration::from_secs(1), backoff_max: Duration::from_secs(30), heartbeat: Duration::from_secs(10), handshake: Duration::from_secs(30), exchange: Duration::from_secs(15) }
+        Self { backoff_base: Duration::from_secs(1), backoff_max: Duration::from_secs(30), heartbeat: Duration::from_secs(10), handshake: Duration::from_secs(30), exchange: super::MAX_CALL_WAIT }
     }
 }
 
@@ -53,7 +54,8 @@ pub struct Snapshot {
 }
 
 enum Cmd {
-    Call { line: String, reply: std_mpsc::Sender<Result<String, String>> },
+    /// `claimed` is taken first by whoever acts: the link (sending) or the caller (giving up).
+    Call { line: String, reply: std_mpsc::Sender<Result<String, String>>, deadline: Instant, claimed: Arc<AtomicBool> },
     Reconnect,
 }
 
@@ -132,8 +134,13 @@ impl HostLink {
         }
         let line = format!("{{\"jsonrpc\":\"2.0\",\"id\":{WIRE_ID},\"method\":\"{method}\",\"params\":{}}}", params.to_json_string());
         let (reply, rx) = std_mpsc::channel();
-        self.tx.send(Cmd::Call { line, reply }).map_err(|_| "host link is closed".to_string())?;
-        let raw = rx.recv_timeout(wait.min(super::MAX_CALL_WAIT)).map_err(|_| format!("no reply from '{}' within {}s", s.name, wait.min(super::MAX_CALL_WAIT).as_secs()))??;
+        let wait = wait.min(super::MAX_CALL_WAIT);
+        let claimed = Arc::new(AtomicBool::new(false));
+        self.tx.send(Cmd::Call { line, reply, deadline: Instant::now() + wait, claimed: claimed.clone() }).map_err(|_| "host link is closed".to_string())?;
+        let raw = rx.recv_timeout(wait).map_err(|_| {
+            let outcome = if claimed.swap(true, Ordering::SeqCst) { "the request was sent, so its outcome is unknown; check the remote before retrying" } else { "the request was not sent" };
+            format!("no reply from '{}' within {}s ({outcome})", s.name, wait.as_secs())
+        })??;
         parse_reply(&raw)
     }
 }
@@ -273,10 +280,17 @@ async fn session(
             cmd = rx.recv() => match cmd {
                 None => return End::Closed,
                 Some(Cmd::Reconnect) => return End::Reconnect,
-                Some(Cmd::Call { line, reply }) => match exchange(&mut rd, &mut w, &line, cfg.exchange).await {
-                    Ok(raw) => { let _ = reply.send(Ok(raw)); }
-                    Err(e) => { let _ = reply.send(Err(e.clone())); return why(e).await; }
-                },
+                Some(Cmd::Call { line, reply, deadline, claimed }) => {
+                    // Never run a call its caller has already given up on.
+                    if Instant::now() >= deadline || claimed.swap(true, Ordering::SeqCst) {
+                        let _ = reply.send(Err("call expired in the queue (the request was not sent)".into()));
+                        continue;
+                    }
+                    match exchange(&mut rd, &mut w, &line, cfg.exchange).await {
+                        Ok(raw) => { let _ = reply.send(Ok(raw)); }
+                        Err(e) => { let _ = reply.send(Err(e.clone())); return why(e).await; }
+                    }
+                }
             },
             () = tokio::time::sleep(cfg.heartbeat) => match exchange(&mut rd, &mut w, &status_line(), cfg.exchange).await {
                 Ok(raw) => if let Ok(v) = parse_reply(&raw) { set(snap, |s| s.status_json = Some(v.to_json_string())); },
@@ -353,6 +367,31 @@ mod tests {
         assert_eq!(e, "bad boom", "a remote JSON-RPC error is not a link failure");
         assert_eq!(l2.snapshot().state, "up");
         assert!(l2.call("bad method!", "{}", Duration::from_secs(1)).is_err() && l2.call("a.b", "{nope", Duration::from_secs(1)).is_err());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn a_call_the_caller_gave_up_on_is_never_sent() {
+        assert!(LinkConfig::default().exchange <= super::super::MAX_CALL_WAIT);
+        let dir = tmp("late");
+        let (path, log) = (dir.join("slow.sh"), dir.join("seen.log"));
+        std::fs::write(&path, format!("#!/bin/sh\nwhile read -r l; do\n echo \"$l\" >> {}\n case \"$l\" in *x.slow*) sleep 1;; esac\n echo '{{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{{}}}}'\ndone\n", log.display())).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let link = Arc::new(HostLink::start("m", "box", RemoteOpts::default(), Some(format!("{} {{dest}}", path.display())), fast()).unwrap());
+        wait_for(&link, |s| s.state == "up").await;
+        let l = link.clone();
+        tokio::task::spawn_blocking(move || {
+            let slow = l.call("x.slow", "{}", Duration::from_millis(300)).unwrap_err();
+            assert!(slow.contains("outcome is unknown"), "{slow}");
+            let queued = l.call("x.late", "{}", Duration::from_millis(50)).unwrap_err();
+            assert!(queued.contains("not sent"), "{queued}");
+            l.call("x.after", "{}", Duration::from_secs(5)).unwrap();
+        })
+        .await
+        .unwrap();
+        let seen = std::fs::read_to_string(&log).unwrap();
+        assert!(seen.contains("x.after") && !seen.contains("x.late"), "{seen}");
         std::fs::remove_dir_all(&dir).ok();
     }
 
