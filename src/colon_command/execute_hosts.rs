@@ -1,7 +1,7 @@
 //! Executor for `Action::Hosts` (SOS phase 1): `:hosts list|connect|disconnect|reconnect|call`.
 
 use crate::api::json::JsonValue;
-use crate::hosts::{validate_link_name, HostsOp, LinkConfig, Snapshot, MAX_CALL_WAIT};
+use crate::hosts::{op::USAGE, validate_link_name, HostsOp, LinkConfig, Snapshot, MAX_CALL_WAIT};
 use crate::thin::transport::resolve_profile;
 use crate::wm::WindowManager;
 
@@ -45,6 +45,8 @@ pub fn execute_hosts(wm: &mut WindowManager, op: HostsOp) -> bool {
         return fail_false(wm, err);
     }
     match op {
+        HostsOp::Connect { ref target, .. } if target.is_empty() => fail(wm, USAGE.into()),
+        HostsOp::Disconnect(ref name) | HostsOp::Reconnect(ref name) | HostsOp::Call { ref name, .. } if name.is_empty() => fail(wm, USAGE.into()),
         HostsOp::List => list(wm),
         HostsOp::Connect { target, as_name } => {
             let (dest, opts) = resolve_profile(&target, &wm.config().remotes);

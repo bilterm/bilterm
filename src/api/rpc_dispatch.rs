@@ -19,9 +19,6 @@ use crate::wm::traffic::{TrafficEndpoint, TrafficKind};
 const PTY_REQUIRED_METHODS: &[&str] =
     &["pane.exec", "pane.send_keys", "pane.send", "find.send", "agent.prompt", "agent.approve", "agent.interrupt", "swarm.run", "swarm.spawn"];
 
-/// `hosts.*` methods and the colon verb each lowers to (`call` params are re-serialised JSON).
-const HOSTS_METHODS: &[&str] = &["hosts.list", "hosts.connect", "hosts.disconnect", "hosts.reconnect", "hosts.call"];
-
 impl AutomationControlPlane {
     /// Dispatches a JSON-RPC 2.0 control plane method against the workspace.
     pub fn dispatch_method(
@@ -591,7 +588,7 @@ impl AutomationControlPlane {
             "context.list" => self.rpc_context_list(params),
             "agent.queue" => self.rpc_agent_queue(params),
             "agent.guide" => self.rpc_agent_guide(params),
-            m if HOSTS_METHODS.contains(&m) => self.rpc_hosts(m, params),
+            "hosts.list" | "hosts.connect" | "hosts.disconnect" | "hosts.reconnect" | "hosts.call" => self.rpc_hosts(method, params),
             "swarm.status" => self.rpc_swarm_status(params),
             "swarm.load" => self.rpc_swarm_load(params),
             "swarm.clear" => self.rpc_swarm_clear(params),

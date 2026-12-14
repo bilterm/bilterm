@@ -9,6 +9,7 @@
 //! Runs before the tokio runtime and any TUI setup (plain blocking `std::process`).
 
 use std::collections::BTreeMap;
+use std::io::Read;
 use std::process::{Command, Stdio};
 
 use crate::remote::RemoteHostProfile;
@@ -111,6 +112,26 @@ pub fn judge(code: Option<i32>, stdout: &str, stderr: &str, local_version: &str)
     }
 }
 
+/// Most bytes kept from each output stream of `check`: the far side is untrusted.
+const MAX_CHECK_OUTPUT: u64 = 64 * 1024;
+
+/// Runs `cmd` to the end: (exit code, stdout, stderr), each stream capped. A stream that exceeds
+/// the cap is closed, so a remote cannot make us buffer or wait on endless output.
+fn capped_output(mut cmd: Command) -> std::io::Result<(Option<i32>, String, String)> {
+    fn text(stream: Option<impl Read>) -> String {
+        let mut buf = Vec::new();
+        if let Some(s) = stream {
+            let _ = s.take(MAX_CHECK_OUTPUT).read_to_end(&mut buf);
+        }
+        String::from_utf8_lossy(&buf).into_owned()
+    }
+    let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    let err = child.stderr.take();
+    let err = std::thread::spawn(move || text(err));
+    let out = text(child.stdout.take());
+    Ok((child.wait()?.code(), out, err.join().unwrap_or_default()))
+}
+
 fn check(target: &str, remotes: &BTreeMap<String, RemoteHostProfile>) -> i32 {
     let (dest, opts) = resolve_profile(target, remotes);
     if let Err(e) = validate_dest(&dest).and_then(|()| opts.bilterm_path.as_deref().map_or(Ok(()), validate_bilterm_path)) {
@@ -119,9 +140,10 @@ fn check(target: &str, remotes: &BTreeMap<String, RemoteHostProfile>) -> i32 {
     }
     println!("checking {target}{}", if dest != target { format!(" ({dest})") } else { String::new() });
     let argv = check_argv(&dest, &opts);
-    // stdin/stderr stay on the terminal's side for prompts only on the first attempt; stdout is captured.
-    let out = Command::new(&argv[0]).args(&argv[1..]).stdin(Stdio::inherit()).stdout(Stdio::piped()).stderr(Stdio::piped()).output();
-    let out = match out {
+    // ssh prompts on the terminal itself; its stdout and stderr are captured.
+    let mut cmd = Command::new(&argv[0]);
+    cmd.args(&argv[1..]).stdin(Stdio::inherit());
+    let (code, stdout, stderr) = match capped_output(cmd) {
         Ok(o) => o,
         Err(e) => {
             eprintln!("FAIL  cannot run ssh: {e}");
@@ -129,7 +151,7 @@ fn check(target: &str, remotes: &BTreeMap<String, RemoteHostProfile>) -> i32 {
         }
     };
     let local = env!("CARGO_PKG_VERSION");
-    match judge(out.status.code(), &String::from_utf8_lossy(&out.stdout), &String::from_utf8_lossy(&out.stderr), local) {
+    match judge(code, &stdout, &stderr, local) {
         Verdict::Ok { remote_version, same } => {
             println!("ok    ssh works and bilterm is installed: {remote_version}");
             if !same {
@@ -321,6 +343,15 @@ mod tests {
         assert_eq!(cfg.appearance, crate::config::BiltermConfig::fresh_install().appearance);
         assert!(cfg.remotes.contains_key("m"));
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn check_output_is_capped_on_both_streams() {
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", "head -c 300000 /dev/zero; head -c 300000 /dev/zero >&2"]);
+        let (_, out, err) = capped_output(cmd).unwrap();
+        assert_eq!((out.len() as u64, err.len() as u64), (MAX_CHECK_OUTPUT, MAX_CHECK_OUTPUT));
     }
 
     #[test]

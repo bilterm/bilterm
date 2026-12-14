@@ -35,6 +35,11 @@ impl HostsOp {
         let bad = || USAGE.to_string();
         Ok(match args {
             [] | ["list"] => Self::List,
+            // Bare verbs (palette prompt entries) parse; the empty argument errors at execute time.
+            ["connect"] => Self::Connect { target: String::new(), as_name: None },
+            ["disconnect"] => Self::Disconnect(String::new()),
+            ["reconnect"] => Self::Reconnect(String::new()),
+            ["call"] => Self::Call { name: String::new(), method: String::new(), params: "{}".into() },
             ["connect", t] => Self::Connect { target: (*t).into(), as_name: None },
             ["connect", t, "as", n] => Self::Connect { target: (*t).into(), as_name: Some((*n).into()) },
             ["disconnect", n] => Self::Disconnect((*n).into()),
@@ -58,6 +63,6 @@ mod tests {
             assert_eq!(op.colon_form(), line);
         }
         assert_eq!(HostsOp::parse(&[]).unwrap(), HostsOp::List);
-        assert!(HostsOp::parse(&["bogus"]).is_err() && HostsOp::parse(&["connect"]).is_err() && HostsOp::parse(&["call", "x"]).is_err());
+        assert!(HostsOp::parse(&["bogus"]).is_err() && HostsOp::parse(&["connect", "a", "b"]).is_err() && HostsOp::parse(&["call", "x"]).is_err());
     }
 }
