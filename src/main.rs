@@ -58,8 +58,8 @@ fn main() -> color_eyre::Result<()> {
         std::process::exit(bilterm::attach::proxy::run_cli_rpc(&argv[1..]));
     }
     // `bilterm remote list|add|check`: manage and verify `--remote NAME` machines (blocking, no runtime).
-    if argv.first().map(String::as_str) == Some("remote") {
-        std::process::exit(bilterm::remote_cli::run_cli(&argv[1..]));
+    if let Some(rest) = bilterm::remote_cli::subcommand_args(&argv) {
+        std::process::exit(bilterm::remote_cli::run_cli(&rest));
     }
     // `bilterm bridge init|check|run`: opt-in chat bridge (feature `chat-bridge`). Before the
     // runtime: the bridge is a plain RPC client and drives its own blocking socket calls.

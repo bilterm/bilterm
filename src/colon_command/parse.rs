@@ -14,7 +14,7 @@ pub fn parse_colon_command(input: &str) -> Option<Result<ColonCommand, String>> 
     if let Some(res) = super::parse_config::parse_config_colon_command(head, &parts, rest) {
         return Some(res);
     }
-    if let Some(res) = super::parse_agent_queue::parse_agent_ops(head, &parts) {
+    if let Some(res) = super::parse_agent_queue::parse_agent_ops(head, &parts, rest) {
         return Some(res);
     }
     if let Some(res) = super::parse_agent_mail::parse_agent_colon_command(head, &parts, rest) {

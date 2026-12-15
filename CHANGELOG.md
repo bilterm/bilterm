@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - API and MCP callers need `[api] allow_config_write = true` for `hosts.*` (all but `list`).
 
 ### Fixed
+- `:hosts call NAME METHOD {json}` sends the parameters as typed; runs of spaces inside JSON strings are no longer collapsed.
+- `bilterm --remote NAME` reports a config file that does not load instead of passing the profile name to ssh.
+- `bilterm remote list|add|check` honour `-c FILE` / `--config FILE`, also when given before `remote`.
+- `bilterm remote check` on a saved profile without `bilterm` says to set `bilterm_path` in the config file instead of suggesting an `add` that is refused.
 - GUI: a panel at its own font scale (drawer, agents window and list, session map, clipboard window, traffic monitor) no longer paints over a window drawn above it, and the agents graph and Navigator icon textures stay under those windows too (#317).
 
 ## [3.8.1] - 2026-12-13

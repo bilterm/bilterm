@@ -165,6 +165,19 @@ fn load_config(args: &[String]) -> Option<crate::config::BiltermConfig> {
     crate::config::BiltermConfig::load(&path).ok().flatten()
 }
 
+/// `--remote NAME`: the ssh destination and settings. A config that exists but does not load is an
+/// error: `NAME` may be a profile in it, which must not be handed to ssh as a host name.
+#[cfg(unix)]
+fn resolve_remote(args: &[String], name: &str) -> Result<(String, transport::RemoteOpts), String> {
+    let remotes = match config_arg(args).or_else(crate::config::BiltermConfig::default_path) {
+        Some(path) => crate::config::BiltermConfig::load(&path)?.map(|c| c.remotes).unwrap_or_default(),
+        None => Default::default(),
+    };
+    let (dest, opts) = transport::resolve_profile(name, &remotes);
+    transport::validate_dest(&dest).map_err(|e| format!("remote profile '{name}': {e}"))?;
+    Ok((dest, opts))
+}
+
 /// Flags only the terminal thin client takes (`--thin`, `--upgrade-host`, `--remote`, `--socket`):
 /// a launch carrying one is never a desktop launch that defaults to the GUI (the GUI ignores
 /// them, so a script running `bilterm --remote host` with piped output got a window that never
@@ -221,12 +234,13 @@ pub async fn run(args: &[String]) -> i32 {
     // `--remote NAME` may name a `[remotes.NAME]` profile: its destination, port, identity and binary.
     let mut remote_opts = transport::RemoteOpts::default();
     if let transport::Transport::Remote(name) = &transport {
-        let remotes = load_config(args).map(|c| c.remotes).unwrap_or_default();
-        let (dest, o) = transport::resolve_profile(name, &remotes);
-        if let Err(e) = transport::validate_dest(&dest) {
-            eprintln!("bilterm: remote profile '{name}': {e}");
-            return EXIT_USAGE;
-        }
+        let (dest, o) = match resolve_remote(args, name) {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("bilterm: {e}");
+                return EXIT_USAGE;
+            }
+        };
         transport = transport::Transport::Remote(dest);
         remote_opts = o;
     }

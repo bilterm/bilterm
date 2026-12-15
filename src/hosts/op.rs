@@ -30,6 +30,23 @@ impl HostsOp {
         }
     }
 
+    /// Parses the line after `:` (`hosts ...`). The `call` params are the rest of the line as
+    /// typed: joining the split words again would change spaces inside JSON strings.
+    pub fn parse_line(line: &str) -> Result<Self, String> {
+        let words: Vec<&str> = line.split_whitespace().skip(1).collect();
+        let mut op = Self::parse(&words)?;
+        if words.len() > 3 && let Self::Call { params, .. } = &mut op {
+            let mut tail = line;
+            // Skip `hosts call NAME METHOD`.
+            for _ in 0..4 {
+                tail = tail.trim_start();
+                tail = &tail[tail.find(char::is_whitespace).unwrap_or(tail.len())..];
+            }
+            *params = tail.trim_start().to_string();
+        }
+        Ok(op)
+    }
+
     /// Parses the words after `:hosts`.
     pub fn parse(args: &[&str]) -> Result<Self, String> {
         let bad = || USAGE.to_string();
@@ -54,6 +71,16 @@ impl HostsOp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn call_params_keep_their_spacing() {
+        let json = "{\"v\":\"a    b\",  \"t\":\"x\ty\"}";
+        for line in [format!(":hosts call m1 a.b {json}"), format!("  :hosts  call\tm1   a.b   {json}  ")] {
+            let action = crate::colon_command::parse_colon_command(&line).unwrap().unwrap();
+            let want = HostsOp::Call { name: "m1".into(), method: "a.b".into(), params: json.into() };
+            assert_eq!(action, crate::action::Action::Hosts(want), "{line:?}");
+        }
+    }
 
     #[test]
     fn parse_round_trips_through_colon_form() {

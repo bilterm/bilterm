@@ -6,16 +6,70 @@
 //! * `check NAME|DEST`: one ssh round trip that says whether the machine is reachable, has
 //!   `bilterm`, and runs the same version, with a fix for each failure.
 //!
+//! `-c FILE` / `--config FILE` (before `remote` or among its arguments) replaces the default config.
+//!
 //! Runs before the tokio runtime and any TUI setup (plain blocking `std::process`).
 
 use std::collections::BTreeMap;
 use std::io::Read;
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use crate::remote::RemoteHostProfile;
 use crate::thin::transport::{resolve_profile, validate_bilterm_path, validate_dest, RemoteOpts};
 
 const USAGE: &str = "usage: bilterm remote list | add NAME DEST [--port N] [--identity FILE] [--bilterm-path PATH] | check NAME|DEST";
+
+/// `remote`'s own arguments when `argv` is `[-c FILE | --config FILE | --config=FILE] remote ...`
+/// (a leading config flag is moved behind them); `None` for any other command line.
+pub fn subcommand_args(argv: &[String]) -> Option<Vec<String>> {
+    let flag = match argv.first()?.as_str() {
+        "remote" => 0,
+        "-c" | "--config" => 2,
+        a if a.starts_with("--config=") => 1,
+        _ => return None,
+    };
+    (argv.get(flag)? == "remote").then(|| [&argv[flag + 1..], &argv[..flag]].concat())
+}
+
+/// Takes the config flag out of `args`: (the other arguments, the file it names).
+fn split_config(args: &[String]) -> Result<(Vec<String>, Option<PathBuf>), String> {
+    let (mut rest, mut path) = (Vec::new(), None);
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        let file = match a.as_str() {
+            "-c" | "--config" => it.next().map(String::as_str).unwrap_or_default(),
+            _ => match a.strip_prefix("--config=") {
+                Some(f) => f,
+                None => {
+                    rest.push(a.clone());
+                    continue;
+                }
+            },
+        };
+        if file.is_empty() {
+            return Err("--config needs a file".into());
+        }
+        path = Some(PathBuf::from(file));
+    }
+    Ok((rest, path))
+}
+
+/// The ` --config FILE` a suggested command needs to see the same profiles.
+fn config_suffix(explicit: Option<&std::path::Path>) -> String {
+    explicit.map_or_else(String::new, |p| format!(" --config {}", p.display()))
+}
+
+/// What to do when `check` finds no bilterm: a saved profile is edited (`add` refuses its name).
+fn no_bilterm_fix(target: &str, dest: &str, saved: bool, path: &std::path::Path, suffix: &str) -> String {
+    if saved {
+        let key = if target.contains('.') { toml_str(target) } else { target.to_string() };
+        return format!("set bilterm_path = \"/full/path/bilterm\" under [remotes.{key}] in {}", path.display());
+    }
+    // A destination such as `user@host` is not a valid profile name.
+    let name = if validate_name(target).is_ok() { target } else { "NAME" };
+    format!("bilterm remote add {name} {dest} --bilterm-path /full/path/bilterm{suffix}")
+}
 
 /// A profile name is a TOML key (quoted when it has a `.`) and a CLI word: letters, digits, `-`, `_`, `.`.
 pub fn validate_name(name: &str) -> Result<(), String> {
@@ -132,7 +186,7 @@ fn capped_output(mut cmd: Command) -> std::io::Result<(Option<i32>, String, Stri
     Ok((child.wait()?.code(), out, err.join().unwrap_or_default()))
 }
 
-fn check(target: &str, remotes: &BTreeMap<String, RemoteHostProfile>) -> i32 {
+fn check(target: &str, remotes: &BTreeMap<String, RemoteHostProfile>, path: &std::path::Path, suffix: &str) -> i32 {
     let (dest, opts) = resolve_profile(target, remotes);
     if let Err(e) = validate_dest(&dest).and_then(|()| opts.bilterm_path.as_deref().map_or(Ok(()), validate_bilterm_path)) {
         eprintln!("bilterm remote: {e}");
@@ -157,7 +211,7 @@ fn check(target: &str, remotes: &BTreeMap<String, RemoteHostProfile>) -> i32 {
             if !same {
                 println!("warn  this machine runs {local}; versions differ (attach works across nearby versions; upgrade the older side if the client reports skew)");
             }
-            println!("next  bilterm --remote {target}");
+            println!("next  bilterm --remote {target}{suffix}");
             0
         }
         Verdict::SshFailed(e) => {
@@ -167,7 +221,8 @@ fn check(target: &str, remotes: &BTreeMap<String, RemoteHostProfile>) -> i32 {
         }
         Verdict::NoBilterm => {
             eprintln!("FAIL  ssh works but bilterm was not found on {dest}");
-            eprintln!("fix   install bilterm there, or if it lives elsewhere: bilterm remote add {target} {dest} --bilterm-path /full/path/bilterm");
+            let fix = no_bilterm_fix(target, &dest, remotes.contains_key(target), path, suffix);
+            eprintln!("fix   install bilterm there, or if it lives elsewhere: {fix}");
             1
         }
         Verdict::Other(c, e) => {
@@ -203,7 +258,7 @@ fn add(p: &RemoteHostProfile, path: &std::path::Path, existing: &BTreeMap<String
         return Err(format!("remote '{}' already exists in {}; edit it there", p.name, path.display()));
     }
     let cannot = |what: &str, e: std::io::Error| format!("cannot {what} {}: {e}", path.display());
-    if let Some(dir) = path.parent() {
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
         crate::secure_fs::create_private_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     }
     let old = match std::fs::read_to_string(path) {
@@ -228,7 +283,15 @@ fn add(p: &RemoteHostProfile, path: &std::path::Path, existing: &BTreeMap<String
 }
 
 pub fn run_cli(rest: &[String]) -> i32 {
-    let Some(path) = crate::config::BiltermConfig::default_path() else {
+    let (rest, explicit) = match split_config(rest) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("bilterm remote: {e}");
+            return 2;
+        }
+    };
+    let suffix = config_suffix(explicit.as_deref());
+    let Some(path) = explicit.or_else(crate::config::BiltermConfig::default_path) else {
         eprintln!("bilterm remote: cannot locate the config directory (set HOME or XDG_CONFIG_HOME)");
         return 1;
     };
@@ -243,7 +306,7 @@ pub fn run_cli(rest: &[String]) -> i32 {
         Some("list" | "ls") | None => list(&remotes),
         Some("add") => match parse_add(&rest[1..]).and_then(|p| add(&p, &path, &remotes).map(|()| p)) {
             Ok(p) => {
-                println!("added remote '{}' ({}) to {}\nnext  bilterm remote check {0}", p.name, p.destination, path.display());
+                println!("added remote '{}' ({}) to {}\nnext  bilterm remote check {0}{suffix}", p.name, p.destination, path.display());
                 0
             }
             Err(e) => {
@@ -252,7 +315,7 @@ pub fn run_cli(rest: &[String]) -> i32 {
             }
         },
         Some("check") => match rest.get(1) {
-            Some(t) => check(t, &remotes),
+            Some(t) => check(t, &remotes, &path, &suffix),
             None => {
                 eprintln!("bilterm remote: {USAGE}");
                 2
