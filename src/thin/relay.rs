@@ -122,3 +122,36 @@ pub fn spawn_relay(argv: &[String]) -> io::Result<(ChildStream, Arc<StderrTail>)
     tokio::spawn(drain_stderr(err, tail.clone()));
     Ok((ChildStream { out, inp, _child: child }, tail))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stderr_tail_is_bounded_and_sanitized() {
+        let t = StderrTail::default();
+        assert_eq!(t.text(), None);
+        t.push(b"\x1b]0;pwned\x07ssh: Could not resolve hostname nope\r");
+        assert_eq!(t.text().unwrap(), "]0;pwnedssh: Could not resolve hostname nope");
+        for i in 0..20 {
+            t.push(format!("line {i}").as_bytes());
+        }
+        let s = t.text().unwrap();
+        assert_eq!(s.matches(" | ").count(), TAIL_LINES - 1);
+        assert!(s.ends_with("line 19") && !s.contains("line 13"));
+        t.push(&[b'x'; 5000]);
+        assert!(t.text().unwrap().rsplit(" | ").next().unwrap().len() <= TAIL_LINE_MAX);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_failing_remote_command_reports_its_stderr() {
+        use tokio::io::AsyncReadExt;
+        let argv: Vec<String> = ["sh", "-c", "echo 'ssh: connect to host nope port 22: Connection refused' >&2; exit 255"].map(String::from).to_vec();
+        let (mut s, tail) = spawn_relay(&argv).unwrap();
+        let mut b = [0u8; 16];
+        assert_eq!(s.read(&mut b).await.unwrap(), 0, "stdout closes");
+        assert_eq!(tail.settled().await.unwrap(), "ssh: connect to host nope port 22: Connection refused");
+        assert!(spawn_relay(&["/nonexistent/ssh-xyz".to_string()]).err().unwrap().to_string().contains("cannot run"));
+    }
+}
