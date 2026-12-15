@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.9.1] - 2026-12-15
+
+### Fixed
+- Windows: 3.9.0 did not compile for Windows (host links used a relay that lived in a Unix-only module), so it shipped without Windows archives. 3.9.1 has them.
+
 ## [3.9.0] - 2026-12-14
 
 ### Added
