@@ -26,6 +26,7 @@ pub mod blit;
 pub mod session_core;
 pub mod gui_paint;
 pub mod imgup;
+pub mod relay;
 pub mod screen;
 pub mod skew;
 pub mod surfaces;
