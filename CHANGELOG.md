@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Quitting the in-process UI or GUI no longer ends `:ssh` panes, or the other terminals in their session: they move to the keeper like local shells.
+- A host with an `:ssh` pane can be live-restarted or upgraded (`daemon restart --live`), which was refused before.
+- The in-process GUI turns SIGHUP, SIGTERM and SIGINT into a quit, so its terminals are kept instead of hung up.
+
 ## [3.9.1] - 2026-12-15
 
 ### Fixed
