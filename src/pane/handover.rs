@@ -69,15 +69,19 @@ pub struct PaneBundle {
     /// Conversation identity of the agent in the pane (session id and where it came from).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<super::SavedAgent>,
+    /// `:ssh` destination, so the adopter still treats the pane as remote (absent from older senders).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote_target: Option<String>,
     /// Semantic-addressing alias (absent from older senders).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alias: Option<String>,
 }
 
 impl CompositePane {
-    /// True when this pane is a live local PTY that can be transferred.
+    /// True when this pane is a live local PTY that can be transferred. An `:ssh` pane is one (a
+    /// local `ssh` child); tmux link panes have no local PTY.
     pub fn can_transfer(&self) -> bool {
-        !self.exited && self.transport.local_pty().is_some() && self.remote_target.is_none()
+        !self.exited && self.transport.local_pty().is_some()
     }
 
     /// Detaches the PTY (the shell keeps running) and folds the bytes the old reader had already
@@ -118,6 +122,7 @@ impl CompositePane {
             running_command: self.resolve_running_command(),
             agent: self.saved_agent().cloned(),
             alias: self.alias.clone(),
+            remote_target: self.remote_target.clone(),
         }
     }
 
@@ -140,6 +145,7 @@ impl CompositePane {
         pane.prompt_mut().running_command = b.running_command.clone();
         pane.seed_saved_agent(b.agent.clone());
         pane.alias = b.alias.clone();
+        pane.remote_target = b.remote_target.clone();
         pane.vt.process(&b.replay);
         let _ = pane.vt.take_query_responses();
         pane.restore_persisted_history();

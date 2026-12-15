@@ -1,6 +1,8 @@
 pub mod pacing;
 
 use std::io::{self, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crossterm::event::{Event, EventStream, KeyEventKind};
@@ -129,16 +131,34 @@ pub struct App {
 }
 
 /// The native GUI's live RPC socket (`instances/<pid>.sock`); `None` when unavailable.
-pub struct GuiLiveHandle(Option<crate::api::live::GuiLive>);
+pub struct GuiLiveHandle(Option<crate::api::live::GuiLive>, Arc<AtomicBool>);
+
+/// Set once SIGINT, SIGTERM or SIGHUP arrives. A GUI window that dies on the signal instead never
+/// drops its workspace, so its terminals are hung up rather than handed to a keeper.
+fn watch_gui_shutdown_signals() -> Arc<AtomicBool> {
+    let stop = Arc::new(AtomicBool::new(false));
+    if let Ok(rt) = tokio::runtime::Handle::try_current() {
+        let seen = Arc::clone(&stop);
+        rt.spawn(async move {
+            host_shutdown_signal().await;
+            seen.store(true, Ordering::Relaxed);
+        });
+    }
+    stop
+}
 
 impl App {
     /// Binds the live RPC socket for a synchronous GUI loop (call inside the tokio runtime).
     pub fn start_gui_live(&self) -> GuiLiveHandle {
-        GuiLiveHandle(crate::api::live::GuiLive::start(self.wm.traffic_meter()))
+        GuiLiveHandle(crate::api::live::GuiLive::start(self.wm.traffic_meter()), watch_gui_shutdown_signals())
     }
 
-    /// Serves queued `ctl`/MCP requests against the live workspace; call once per GUI iteration.
+    /// Serves queued `ctl`/MCP requests against the live workspace and turns a shutdown signal
+    /// into a quit; call once per GUI iteration.
     pub fn pump_gui_live(&mut self, h: &mut GuiLiveHandle) {
+        if h.1.load(Ordering::Relaxed) {
+            self.should_quit = true;
+        }
         if let Some(l) = h.0.as_mut()
             && l.pump(&mut self.wm)
         {

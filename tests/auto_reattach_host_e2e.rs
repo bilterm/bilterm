@@ -110,6 +110,7 @@ impl Term {
         cmd.env("SHELL", "/bin/sh");
         cmd.env("TERM", "xterm-256color");
         cmd.env("BILTERM_GUI", "0");
+        cmd.env("PATH", format!("{}:{}", rig.home.join("bin").display(), std::env::var("PATH").unwrap_or_default()));
         cmd.env("RUST_LOG", "bilterm=info");
         cmd.cwd(&rig.home);
         cmd.env_remove("BILTERM_DAEMON");
@@ -298,4 +299,68 @@ fn running_main_pulls_a_new_keeper_on_thin_launch_with_a_session_suffix_and_inpr
     assert!(log.contains("default-2"), "the colliding session name was suffixed: {log}");
     wait_for("the old path to reach main", || ctl_via_socket(&rig, &old_sock).contains("pane_count"));
     drop(thin1);
+}
+
+/// An `ssh` stand-in first on `PATH`: records its pid, then echoes like a connected session.
+fn fake_ssh(rig: &Rig) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = rig.home.join("bin");
+    bilterm::secure_fs::create_private_dir_all(&bin).unwrap();
+    let pid_file = rig.home.join("ssh.pid");
+    std::fs::write(bin.join("ssh"), format!("#!/bin/sh\necho $$ > '{}'\nexec cat\n", pid_file.display())).unwrap();
+    std::fs::set_permissions(bin.join("ssh"), std::fs::Permissions::from_mode(0o700)).unwrap();
+    pid_file
+}
+
+/// `main` shows an `:ssh` pane to `box` in its active session.
+fn shows_ssh_pane(rig: &Rig) -> bool {
+    let Ok(o) = rig.cmd(&["ctl", "--daemon-name", "main", "workspace.view_model", "{}"]).output() else { return false };
+    let text = String::from_utf8_lossy(&o.stdout);
+    text.contains(r#""mode":"ssh""#) && text.contains(r#""targetHost":"box""#)
+}
+
+#[test]
+fn an_ssh_pane_survives_ui_quit_keeper_adoption_and_a_live_host_restart() {
+    let mut rig = Rig::new("ssh");
+    let ssh_pid_file = fake_ssh(&rig);
+    let mut ui = rig.start(&["--in-process"]);
+    std::thread::sleep(Duration::from_secs(3));
+    let report = rig.home.join("sock-ssh.txt");
+    ui.send(format!("printf '%s %s\\n' \"$$\" \"$BILTERM_SOCKET\" > {}\r", report.display()).as_bytes());
+    let (shell, sock) = read_shell_report(&report);
+    rig.extra_pids.push(shell);
+    let o = rig.cmd(&["ctl", "wm.command", r#"{"command":":ssh me@box"}"#]).env("BILTERM_SOCKET", &sock).output().unwrap();
+    let ssh: u32 = wait_file(&ssh_pid_file).parse().unwrap_or_else(|_| panic!("no ssh: {o:?}"));
+    rig.extra_pids.push(ssh);
+
+    // The terminal window is closed under the UI.
+    unsafe { libc::kill(ui.child.process_id().unwrap() as i32, libc::SIGHUP) };
+    ui.wait_exit();
+    wait_for("a keeper holding the shell and the ssh pane", || {
+        rig.kept().iter().any(|k| {
+            let held = rig.shells(k);
+            held.contains(&shell) && held.contains(&ssh)
+        })
+    });
+    assert!(alive(shell) && alive(ssh), "quitting signals nothing");
+
+    let _thin = rig.start(&["--thin"]);
+    wait_for("main to own both", || {
+        let held = rig.shells("main");
+        held.contains(&shell) && held.contains(&ssh)
+    });
+    assert!(shows_ssh_pane(&rig), "still an ssh pane after adoption\n{}", diag(&rig));
+
+    let old = main_pid(&rig).expect("main is running");
+    let mut restart = rig.cmd(&["daemon", "restart", "--live", "main"]);
+    for k in ["HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"] {
+        restart.env(k, &rig.home);
+    }
+    let out = restart.env("SHELL", "/bin/sh").output().unwrap();
+    assert!(out.status.success(), "live restart refused: {out:?}\n{}", diag(&rig));
+    wait_for("the new host to own both", || {
+        main_pid(&rig).is_some_and(|p| p != old && holds_pty_of(p, ssh) && holds_pty_of(p, shell))
+    });
+    assert!(alive(shell) && alive(ssh), "same processes");
+    assert!(shows_ssh_pane(&rig), "still an ssh pane after the restart");
 }
