@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.9.0] - 2026-12-14
+
 ### Added
 - `bilterm --remote NAME` resolves a `[remotes.NAME]` profile (`destination`, `port`, `identity_file`, new `bilterm_path`).
 - `bilterm remote list|add|check`: manage named machines and verify ssh, the remote `bilterm` and its version, with a fix for each failure.
