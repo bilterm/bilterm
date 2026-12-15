@@ -18,7 +18,7 @@
         {
           default = pkgs.rustPlatform.buildRustPackage {
             pname = "bilterm";
-            version = "3.8.1";
+            version = "3.9.0";
             src = ./.;
             cargoLock.lockFile = ./Cargo.lock;
           };
