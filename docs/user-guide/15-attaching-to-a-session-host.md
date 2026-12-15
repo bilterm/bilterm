@@ -181,7 +181,7 @@ bilterm --remote monster         # attach
 bilterm remote list              # profiles, then the Host aliases in ~/.ssh/config
 ```
 
-`add` appends a `[remotes.monster]` table to `config.toml` (it never rewrites the file; it refuses a name that exists). The keys `--remote NAME` uses are `destination`, `port`, `identity_file` and `bilterm_path`. A `--remote` value that is not a profile name is used as the ssh destination, as before (your `~/.ssh/config` aliases, `ProxyJump` and so on keep working).
+`add` appends a `[remotes.monster]` table to `config.toml` (it never rewrites the file; it refuses a name that exists). The keys `--remote NAME` uses are `destination`, `port`, `identity_file` and `bilterm_path`. A `--remote` value that is not a profile name is used as the ssh destination, as before (your `~/.ssh/config` aliases, `ProxyJump` and so on keep working). If the config file exists but does not load, `--remote` reports the error and stops. `bilterm remote` takes `-c FILE` / `--config FILE` to read and add profiles in another config file.
 
 `bilterm` does not have to be on the remote `PATH` of a non-interactive ssh session any more: the default remote command also searches `~/.cargo/bin`, `~/.local/bin`, `/usr/local/bin` and `/opt/homebrew/bin`. For any other location set `bilterm_path` (no spaces, quotes or shell characters). `BILTERM_REMOTE_COMMAND` still overrides everything.
 

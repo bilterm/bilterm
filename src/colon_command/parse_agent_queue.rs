@@ -10,11 +10,11 @@ use crate::wm::swarm_surface::SwarmOp;
 pub const AGENT_QUEUE_USAGE: &str = "Usage: :agent queue [list|add <text>|clear|drop <n>]";
 
 /// Handles the Phase 68 `:agent` subverbs; `None` leaves everything else to the mail parser.
-pub(super) fn parse_agent_ops(head: &str, parts: &[&str]) -> Option<Result<ColonCommand, String>> {
+pub(super) fn parse_agent_ops(head: &str, parts: &[&str], rest: &str) -> Option<Result<ColonCommand, String>> {
     match head {
         "agent" => {}
         "swarm" => return Some(parse_swarm(&parts[1..])),
-        "hosts" => return Some(crate::hosts::HostsOp::parse(&parts[1..]).map(Action::Hosts)),
+        "hosts" => return Some(crate::hosts::HostsOp::parse_line(rest).map(Action::Hosts)),
         _ => return None,
     }
     match parts.get(1).copied()? {
