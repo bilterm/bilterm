@@ -28,6 +28,7 @@ pub mod contrast;
 pub mod copy_hints;
 pub mod daemon_window_ui;
 pub mod exit_guard_ui;
+pub mod quit_confirm_ui;
 pub mod file_browser;
 pub mod find_ui;
 pub mod tmux_manager_ui;
@@ -916,6 +917,7 @@ impl Widget for WorkspaceWidget<'_> {
         }
 
         url_menu_ui::render_url_menu(self.wm, area, buf);
+        quit_confirm_ui::render(self.wm, area, &palette, buf);
 
         // Capture full composited workspace frame if Whole-Workspace Asciicast v2 recording is active (REC-02)
         self.wm.record_workspace_frame(buf);

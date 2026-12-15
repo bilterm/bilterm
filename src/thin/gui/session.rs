@@ -8,10 +8,11 @@
 
 use std::time::Instant;
 
-use crossterm::event::{Event, KeyCode, KeyModifiers};
+use crossterm::event::{KeyEvent, Event, KeyCode, KeyModifiers};
 use tokio::sync::mpsc;
 
 use super::{FromWindow, ToWindow};
+use crate::attach::sideband::CAP_QUIT_CONFIRM;
 use crate::attach::client::link::{ComposeOpts, LinkError};
 use crate::attach::client::{EXIT_DETACHED, EXIT_IO, EXIT_PROTOCOL};
 use crate::attach::compose::SCREEN_PANE;
@@ -181,7 +182,7 @@ impl<S: WindowSink> ReconnectUi for GuiReconnect<'_, S> {
     }
     async fn next_input(&mut self) -> UiInput {
         match self.io.rx.recv().await {
-            None | Some(FromWindow::Closed) => UiInput::Closed,
+            None | Some(FromWindow::Closed | FromWindow::CloseRequested) => UiInput::Closed,
             Some(FromWindow::Failed(_)) => UiInput::Closed,
             Some(FromWindow::Input(Event::Key(k))) if k.code == KeyCode::Char('c') && k.modifiers.contains(KeyModifiers::CONTROL) => UiInput::Cancel,
             Some(FromWindow::Resize { cols, rows, px_w, px_h }) => {
@@ -221,6 +222,16 @@ async fn drive<S: WindowSink>(target: &mut GuiTarget, screen: &mut Screen, link:
         let lost: String = tokio::select! {
             ev = io.rx.recv() => match ev {
                 None | Some(FromWindow::Closed) => {
+                    let _ = link.send(&ClientMsg::Detach {}).await;
+                    return Drive::Exit(out(EXIT_DETACHED, ""));
+                }
+                // A host that can ask "are you sure?" decides; an older one just loses the client.
+                Some(FromWindow::CloseRequested) if link.info.caps.iter().any(|c| c == CAP_QUIT_CONFIRM) => {
+                    let quit = KeyEvent::new(KeyCode::Char('q'), KeyModifiers::SUPER);
+                    st.on_input(&Event::Key(quit), io.px, target.image_limits);
+                    match crate::thin::session_core::flush(link, &mut st.queue).await { Ok(()) => continue, Err(e) => e.to_string() }
+                }
+                Some(FromWindow::CloseRequested) => {
                     let _ = link.send(&ClientMsg::Detach {}).await;
                     return Drive::Exit(out(EXIT_DETACHED, ""));
                 }

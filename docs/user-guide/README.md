@@ -229,6 +229,9 @@ Bilterm loads `~/.config/bilterm/config.toml` (or `$XDG_CONFIG_HOME/bilterm/conf
 | `history_dir` | `string` (optional) | Any directory path | `None` | Custom directory override for persisted session history logs |
 | `default_prompt_anchor` | `string` | `"top"`, `"bottom"`, `"floating"`, `"split-top"`, `"split-bottom"` | `"top"` | Initial command prompt placement for new panes |
 | `default_prompt_height` | `u16` | `3..=12` | `3` | Initial command prompt box height in rows |
+| `default_prompt_mode` | `string` | `"terminal"`, `"float"`, `"fixed"` | `"terminal"` | Prompt new windows start with: the shell's own, the floating command box, or that box docked. A saved layout keeps what it saved |
+| `drawer.open` | `bool` | `true`, `false` | `true` (`false` under `drawer.visibility = "auto-hide"`) | Whether the drawer is open at start-up |
+| `confirm_quit` | `bool` | `true`, `false` | `true` | Ask before quitting or detaching; see [Quitting](02-floating-command-prompt.md#starting-at-the-shell-prompt-and-quitting) |
 | `show_menu_bar` | `bool` | `true`, `false` | `false` | Shows top 1-row Borland Turbo Vision pull-down menu bar (`ECO-03`) |
 | `crt_scanlines` | `bool` | `true`, `false` | `false` | Enables alternating scanline luminance modulation (`CRT-01`) |
 | `triggers` | `array of strings` | Case-insensitive substring patterns | `[]` | Highlights matching tokens on the `OutputCanvas` (`TRG-01`) |

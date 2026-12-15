@@ -104,6 +104,9 @@ impl DrawerLayoutMode {
 pub struct DrawerConfig {
     pub edge: DrawerEdge,
     pub visibility: DrawerVisibilityMode,
+    /// Open at start-up. Unset = open, except under `visibility = "auto-hide"`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<bool>,
     pub layout: DrawerLayoutMode,
     pub width_cols: u16,
     pub height_rows: u16,
@@ -132,6 +135,7 @@ impl Default for DrawerConfig {
         Self {
             edge: DrawerEdge::Left,
             visibility: DrawerVisibilityMode::OnDemand,
+            open: None,
             layout: DrawerLayoutMode::Push,
             width_cols: 34,
             height_rows: 6,

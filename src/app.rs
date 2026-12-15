@@ -424,7 +424,25 @@ impl App {
         Ok(())
     }
 
+    /// The window's close button or the desktop's quit (`Cmd+Q`, Dock): asks first
+    /// (`confirm_quit`). Signals and shutdown set `should_quit` directly instead.
+    pub fn request_quit_from_user(&mut self) {
+        let previous = self.wm.set_user_gesture(true);
+        if !self.wm.hold_for_quit_confirm(crate::wm::QuitIntent::Quit) {
+            self.should_quit = true;
+        }
+        self.wm.set_user_gesture(previous);
+        self.needs_redraw = true;
+    }
+
     fn dispatch_crossterm_event(&mut self, event: Event) -> Result<()> {
+        let previous = self.wm.set_user_gesture(true);
+        let result = self.dispatch_user_event(event);
+        self.wm.set_user_gesture(previous);
+        result
+    }
+
+    fn dispatch_user_event(&mut self, event: Event) -> Result<()> {
         match event {
             Event::Key(key) if matches!(key.kind, KeyEventKind::Press | KeyEventKind::Repeat) => {
                 self.wm.pane_mail_on_local_key();
@@ -433,7 +451,9 @@ impl App {
                 }
             }
             Event::Mouse(mouse) => {
-                let _ = handle_wm_mouse_event(&mut self.wm, mouse, self.last_viewport)?;
+                if handle_wm_mouse_event(&mut self.wm, mouse, self.last_viewport)? == AppAction::Quit {
+                    self.should_quit = true;
+                }
             }
             Event::Paste(text) => {
                 let _ = handle_wm_paste_event(&mut self.wm, &text)?;

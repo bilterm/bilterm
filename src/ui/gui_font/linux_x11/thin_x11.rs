@@ -249,8 +249,8 @@ pub fn run_thin_x11(ends: WindowEnds, cfg: crate::config::BiltermConfig) -> Resu
                     // SAFETY: `type_` is ClientMessage, so the XClientMessageEvent variant is the one XNextEvent filled.
                     let cme = unsafe { xev.client_message };
                     if cme.data_l[0] as c_ulong == wm_delete {
-                        let _ = tx.send(FromWindow::Closed);
-                        break 'run;
+                        // The session closes the window (`ToWindow::Quit`) once the host agrees.
+                        let _ = tx.send(FromWindow::CloseRequested);
                     }
                 }
                 _ => {}

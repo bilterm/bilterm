@@ -27,7 +27,7 @@ use super::msg::{ByeReason, ClientMsg, ErrorCode, HostMsg, MsgError, Role};
 use super::outq::OutQueue;
 use super::registry::ClientSlot;
 use super::session::{AckError, ClientSession};
-use super::sideband::{upload_bucket, UploadState, CAP_IMAGE_UPLOAD, CAP_SURFACES};
+use super::sideband::{CAP_QUIT_CONFIRM, upload_bucket, UploadState, CAP_IMAGE_UPLOAD, CAP_SURFACES};
 use super::size_owner::SizeError;
 use super::stream::{ConnStream, StreamEnd};
 use crate::colon_command::parse_colon_command;
@@ -241,8 +241,9 @@ async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(io: &mut Io<S>, slot: &Cli
     let gui_pixels = surfaces && caps.iter().any(|c| c == CAP_GUI_PIXELS);
     // `font_notice` is routed by the plane from the registry's caps (GUI `@screen` clients only).
     let font_notice = compose && caps.iter().any(|c| c == CAP_FONT_NOTICE);
+    let quit_confirm = compose && caps.iter().any(|c| c == CAP_QUIT_CONFIRM);
     slot.registry().lock().set_hello(slot.id(), client_kind, client_name, caps);
-    let mut host_caps: Vec<String> = host.caps.iter().filter(|c| ![CAP_COMPOSE, CAP_SURFACES, CAP_IMAGE_UPLOAD, CAP_GUI_PIXELS, CAP_FONT_NOTICE].contains(&c.as_str())).cloned().collect();
+    let mut host_caps: Vec<String> = host.caps.iter().filter(|c| ![CAP_COMPOSE, CAP_SURFACES, CAP_IMAGE_UPLOAD, CAP_GUI_PIXELS, CAP_FONT_NOTICE, CAP_QUIT_CONFIRM].contains(&c.as_str())).cloned().collect();
     if compose {
         host_caps.push(CAP_COMPOSE.to_string());
     }
@@ -257,6 +258,9 @@ async fn handshake<S: AsyncRead + AsyncWrite + Unpin>(io: &mut Io<S>, slot: &Cli
     }
     if font_notice {
         host_caps.push(CAP_FONT_NOTICE.to_string());
+    }
+    if quit_confirm {
+        host_caps.push(CAP_QUIT_CONFIRM.to_string());
     }
     let ok = HostMsg::HelloOk {
         proto,

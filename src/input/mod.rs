@@ -36,6 +36,7 @@ pub mod keyconflict_data;
 pub mod keyenv;
 pub mod keyhint_window;
 pub mod keymap;
+mod quit_keys;
 pub mod keyprofile;
 pub(crate) mod keyprofile_ops;
 pub mod keyprofile_tables;
@@ -623,6 +624,9 @@ fn handle_command_prompt_key(pane: &mut CompositePane, key: KeyEvent) -> Result<
 /// `Palette`, `Find`, prompt fuzzy search) and floating utility windows get first refusal,
 /// otherwise the text is pasted into the active pane via [`handle_paste_event`].
 pub fn handle_wm_paste_event(wm: &mut WindowManager, pasted_text: &str) -> Result<AppAction> {
+    if wm.quit_confirm().is_some() {
+        return Ok(AppAction::Handled);
+    }
     if wm.rename_dialog_open() {
         wm.handle_rename_dialog_paste(pasted_text);
         return Ok(AppAction::Handled);
@@ -759,6 +763,10 @@ pub fn handle_wm_key_event(wm: &mut WindowManager, raw_key: KeyEvent) -> Result<
         return Ok(AppAction::Handled);
     }
 
+    if let Some(action) = quit_keys::intercept(wm, key) {
+        return Ok(action);
+    }
+
     // Global emergency quit: Ctrl+Q (Ctrl+Alt+Q is the remote tmux manager chord)
     if key.modifiers.contains(KeyModifiers::CONTROL)
         && !key.modifiers.contains(KeyModifiers::ALT)
@@ -841,6 +849,9 @@ fn dispatch_pane_key(wm: &mut WindowManager, key: KeyEvent) -> Result<AppAction>
     wm.active_pane_mut().set_keymap(km);
     let res = handle_key_event(wm.active_pane_mut(), key);
     wm.sync_clipboard_records();
+    if matches!(res, Ok(AppAction::Quit)) && wm.hold_for_quit_confirm(crate::wm::QuitIntent::Quit) {
+        return Ok(AppAction::Handled);
+    }
     res
 }
 

@@ -873,7 +873,7 @@ pub fn run_x11_gui_window(mut app: App) -> Result<()> {
                 CLIENT_MESSAGE => {
                     let cme = unsafe { xev.client_message };
                     if cme.data_l[0] as c_ulong == wm_delete {
-                        app.should_quit = true;
+                        app.request_quit_from_user();
                     }
                 }
                 _ => {}

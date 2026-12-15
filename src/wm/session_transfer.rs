@@ -268,7 +268,9 @@ impl WindowManager {
                 let fd = fds.next().ok_or("fewer fds than panes")?;
                 let meta = AdoptMeta { pid: pb.pid, rows: pb.pty_rows, cols: pb.pty_cols };
                 let pty = PtySession::adopt(fd, meta).map_err(|e| format!("adopt window {}: {e}", pb.id))?;
-                panes.insert(pb.id, CompositePane::from_bundle(pb, pty));
+                let mut pane = CompositePane::from_bundle(pb, pty);
+                self.init_pane_prompt_mode(&mut pane);
+                panes.insert(pb.id, pane);
             }
             built.push((s, panes));
         }

@@ -491,6 +491,7 @@ impl WindowManager {
                 .unwrap_or_else(|_| CompositePane::new_headless(next_id, rows, cols))
             };
             fresh.set_scroll_mode_from_config(self.config.scroll_mode);
+            self.init_pane_prompt_mode(&mut fresh);
             self.panes.insert(next_id, fresh);
             self.split_tree = SplitTree::new(next_id);
             self.z_stack.push(next_id);

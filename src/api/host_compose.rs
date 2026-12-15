@@ -208,10 +208,12 @@ impl AutomationControlPlane {
         // URL-01: a URL this input opens must open on the client's machine, not on this host.
         let can_open = self.wm.attach_registry().is_some_and(|r| r.lock().client_has_cap(client, crate::attach::sideband::CAP_OPEN_URL));
         self.wm.set_url_open_target(crate::wm::url_open::UrlOpenTarget::Client { browsers: c.browsers.clone(), can_open });
+        let previous_gesture = self.wm.set_user_gesture(true);
         let quit = match paste {
             Some(text) => crate::input::client_event::dispatch_client_paste(&mut self.wm, &text),
             None => crate::input::client_event::dispatch_client_event(&mut self.wm, &ev, screen),
         };
+        self.wm.set_user_gesture(previous_gesture);
         self.wm.set_url_open_target(crate::wm::url_open::UrlOpenTarget::Local);
         self.wm.set_attach_origin(false);
         self.send_url_opens(client);

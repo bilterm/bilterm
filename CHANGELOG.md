@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- New windows start at the shell's own prompt instead of the floating command box (`default_prompt_mode`; `F4` still switches).
+- The drawer is open at start-up (`[drawer] open`).
+- Quitting and detaching from the keyboard, a menu, the window's close button or the Dock ask "are you sure?", default No (`confirm_quit`). RPC, `ctl`, signals and system shutdown do not ask.
+
+### Fixed
+- Choosing Quit with the mouse in the terminal or in-process GUI now quits.
+
 ## [3.9.0] - 2026-12-14
 
 ### Added

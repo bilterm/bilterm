@@ -32,6 +32,7 @@ impl Env {
         let home = root.join("home");
         bilterm::secure_fs::create_private_dir_all(&rt).unwrap();
         bilterm::secure_fs::create_private_dir_all(&home).unwrap();
+        common::write_scripted_ui_config(&home, "");
         Self { root, rt, home }
     }
 }
@@ -293,9 +294,7 @@ fn fresh_and_config_opt_out_and_quit_end_terminates() {
     assert_ne!(s1, s2);
 
     // auto_reattach = false behaves the same, and `:quit --end` ends the UI's own terminals.
-    let cfg_dir = env.home.join("bilterm");
-    bilterm::secure_fs::create_private_dir_all(&cfg_dir).unwrap();
-    std::fs::write(cfg_dir.join("config.toml"), "auto_reattach = false\n").unwrap();
+    common::write_scripted_ui_config(&env.home, "auto_reattach = false\n");
     let mut ui = start_ui(&env, &[]);
     std::thread::sleep(Duration::from_secs(3));
     assert_eq!(kept_names(&env), sorted(vec![k1.clone(), k2.clone()]), "config opt-out must not consume a keeper");
@@ -307,7 +306,7 @@ fn fresh_and_config_opt_out_and_quit_end_terminates() {
     for c in &children {
         wait_for("the ended terminal's shell to exit", || !alive(*c));
     }
-    std::fs::remove_file(cfg_dir.join("config.toml")).unwrap();
+    common::write_scripted_ui_config(&env.home, "");
 
     // Every keeper is adopted now; `:quit --end` ends all of the adopted terminals.
     let mut ui = start_ui(&env, &[]);

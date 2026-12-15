@@ -56,7 +56,10 @@ pub enum FromWindow {
     Resize { cols: u16, rows: u16, px_w: u32, px_h: u32 },
     /// The measured cell size changed (font load, client-local font zoom).
     CellPx(u16, u16),
-    /// The user closed the window.
+    /// The user asked to close the window (close button, `Cmd+Q`); it stays open while the
+    /// host asks for confirmation.
+    CloseRequested,
+    /// The window is gone.
     Closed,
     /// The window could not be created or died.
     Failed(String),
@@ -95,6 +98,7 @@ pub fn gui_client_info(cell_px: (u16, u16)) -> ClientInfo {
 /// font notice), image paste and URL opening.
 pub fn gui_caps() -> Vec<String> {
     let mut caps: Vec<String> = [CAP_SURFACES, CAP_IMAGE_UPLOAD, CAP_OPEN_URL].iter().map(|c| (*c).to_string()).collect();
+    caps.push(crate::attach::sideband::CAP_QUIT_CONFIRM.to_string());
     caps.extend(session::gui_sideband_caps());
     caps
 }

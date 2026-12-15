@@ -1,5 +1,6 @@
 //! Multi-pane `WindowManager` `:colon` command executor (`execute_wm_colon_command`, `ARCH-R01`).
 
+use crate::wm::QuitIntent;
 use crate::ui::typography::PanelTarget;
 use crate::colon_command::ColonCommand;
 use crate::colon_command::execute::execute_colon_command;
@@ -891,7 +892,7 @@ pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bo
             wm.maybe_autosave_layout();
             true
         }
-        ColonCommand::DetachClient => wm.detach_client(),
+        ColonCommand::DetachClient => !wm.hold_for_quit_confirm(QuitIntent::Detach) && wm.detach_client(),
         ColonCommand::AttachResize { cols, rows } => {
             wm.attach_resize(cols, rows);
             false
@@ -992,6 +993,8 @@ pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bo
             )));
             false
         }
+        ColonCommand::QuitEnd if wm.hold_for_quit_confirm(QuitIntent::QuitEnd) => false,
+        ColonCommand::Quit if wm.hold_for_quit_confirm(QuitIntent::Quit) => false,
         ColonCommand::QuitEnd => {
             // Explicit like `:quit!`: bypasses Exit Guard, then ends every terminal instead of keeping them.
             wm.maybe_autosave_layout();

@@ -9,6 +9,7 @@
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
 pub mod thin_cocoa;
+mod quit_hooks;
 mod thin_live;
 
 use std::ffi::{CStr, CString, c_char, c_void};
@@ -261,6 +262,7 @@ pub fn run_macos_gui_window(mut app: App) -> Result<()> {
         msg_send_void_bool(content_view, sel(c"setWantsLayer:"), true);
         crate::ui::gui_font::apply_macos_dock_icon(ns_app);
         msg_send_void_0(ns_app, sel(c"finishLaunching"));
+        quit_hooks::install(ns_app, Some(window));
         msg_send_void_id(window, sel(c"makeKeyAndOrderFront:"), null_mut());
         msg_send_void_0(window, sel(c"display"));
         msg_send_void_bool(ns_app, sel(c"activateIgnoringOtherApps:"), true);
@@ -304,7 +306,6 @@ pub fn run_macos_gui_window(mut app: App) -> Result<()> {
     let sel_chars_ign = sel(c"charactersIgnoringModifiers");
     let sel_loc_in_win = sel(c"locationInWindow");
     let sel_delta_y = sel(c"scrollingDeltaY");
-    let sel_is_visible = sel(c"isVisible");
     let sel_bounds = sel(c"bounds");
     let sel_backing_scale = sel(c"backingScaleFactor");
     let sel_layer = sel(c"layer");
@@ -418,7 +419,7 @@ pub fn run_macos_gui_window(mut app: App) -> Result<()> {
                                 }
                             }
                             MacGuiKeyAction::Quit => {
-                                app.should_quit = true;
+                                app.request_quit_from_user();
                             }
                         }
                     }
@@ -523,9 +524,9 @@ pub fn run_macos_gui_window(mut app: App) -> Result<()> {
             }
         }
 
-        let visible = unsafe { (msg_send_bool_0(window, sel_is_visible) & 1) != 0 };
-        if !visible {
-            app.should_quit = true;
+        // Close button, app-menu or Dock quit.
+        if quit_hooks::take_close_request() {
+            app.request_quit_from_user();
         }
 
         let cur_bounds = unsafe { msg_send_rect_0(content_view, sel_bounds) };
