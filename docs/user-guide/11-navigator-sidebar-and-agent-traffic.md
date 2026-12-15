@@ -50,22 +50,25 @@ Then open the drawer with `F7`, `Ctrl+X d`, or `:drawer`. `:drawer focus` gives 
 
 ## Reading the sidebar
 
-The tree has three levels. Workspace and session rows take one line; with the default `row_lines = 2` each pane row takes two (set `row_lines = 1` or run `:drawer rows 1` for one line per item):
+A session holds one window (its arrangement: tiled, stacked or tabs), and the window holds the panes. Each level is indented with tree lines and has its own mark: `◈` session, `▣` window, `#id` pane (ASCII pack: `S`, `W`, `#id`). Child sessions sit under their workspace beside its window. Session and window rows take one line; with the default `row_lines = 2` each pane row takes two (set `row_lines = 1` or run `:drawer rows 1` for one line per item):
 
 ```text
-▾ work                 ⠋2 ▲1 ○3      workspace row, with state counts
-  ▾ build              ⠋2            session row
-    ⠋ #3 cargo watch   ⇄you          pane row, line 1: dot, #id, title, comms glyph
-      bill@dev  ~/src/app            pane row, line 2: user@host  path
-  › ▲ #5 codex         ⋔3
-      bill@dev  ~/src/api
-▸ notes                ○1            folded workspace
+›▾ ◈ work                  ⠋2 ▲1 ○3    workspace (root session), with state counts
+›├─ ▣ window: tiled                     its window
+ │  ├─ ⠋ #3 cargo watch    ⇄you         pane row, line 1: dot, #id, title, comms glyph
+ │  │    bill@dev  ~/src/app            pane row, line 2: user@host  path
+›│  └─ ▲ #5 codex          ⋔3
+ │       bill@dev  ~/src/api
+ ├─ ▸ ◈ build              2p           folded child session
+ └─   ◈ notes                           session without windows
 ```
+
+`Enter` or a click on a window row jumps to that session.
 
 - **Second line**: a shell-prompt style `user@host  path`, indented under the `#id`. A local pane shows your login, the short host name and the pane's live working directory (`~` for your home). A pane attached to a remote host (`:ssh`, `:ssh-tmux`) shows that destination and only the directory its shell reported over `OSC 7`. A pane that exposes neither shows no second line. The whole two-line row is one click target and is highlighted as a unit; the dot, `[+]`, fold marker and comms glyph stay on line 1. `:drawer rows 1|2` mutates only the active style's setting (`row_lines` in Navigator, `classic_row_lines` in Classic, where `0` = auto, `1` = one line, `2` = two lines: title line then telemetry line) and names the active style in the status bar (`:drawer style` toggles styles). In Classic style you can also toggle row height via the `[R:n]` header/title chip, keys `2` / `1` while the drawer is focused, or the `View` menu (`Drawer Rows: 1 line` / `Drawer Rows: 2 lines`); horizontal-edge (`top`/`bottom`) Classic drawers always render one line per strip.
 
 - **Fold markers**: `▾` open, `▸` folded (ASCII pack `-` / `+`). Workspaces are the roots of the session tree; saved (not running) sessions appear with a pane rollup.
-- **Current pane**: marked with `›` (ASCII `>`).
+- **Current session, window and pane**: each marked with `›` (ASCII `>`). The tab bar, pill bar and menubar show the same path, for example `◈ work › ▣ tiled › #5`, and bracket the current tab or pill.
 - **Workspace counts**: non-zero states per workspace, in the order blocked, errored, working, done, idle.
 - **Titles** are sanitised and truncated to fit the width; the comms glyph is never truncated before the title and partner label.
 

@@ -529,7 +529,16 @@ pub(super) fn render_top_menubar(
     Block::default()
         .style(Style::default().fg(bar_fg).bg(bar_bg))
         .render(rect, buf);
-    Paragraph::new(Line::from(spans)).render(rect, buf);
+    let line = Line::from(spans);
+    let used = line.width();
+    Paragraph::new(line).render(rect, buf);
+    // Right-aligned session › window › pane of what has focus, when the menu leaves room.
+    let crumb = format!("{} ", crate::ui::tab_bar::location_crumb(wm, true));
+    let w = Span::raw(crumb.as_str()).width();
+    if usize::from(rect.width) >= used + w + 2 {
+        let x = rect.x + rect.width - w as u16;
+        buf.set_stringn(x, rect.y, &crumb, w, Style::default().fg(bar_fg).bg(bar_bg));
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -27,9 +27,9 @@ expression: text
 │3270-OIA│ ● READY │ INPUT: CMD BOX │ PIN:TOP │ ⌖│║3270-OIA│ ● READY │ INPUT: CMD BOX │ PIN:TOP │ ⌖║
 └────────────────────────────────────────────────◢╚════════════════════════════════════════════════◢
 ╔ SESSIONS [D:Bottom] [M:Push] [P:OnDemand] ═════════════════════════════════════════════[_][□][X]═╗
-║◈ default │ ╰─ Tiled SplitTree │ »├─   [1] Z:2/2 ⠙ ▁▁▁▂▃▂ ✓ 0 │ ╰─ ► [2] Z:1/2 ⠏ ▁▁▁▂▃▂ ✓ 0       ║
-║◈ SESSION [default]                                                                               ║
-║╰─ WINDOW: TILED SPLITS                                                                           ║
-║├─   [1] Z:2/2 ⠙ ▁▁▁▂▃▂ ✓ 0 alpha [#1]                                                            ║
+║›◈ default │ ▣ window: tiled │ »#1 alpha │ ›#2 beta                                               ║
+║› ◈ default                                                                                       ║
+║› └─ ▣ window: tiled                                                                              ║
+║     ├─ #1 alpha                                                                                  ║
 ╚══════════════════════════════════════════════════════════════════════════════════════════════════◢
-style-digest: b697f24f24436a0b
+style-digest: 25707eccefd040c8

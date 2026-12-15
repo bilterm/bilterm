@@ -14,7 +14,7 @@ use crate::pane::PaneId;
 use crate::vt::sanitize_display;
 use crate::wm::agent_state::{AgentCounts, AgentState};
 use crate::wm::agents_window::NodeKey;
-use crate::wm::{SessionNodeKind, SessionTreeNode, WindowManager};
+use crate::wm::{SessionNodeKind, SessionTreeNode, WindowManager, WorkspaceLayoutMode};
 
 /// Visual style of the slide-out drawer (`drawer.style`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,6 +48,8 @@ impl DrawerStyle {
 pub enum NavigatorLevel {
     Workspace,
     Session,
+    /// The arrangement holding a session's panes.
+    Window,
     Pane,
     /// Quick terminal and fleet nodes.
     Other,
@@ -329,14 +331,30 @@ impl WalkCtx<'_> {
         if collapsed {
             return;
         }
-        if live {
-            self.push_panes(depth + 1, rows);
-        } else if let Some(bg) = bg_sess {
-            self.push_bg_panes(&node.name, bg, depth + 1, rows);
+        if live && !self.pane_ids.is_empty() {
+            self.push_window(&node.name, self.wm.layout_mode, depth + 1, rows);
+            self.push_panes(depth + 2, rows);
+        } else if let Some(bg) = bg_sess
+            && bg.panes.values().any(|p| !p.empty_placeholder)
+        {
+            self.push_window(&node.name, bg.layout_mode, depth + 1, rows);
+            self.push_bg_panes(&node.name, bg, depth + 2, rows);
         }
         for child in children {
             self.walk(child, depth + 1, visited, rows);
         }
+    }
+
+    /// The window row between a session and its panes.
+    fn push_window(&self, session: &str, mode: WorkspaceLayoutMode, depth: usize, rows: &mut Vec<DrawerRow>) {
+        let meta = NavigatorRowMeta {
+            depth: depth.min(usize::from(u8::MAX)) as u8,
+            level: NavigatorLevel::Window,
+            session_name: Some(session.to_string()),
+            ..other_meta()
+        };
+        let title = super::window_label(mode);
+        rows.push(navigator_row(DrawerRowKind::LayoutGroup(mode), title, false, meta));
     }
 
     fn push_panes(&self, depth: usize, rows: &mut Vec<DrawerRow>) {
@@ -433,7 +451,8 @@ fn navigator_row(kind: DrawerRowKind, title: String, is_focused_pane: bool, meta
     DrawerRow {
         activity: String::new(),
         kind,
-        connector: "",
+        connector: String::new(),
+        gutter: "",
         focus_rank_badge: String::new(),
         spinner: ' ',
         sparkline: String::new(),

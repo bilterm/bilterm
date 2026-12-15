@@ -273,7 +273,7 @@ fn render_saved_session_preview(
         };
         lines.push((
             format!(
-                " Session '{}' — {} ({} window(s))",
+                " Session '{}' — {} ({} pane(s))",
                 s.name,
                 mode_lbl,
                 s.panes.len()
@@ -287,7 +287,7 @@ fn render_saved_session_preview(
                 .as_deref()
                 .unwrap_or("(idle shell)");
             lines.push((
-                format!(" • Window #{} [{}] — cmd: {cmd}", p.id, p.title),
+                format!(" • #{} [{}] — cmd: {cmd}", p.id, p.title),
                 bg_style.add_modifier(Modifier::BOLD),
             ));
             if !p.cwd.is_empty() {
@@ -303,7 +303,7 @@ fn render_saved_session_preview(
         let tree_node = wm.daemon_state().session_tree.node(name);
         let pane_count = tree_node.map_or(0, |n| n.pane_count);
         lines.push((
-            format!(" Session '{name}' ({pane_count} window(s))"),
+            format!(" Session '{name}' ({pane_count} pane(s))"),
             title_style,
         ));
         lines.push((

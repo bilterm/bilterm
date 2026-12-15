@@ -176,8 +176,8 @@ fn dragging_a_background_sessions_window_never_moves_the_active_one() {
     let (mut wm, dir, _) = three_sessions("bgsrc");
     let before = wm.ordered_pane_ids();
     let start = header_row(&wm, "beta");
-    let row = start + 1;
-    assert_eq!(wm.drawer_rows()[row].kind, DrawerRowKind::Pane(1), "beta's window shares its id with an active one");
+    let row = start + 2; // beta's header, its window row, then its pane
+    assert_eq!(wm.drawer_rows()[row].kind, DrawerRowKind::Pane(1), "beta's pane shares its id with an active one");
     wm.drawer_drag_begin_row(row);
     let gamma = header_row(&wm, "gamma");
     wm.drawer_drag_update(Some(gamma));

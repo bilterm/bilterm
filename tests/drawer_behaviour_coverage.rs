@@ -60,6 +60,8 @@ fn three_pane_focused() -> WindowManager {
     let mut wm = wm_new(24, 100);
     wm.split_focused(SplitDirection::Vertical).unwrap();
     wm.split_focused(SplitDirection::Horizontal).unwrap();
+    // A 24-char title makes the longest drawer row 35 columns.
+    wm.pane_mut(3).unwrap().set_title("cargo-watch-tests-all-24".to_string());
     wm.focus_drawer();
     wm
 }
@@ -70,8 +72,8 @@ fn rows_have_session_layout_and_pane_entries_and_selection_tracks_active_pane() 
     let rows = wm.drawer_rows();
     assert_eq!(rows.len(), 5);
     assert_eq!(rows[0].kind, DrawerRowKind::SessionHeader("default".into()));
-    assert_eq!(rows[0].formatted_line(), "◈ SESSION [default]");
-    assert!(rows[1].formatted_line().ends_with("WINDOW: TILED SPLITS"));
+    assert_eq!(rows[0].formatted_line(), "› ◈ default");
+    assert!(rows[1].formatted_line().ends_with("▣ window: tiled"));
     assert_eq!(rows[4].kind, DrawerRowKind::Pane(3));
     assert!(rows[4].is_focused_pane);
     assert_eq!(wm.drawer().selected_index, 4);

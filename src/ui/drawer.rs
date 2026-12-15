@@ -20,7 +20,7 @@ use crate::ui::visual_style::{
     apply_frosted_glass_surface, polish_glass_panel_rect, render_liquid_ambient_halo,
 };
 use crate::wm::{
-    DrawerLayoutMode, DrawerRow, DrawerRowKind, WindowManager, WorkspaceLayoutMode,
+    DrawerLayoutMode, DrawerRow, DrawerRowKind, WindowManager,
     inset_window_frame,
 };
 
@@ -166,6 +166,10 @@ fn fill_rect(buf: &mut Buffer, rect: Rect, style: Style) {
 /// Formats a spacious 2-row graphical card `(primary_line, secondary_line)` for Liquid Glass mode.
 fn format_liquid_drawer_card(row: &DrawerRow, is_sel: bool, pane_count: usize) -> (String, String) {
     let bar = if is_sel { "▎" } else { " " };
+    let gutter = if row.gutter.is_empty() { " " } else { row.gutter };
+    let tree = &row.connector;
+    // Second line: the pipe runs on past a branch, and stops under a last branch.
+    let cont = tree.replace("├─ ", "│  ").replace("└─ ", "   ").replace("|- ", "|  ").replace("`- ", "   ");
     match &row.kind {
         DrawerRowKind::SessionHeader(name) => {
             let badges = row
@@ -175,31 +179,20 @@ fn format_liquid_drawer_card(row: &DrawerRow, is_sel: bool, pane_count: usize) -
                 .cloned()
                 .collect::<Vec<_>>()
                 .join(" · ");
-            let top = if badges.is_empty() {
-                format!(" {bar} ◈ {name}")
-            } else {
-                format!(" {bar} ◈ {name}  ·  {badges}")
-            };
+            let top = format!(" {bar} {gutter} {} {name}", row.spinner);
+            let top = if badges.is_empty() { top } else { format!("{top}  ·  {badges}") };
             let bot = format!(" {bar}   Active Workspace · {pane_count} Panes");
             (top, bot)
         }
-        DrawerRowKind::LayoutGroup(mode) => {
-            let label = match mode {
-                WorkspaceLayoutMode::Tiled => "Tiled Split Layout",
-                WorkspaceLayoutMode::Stacked => "Stacked Z-Order Deck",
-                WorkspaceLayoutMode::Tabbed => "Tabbed Layout",
-            };
-            (
-                format!(" {bar} ▾ {label}"),
-                format!(" {bar}   {} Workspace Topology", row.connector),
-            )
-        }
+        DrawerRowKind::LayoutGroup(_) => (
+            format!(" {bar} {gutter} {tree}{} {}", row.spinner, row.title),
+            format!(" {bar}   {cont}"),
+        ),
         DrawerRowKind::Pane(pid) => {
-            let dot = if row.is_focused_pane { "●" } else { "○" };
             let act = if row.activity.is_empty() { String::new() } else { format!("{} · ", row.activity) };
             let top = format!(
-                " {bar} {dot} #{pid} · {act}{}  {}",
-                row.title, row.cmd_badge
+                " {bar} {gutter} {tree}#{pid} {act}{}  {}",
+                crate::wm::drawer::without_id_suffix(&row.title, *pid), row.cmd_badge
             );
             let mut tags = Vec::new();
             for b in row.mode_badges.iter().chain(row.transport_badges.iter()) {
@@ -210,21 +203,17 @@ fn format_liquid_drawer_card(row: &DrawerRow, is_sel: bool, pane_count: usize) -
             } else {
                 tags.join(" · ")
             };
-            let bot = format!(" {bar}   {} {}  ·  {tag_str}", row.spinner, row.sparkline);
+            let bot = format!(" {bar}   {cont}   {} {}  ·  {tag_str}", row.spinner, row.sparkline);
             (top, bot)
         }
         DrawerRowKind::QuickTerminal => {
-            let dot = if row.is_focused_pane { "●" } else { "○" };
-            let top = format!(" {bar} {dot} Quick Terminal  {}", row.cmd_badge);
-            let bot = format!(" {bar}   {} {}  ·  Drop-Down", row.spinner, row.sparkline);
+            let top = format!(" {bar} {gutter} {tree}Quick Terminal  {}", row.cmd_badge);
+            let bot = format!(" {bar}   {cont}   {} {}  ·  Drop-Down", row.spinner, row.sparkline);
             (top, bot)
         }
         DrawerRowKind::FleetNode(_) => {
-            let top = format!(
-                " {bar} ◈ {}  {}",
-                row.title, row.cmd_badge
-            );
-            let bot = format!(" {bar}   {}", row.transport_badges.join(" · "));
+            let top = format!(" {bar}   {tree}{}  {}", row.title, row.cmd_badge);
+            let bot = format!(" {bar}   {cont}   {}", row.transport_badges.join(" · "));
             (top, bot)
         }
     }
@@ -606,23 +595,21 @@ pub fn render_workspace_drawer(
             } else {
                 ""
             };
+            let gutter = row.gutter;
             match &row.kind {
-                DrawerRowKind::SessionHeader(s) => ribbon.push_str(&format!("{marker}◈ {s}")),
+                DrawerRowKind::SessionHeader(s) => ribbon.push_str(&format!("{marker}{gutter}{} {s}", row.spinner)),
                 DrawerRowKind::LayoutGroup(_) => {
-                    ribbon.push_str(&format!("{marker}{} {}", row.connector, row.title));
+                    ribbon.push_str(&format!("{marker}{} {}", row.spinner, row.title));
                 }
-                DrawerRowKind::Pane(_) | DrawerRowKind::QuickTerminal => {
-                    ribbon.push_str(&format!(
-                        "{marker}{} {} {} {} {}",
-                        row.connector,
-                        row.focus_rank_badge,
-                        row.spinner,
-                        row.sparkline,
-                        row.cmd_badge
-                    ));
+                DrawerRowKind::Pane(id) => {
+                    let title = crate::wm::drawer::without_id_suffix(&row.title, *id);
+                    ribbon.push_str(&format!("{marker}{gutter}{} {title}", row.focus_rank_badge));
+                }
+                DrawerRowKind::QuickTerminal => {
+                    ribbon.push_str(&format!("{marker}{gutter}{} {}", row.focus_rank_badge, row.title));
                 }
                 DrawerRowKind::FleetNode(n) => {
-                    ribbon.push_str(&format!("{marker}{} @{n} {}", row.connector, row.cmd_badge));
+                    ribbon.push_str(&format!("{marker}@{n} {}", row.cmd_badge));
                 }
             }
         }

@@ -1,7 +1,8 @@
 //! Tab bar of the tabbed workspace layout (`WorkspaceLayoutMode::Tabbed`, `wm/tabbed.rs`).
 //!
-//! Read-only view over `WindowManager`: one tab per window in the session's window order, the
-//! focused window highlighted, `!` on a tab whose window needs attention (bell, unread mail,
+//! The bar starts with where you are (`◈ session › ▣ tabs │`, see [`location_crumb`]) when wide
+//! enough. Read-only view over `WindowManager`: one tab per pane in the session's order, the
+//! focused one bracketed and highlighted, `!` on a tab whose window needs attention (bell, unread mail,
 //! exited shell, ... - `pane_needs_attention`) and `*` on one running a foreground command. When
 //! the tabs do not fit, the strip scrolls so the active tab stays visible and `<` / `>` mark the
 //! hidden side (clicking them steps one tab). Layout and hit-testing share [`layout_tabs`] so
@@ -10,11 +11,13 @@
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
+use ratatui::text::Span;
 
 use crate::pane::PaneId;
 use crate::ui::design::{ColorRole, DesignTokens};
+use crate::ui::glyphs::GlyphPack;
 use crate::ui::theme::ThemePalette;
-use crate::wm::WindowManager;
+use crate::wm::{WindowManager, WorkspaceLayoutMode};
 
 /// Longest title shown on one tab before it is cut with `…`.
 pub const MAX_TAB_TITLE: usize = 24;
@@ -48,6 +51,37 @@ pub enum TabHit {
     Next,
 }
 
+/// Where you are, by level: `◈ session › ▣ tabs`, plus `› #id` with `with_pane`. Shared by the tab
+/// bar, the pill bar and the menubar so all three read alike.
+pub fn location_crumb(wm: &WindowManager, with_pane: bool) -> String {
+    let g = wm.config().glyph_set();
+    let session = crate::vt::sanitize_display(&wm.config().history_session, MAX_TAB_TITLE);
+    let mode = match wm.layout_mode() {
+        WorkspaceLayoutMode::Tiled => "tiled",
+        WorkspaceLayoutMode::Stacked => "stacked",
+        WorkspaceLayoutMode::Tabbed => "tabs",
+    };
+    let sep = g.current_mark;
+    let mut s = format!("{} {session} {sep} {} {mode}", g.session_icon, g.window_icon);
+    if with_pane {
+        s.push_str(&format!(" {sep} #{}", wm.active_pane_id()));
+    }
+    s
+}
+
+/// Splits a one-row bar into the crumb in front and the room left for entries. The crumb is dropped
+/// (empty) when less than `MIN_ENTRY_COLS` columns would remain.
+pub fn split_crumb(wm: &WindowManager, bar: Rect) -> (String, Rect) {
+    const MIN_ENTRY_COLS: u16 = 30;
+    let divider = if wm.config().glyphs == GlyphPack::Ascii { "|" } else { "│" };
+    let crumb = format!(" {} {divider} ", location_crumb(wm, false));
+    let w = Span::raw(crumb.as_str()).width() as u16;
+    if bar.width < w.saturating_add(MIN_ENTRY_COLS) {
+        return (String::new(), bar);
+    }
+    (crumb, Rect { x: bar.x + w, width: bar.width - w, ..bar })
+}
+
 fn cut(s: &str, max: usize) -> String {
     if s.chars().count() <= max {
         return s.to_string();
@@ -74,7 +108,9 @@ fn tab_labels(wm: &WindowManager, max_w: usize) -> Vec<(PaneId, String, bool, bo
             } else {
                 ' '
             };
-            let label = format!("{mark}{}:{} ", i + 1, cut(&title, MAX_TAB_TITLE));
+            // Brackets mark the current tab without relying on colour.
+            let (open, close) = if id == active { ("[", "]") } else { (" ", " ") };
+            let label = format!("{open}{mark}{}:{}{close}", i + 1, cut(&title, MAX_TAB_TITLE));
             (id, cut(&label, max_w.max(1)), id == active, attention)
         })
         .collect()
@@ -82,6 +118,7 @@ fn tab_labels(wm: &WindowManager, max_w: usize) -> Vec<(PaneId, String, bool, bo
 
 /// Positions the tabs inside `bar`, scrolling so the active tab is always shown.
 pub fn layout_tabs(wm: &WindowManager, bar: Rect) -> TabStrip {
+    let bar = split_crumb(wm, bar).1;
     let width = usize::from(bar.width);
     let all = tab_labels(wm, width);
     if width == 0 || all.is_empty() {
@@ -150,6 +187,10 @@ pub fn render_tab_bar(wm: &WindowManager, bar: Rect, palette: &ThemePalette, buf
         if let Some(c) = buf.cell_mut((x, bar.y)) {
             c.set_symbol(" ").set_style(base);
         }
+    }
+    let (crumb, _) = split_crumb(wm, bar);
+    if !crumb.is_empty() {
+        buf.set_stringn(bar.x, bar.y, &crumb, usize::from(bar.width), base.fg(t.get(ColorRole::TextPrimary)));
     }
     let strip = layout_tabs(wm, bar);
     for tab in &strip.tabs {

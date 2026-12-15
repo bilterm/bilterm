@@ -44,13 +44,16 @@ fn nav_state(wm: &WindowManager, id: PaneId) -> NavState {
 /// Positions pills inside `bar`. Pills that do not fit collapse into a trailing `+n` pill (`pane: None`).
 pub fn layout_pills(wm: &WindowManager, bar: Rect) -> Vec<Pill> {
     let mut out = Vec::new();
+    let bar = crate::ui::tab_bar::split_crumb(wm, bar).1;
     let mut x = bar.x.saturating_add(1);
     let end = bar.x.saturating_add(bar.width);
     let ids: Vec<PaneId> = wm.window_panes().map(|(id, _)| *id).collect();
     for (n, id) in ids.iter().enumerate() {
-        let title = wm.pane(*id).map(|p| p.title().to_string()).unwrap_or_default();
+        let title = wm.pane(*id).map(|p| crate::wm::drawer::without_id_suffix(p.title(), *id)).unwrap_or_default();
         let short: String = title.chars().take(18).collect();
-        let label = format!(" {} {} ", id, short.trim());
+        // Brackets mark the current pane without relying on colour.
+        let (open, close) = if wm.active_pane_id() == *id { ("[", "]") } else { (" ", " ") };
+        let label = format!("{open}#{id} {}{close}", short.trim());
         let w = label.chars().count() as u16;
         let remaining = ids.len() - n;
         // Reserve room for a "+n" pill unless this is the last one.
@@ -85,6 +88,10 @@ pub fn render_navigator(wm: &WindowManager, bar: Rect, palette: &ThemePalette, b
         if let Some(c) = buf.cell_mut((x, bar.y)) {
             c.set_symbol(" ").set_style(base);
         }
+    }
+    let (crumb, _) = crate::ui::tab_bar::split_crumb(wm, bar);
+    if !crumb.is_empty() {
+        buf.set_stringn(bar.x, bar.y, &crumb, usize::from(bar.width), base.fg(t.get(ColorRole::TextPrimary)));
     }
     for pill in layout_pills(wm, bar) {
         let style = match pill.state {
