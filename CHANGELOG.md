@@ -11,6 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Session, window and pane are told apart everywhere: the drawer is an indented tree (`◈` session, `▣` window, `#id` pane; ASCII `S`/`W`), the Navigator drawer gained a window row, the tab bar, pill bar and menubar show `◈ session › ▣ layout`, and the current tab or pill is bracketed.
 - Classic drawer rows are shorter: the Z-rank, spinner, sparkline and idle `✓ 0` are no longer shown on one-line rows.
 
+### Fixed
+- Quitting the in-process UI or GUI no longer ends `:ssh` panes, or the other terminals in their session: they move to the keeper like local shells.
+- A host with an `:ssh` pane can be live-restarted or upgraded (`daemon restart --live`), which was refused before.
+- The in-process GUI turns SIGHUP, SIGTERM and SIGINT into a quit, so its terminals are kept instead of hung up.
+
+## [3.9.1] - 2026-12-15
+
+### Fixed
+- Windows: 3.9.0 did not compile for Windows (host links used a relay that lived in a Unix-only module), so it shipped without Windows archives. 3.9.1 has them.
+
 ## [3.9.0] - 2026-12-14
 
 ### Added

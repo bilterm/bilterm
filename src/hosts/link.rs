@@ -9,7 +9,7 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::mpsc;
 
 use crate::api::json::JsonValue;
-use crate::thin::connect::spawn_relay;
+use crate::thin::relay::spawn_relay;
 use crate::thin::transport::{expand_template, proxy_argv, validate_bilterm_path, validate_dest, RemoteOpts};
 
 /// Largest reply line accepted from a remote host.
@@ -238,7 +238,7 @@ async fn run(
 }
 
 /// Prefer what ssh itself said (`Permission denied`, `Could not resolve hostname`, ...).
-async fn failed_with_stderr(tail: &crate::thin::connect::StderrTail, e: String) -> End {
+async fn failed_with_stderr(tail: &crate::thin::relay::StderrTail, e: String) -> End {
     tokio::time::sleep(Duration::from_millis(150)).await;
     End::Failed(tail.text().map_or_else(|| e.clone(), |t| format!("{e}: {t}")))
 }

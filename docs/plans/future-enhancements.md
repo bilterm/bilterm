@@ -2,6 +2,25 @@
 
 Ideas that are not scheduled for a release yet. Add new items at the top; move an item into a milestone plan when it is picked up.
 
+## 3D session and window explorer (browser canvas)
+
+**Status:** requested by the owner. Not designed. Candidate future milestone; if picked up, give it a phase prefix (for example `3X`) and a `milestone-3d-explorer.md` plan, and list it in `milestones-index.md`.
+
+**Goal.** An interactive 3D map of every session and its windows, drawn in a browser-canvas window, where clicking a session or a window brings it to focus. The tree stays the terminal-native view (drawer, window bar); this is the spatial overview.
+
+**Scope asked for.**
+- Runs in the existing browser canvas feature (`src/pane/browser_canvas/`, see `milestone-browser-window.md`), not an external browser.
+- Implemented in TypeScript/JavaScript, rendered in 3D (WebGL, for example three.js), with current UI design best practices.
+- Click a session or a window node: that session or window takes focus in bilterm.
+
+**Likely shape (to confirm in the plan).**
+- Data: read-only `session.map`, `window.list` and `workspace.view_model` over the local RPC, refreshed by polling or events. Focus: `window.select` / `workspace.select`. The page gets a narrow, local-only, token-gated capability, nothing else (`docs/API.md`, `[api] allow_config_write` rules unchanged).
+- Delivery: the page and its bundled JS/CSS ship inside the binary and load from a local origin allowed by `url_policy.rs`. No CDN or remote script, no telemetry.
+- Layout: sessions as clusters, windows as nodes inside them, panes as sub-nodes on zoom; current session and window clearly marked; the same session / window / pane vocabulary and glyph names as the drawer tree.
+- Design: keyboard navigation and focus rings; an accessible list or tree alternative for screen readers; respects `prefers-reduced-motion` and light/dark; contrast that meets WCAG AA; labels that do not rely on colour alone; sensible frame-rate and node-count limits; theme taken from bilterm's active theme.
+
+**Open questions.** Thin clients and GUI textures (see the surfaces limits in `milestone-browser-window.md`: pixels are suppressed under overlays); Windows has only the synthetic browser backend until CDP launch is ported; how to test a WebGL page headlessly in the verify gate; how far one bundle may grow in the binary.
+
 ## Floating macro bar and programmable macro keys
 
 **Status:** requested by the owner. Not designed.
