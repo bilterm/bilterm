@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/bilterm/bilterm/releases/tag/v3.9.1"><img src="https://img.shields.io/badge/version-v3.9.1-blue" alt="Version v3.9.1" /></a>
+  <a href="https://github.com/bilterm/bilterm/releases/tag/v3.10.0"><img src="https://img.shields.io/badge/version-v3.10.0-blue" alt="Version v3.10.0" /></a>
   <img src="https://img.shields.io/badge/rust-1.88%2B%20(2024)-orange" alt="Rust 1.88+ Edition 2024" />
   <img src="https://img.shields.io/badge/tests-31%2F31%20suites%20passing-brightgreen" alt="Tests" />
   <img src="https://img.shields.io/badge/coverage-84%2B%25-brightgreen" alt="Coverage" />
@@ -18,10 +18,10 @@
 ```bash
 curl -fsSL https://raw.githubusercontent.com/bilterm/bilterm/main/scripts/install.sh | bash
 # A pinned tag:
-curl -fsSL https://raw.githubusercontent.com/bilterm/bilterm/main/scripts/install.sh | bash -s -- --tag v3.9.1
+curl -fsSL https://raw.githubusercontent.com/bilterm/bilterm/main/scripts/install.sh | bash -s -- --tag v3.10.0
 ```
 
-Linux and macOS (x86_64 and arm64). It downloads the prebuilt `bilterm-<target>.tar.gz` from GitHub Releases, verifies it against `SHA256SUMS`, installs to `~/.local/bin` (no sudo; add `--prefix DIR` to change it), and clears the macOS quarantine flag. Latest release: **v3.9.1**. The Windows archives of 3.9.1 are unverified on a real display.
+Linux and macOS (x86_64 and arm64). It downloads the prebuilt `bilterm-<target>.tar.gz` from GitHub Releases, verifies it against `SHA256SUMS`, installs to `~/.local/bin` (no sudo; add `--prefix DIR` to change it), and clears the macOS quarantine flag. Latest release: **v3.10.0**. The Windows archives of 3.10.0 are unverified on a real display.
 
 ## About
 
@@ -48,6 +48,8 @@ Linux and macOS (x86_64 and arm64). It downloads the prebuilt `bilterm-<target>.
 ---
 
 ## What's New in Bilterm v3.9, v3.8, v3.7 and v3.6
+
+**v3.10.0 (released 2026-12-16)** (see the [Changelog](CHANGELOG.md)): a popup prompt editor for long AI-agent prompts (`:compose`), an indented session, window and pane tree in the drawer, `:ssh` panes that survive closing the UI, and an "are you sure?" prompt before quitting. New windows now start at the shell's own prompt and the drawer is open at start-up; both can be changed in the config file.
 
 **v3.9.1 (released 2026-12-15)** fixes the Windows build; 3.9.0 has no Windows archives.
 
@@ -128,7 +130,7 @@ Linux and macOS (x86_64 and arm64). It downloads the prebuilt `bilterm-<target>.
 # One-line installer (Linux / macOS) — downloads a prebuilt binary (no Rust needed), manpage & completions.
 # It never builds from source unless you pass --from-source (needs Rust).
 curl -fsSL https://raw.githubusercontent.com/bilterm/bilterm/main/scripts/install.sh | bash
-# Pin a release or prerelease:  ... | bash -s -- --tag v3.9.1     Build instead: ... | bash -s -- --from-source
+# Pin a release or prerelease:  ... | bash -s -- --tag v3.10.0     Build instead: ... | bash -s -- --from-source
 
 # Or build & install from source (Rust 1.88+, Edition 2024)
 cargo build --release && install -m 0755 target/release/bilterm ~/.local/bin/bilterm
