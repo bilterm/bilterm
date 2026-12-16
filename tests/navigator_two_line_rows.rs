@@ -105,7 +105,7 @@ fn two_line_rows_stack_pane_text_over_detail() {
     let b = line_of(&ls, "#2 p2");
     assert_eq!(b, a + 2, "each pane row takes two lines");
     assert!(!ls[a + 1].contains("#2"), "line 2 is the detail line");
-    let detail = wm.drawer_rows()[1].navigator.as_ref().unwrap().detail.clone().expect("detail");
+    let detail = wm.drawer_rows()[2].navigator.as_ref().unwrap().detail.clone().expect("detail");
     // The drawer clips the detail to its width, and `user@host` is as long as the machine makes it
     // (CI runners have long host names): the row must start the detail text, not fit all of it.
     let shown: String = detail.chars().take(8).collect();
@@ -126,7 +126,7 @@ fn workspace_and_session_rows_stay_one_line() {
     let rows = wm.drawer_rows();
     assert!(matches!(rows[0].kind, DrawerRowKind::SessionHeader(_)));
     assert!(rows[0].navigator.as_ref().unwrap().detail.is_none());
-    assert!(rows[1].navigator.as_ref().unwrap().detail.is_some(), "pane rows carry a detail line");
+    assert!(rows[2].navigator.as_ref().unwrap().detail.is_some(), "pane rows carry a detail line");
 }
 
 #[test]
@@ -135,15 +135,16 @@ fn hit_testing_covers_both_lines_of_each_row() {
     let ls = lines(&render(&wm, area));
     let first = line_of(&ls, "#1 p1") as u16;
     let col = wm.drawer_rect(area).unwrap().x + 3;
-    // rows: 0 = workspace, 1..=3 = panes at lines first, first+2, first+4.
-    assert_eq!(navigator_row_at(&wm, area, col, first - 1), Some(0));
+    // rows: 0 = workspace, 1 = window, 2..=4 = panes at lines first, first+2, first+4.
+    assert_eq!(navigator_row_at(&wm, area, col, first - 2), Some(0));
+    assert_eq!(navigator_row_at(&wm, area, col, first - 1), Some(1));
     for (i, base) in [first, first + 2, first + 4].into_iter().enumerate() {
-        assert_eq!(navigator_row_at(&wm, area, col, base), Some(i + 1), "line 1 of pane {}", i + 1);
-        assert_eq!(navigator_row_at(&wm, area, col, base + 1), Some(i + 1), "line 2 of pane {}", i + 1);
+        assert_eq!(navigator_row_at(&wm, area, col, base), Some(i + 2), "line 1 of pane {}", i + 1);
+        assert_eq!(navigator_row_at(&wm, area, col, base + 1), Some(i + 2), "line 2 of pane {}", i + 1);
     }
     run_colon(&mut wm, ":drawer rows 1");
     for (i, base) in [first, first + 1, first + 2].into_iter().enumerate() {
-        assert_eq!(navigator_row_at(&wm, area, col, base), Some(i + 1));
+        assert_eq!(navigator_row_at(&wm, area, col, base), Some(i + 2));
     }
     assert_eq!(navigator_row_at(&wm, area, col, first + 3), None, "no stale second lines");
 }
@@ -151,7 +152,7 @@ fn hit_testing_covers_both_lines_of_each_row() {
 #[test]
 fn selection_highlight_covers_both_lines() {
     let (mut wm, area) = fixture(2, 100, 30);
-    run_colon(&mut wm, ":drawer row 3"); // pane 2
+    run_colon(&mut wm, ":drawer row 4"); // pane 2
     let buf = render(&wm, area);
     let y = line_of(&lines(&buf), "#2 p2") as u16;
     let x = wm.drawer_rect(area).unwrap().x + 4;
@@ -175,7 +176,7 @@ fn dot_comms_and_fold_cells_sit_on_line_one() {
     assert!(navigator_comms_cells(&wm, area).iter().all(|c| (c.y - a).is_multiple_of(2)));
     let fold = navigator_fold_marker_cells(&wm, area);
     assert_eq!(fold.len(), 1);
-    assert_eq!(fold[0].y, a - 1, "workspace row stays above the first pane row");
+    assert_eq!(fold[0].y, a - 2, "workspace and window rows stay above the first pane row");
 }
 
 #[test]
@@ -191,7 +192,7 @@ fn scrolling_keeps_selected_two_line_row_visible() {
     let y = (dr.y..dr.y + dr.height)
         .find(|&y| navigator_row_at(&wm, area, col, y) == Some(sel))
         .unwrap_or_else(|| panic!("selected row {sel} not visible:\n{}", ls.join("\n")));
-    let title = format!("#{sel} p{sel}");
+    let title = format!("#{0} p{0}", sel - 1); // row 0 workspace, row 1 window
     assert!(ls[usize::from(y)].contains(&title), "line {y} should hold {title}:\n{}", ls.join("\n"));
     assert_eq!(navigator_row_at(&wm, area, col, y + 1), Some(sel), "its detail line is visible too");
 }

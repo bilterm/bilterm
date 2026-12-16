@@ -49,9 +49,15 @@ fn assert_bulk_picker(wm: &WindowManager) {
 }
 
 fn select_row(wm: &mut WindowManager, want: impl Fn(&DrawerRowKind) -> bool) {
-    let i = wm.drawer_rows().iter().position(|r| want(&r.kind)).expect("row");
     wm.set_drawer_style(Some(DrawerStyle::Navigator));
     wm.focus_drawer();
+    // Pane ids repeat across sessions: take the row of the active one.
+    let active = wm.config().history_session.clone();
+    let i = wm
+        .drawer_rows()
+        .iter()
+        .position(|r| want(&r.kind) && r.navigator.as_ref().and_then(|m| m.session_name.as_ref()).is_none_or(|s| *s == active))
+        .expect("row");
     wm.drawer_mut().selected_index = i;
 }
 

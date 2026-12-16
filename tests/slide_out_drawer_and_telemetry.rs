@@ -193,15 +193,13 @@ fn drawer_telemetry_renders_hierarchy_spinners_sparklines_osc133_and_all_status_
 
     // Hierarchy connectors & focus/z-order rank
     assert!(joined.contains("├─"), "missing tree branch connector: {joined}");
-    assert!(joined.contains("╰─"), "missing tree leaf connector: {joined}");
-    assert!(joined.contains("► [3] Z:1/3"), "missing focused Z-rank badge: {joined}");
+    assert!(joined.contains("└─"), "missing tree leaf connector: {joined}");
+    assert!(joined.contains("›    └─ #3"), "missing focused pane mark: {joined}");
 
-    // Braille spinner & throughput sparkline
-    assert!(
-        BRAILLE_SPINNER_FRAMES.iter().any(|&c| joined.contains(c)),
-        "missing braille spinner: {joined}"
-    );
-    assert!(joined.contains('▁'), "missing throughput sparkline: {joined}");
+    // Braille spinner & throughput sparkline: kept on the row (shown on the second line of two-line
+    // rows), left off the one-line form.
+    assert!(rows.iter().any(|r| BRAILLE_SPINNER_FRAMES.contains(&r.spinner)), "missing braille spinner");
+    assert!(rows.iter().any(|r| r.sparkline.contains('▁')), "missing throughput sparkline");
 
     // OSC 133 command state badges
     assert!(joined.contains("⚙ RUN"), "missing running command badge: {joined}");

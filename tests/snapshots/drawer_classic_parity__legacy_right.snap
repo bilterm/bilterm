@@ -4,10 +4,10 @@ expression: text
 ---
 ┌⠿ #1 ─ alpha (Z:1/… ─[_][□][X]─┐╔⠿ #2 ═ ● ACTIVE ═════[_][□][X]═╗╔ SESSIONS [D:Right] [M[_][□][X]:╗
 │A┌╣ BILTERM 3270 // CMD [TOP]┐ │║B╔╣ BILTERM 3270 // CMD [TOP]╗ ║║[D:Right] [M:Push] [P:OnDemand] ║
-│ │==>                        │ │║ ║==>                        ║ ║║◈ SESSION [default]             ║
-│ └───────────────────────────┘ │║ ╚═══════════════════════════╝ ║║╰─ WINDOW: TILED SPLITS         ║
-│                               │║                               ║║├─   [1] Z:2/2 ⠙ ▁▁▁▂▃▂ ✓ 0 alph║
-│                               │║                               ║║╰─ ► [2] Z:1/2 ⠏ ▁▁▁▂▃▂ ✓ 0 beta║
+│ │==>                        │ │║ ║==>                        ║ ║║› ◈ default                     ║
+│ └───────────────────────────┘ │║ ╚═══════════════════════════╝ ║║› └─ ▣ window: tiled            ║
+│                               │║                               ║║     ├─ #1 alpha                ║
+│                               │║                               ║║›    └─ #2 beta                 ║
 │                               │║                               ║║                                ║
 │                               │║                               ║║                                ║
 │                               │║                               ║║                                ║
@@ -32,4 +32,4 @@ expression: text
 │                               │║                               ║║                                ║
 │3270-OIA│ ● READY │ INPUT: CMD │║3270-OIA│ ● READY │ INPUT: CMD ║║[+Win][+Sess] JK:Move <>:Par F7 ║
 └───────────────────────────────◢╚═══════════════════════════════◢╚════════════════════════════════◢
-style-digest: 0377efa90b10ecf4
+style-digest: c681b743e7967e28
