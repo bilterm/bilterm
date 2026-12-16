@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `scripts/install.sh` downloads the musl archive on ARM64 Linux (it asked for a `gnu` archive that is not released, so the install failed).
+- `scripts/install.sh --uninstall` removes every installed icon size and the SVG, not only the 256px icon.
+
 ## [3.10.0] - 2026-12-16
 
 ### Added
