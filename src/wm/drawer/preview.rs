@@ -125,6 +125,14 @@ impl WindowManager {
                 None
             }
             DrawerRowKind::QuickTerminal => Some(DrawerPreviewTarget::QuickTerminal),
+            DrawerRowKind::LayoutGroup(_)
+                if row.navigator.as_ref().and_then(|m| m.session_name.as_deref()).is_some_and(|s| s != self.config.history_session) =>
+            {
+                let name = row.navigator.as_ref()?.session_name.clone()?;
+                let bg = self.window_manage.background_sessions.get(&name)?;
+                let pane_id = bg.z_stack.top().or_else(|| bg.panes.keys().min().copied())?;
+                Some(DrawerPreviewTarget::BackgroundPane { session: name, pane_id })
+            }
             DrawerRowKind::LayoutGroup(_) => self
                 .z_stack
                 .top()

@@ -117,8 +117,9 @@ fn style_set_via_colon_set_switches_rows() {
         let rows = wm.drawer_rows();
         assert!(matches!(rows[0].kind, DrawerRowKind::SessionHeader(_)));
         assert!(rows[0].navigator.is_some());
-        assert_eq!(rows[1].kind, DrawerRowKind::Pane(1));
-        assert_eq!(rows[2].kind, DrawerRowKind::Pane(2));
+        assert!(matches!(rows[1].kind, DrawerRowKind::LayoutGroup(_)));
+        assert_eq!(rows[2].kind, DrawerRowKind::Pane(1));
+        assert_eq!(rows[3].kind, DrawerRowKind::Pane(2));
     });
 }
 
@@ -185,8 +186,9 @@ fn tree_nested_sessions_indent_by_depth() {
                 (session("main"), 0),
                 (session("build"), 1),
                 (session("default"), 2),
-                (DrawerRowKind::Pane(1), 3),
-                (DrawerRowKind::Pane(2), 3),
+                (DrawerRowKind::LayoutGroup(bilterm::wm::WorkspaceLayoutMode::Tiled), 3),
+                (DrawerRowKind::Pane(1), 4),
+                (DrawerRowKind::Pane(2), 4),
             ]
         );
         let rows = wm.drawer_rows();
@@ -203,7 +205,12 @@ fn tree_root_without_children_lists_panes_at_depth_1() {
         let (wm, _a) = navigator_wm(100, 30);
         assert_eq!(
             kinds_depths(&wm),
-            vec![(session("default"), 0), (DrawerRowKind::Pane(1), 1), (DrawerRowKind::Pane(2), 1)]
+            vec![
+                (session("default"), 0),
+                (DrawerRowKind::LayoutGroup(bilterm::wm::WorkspaceLayoutMode::Tiled), 1),
+                (DrawerRowKind::Pane(1), 2),
+                (DrawerRowKind::Pane(2), 2)
+            ]
         );
     });
 }
@@ -445,11 +452,11 @@ fn dots_workspace_counts_summary() {
         assert!(ws.contains("▲1 ✗1 ⠋1"), "counts summary missing: {ws:?}");
         assert!(ws.trim_end().ends_with("⠋1"), "counts are right aligned: {ws:?}");
         // Narrow drawer: only the segments that fit the space left after the name remain.
-        run_colon(&mut wm, ":drawer size 18");
+        run_colon(&mut wm, ":drawer size 20");
         let inner = drawer_interior(&wm, area);
         let ws = line_of(&inner, "default");
         assert!(ws.contains("▲1 ✗1") && !ws.contains("⠋1"), "truncated summary wrong: {ws:?}");
-        assert!(unicode_width::UnicodeWidthStr::width(ws) <= 16, "{ws:?}");
+        assert!(unicode_width::UnicodeWidthStr::width(ws) <= 18, "{ws:?}");
     });
 }
 
@@ -610,10 +617,10 @@ fn keys_tracer_fold_by_key_and_command() {
         run_colon(&mut wm, ":drawer fold");
         assert_eq!(pane_row_count(&wm), 2, ":drawer fold unfolds again");
 
-        wm.drawer_mut().selected_index = 2; // pane #2
+        wm.drawer_mut().selected_index = 3; // pane #2
         run_colon(&mut wm, ":drawer enter");
         assert_eq!(wm.active_pane_id(), 2);
-        wm.drawer_mut().selected_index = 1;
+        wm.drawer_mut().selected_index = 2;
         run_colon(&mut wm, ":drawer enter");
         assert_eq!(wm.active_pane_id(), 1);
     });
@@ -629,7 +636,7 @@ use bilterm::wm::drawer::DrawerNavOp;
 fn focused_navigator(n: u32) -> (WindowManager, Rect) {
     let (mut wm, area) = n_pane_navigator(n, 100, 30);
     open_drawer(&mut wm);
-    wm.drawer_mut().selected_index = 1;
+    wm.drawer_mut().selected_index = 2; // session, window, then pane 1
     (wm, area)
 }
 
@@ -658,13 +665,13 @@ fn keys_jk_and_arrows_move_selection() {
 fn keys_enter_and_space_focus_selected_pane() {
     with_temp_xdg(|| {
         let (mut wm, _a) = focused_navigator(3);
-        wm.drawer_mut().selected_index = 3;
+        wm.drawer_mut().selected_index = 4;
         press(&mut wm, KeyCode::Enter);
         assert_eq!(wm.active_pane_id(), 3);
         // Enter hands the keyboard to the pane (FOCUS-01); the drawer stays open.
         assert!(!wm.drawer().focused && wm.drawer().open);
         run_colon(&mut wm, ":drawer focus");
-        wm.drawer_mut().selected_index = 2;
+        wm.drawer_mut().selected_index = 3;
         press(&mut wm, KeyCode::Enter);
         assert_eq!(wm.active_pane_id(), 2);
     });
@@ -789,13 +796,13 @@ fn keys_pageup_pagedown_scroll_and_braces_resize() {
         press(&mut wm, KeyCode::PageDown);
         assert_eq!(wm.drawer().selected_index, 5);
         press(&mut wm, KeyCode::PageDown);
-        assert_eq!(wm.drawer().selected_index, 8, "clamped to the last row");
+        assert_eq!(wm.drawer().selected_index, 9, "clamped to the last row");
         press(&mut wm, KeyCode::PageUp);
-        assert_eq!(wm.drawer().selected_index, 3);
+        assert_eq!(wm.drawer().selected_index, 4);
         run_colon(&mut wm, ":drawer scroll -2");
-        assert_eq!(wm.drawer().selected_index, 1);
+        assert_eq!(wm.drawer().selected_index, 2);
         run_colon(&mut wm, ":drawer scroll 5");
-        assert_eq!(wm.drawer().selected_index, 6);
+        assert_eq!(wm.drawer().selected_index, 7);
 
         let classic_width = wm.drawer_config().width_cols;
         ch(&mut wm, '}');
@@ -1396,7 +1403,7 @@ fn open_navigator(cols: u16, rows: u16) -> (WindowManager, Rect) {
     let (mut wm, area) = navigator_wm(cols, rows);
     wm.toggle_drawer();
     wm.focus_and_raise(1);
-    wm.drawer_mut().selected_index = 1;
+    wm.drawer_mut().selected_index = 2; // session, window, then pane 1
     (wm, area)
 }
 
@@ -2104,7 +2111,7 @@ fn comms_tracer_pair_glyph_click_opens_edge() {
         assert!(l1.ends_with("⇄you"), "pane #1 row must end with the pairing glyph: {l1:?}");
         assert!(comms_line(&wm, area, 2).ends_with("⇄you"));
 
-        let cell = navigator_comms_cells(&wm, area).into_iter().find(|c| c.row_index == 1).expect("comms cell for #1");
+        let cell = navigator_comms_cells(&wm, area).into_iter().find(|c| c.row_index == 2).expect("comms cell for #1");
         assert_eq!(cell.width, 4);
         click_at(&mut wm, area, cell.x, cell.y);
         assert!(wm.agents_window().active, "clicking the glyph opens the zoom window");
@@ -2129,7 +2136,7 @@ fn comms_fanout_shows_count() {
         // Pane 3 talks to exactly one partner (#1): a pair labelled `#1`.
         assert!(comms_line(&wm, area, 3).ends_with("⇄#1"));
         // Fan-out click: pane selected on the graph, conversation filtered to that pane.
-        let cell = navigator_comms_cells(&wm, area).into_iter().find(|c| c.row_index == 1).unwrap();
+        let cell = navigator_comms_cells(&wm, area).into_iter().find(|c| c.row_index == 2).unwrap();
         click_at(&mut wm, area, cell.x, cell.y);
         assert_eq!(wm.agents_window().snoop.filter_agent, Some(NodeKey::pane(1)));
         assert_eq!(wm.agents_window().selection.node, Some(NodeKey::pane(1)));
@@ -2150,8 +2157,8 @@ fn comms_right_then_enter_opens_window() {
     with_temp_xdg(|| {
         let (mut wm, area) = focused_with_comms(3);
         press(&mut wm, KeyCode::Right);
-        assert_eq!(wm.drawer().navigator.comms_focus, Some(1));
-        let cell = navigator_comms_cells(&wm, area).into_iter().find(|c| c.row_index == 1).unwrap();
+        assert_eq!(wm.drawer().navigator.comms_focus, Some(2));
+        let cell = navigator_comms_cells(&wm, area).into_iter().find(|c| c.row_index == 2).unwrap();
         let buf = render(&wm, area);
         assert!(buf[(cell.x, cell.y)].modifier.contains(Modifier::UNDERLINED), "focused glyph is highlighted");
 
@@ -2163,7 +2170,7 @@ fn comms_right_then_enter_opens_window() {
         assert_eq!(wm.active_pane_id(), 2);
 
         wm.drawer_mut().focused = true;
-        wm.drawer_mut().selected_index = 1;
+        wm.drawer_mut().selected_index = 2;
         press(&mut wm, KeyCode::Right);
         press(&mut wm, KeyCode::Left);
         assert_eq!(wm.drawer().navigator.comms_focus, None, "Left releases the glyph");
@@ -2225,7 +2232,7 @@ fn comms_colon_comms_focus_matches_keys() {
         (seen.iter().map(|p| p.0).collect::<Vec<_>>(), seen.iter().map(|p| p.1).collect::<Vec<_>>())
     });
     assert_eq!(by_key, by_colon);
-    assert_eq!(by_key[0].0, Some(1));
+    assert_eq!(by_key[0].0, Some(2));
     assert_eq!(by_key[1].0, None);
 }
 
@@ -2299,7 +2306,7 @@ fn comms_narrow_width_keeps_glyph() {
         assert!(line.contains("#1 "), "the pane prefix survives: {line:?}");
 
         // Narrower still: the partner label is cut before the glyph is dropped.
-        run_colon(&mut wm, ":drawer size 16");
+        run_colon(&mut wm, ":drawer size 18");
         let tight = comms_line(&wm, area, 1);
         assert!(tight.contains('⇄'), "glyph is never dropped: {tight:?}");
         assert!(tight.contains("#1"), "{tight:?}");

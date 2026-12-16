@@ -379,9 +379,10 @@ fn modern_and_legacy_bottom_fkey_bar_clicks_and_top_pill_bar_clicks_route_correc
     wm.toggle_drawer();
     assert!(wm.drawer().focused);
 
+    let bar = wm.shell_layout(area).top_bar.expect("pill bar");
     let click_pill = MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
-        column: 4,
+        column: bilterm::ui::navigator::layout_pills(&wm, bar)[0].x0 + 1,
         row: 0,
         modifiers: KeyModifiers::NONE,
     };

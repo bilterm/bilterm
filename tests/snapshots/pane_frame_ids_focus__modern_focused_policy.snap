@@ -2,7 +2,7 @@
 source: tests/pane_frame_ids_focus.rs
 expression: buffer_to_snapshot_string(&buf)
 ---
-  1 alpha [#1]   2 beta [#2]
+ ◈ default › ▣ tiled │   #1 alpha  [#2 beta]
 ╭⠿ ● ● ● ─ #1 shell-1 ─────── ─  □  × ─╮┏⠿ #2 ━ ● ACTIVE ━ beta ━━━━━ ─  ⊞ ⤢×✕━┓
 │ ╭ ❯ Command · TOP ─────────────────╮ │┃ ╭ ❯ Command · TOP ─────────────────╮ ┃
 │ │  ❯                               │ │┃ │  ❯                               │ ┃

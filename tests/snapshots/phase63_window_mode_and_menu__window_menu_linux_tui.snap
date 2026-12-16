@@ -2,7 +2,7 @@
 source: tests/phase63_window_mode_and_menu.rs
 expression: "menu_overlay(linux_tui(), \"Window\")"
 ---
- ≡ System  Window  Prompt  View  Theme  Tmux  Help  Daemon  Web
+ ≡ System  Window  Prompt  View  Theme  Tmux  Help  Daemon  Web            ◈ default › ▣ tiled › #3
 ┌⠿ #1 ─ PA╔ Window ════════════════════[_][□][X]═╗┌⠿ #2 ─ PAN… ─[_][□][X]─┐╔⠿ #3 ═ ● ════[_][□][X]═╗
 │ ┌╣ BILTE║► Split Horizontal            Ctrl+X h║│ ┌╣ BILTERM 3270 // C┐ │║ ╔╣ BILTERM 3270 // C╗ ║
 │ │==>    ║  Split Vertical              Ctrl+X V║│ │==>                │ │║ ║==>                ║ ║

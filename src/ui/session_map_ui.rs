@@ -166,7 +166,7 @@ pub fn render_session_map(
         let s_title = if dragging && is_target {
             format!(" Drop to move into {} ", sanitize_display(&sess.session_name, 18))
         } else {
-            format!(" {} ", sanitize_display(&sess.session_name, 18))
+            format!(" {} {} ", glyphs.session_icon, sanitize_display(&sess.session_name, 18))
         };
         let header_style = if dragging && is_target {
             container_style.add_modifier(Modifier::BOLD | Modifier::REVERSED)

@@ -205,6 +205,28 @@ fn fit_segments(segments: Vec<(AgentState, String)>, space: usize) -> Vec<(Agent
     segments.into_iter().take(keep).collect()
 }
 
+/// Display columns of one tree level (`├─ `).
+const TREE_COLS: u16 = 3;
+
+/// Tree guides in front of row `i`, derived from the row depths. `continuation` gives the guides of a
+/// row's second line.
+fn tree_prefix(rows: &[DrawerRow], i: usize, tree: &[&str; 4], continuation: bool) -> String {
+    let [branch, last, pipe, blank] = *tree;
+    let depth_of = |r: &DrawerRow| r.navigator.as_ref().map_or(0, |m| m.depth);
+    let depth = rows.get(i).map_or(0, depth_of);
+    (1..=depth)
+        .map(|level| {
+            let more = rows[i + 1..].iter().map(depth_of).take_while(|&d| d >= level).any(|d| d == level);
+            match (level == depth && !continuation, more) {
+                (true, true) => branch,
+                (true, false) => last,
+                (false, true) => pipe,
+                (false, false) => blank,
+            }
+        })
+        .collect()
+}
+
 /// Display columns reserved before a pane label for the state dot (`dot` + space).
 const DOT_COLS: usize = 2;
 
@@ -273,7 +295,7 @@ pub fn navigator_dot_cells(wm: &WindowManager, workspace_area: Rect) -> Vec<Navi
         }
         let Some(meta) = row.navigator.as_ref() else { continue };
         let Some(state) = meta.agent else { continue };
-        let x = lay.inner.x + 1 + 2 * u16::from(meta.depth);
+        let x = lay.inner.x + 1 + TREE_COLS * u16::from(meta.depth);
         if x < lay.inner.x + lay.inner.width {
             cells.push(NavigatorDotCell { x, y, state, row_index });
         }
@@ -304,7 +326,7 @@ fn comms_fit(row: &DrawerRow, g: &NavigatorGlyphs, tick: usize, width: usize) ->
         CommsIndicator::FanOut { count } => (g.fan, count.to_string()),
     };
     let avail = width.saturating_sub(1);
-    let prefix = 2 * usize::from(meta.depth) + DOT_COLS + format!("#{id} ").width();
+    let prefix = usize::from(TREE_COLS) * usize::from(meta.depth) + DOT_COLS + format!("#{id} ").width();
     let glyph_w = glyph.width();
     if avail < glyph_w {
         return None;
@@ -388,7 +410,7 @@ pub fn navigator_fold_marker_cells(wm: &WindowManager, workspace_area: Rect) -> 
         if !matches!(meta.level, NavigatorLevel::Workspace | NavigatorLevel::Session) || !meta.has_children {
             continue;
         }
-        let x = lay.inner.x + 1 + 2 * u16::from(meta.depth);
+        let x = lay.inner.x + 1 + TREE_COLS * u16::from(meta.depth);
         if x < lay.inner.x + lay.inner.width {
             cells.push(NavigatorCell { x, y, row_index });
         }
@@ -482,8 +504,9 @@ fn navigator_title(is_modern: bool) -> &'static str {
 
 /// Columns (relative to the inner left edge) where the left text of a row ends and where its right-aligned
 /// rollup or state counts begin, mirroring exactly what [`render_navigator_drawer`] draws.
-fn row_extent(wm: &WindowManager, row: &DrawerRow, g: &NavigatorGlyphs, tick: usize, width: usize) -> (usize, usize) {
-    let (left, rollup) = row_parts(wm, row, g);
+fn row_extent(wm: &WindowManager, rows: &[DrawerRow], i: usize, g: &NavigatorGlyphs, tick: usize, width: usize) -> (usize, usize) {
+    let row = &rows[i];
+    let (left, rollup) = row_parts(wm, rows, i, g);
     let avail = width.saturating_sub(1);
     let segments = row
         .navigator
@@ -524,7 +547,7 @@ fn plus_cells_in(wm: &WindowManager, lay: &NavigatorLayout) -> Vec<NavigatorCell
         if !is_session {
             continue;
         }
-        let (left_end, right_start) = row_extent(wm, row, &g, tick, width);
+        let (left_end, right_start) = row_extent(wm, &lay.rows, row_index, &g, tick, width);
         let col = left_end + 1;
         // Keep one blank column before right-aligned content (none needed when the row has none).
         let gap = usize::from(right_start < width);
@@ -712,24 +735,28 @@ fn fit_width(text: &str, max_w: usize, ellipsis: &str) -> String {
 }
 
 /// Left text (after the marker column) and optional right-aligned rollup of one navigator row.
-fn row_parts(wm: &WindowManager, row: &DrawerRow, g: &NavigatorGlyphs) -> (String, Option<String>) {
+fn row_parts(wm: &WindowManager, rows: &[DrawerRow], i: usize, g: &NavigatorGlyphs) -> (String, Option<String>) {
+    let row = &rows[i];
     let meta = row.navigator.as_ref();
-    let indent = "  ".repeat(meta.map_or(0, |m| usize::from(m.depth)));
+    let gs = wm.config().glyph_set();
+    let indent = tree_prefix(rows, i, &gs.tree, false);
     let label = match &row.kind {
         DrawerRowKind::Pane(id) => {
             let title_display = match wm.window_manage().inline_rename.as_ref() {
                 Some(ir) if ir.pane_id == *id => format!("[ {}█ ]", ir.current_input),
-                _ => row.title.clone(),
+                _ => crate::wm::drawer::without_id_suffix(&row.title, *id),
             };
             let act = if row.activity.is_empty() { String::new() } else { format!("{} ", row.activity) };
             format!("{}#{id} {act}{title_display}", " ".repeat(DOT_COLS))
         }
+        DrawerRowKind::LayoutGroup(_) => format!("{} {}", gs.window_icon, row.title),
+        DrawerRowKind::SessionHeader(_) => format!("{} {}", gs.session_icon, row.title),
         _ => row.title.clone(),
     };
     let fold = match meta {
         Some(m) if matches!(m.level, NavigatorLevel::Workspace | NavigatorLevel::Session) => {
             let glyph = if !m.has_children {
-                g.leaf
+                " "
             } else if m.collapsed {
                 g.fold_closed
             } else {
@@ -834,12 +861,14 @@ pub fn render_navigator_drawer(
             style = mark_style(style, palette, is_modern, mark);
             fill_rect(buf, Rect::new(inner.x, y, inner.width, height), style);
         }
-        let marker = if is_active_window || is_active_session {
+        let is_current_window = matches!(row.kind, DrawerRowKind::LayoutGroup(_))
+            && row.navigator.as_ref().and_then(|m| m.session_name.as_deref()) == Some(active_session);
+        let marker = if is_active_window || is_active_session || is_current_window {
             hg.current
         } else {
             " "
         };
-        let (left, rollup) = row_parts(wm, row, &hg);
+        let (left, rollup) = row_parts(wm, &rows, row_idx, &hg);
         let plus = plus_cells.iter().find(|c| c.row_index == row_idx);
         let width = usize::from(inner.width);
         let avail = width.saturating_sub(1);
@@ -917,10 +946,10 @@ pub fn render_navigator_drawer(
             && let Some(detail) = row.navigator.as_ref().and_then(|m| m.detail.as_deref())
         {
             // Second line: aligned under the `#id` label, prompt-like, never bold.
-            let depth = row.navigator.as_ref().map_or(0, |m| usize::from(m.depth));
-            let indent = 1 + 2 * depth + DOT_COLS;
+            let guides = tree_prefix(&rows, row_idx, &glyphs.tree, true);
+            let indent = 1 + guides.width() + DOT_COLS;
             let text = fit_width(detail, usize::from(inner.width).saturating_sub(indent + 1), hg.ellipsis);
-            let line = format!("{}{text}", " ".repeat(indent));
+            let line = format!(" {guides}{}{text}", " ".repeat(DOT_COLS));
             write_clipped_line(buf, inner.x, y + 1, inner.width, &line, style.remove_modifier(Modifier::BOLD));
         }
         if cfg.ui.dim_inactive_sessions

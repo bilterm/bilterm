@@ -181,8 +181,8 @@ fn render_two_line_rows_legacy() {
         .position(|l| l.contains("Alpha"))
         .expect("Alpha row must render in 1-line mode");
     assert!(
-        lines1[alpha_line_1].contains("✓ 0") && lines1[alpha_line_1].contains("▁▁▁"),
-        "1-line mode should keep title and telemetry on one row: {:?}",
+        !lines1[alpha_line_1].contains("▁▁▁"),
+        "1-line mode stays uncluttered: no inline telemetry: {:?}",
         lines1[alpha_line_1]
     );
 }

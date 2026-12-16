@@ -2,7 +2,7 @@
 source: tests/browser_window_surfaces.rs
 expression: tabbed
 ---
- 1:PANE #1   2:Synthetic - https://exa…                                                             
+ ◈ default › ▣ tabs │   1:PANE #1  [ 2:Synthetic - https://exa…]                                    
 ╔⠿ #2 ═ ● ACTIVE ═ Synthetic - https://example.com - example.com (Z:2/2) ════════════════[_][□][X]═╗
 ║[◄] [►] [↻] 🔒  https://example.com  — Synthetic - https://example.com           [FOCUS:WEB]    [✕]║
 ║▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀║

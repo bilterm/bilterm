@@ -161,6 +161,17 @@ impl WindowManager {
                     self.quick_show();
                     jumped = true;
                 }
+                DrawerRowKind::LayoutGroup(_) if row.navigator.is_some() => {
+                    // A navigator window row jumps into its session; it never changes a layout.
+                    let sess = row.navigator.as_ref().and_then(|m| m.session_name.clone());
+                    if let Some(sess) = sess.filter(|s| *s != self.config.history_session) {
+                        let _ = self.switch_to_session_preserving_panes(&sess);
+                    }
+                    if let Some(top_id) = self.z_stack.top() {
+                        self.focus_and_raise(top_id);
+                        jumped = true;
+                    }
+                }
                 DrawerRowKind::LayoutGroup(_) => {
                     self.toggle_layout_mode();
                 }

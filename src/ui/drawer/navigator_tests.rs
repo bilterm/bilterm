@@ -67,7 +67,8 @@ fn row(kind: DrawerRowKind, m: crate::wm::drawer::NavigatorRowMeta) -> DrawerRow
     DrawerRow {
         activity: String::new(),
         kind,
-        connector: "",
+        connector: String::new(),
+        gutter: "",
         focus_rank_badge: String::new(),
         spinner: ' ',
         sparkline: String::new(),

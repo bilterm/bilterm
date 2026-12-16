@@ -79,10 +79,10 @@ fn row_text(buf: &Buffer, y: u16, w: u16) -> String {
 fn obsidian_standard_shows_navigator_pills_and_legacy_does_not() {
     let (wm, area) = two_pane_wm(Some(AppearanceProfile::Obsidian), DisplayMode::Standard);
     let top = row_text(&render(&wm, area), 0, area.width);
-    assert!(top.contains(" 1 ") && top.contains(" 2 "), "{top:?}");
+    assert!(top.contains("#1 ") && top.contains("#2 "), "{top:?}");
     let (legacy, area) = two_pane_wm(None, DisplayMode::Standard);
     let ltop = row_text(&render(&legacy, area), 0, area.width);
-    assert!(!ltop.contains(" 1 ") || ltop.contains('╔') || ltop.contains('┌'), "{ltop:?}");
+    assert!(!ltop.contains("#1 ") || ltop.contains('╔') || ltop.contains('┌'), "{ltop:?}");
     // The pill row costs the workspace exactly one row.
     let rects = wm.compute_workspace_rects(Rect::new(0, 1, 80, 19));
     assert!(rects.iter().all(|(_, r)| r.y >= 1));
