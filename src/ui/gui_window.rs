@@ -281,6 +281,7 @@ pub fn run_native_gui_window(mut app: App) -> Result<()> {
         FontZoomDelta(i16),
         ResizePixels(u32, u32),
         Paint,
+        CloseRequested,
         Quit,
     }
 
@@ -322,7 +323,12 @@ pub fn run_native_gui_window(mut app: App) -> Result<()> {
         l_param: Lparam,
     ) -> Lresult {
         match msg {
-            WM_CLOSE | WM_DESTROY => {
+            // Not passed on: the window stays until the app has asked "are you sure?".
+            WM_CLOSE => {
+                EVENT_QUEUE.with(|q| q.borrow_mut().push_back(GuiWinEvent::CloseRequested));
+                0
+            }
+            WM_DESTROY => {
                 EVENT_QUEUE.with(|q| q.borrow_mut().push_back(GuiWinEvent::Quit));
                 // SAFETY: no pointer args; posts WM_QUIT to this (the window's own) thread queue.
                 unsafe { PostQuitMessage(0) };
@@ -616,6 +622,7 @@ pub fn run_native_gui_window(mut app: App) -> Result<()> {
                 GuiWinEvent::Paint => {
                     app.needs_redraw = true;
                 }
+                GuiWinEvent::CloseRequested => app.request_quit_from_user(),
                 GuiWinEvent::Quit => {
                     app.should_quit = true;
                 }

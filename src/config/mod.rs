@@ -133,6 +133,10 @@ pub struct BiltermConfig {
     pub default_prompt_anchor: String,
     /// Default floating command prompt height in rows (`3..=12`).
     pub default_prompt_height: u16,
+    /// Prompt mode of new windows: `"terminal"` (default: the shell's own prompt), `"float"` (the floating 3270-style command box) or `"fixed"` (that box docked). `F4` still switches per window, and a saved layout keeps what it saved.
+    pub default_prompt_mode: String,
+    /// Ask "are you sure?" before a key, menu, command, window close or desktop quit leaves or detaches (default `true`). RPC, `ctl`, signals and system shutdown never ask.
+    pub confirm_quit: bool,
     /// Enables retro CRT phosphor scanline dimming (`:crt [on|off]`, `v0.6.0`).
     pub crt_scanlines: bool,
     /// Prefix/Leader key chord for Window Manager & Pane commands (`"Ctrl+X"` by default; supports `"Ctrl+A"`, `"Ctrl+B"`, etc.).
@@ -283,6 +287,8 @@ impl Default for BiltermConfig {
             active_layout_profile: DEFAULT_HISTORY_SESSION.to_string(),
             default_prompt_anchor: "top".to_string(),
             default_prompt_height: 3,
+            default_prompt_mode: "terminal".to_string(),
+            confirm_quit: true,
             crt_scanlines: false,
             leader_key: "Ctrl+X".to_string(),
             macos_option_as_alt: true,

@@ -504,6 +504,7 @@ pub fn run_thin_cocoa(ends: WindowEnds, cfg: BiltermConfig) -> Result<()> {
         quit: false,
     }));
     let delegate = thin_live::install(window, live_hook(Rc::clone(&core)));
+    super::quit_hooks::install(ns_app, None);
     if let Err(e) = spawn_waker(ends.wake, ns_app, delegate) {
         thin_live::uninstall(window, delegate);
         return Err(crate::error::BiltermError::GuiUnavailable(format!("wake thread: {e}")));
@@ -520,7 +521,11 @@ pub fn run_thin_cocoa(ends: WindowEnds, cfg: BiltermConfig) -> Result<()> {
         let pool = unsafe { msg_send_id_0(msg_send_id_0(cls_pool, sel(c"alloc")), sel(c"init")) };
         let quit = {
             let mut c = core.borrow_mut();
-            if input.close || !c.win.is_open() {
+            // `Cmd+Q`, the close button or a Dock quit: the session asks before the window goes.
+            if std::mem::take(&mut input.close) | super::quit_hooks::take_close_request() {
+                let _ = tx.send(FromWindow::CloseRequested);
+            }
+            if !c.win.is_open() {
                 let _ = tx.send(FromWindow::Closed);
                 // SAFETY: drains this iteration's pool once, on the thread that created it, right before leaving the loop.
                 unsafe { msg_send_void_0(pool, sel(c"drain")) };

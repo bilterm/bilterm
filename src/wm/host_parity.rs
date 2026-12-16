@@ -49,6 +49,7 @@ impl WindowManager {
         if !took_over {
             self.apply_default_layout_mode();
         }
+        self.apply_startup_ui_defaults();
     }
 
     /// The per-tick UI housekeeping the in-process loop runs beside `poll_all_ptys`

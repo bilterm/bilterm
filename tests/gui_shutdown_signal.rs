@@ -22,6 +22,11 @@ fn a_shutdown_signal_makes_the_gui_loop_quit() {
     let _enter = runtime.enter();
     let mut app = App::new(CompositePane::new_headless(1, 24, 80));
     let mut live = app.start_gui_live();
+    // A second loop with the quit confirmation already open: the signal does not wait for it.
+    let mut asking = App::new(CompositePane::new_headless(1, 24, 80));
+    let mut asking_live = asking.start_gui_live();
+    asking.request_quit_from_user();
+    assert!(asking.wm.quit_confirm().is_some() && !asking.should_exit());
     std::thread::sleep(Duration::from_millis(300)); // let the handlers register
     app.pump_gui_live(&mut live);
     assert!(!app.should_exit());
@@ -33,6 +38,12 @@ fn a_shutdown_signal_makes_the_gui_loop_quit() {
         assert!(Instant::now() < end, "the signal did not quit the GUI loop");
         std::thread::sleep(Duration::from_millis(20));
         app.pump_gui_live(&mut live);
+    }
+    assert!(app.wm.quit_confirm().is_none(), "a signal never asks");
+    while !asking.should_exit() {
+        assert!(Instant::now() < end, "the open confirmation held up the signal");
+        std::thread::sleep(Duration::from_millis(20));
+        asking.pump_gui_live(&mut asking_live);
     }
     let _ = std::fs::remove_dir_all(&rt_dir);
 }

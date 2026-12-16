@@ -71,7 +71,7 @@ impl ExitGuardChoice {
 
     /// Maps a keyboard event to an explicit `ExitGuardChoice` hotkey.
     pub fn from_key(code: KeyCode, modifiers: KeyModifiers) -> Option<Self> {
-        if modifiers.contains(KeyModifiers::CONTROL) || modifiers.contains(KeyModifiers::ALT) {
+        if modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT | KeyModifiers::SUPER) {
             return None;
         }
         match code {

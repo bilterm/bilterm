@@ -408,6 +408,9 @@ pub(super) fn handle_wm_modal_key(
                 return Ok(Some(AppAction::Handled));
             }
             KeyCode::Char('d') | KeyCode::Char('D') if key.modifiers.is_empty() => {
+                if wm.hold_for_quit_confirm(crate::wm::QuitIntent::Detach) {
+                    return Ok(Some(AppAction::Handled));
+                }
                 wm.detach_client();
                 return Ok(Some(AppAction::Quit));
             }

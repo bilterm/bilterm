@@ -38,6 +38,7 @@ impl Rig {
         let (rt, home) = (root.join("rt"), root.join("home"));
         bilterm::secure_fs::create_private_dir_all(&rt).unwrap();
         bilterm::secure_fs::create_private_dir_all(&home).unwrap();
+        common::write_scripted_ui_config(&home, "");
         Self { rt, home, shell: PathBuf::from("/bin/sh") }
     }
 
@@ -722,9 +723,7 @@ fn version_skew_matrix_notices_name_the_options_and_never_touch_the_host() {
 fn in_process_flag_beats_a_config_that_asks_for_thin() {
     // `--in-process` wins over a config that asks for thin: no host is started.
     let rig = Rig::new("inproc");
-    let cfg = rig.home.join("bilterm");
-    bilterm::secure_fs::create_private_dir_all(&cfg).unwrap();
-    std::fs::write(cfg.join("config.toml"), "ui_mode = \"thin\"\n").unwrap();
+    common::write_scripted_ui_config(&rig.home, "ui_mode = \"thin\"\n");
     let mut t = rig.start_thin(&["--in-process"]);
     std::thread::sleep(Duration::from_secs(3));
     assert!(rig.host_pid().is_none(), "--in-process never starts the thin host");
@@ -737,9 +736,7 @@ fn in_process_flag_beats_a_config_that_asks_for_thin() {
 fn config_ui_mode_in_process_keeps_the_old_ui_for_a_bare_launch() {
     // PR 10 escape hatch: `ui_mode = "in-process"` and a bare launch: no host is started.
     let rig = Rig::new("cfgin");
-    let cfg = rig.home.join("bilterm");
-    bilterm::secure_fs::create_private_dir_all(&cfg).unwrap();
-    std::fs::write(cfg.join("config.toml"), "ui_mode = \"in-process\"\n").unwrap();
+    common::write_scripted_ui_config(&rig.home, "ui_mode = \"in-process\"\n");
     let mut t = Thin::spawn(&rig, false, &[]);
     std::thread::sleep(Duration::from_secs(3));
     assert!(rig.host_pid().is_none(), "ui_mode = \"in-process\" never starts the thin host");
@@ -772,9 +769,7 @@ fn tui_launch_is_the_thin_client_by_default() {
 #[test]
 fn tui_launch_honours_ui_mode_in_process() {
     let rig = Rig::new("tuiin");
-    let cfg = rig.home.join("bilterm");
-    bilterm::secure_fs::create_private_dir_all(&cfg).unwrap();
-    std::fs::write(cfg.join("config.toml"), "ui_mode = \"in-process\"\n").unwrap();
+    common::write_scripted_ui_config(&rig.home, "ui_mode = \"in-process\"\n");
     let mut t = Thin::spawn(&rig, false, &["--tui"]);
     std::thread::sleep(Duration::from_secs(3));
     assert!(rig.host_pid().is_none(), "--tui with ui_mode = \"in-process\" never starts the thin host");
@@ -800,9 +795,7 @@ fn failed_gui_start_falls_back_to_the_thin_client() {
 #[test]
 fn config_ui_mode_thin_selects_the_thin_client() {
     let rig = Rig::new("cfg");
-    let cfg = rig.home.join("bilterm");
-    bilterm::secure_fs::create_private_dir_all(&cfg).unwrap();
-    std::fs::write(cfg.join("config.toml"), "ui_mode = \"thin\"\n").unwrap();
+    common::write_scripted_ui_config(&rig.home, "ui_mode = \"thin\"\n");
     let mut t = Thin::spawn(&rig, false, &[]);
     ready(&t);
     wait_for("the host", || rig.host_pid().is_some());

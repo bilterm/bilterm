@@ -496,6 +496,11 @@ async fn quit_detaches_only_the_asking_client_and_never_ends_the_host() {
     r.ticks(2).await;
     let panes = r.plane.wm.panes().len();
     send_ev(&mut a, ctrl_q()).await;
+    send_ev(&mut a, ctrl_q()).await;
+    r.ticks(3).await;
+    a.pump().await;
+    assert!(a.notices.is_empty() && r.plane.wm.quit_confirm().is_some(), "a client's quit is asked first: {:?}", a.notices);
+    send_ev(&mut a, key("y", 0)).await;
     r.ticks(3).await;
     a.pump().await;
     b.pump().await;
@@ -514,6 +519,7 @@ async fn quit_end_asks_the_host_to_end_and_plain_quit_does_not() {
     r.ticks(2).await;
     r.plane.wm.apply(crate::action::Action::QuitEnd).unwrap();
     send_ev(&mut a, ctrl_q()).await;
+    send_ev(&mut a, key("y", 0)).await;
     r.ticks(3).await;
     assert!(r.plane.end_due(), "`:quit --end` then a quit event ends the host");
     a.pump().await;

@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- New windows start at the shell's own prompt instead of the floating command box (`default_prompt_mode`; `F4` still switches).
+- The drawer is open at start-up (`[drawer] open`).
+- Quitting and detaching from the keyboard, a menu, the window's close button or the Dock ask "are you sure?", default No (`confirm_quit`). RPC, `ctl`, signals and system shutdown do not ask.
 - Session, window and pane are told apart everywhere: the drawer is an indented tree (`◈` session, `▣` window, `#id` pane; ASCII `S`/`W`), the Navigator drawer gained a window row, the tab bar, pill bar and menubar show `◈ session › ▣ layout`, and the current tab or pill is bracketed.
 - Classic drawer rows are shorter: the Z-rank, spinner, sparkline and idle `✓ 0` are no longer shown on one-line rows.
 
@@ -15,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Quitting the in-process UI or GUI no longer ends `:ssh` panes, or the other terminals in their session: they move to the keeper like local shells.
 - A host with an `:ssh` pane can be live-restarted or upgraded (`daemon restart --live`), which was refused before.
 - The in-process GUI turns SIGHUP, SIGTERM and SIGINT into a quit, so its terminals are kept instead of hung up.
+- Choosing Quit with the mouse in the terminal or in-process GUI now quits.
 
 ## [3.9.1] - 2026-12-15
 

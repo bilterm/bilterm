@@ -13,7 +13,8 @@ use bilterm::api::JsonValue;
 const EXE: &str = env!("CARGO_BIN_EXE_bilterm");
 
 fn run(dir: &Path, args: &[&str]) -> (String, i32) {
-    let o = Command::new(EXE).args(args).env("BILTERM_RUNTIME_DIR", dir).output().unwrap();
+    // `daemon restart --live` starts the new host from this environment: keep its config the same.
+    let o = Command::new(EXE).args(args).env("BILTERM_RUNTIME_DIR", dir).env("HOME", dir).env("XDG_CONFIG_HOME", dir).output().unwrap();
     (String::from_utf8_lossy(&o.stdout).to_string() + &String::from_utf8_lossy(&o.stderr), o.status.code().unwrap_or(-1))
 }
 
@@ -40,10 +41,13 @@ fn screen(dir: &Path, name: &str) -> String {
 }
 
 fn spawn_host(dir: &Path, name: &str) -> std::process::Child {
+    common::write_scripted_ui_config(dir, "");
     Command::new(EXE)
         .args(["--headless", "--host-ptys", "--name", name])
         .env("BILTERM_RUNTIME_DIR", dir)
         .env("SHELL", "/bin/sh")
+        .env("HOME", dir)
+        .env("XDG_CONFIG_HOME", dir)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

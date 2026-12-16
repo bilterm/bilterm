@@ -303,8 +303,8 @@ fn persist_raw_passthrough_roundtrip() {
     let snap_session = wm.snapshot_session("t");
     let sp1 = snap_session.panes.iter().find(|p| p.id == 1).unwrap();
     let sp2 = snap_session.panes.iter().find(|p| p.id == 2).unwrap();
-    assert!(!sp1.raw_passthrough);
-    assert!(sp2.raw_passthrough);
+    assert_eq!(sp1.raw_passthrough, Some(false));
+    assert_eq!(sp2.raw_passthrough, Some(true));
 
     // Reset pane 2 to Floating, then restore snapshot via apply_saved_session_snapshot.
     wm.pane_mut(2)
@@ -319,13 +319,13 @@ fn persist_raw_passthrough_roundtrip() {
         PromptMode::RegularTerminal
     );
 
-    // Legacy TOML missing `raw_passthrough` deserializes with `raw_passthrough == false`.
+    // A layout saved without `raw_passthrough` records no choice: the configured default applies.
     let toml_str = toml::to_string(&snap_session).unwrap();
-    let stripped = toml_str.replace("raw_passthrough = true\n", "");
+    let stripped = toml_str.replace("raw_passthrough = true\n", "").replace("raw_passthrough = false\n", "");
     assert!(!stripped.contains("raw_passthrough"));
     let parsed: SavedWorkspaceSession = toml::from_str(&stripped).unwrap();
     for p in &parsed.panes {
-        assert!(!p.raw_passthrough);
+        assert_eq!(p.raw_passthrough, None);
     }
 }
 

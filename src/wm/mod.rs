@@ -47,6 +47,9 @@ pub mod host_parity;
 #[cfg(unix)]
 pub mod session_transfer;
 mod exit_handoff;
+mod quit_confirm;
+mod startup_defaults;
+pub use quit_confirm::{QuitConfirm, QuitIntent};
 pub mod host_compose;
 pub mod host_gui_pixels;
 pub mod host_surfaces;
@@ -228,6 +231,8 @@ pub enum Modal {
     Find { kind: find_cmd::FindKind, query: String, selected: usize },
     /// Remote tmux manager window (`:tmux manager`, Ctrl+Alt+Q): remotes -> sessions -> windows.
     TmuxManager { selected: usize, confirm_kill: bool },
+    /// "Are you sure?" before quitting or detaching (`confirm_quit`).
+    QuitConfirm(QuitConfirm),
 }
 
 /// Workspace focus target without `PaneId 0` sentinel collision (`ARCH-R02.4`).
@@ -276,6 +281,7 @@ pub struct WindowManager {
     keep_sessions_on_exit: bool,
     /// Set by `:quit --end`; a thin-client host reads it to end itself (`take_end_requested`).
     end_requested: bool,
+    ui_policy: quit_confirm::UiPolicy,
     /// The interactive UI is willing to receive a live session transfer (auto-reattach to a kept host, `daemon::auto_reattach`).
     #[cfg_attr(not(unix), allow(dead_code))]
     transfer_receiver: bool,
@@ -473,6 +479,7 @@ impl WindowManager {
             retire_at: None,
             keep_sessions_on_exit: false,
             end_requested: false,
+            ui_policy: Default::default(),
             transfer_receiver: false,
             attach_registry: None,
             default_size: (screen_rows, cols),
@@ -852,6 +859,9 @@ impl WindowManager {
         };
         Self::attach_history(&mut new_pane, &self.config.history_settings());
         new_pane.set_scroll_mode_from_config(self.config.scroll_mode);
+        if !no_pty {
+            self.init_pane_prompt_mode(&mut new_pane);
+        }
         new_pane.font_options_mut().scale_pct = Some(100);
 
         if self.is_session_empty() {

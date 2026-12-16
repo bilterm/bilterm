@@ -14,6 +14,12 @@
 
 ## 1. Positioning, Non-Overlapping Split Mode & Resizable Width/Height
 
+### Starting at the shell prompt, and quitting
+
+Windows start in Regular Terminal mode: the shell's own prompt, with no command box. Press `F4` (or `Alt+E`) to cycle to the command box described below, or set `default_prompt_mode = "float"` (or `"fixed"`) in `config.toml`. `:colon` commands are typed into the command box; at the shell prompt use the leader key, the command palette or the drawer.
+
+Quitting and detaching (`Ctrl+Q`, `Cmd+Q`, `:quit`, `:quit --end`, `:detach`, closing the window, the Dock's Quit) ask first, and the dialog says what keeps running. It opens on **No**: `Enter`, `Esc` or `n` stay, `y` (or selecting **yes** and `Enter`) leaves, and repeating `Cmd+Q` does nothing. `confirm_quit = false` turns the question off. RPC, `bilterm ctl`, signals and system shutdown never ask. The `bilterm attach` viewer's two-key detach (`Ctrl+]` then `d`) does not ask either.
+
 Every `CompositePane` includes a dedicated command prompt that can either **float over** the scrolling `OutputCanvas` or **partition the pane with zero overlap**, and can be resized both vertically and horizontally via **keyboard**, **mouse**, or **`:command`**:
 
 | Action | Keyboard | Mouse | `:command` |
