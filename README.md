@@ -21,7 +21,7 @@ curl -fsSL https://raw.githubusercontent.com/bilterm/bilterm/main/scripts/instal
 curl -fsSL https://raw.githubusercontent.com/bilterm/bilterm/main/scripts/install.sh | bash -s -- --tag v3.10.0
 ```
 
-Linux and macOS (x86_64 and arm64). It downloads the prebuilt `bilterm-<target>.tar.gz` from GitHub Releases, verifies it against `SHA256SUMS`, installs to `~/.local/bin` (no sudo; add `--prefix DIR` to change it), and clears the macOS quarantine flag. Latest release: **v3.9.1**. The Windows archives of 3.9.1 are unverified on a real display.
+Linux and macOS (x86_64 and arm64). It downloads the prebuilt `bilterm-<target>.tar.gz` from GitHub Releases, verifies it against `SHA256SUMS`, installs to `~/.local/bin` (no sudo; add `--prefix DIR` to change it), and clears the macOS quarantine flag. Latest release: **v3.10.0**. The Windows archives of 3.10.0 are unverified on a real display.
 
 ## About
 
