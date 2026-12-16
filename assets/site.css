@@ -115,14 +115,13 @@ tbody tr:hover{background:#10213d}
 .recipe{min-width:0}
 .recipe pre{font-size:12.5px}
 
-.timeline{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+.timeline{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
+.rel:first-child{border-color:var(--neon);box-shadow:0 0 34px rgba(0,229,255,.25)}
+.rel h3{color:#fff}
 .rel{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--neon);border-radius:10px;padding:14px 18px}
 .ver{font:800 19px var(--mono);color:var(--neon)}
 .when{margin:0 0 8px;font-size:12.5px;color:var(--dim)}
-.rel ul,.next ul{padding-left:18px;margin:0;font-size:14px}
-.next{margin-top:18px;border:1px dashed var(--amber);border-radius:12px;padding:14px 20px;background:rgba(255,209,102,.05)}
-.next h3{font-weight:500;font-size:14px;color:var(--dim)}
-.next h3 span{color:var(--amber);font-weight:800;text-transform:uppercase;letter-spacing:.1em}
+.rel ul{padding-left:18px;margin:0;font-size:14px}
 
 .oia{margin-top:90px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:center;padding:14px 20px;border-top:1px solid var(--blue);background:var(--panel2);font:13px var(--mono)}
 .oia-tag{background:var(--blue);color:#021018;font-weight:700;padding:1px 10px}
