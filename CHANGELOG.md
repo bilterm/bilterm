@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Popup prompt editor for long prompts to AI coding agents (`:compose`, `Ctrl+X End`, `Ctrl+Alt+Space`): a floating editor with one private draft that survives hide and restart and a history of sent prompts. `Ctrl+S` pastes into the pane it was opened from as one bracketed paste without pressing Enter; `Alt+Enter` also submits. Multi-line text is never sent to a pane without bracketed paste.
 
+### Fixed
+- Quitting the in-process UI or GUI no longer ends `:ssh` panes, or the other terminals in their session: they move to the keeper like local shells.
+- A host with an `:ssh` pane can be live-restarted or upgraded (`daemon restart --live`), which was refused before.
+- The in-process GUI turns SIGHUP, SIGTERM and SIGINT into a quit, so its terminals are kept instead of hung up.
+
 ## [3.9.1] - 2026-12-15
 
 ### Fixed
