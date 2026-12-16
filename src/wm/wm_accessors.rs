@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use ratatui::buffer::Buffer;
 
-use super::{agent_mail, context_bus, prompt_queue, swarm_surface, WindowManager};
+use super::{agent_mail, context_bus, prompt_queue, swarm_surface, Modal, WindowManager};
 use crate::action::{Action, KeysOp};
 
 impl WindowManager {
@@ -251,6 +251,82 @@ impl WindowManager {
         match recorder_opt {
             Some(rec) => rec.stop().map(Some),
             None => Ok(None),
+        }
+    }
+
+    pub fn is_help_visible(&self) -> bool { matches!(self.modal, Modal::Help { .. }) }
+
+    pub fn help_scroll(&self) -> usize {
+        match self.modal {
+            Modal::Help { scroll } => scroll,
+            _ => 0,
+        }
+    }
+
+    pub fn is_inspector_visible(&self) -> bool {
+        matches!(self.modal, Modal::Inspector { .. })
+    }
+
+    pub fn inspector_scroll(&self) -> usize {
+        match self.modal {
+            Modal::Inspector { scroll } => scroll,
+            _ => 0,
+        }
+    }
+
+    pub fn set_inspector_visible(&mut self, visible: bool) {
+        if visible {
+            self.modal = Modal::Inspector { scroll: 0 };
+        } else if matches!(self.modal, Modal::Inspector { .. }) {
+            self.modal = Modal::None;
+        }
+    }
+
+    pub fn is_palette_visible(&self) -> bool {
+        matches!(self.modal, Modal::Palette { .. })
+    }
+
+    pub fn palette_state(&self) -> Option<(&str, usize)> {
+        match &self.modal {
+            Modal::Palette { query, selected } => Some((query.as_str(), *selected)),
+            _ => None,
+        }
+    }
+
+    pub fn open_palette_with_query(&mut self, query: impl Into<String>) {
+        self.modal = Modal::Palette {
+            query: query.into(),
+            selected: 0,
+        };
+    }
+
+    pub fn menubar_open_category(&self) -> Option<usize> {
+        match self.modal {
+            Modal::Menubar { category, .. } => Some(category),
+            _ => None,
+        }
+    }
+
+    pub fn menubar_state(&self) -> Option<(usize, usize)> {
+        match self.modal {
+            Modal::Menubar { category, item } => Some((category, item)),
+            _ => None,
+        }
+    }
+
+    pub fn set_menubar_open_category(&mut self, category: Option<usize>) {
+        match category {
+            Some(cat) => {
+                self.modal = Modal::Menubar {
+                    category: cat,
+                    item: 0,
+                };
+            }
+            None => {
+                if matches!(self.modal, Modal::Menubar { .. }) {
+                    self.modal = Modal::None;
+                }
+            }
         }
     }
 }
