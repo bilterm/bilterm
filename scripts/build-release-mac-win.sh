@@ -41,7 +41,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$REPO_ROOT/scripts/lib/release-dos.sh"
 # shellcheck source=lib/release-icons.sh
 source "$REPO_ROOT/scripts/lib/release-icons.sh"
-REPO="${BILTERM_GITHUB_REPO:-bsommers/bilterm}"
+REPO="${BILTERM_GITHUB_REPO:-bilterm/bilterm}"
 TAG=""; UPLOAD=0; BUILD=1; WIN_TRIPLES=(); DRY=0
 for a in "$@"; do
     case "$a" in

@@ -46,7 +46,7 @@ Welcome to the official User Guide for **Bilterm (`v3.2.0`)** — the Rust + Rat
 ### Installation
 
 ```bash
-git clone https://github.com/bsommers/bilterm.git
+git clone https://github.com/bilterm/bilterm.git
 cd bilterm
 ./scripts/install.sh
 ```

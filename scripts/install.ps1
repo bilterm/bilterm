@@ -25,7 +25,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$GithubRepo = if ($env:BILTERM_GITHUB_REPO) { $env:BILTERM_GITHUB_REPO } else { "bsommers/bilterm" }
+$GithubRepo = if ($env:BILTERM_GITHUB_REPO) { $env:BILTERM_GITHUB_REPO } else { "bilterm/bilterm" }
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot = Split-Path -Parent $ScriptDir
 

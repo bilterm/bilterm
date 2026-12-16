@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Popup prompt editor for long prompts to AI coding agents (`:compose`, `Ctrl+X End`, `Ctrl+Alt+Space`): a floating editor with one private draft that survives hide and restart and a history of sent prompts. `Ctrl+S` pastes into the pane it was opened from as one bracketed paste without pressing Enter; `Alt+Enter` also submits. Multi-line text is never sent to a pane without bracketed paste.
 
 ### Changed
+- The repository moved to `github.com/bilterm/bilterm` and the website to `bilterm.github.io/bilterm`. Old repository links redirect; the old website address does not.
 - New windows start at the shell's own prompt instead of the floating command box (`default_prompt_mode`; `F4` still switches).
 - The drawer is open at start-up (`[drawer] open`).
 - Quitting and detaching from the keyboard, a menu, the window's close button or the Dock ask "are you sure?", default No (`confirm_quit`). RPC, `ctl`, signals and system shutdown do not ask.
@@ -503,10 +504,10 @@ bilterm ctl --token-file ~/.config/bilterm/token 127.0.0.1:7370 workspace.status
 Custom clients must send `auth.login` with the token before any other request. Alternatively, use the default private Unix socket, which checks the peer UID and stays tokenless.
 
 ### Security
-- **[GHSA-637v-r3qr-rm5x](https://github.com/bsommers/bilterm/security/advisories/GHSA-637v-r3qr-rm5x) (high): a tokenless loopback TCP control listener could be driven cross-protocol from a web page or by any local user (#22).**
+- **[GHSA-637v-r3qr-rm5x](https://github.com/bilterm/bilterm/security/advisories/GHSA-637v-r3qr-rm5x) (high): a tokenless loopback TCP control listener could be driven cross-protocol from a web page or by any local user (#22).**
   - TCP listeners now require a token (see above).
   - The JSON-RPC line reader now replies once and **closes the connection** on any non-JSON or HTTP-shaped line, so an HTTP body is never dispatched. This applies to both TCP and Unix sockets.
-- **[GHSA-6269-rw3f-9hr4](https://github.com/bsommers/bilterm/security/advisories/GHSA-6269-rw3f-9hr4) (high): `:record pane <path>` wrote to any path and followed symlinks, so a file could be overwritten via RPC/MCP (#23).**
+- **[GHSA-6269-rw3f-9hr4](https://github.com/bilterm/bilterm/security/advisories/GHSA-6269-rw3f-9hr4) (high): `:record pane <path>` wrote to any path and followed symlinks, so a file could be overwritten via RPC/MCP (#23).**
   - Under automation confinement, `:record pane` only accepts a plain file name inside the confine directory, the same as `:record` and `:record workspace`.
   - User-chosen recording paths are written atomically with mode `0600`. A symlink at the final path is replaced, not followed.
 - **OSC 52 clipboard passthrough is sanitized (#16).**

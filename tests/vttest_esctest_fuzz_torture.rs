@@ -15,7 +15,7 @@ fn vttest_esctest_split_byte_boundaries_and_parameter_bombs_never_panic_or_corru
     //    Kitty keyboard push/pop, OSC 8 hyperlinks, OSC 10/11 queries, and XTGETTCAP queries.
     let stream = concat!(
         "\x1b[38;2;85;255;85;48;5;17;1;3;4m漢字🔥🚀✨IBM-3270\x1b[0m\r\n",
-        "\x1b]8;id=gh;https://github.com/bsommers/bilterm\x07Bilterm Repo\x1b]8;;\x07\r\n",
+        "\x1b]8;id=gh;https://github.com/bilterm/bilterm\x07Bilterm Repo\x1b]8;;\x07\r\n",
         "\x1b[999999999;999999999H\x1b[;;;;;;;;;;;;m\x1b[?999999$p\x1b[1;1H",
         "\x1b[>31u\x1b[>15u\x1b[?u\x1b[<999u",
         "\x1bP+q544E;524742;4E4F5045\x1b\\\x1bP$qm\x1b\\\x1bP$qr\x1b\\",

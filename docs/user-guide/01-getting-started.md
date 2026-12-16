@@ -15,7 +15,7 @@
 
 ```bash
 # Option A: Plain binary installer (Linux / macOS) — downloads a prebuilt release binary
-curl -fsSL https://raw.githubusercontent.com/bsommers/bilterm/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/bilterm/bilterm/main/scripts/install.sh | bash
 ./scripts/install.sh            # from a checkout: uses target/release/bilterm or builds; --binary-only downloads instead
                                 # installs to ~/.local/bin (or pass --cargo, --global, --prefix <DIR>)
                                 # --tag <TAG> pins a release; --from-source builds with cargo (needs Rust)

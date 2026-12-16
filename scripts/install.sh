@@ -16,7 +16,7 @@
 
 set -euo pipefail
 
-GITHUB_REPO="${BILTERM_GITHUB_REPO:-bsommers/bilterm}"
+GITHUB_REPO="${BILTERM_GITHUB_REPO:-bilterm/bilterm}"
 if [[ -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
     SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"
     REPO_ROOT="$(cd "${SCRIPT_DIR}/.." 2>/dev/null && pwd)"
