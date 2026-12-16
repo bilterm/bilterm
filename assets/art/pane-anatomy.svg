@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace" role="img" aria-label="A composite pane: a floating command prompt over a scrolling output canvas, with an operator status bar underneath">
+<style>.p{animation:bob 7s ease-in-out infinite}.c{animation:bl 1s steps(1) infinite}@keyframes bob{50%{transform:translateY(-7px)}}@keyframes bl{50%{opacity:0}}@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>
+<rect x="20" y="20" width="600" height="480" rx="12" fill="#07101f" stroke="#38bdf8" stroke-width="1.5"/>
+<path d="M20 56H620" stroke="#38bdf8" stroke-opacity=".5"/>
+<circle cx="42" cy="38" r="5.5" fill="#ff5f57"/><circle cx="62" cy="38" r="5.5" fill="#febc2e"/><circle cx="82" cy="38" r="5.5" fill="#28c840"/>
+<text x="102" y="43" font-size="14" fill="#e2f3ff" font-weight="700">#1  tests</text>
+<text x="44" y="218" font-size="15" fill="#22d3ee" xml:space="preserve">$ cargo test</text>
+<text x="44" y="244" font-size="15" fill="#8aa4c2" xml:space="preserve">running 6 tests</text>
+<text x="44" y="270" font-size="15" fill="#8aa4c2" xml:space="preserve">test layout::split   ... ok</text>
+<text x="44" y="296" font-size="15" fill="#8aa4c2" xml:space="preserve">test session::restore ... ok</text>
+<text x="44" y="322" font-size="15" fill="#8aa4c2" xml:space="preserve">test keys::leader    ... ok</text>
+<text x="44" y="348" font-size="15" fill="#8aa4c2" xml:space="preserve">test mcp::tools      ... ok</text>
+<text x="44" y="374" font-size="15" fill="#8aa4c2" xml:space="preserve"></text>
+<text x="44" y="400" font-size="15" fill="#4ade80" xml:space="preserve">test result: ok. 6 passed</text>
+<g class="p"><rect x="48" y="84" width="544" height="96" rx="9" fill="#0e1a30" stroke="#00e5ff" stroke-width="2"/>
+<text x="64" y="109" font-size="13" fill="#7dd3fc" >> Command · FLOAT</text>
+<text x="64" y="144" font-size="17" fill="#ffffff" font-weight="700">==> git log --oneline</text>
+<rect class="c" x="284" y="128" width="10" height="20" fill="#00e5ff"/>
+<text x="64" y="168" font-size="12" fill="#8aa4c2" >drag it, pin it top or bottom, or split it off</text></g>
+<rect x="30" y="456" width="580" height="30" rx="5" fill="#10213d"/><rect x="30" y="456" width="112" height="30" rx="5" fill="#38bdf8"/>
+<text x="42" y="476" font-size="14" fill="#04101e" font-weight="700">Bilterm</text>
+<text x="156" y="476" font-size="13" fill="#4ade80" >● Ready</text>
+<text x="246" y="476" font-size="13" fill="#7dd3fc" >INPUT: CMD BOX</text>
+<text x="388" y="476" font-size="13" fill="#e2f3ff" >PIN:FLT</text>
+<text x="470" y="476" font-size="13" fill="#fde047" >Ln 1, Col 1</text>
+<path d="M592 132H650V132H662" fill="none" stroke="#00e5ff" stroke-width="1.5" stroke-dasharray="4 4"/>
+<circle cx="678" cy="132" r="13" fill="#00e5ff"/><text x="678" y="137" font-size="14" fill="#04101e" text-anchor="middle" font-weight="700">1</text>
+<text x="700" y="137" font-size="16" fill="#ffffff" font-weight="700">Command prompt</text>
+<text x="668" y="166" font-size="12" fill="#a9c1dc" >A real editor that floats over</text>
+<text x="668" y="184" font-size="12" fill="#a9c1dc" >the output. Multi-line, fuzzy history.</text>
+<path d="M610 292H650V292H662" fill="none" stroke="#00e5ff" stroke-width="1.5" stroke-dasharray="4 4"/>
+<circle cx="678" cy="292" r="13" fill="#00e5ff"/><text x="678" y="297" font-size="14" fill="#04101e" text-anchor="middle" font-weight="700">2</text>
+<text x="700" y="297" font-size="16" fill="#ffffff" font-weight="700">Output canvas</text>
+<text x="668" y="326" font-size="12" fill="#a9c1dc" >The PTY scrolls underneath.</text>
+<text x="668" y="344" font-size="12" fill="#a9c1dc" >Moving the prompt sends no SIGWINCH.</text>
+<path d="M610 471H650V440H662" fill="none" stroke="#00e5ff" stroke-width="1.5" stroke-dasharray="4 4"/>
+<circle cx="678" cy="440" r="13" fill="#00e5ff"/><text x="678" y="445" font-size="14" fill="#04101e" text-anchor="middle" font-weight="700">3</text>
+<text x="700" y="445" font-size="16" fill="#ffffff" font-weight="700">Status bar (OIA)</text>
+<text x="668" y="474" font-size="12" fill="#a9c1dc" >3270-style: state, input route,</text>
+<text x="668" y="492" font-size="12" fill="#a9c1dc" >prompt pin and cursor position.</text>
+</svg>

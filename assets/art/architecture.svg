@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 640" style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace" role="img" aria-label="Clients attach to a per-user session host, the daemon, which owns workspaces, sessions, windows and panes">
+<style>.w{stroke:#00e5ff;stroke-width:2;fill:none;stroke-dasharray:6 8;animation:d 1.2s linear infinite}@keyframes d{to{stroke-dashoffset:-14}}@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>
+<rect x="20" y="16" width="249" height="88" rx="10" fill="#07101f" stroke="#38bdf8" stroke-width="1.5" />
+<text x="144" y="42" font-size="13" fill="#7dd3fc" text-anchor="middle">Terminal client</text>
+<text x="144" y="68" font-size="16" fill="#fff" text-anchor="middle" font-weight="700">bilterm</text>
+<text x="144" y="90" font-size="12" fill="#8aa4c2" text-anchor="middle">in your usual terminal</text>
+<path class="w" d="M144 106V166"/>
+<rect x="297" y="16" width="249" height="88" rx="10" fill="#07101f" stroke="#38bdf8" stroke-width="1.5" />
+<text x="421" y="42" font-size="13" fill="#7dd3fc" text-anchor="middle">Desktop window</text>
+<text x="421" y="68" font-size="16" fill="#fff" text-anchor="middle" font-weight="700">bilterm --thin-gui</text>
+<text x="421" y="90" font-size="12" fill="#8aa4c2" text-anchor="middle">opt-in preview</text>
+<path class="w" d="M421 106V166"/>
+<rect x="574" y="16" width="249" height="88" rx="10" fill="#07101f" stroke="#38bdf8" stroke-width="1.5" />
+<text x="698" y="42" font-size="13" fill="#7dd3fc" text-anchor="middle">Over SSH</text>
+<text x="698" y="68" font-size="16" fill="#fff" text-anchor="middle" font-weight="700">bilterm --remote</text>
+<text x="698" y="90" font-size="12" fill="#8aa4c2" text-anchor="middle">[user@]host or a name</text>
+<path class="w" d="M698 106V166"/>
+<rect x="851" y="16" width="249" height="88" rx="10" fill="#07101f" stroke="#38bdf8" stroke-width="1.5" />
+<text x="975" y="42" font-size="13" fill="#7dd3fc" text-anchor="middle">Automation</text>
+<text x="975" y="68" font-size="16" fill="#fff" text-anchor="middle" font-weight="700">ctl · JSON-RPC 2.0</text>
+<text x="975" y="90" font-size="12" fill="#8aa4c2" text-anchor="middle">MCP · playbooks</text>
+<path class="w" d="M975 106V166"/>
+<rect x="20" y="168" width="1080" height="456" rx="16" fill="#060d1a" stroke="#00e5ff" stroke-width="1.5" />
+<text x="40" y="200" font-size="16" fill="#00e5ff" font-weight="700">SESSION HOST (daemon)  ·  per user  ·  owns the shells, so they outlive the UI</text>
+<rect x="40" y="218" width="1040" height="388" rx="12" fill="none" stroke="#2a5580" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text x="56" y="242" font-size="13" fill="#8aa4c2" >workspace</text>
+<rect x="56" y="256" width="618" height="332" rx="12" fill="#0a1428" stroke="#38bdf8" stroke-width="1.5" /><text x="72" y="282" font-size="15" fill="#fff" font-weight="700">◈ session: default</text><rect x="72" y="298" width="286" height="274" rx="8" fill="#07101f" stroke="#4a7fb5" stroke-width="1.5" /><text x="84" y="320" font-size="13" fill="#7dd3fc" >▣ window #1</text><rect x="82" y="332.0" width="266" height="230.0" rx="6" fill="#0e1a30" stroke="#22d3ee" stroke-width="1.5" /><text x="94" y="354.0" font-size="13" fill="#e2f3ff" >pane: editor</text><rect x="90" y="544.0" width="250" height="9" rx="3" fill="#38bdf8" opacity=".75"/><rect x="94" y="372.0" width="242" height="34" rx="5" fill="none" stroke="#00e5ff"/><text x="104" y="394.0" font-size="13" fill="#00e5ff" >==></text><rect x="94" y="424.0" width="203" height="6" rx="3" fill="#3b5573"/><rect x="94" y="442.0" width="172" height="6" rx="3" fill="#3b5573"/><rect x="94" y="460.0" width="140" height="6" rx="3" fill="#3b5573"/><rect x="94" y="478.0" width="108" height="6" rx="3" fill="#3b5573"/><rect x="372" y="298" width="286" height="274" rx="8" fill="#07101f" stroke="#4a7fb5" stroke-width="1.5" /><text x="384" y="320" font-size="13" fill="#7dd3fc" >▣ window #2</text><rect x="382" y="332.0" width="266" height="111.0" rx="6" fill="#0e1a30" stroke="#22d3ee" stroke-width="1.5" /><text x="394" y="354.0" font-size="13" fill="#e2f3ff" >pane: server</text><rect x="390" y="425.0" width="250" height="9" rx="3" fill="#38bdf8" opacity=".75"/><rect x="382" y="451.0" width="266" height="111.0" rx="6" fill="#0e1a30" stroke="#22d3ee" stroke-width="1.5" /><text x="394" y="473.0" font-size="13" fill="#e2f3ff" >pane: logs</text><rect x="390" y="544.0" width="250" height="9" rx="3" fill="#38bdf8" opacity=".75"/>
+<rect x="690" y="256" width="374" height="332" rx="12" fill="#0a1428" stroke="#38bdf8" stroke-width="1.5" /><text x="706" y="282" font-size="15" fill="#fff" font-weight="700">◈ session: ops</text><rect x="706" y="298" width="342" height="274" rx="8" fill="#07101f" stroke="#4a7fb5" stroke-width="1.5" /><text x="718" y="320" font-size="13" fill="#7dd3fc" >▣ window #1</text><rect x="716" y="332.0" width="322" height="230.0" rx="6" fill="#0e1a30" stroke="#22d3ee" stroke-width="1.5" /><text x="728" y="354.0" font-size="13" fill="#e2f3ff" >pane: monitor</text><rect x="724" y="544.0" width="306" height="9" rx="3" fill="#38bdf8" opacity=".75"/><rect x="728" y="372.0" width="298" height="34" rx="5" fill="none" stroke="#00e5ff"/><text x="738" y="394.0" font-size="13" fill="#00e5ff" >==></text><rect x="728" y="424.0" width="254" height="6" rx="3" fill="#3b5573"/><rect x="728" y="442.0" width="214" height="6" rx="3" fill="#3b5573"/><rect x="728" y="460.0" width="175" height="6" rx="3" fill="#3b5573"/><rect x="728" y="478.0" width="135" height="6" rx="3" fill="#3b5573"/>
+</svg>

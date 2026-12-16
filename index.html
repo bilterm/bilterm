@@ -3,768 +3,169 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bilterm v3.6.0 — Retro-Futuristic Terminal Multiplexer & Agent Control Plane</title>
-<meta name="description" content="Bilterm v3.4: Retro-futuristic terminal multiplexer, native desktop GUI, and AI agent control plane in Rust. IBM 3270 x Borland Turbo Vision x TRON.">
-<link rel="icon" href="assets/bilterm-64.png">
-<style>
-:root{
-  --void:#02040f; --navy:#000a3a; --borland:#0000aa; --borland-hi:#1a1aff;
-  --neon:#00e5ff; --neon-dim:#0a7a99; --white:#e8f6ff; --amber:#ffd84a;
-  --green:#00ff66; --red:#ff3366; --purple:#cc66ff;
-  --grid:rgba(0,229,255,.18);
-  --mono:ui-monospace,"IBM Plex Mono","JetBrains Mono","DejaVu Sans Mono",Menlo,Consolas,monospace;
-}
-*{box-sizing:border-box}
-html{background:var(--void);scroll-behavior:smooth}
-body{
-  margin:0; min-height:100vh; color:var(--white); font:15px/1.55 var(--mono);
-  background:
-    radial-gradient(ellipse at 50% 0%,rgba(0,80,255,.35),transparent 65%),
-    linear-gradient(var(--void),var(--navy) 60%,var(--void));
-  background-attachment:fixed; overflow-x:hidden;
-}
-/* TRON perspective floor */
-.floor{position:fixed;left:-50%;right:-50%;bottom:0;height:55vh;z-index:-2;pointer-events:none;
-  background:
-    linear-gradient(var(--grid) 1px,transparent 1px) 0 0/100% 48px,
-    linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0/64px 100%;
-  transform:perspective(420px) rotateX(62deg); transform-origin:50% 100%;
-  mask-image:linear-gradient(to top,#000 20%,transparent 95%);
-  -webkit-mask-image:linear-gradient(to top,#000 20%,transparent 95%);
-  animation:drift 6s linear infinite}
-@keyframes drift{to{background-position:0 48px,0 0}}
-/* Borland hatch & scanline texture */
-.hatch{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.45;
-  background:
-    repeating-linear-gradient(0deg,rgba(0,0,0,.25) 0 1px,transparent 1px 3px),
-    repeating-linear-gradient(45deg,rgba(0,100,255,.05) 0 2px,transparent 2px 6px)}
-.wrap{max-width:1120px;margin:0 auto;padding:0 16px 56px}
-
-/* Menu bar */
-.menubar{background:#c8d8e8;color:#000;display:flex;gap:0;flex-wrap:wrap;font-weight:600;font-size:14px;position:sticky;top:0;z-index:100;box-shadow:0 2px 10px rgba(0,0,0,.5)}
-.menubar span,.menubar a{padding:3px 12px;color:#000;text-decoration:none;display:inline-flex;align-items:center}
-.menubar a:hover,.menubar a:focus-visible{background:#000;color:var(--white);outline:none}
-.menubar b{color:#a00;font-weight:700;text-decoration:underline;margin-right:1px}
-.menubar .sp{flex:1}
-.menubar .badge{background:var(--borland);color:var(--neon);padding:2px 8px;font-size:12px;font-weight:700;border-left:1px solid #9ab;border-right:1px solid #9ab}
-
-/* Borland window box */
-.win{position:relative;margin:32px 0;background:var(--borland);
-  border:3px double var(--white);box-shadow:10px 10px 0 rgba(0,0,0,.7),0 0 28px rgba(0,229,255,.3)}
-.win>h2{margin:0;text-align:center;font-size:13px;font-weight:700;letter-spacing:.14em;
-  background:var(--white);color:#000;padding:2px 6px;text-transform:uppercase}
-.win .body{padding:20px 24px}
-.win.neon{border-color:var(--neon);box-shadow:10px 10px 0 rgba(0,0,0,.7),0 0 26px var(--neon)}
-.win.neon>h2{background:var(--neon);color:#000}
-.win.amber{border-color:var(--amber);box-shadow:10px 10px 0 rgba(0,0,0,.7),0 0 26px var(--amber)}
-.win.amber>h2{background:var(--amber);color:#000}
-
-/* Hero */
-.hero{text-align:center;padding:48px 0 16px}
-.logo{margin:0;font-size:clamp(36px,9vw,88px);line-height:1;letter-spacing:.14em;font-weight:800;
-  color:var(--white);text-shadow:0 0 6px var(--neon),0 0 24px var(--neon),0 0 60px #0066ff}
-.logo i{font-style:normal;color:var(--neon)}
-.tag{margin:12px 0 0;color:var(--neon);letter-spacing:.22em;text-transform:uppercase;font-size:13px}
-.tag em{font-style:normal;color:var(--white)}
-.subtag{margin:8px auto 0;max-width:760px;font-size:15px;color:#c0ddff;line-height:1.4}
-.cursor{display:inline-block;width:.6em;height:1em;background:var(--neon);vertical-align:-.12em;animation:blink 1s steps(1) infinite}
-@keyframes blink{50%{opacity:0}}
-
-/* Version pill */
-.v-pill{display:inline-flex;align-items:center;gap:8px;background:rgba(0,229,255,.15);border:1px solid var(--neon);padding:4px 14px;border-radius:2px;font-size:13px;color:var(--neon);margin-top:14px;text-decoration:none}
-.v-pill:hover{background:var(--neon);color:#000}
-.dot{width:8px;height:8px;border-radius:50%;display:inline-block}
-.dot-working{background:var(--neon);box-shadow:0 0 6px var(--neon)}
-.dot-idle{background:#888}
-.dot-blocked{background:var(--amber);box-shadow:0 0 6px var(--amber)}
-.dot-done{background:var(--green);box-shadow:0 0 6px var(--green)}
-.dot-errored{background:var(--red);box-shadow:0 0 6px var(--red)}
-
-/* Install box */
-.cmd{display:flex;align-items:stretch;background:#000;border:1px solid var(--neon)}
-.cmd .p{padding:10px 14px;color:var(--neon);user-select:none;font-weight:700}
-.cmd code{flex:1;padding:10px 4px;overflow-x:auto;white-space:nowrap;color:var(--white);scrollbar-width:thin}
-.cmd button{font:inherit;font-weight:700;border:0;border-left:1px solid var(--neon);cursor:pointer;
-  padding:0 20px;background:var(--neon);color:#000;transition:all .15s}
-.cmd button:hover,.cmd button:focus-visible{background:var(--white);outline:2px solid var(--amber);outline-offset:-4px}
-.note{margin:10px 0 0;color:#b8d4ff;font-size:13px}
-.btns{display:flex;flex-wrap:wrap;gap:12px;margin-top:18px}
-.btn{display:inline-block;padding:8px 16px;color:#000;background:#c8d8e8;text-decoration:none;font-weight:700;font-size:13px;
-  border-right:4px solid #000;border-bottom:4px solid #000;cursor:pointer}
-.btn:hover,.btn:focus-visible{background:var(--neon);outline:2px solid var(--white);outline-offset:2px}
-.btn:active{border:0;transform:translate(4px,4px)}
-.btn-amber{background:var(--amber)}
-.btn-amber:hover{background:#ffeaa7}
-
-/* Screenshots / Gallery tabs */
-.tabs{display:flex;flex-wrap:wrap;gap:4px;background:#000;padding:6px;border-bottom:1px solid var(--neon)}
-.tab-btn{font:inherit;font-size:12px;font-weight:700;color:var(--white);background:transparent;border:1px solid transparent;padding:6px 12px;cursor:pointer}
-.tab-btn:hover{color:var(--neon);border-color:var(--neon-dim)}
-.tab-btn.active{background:var(--borland-hi);color:var(--neon);border-color:var(--neon)}
-.shot-box{background:#000;position:relative;min-height:360px}
-.shot{display:none;width:100%;height:auto;border:1px solid var(--neon);background:#000}
-.shot.active{display:block}
-.cap{margin:10px 0 0;font-size:13px;color:#b8d4ff;text-align:center}
-
-/* Features Grid */
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:16px}
-.cell{border:1px solid var(--neon-dim);padding:14px 16px;background:rgba(0,0,32,.65);box-shadow:inset 0 0 16px rgba(0,0,60,.4)}
-.cell h3{margin:0 0 8px;font-size:13px;color:var(--neon);letter-spacing:.08em;text-transform:uppercase;display:flex;align-items:center;gap:6px}
-.cell h3::before{content:"\25B8 ";color:var(--neon)}
-.cell p{margin:0 0 8px;font-size:13.5px;color:var(--white);line-height:1.45}
-.cell .meta{font-size:11.5px;color:#89b4fa;border-top:1px dashed rgba(0,229,255,.25);padding-top:6px;margin-top:6px}
-.cell code{background:#000;padding:1px 5px;border:1px solid rgba(0,229,255,.3);color:var(--neon);font-size:12px}
-
-/* Command table */
-.tbl-wrap{overflow-x:auto}
-table.ref-tbl{width:100%;border-collapse:collapse;font-size:13px;background:rgba(0,0,32,.85);border:1px solid var(--neon-dim)}
-table.ref-tbl th{background:#001144;color:var(--neon);padding:8px 12px;text-align:left;border:1px solid var(--neon-dim);font-weight:700}
-table.ref-tbl td{padding:7px 12px;border:1px solid rgba(0,229,255,.2);color:var(--white)}
-table.ref-tbl tr:nth-child(even){background:rgba(0,20,60,.5)}
-table.ref-tbl kbd{background:#000;border:1px solid var(--neon);padding:1px 6px;color:var(--amber);font-size:12px;border-radius:2px}
-table.ref-tbl code{background:#000;color:var(--neon);padding:1px 4px}
-
-/* Status Bar */
-.status{background:#c8d8e8;color:#000;padding:4px 14px;display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13px;align-items:center}
-.status b{background:#000;color:var(--white);padding:0 6px}
-.status a{color:#000;font-weight:700;text-decoration:underline}
-.status a:hover{color:#0000aa}
-a{color:var(--neon)}
-a:hover{color:var(--white)}
-
-@media (max-width:680px){
-  .win .body{padding:14px}
-  .cmd{flex-wrap:wrap}
-  .cmd button{width:100%;padding:10px;border-left:0;border-top:1px solid var(--neon)}
-  .grid{grid-template-columns:1fr}
-}
-@media (prefers-reduced-motion:reduce){.floor,.cursor{animation:none}}
-</style>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Bilterm v3.9.1 — terminal multiplexer and agent control room</title>
+<meta name="description" content="Bilterm is a terminal multiplexer and native desktop terminal in Rust: floating command prompts, sessions that survive the UI, and an API and MCP server for AI agents.">
+<meta name="theme-color" content="#050811">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Bilterm v3.9.1">
+<meta property="og:description" content="A terminal multiplexer and native desktop terminal in Rust, with sessions that survive and an API your agents can drive.">
+<meta property="og:url" content="https://bilterm.github.io/bilterm/">
+<meta property="og:image" content="https://bilterm.github.io/bilterm/assets/bilterm-logo.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/bilterm-64.png" type="image/png">
+<link rel="apple-touch-icon" href="assets/bilterm-256.png">
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/site.js" defer></script>
 </head>
 <body>
-<div class="floor" aria-hidden="true"></div>
-<div class="hatch" aria-hidden="true"></div>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar">
+  <a class="brand" href="#top"><img src="assets/bilterm-64.png" width="28" height="28" alt="">BIL<b>TERM</b></a>
+  <nav aria-label="Primary">
+    <a href="#install">Install</a><a href="#anatomy">How it works</a><a href="#screens">Screens</a><a href="#features">Features</a><a href="#commands">Commands</a><a href="#new">What’s new</a><a href="#docs">Docs</a>
+  </nav>
+  <a class="ghost" href="https://github.com/bilterm/bilterm">GitHub</a>
+</header>
 
-<nav class="menubar" aria-label="Primary">
-  <span>&#9776;</span>
-  <a href="#install"><b>I</b>nstall</a>
-  <a href="#v3-7"><b>N</b>ew in v3.6 / v3.7</a>
-  <a href="#v3-4">v3.4</a>
-  <a href="#v3-3">v3.3</a>
-  <a href="#v3-2">v3.2</a>
-  <a href="#v3-highlights">v3.0</a>
-  <a href="#screens"><b>S</b>creenshots</a>
-  <a href="#features"><b>F</b>eatures</a>
-  <a href="#reference"><b>R</b>eference</a>
-  <a href="#api-mcp"><b>A</b>PI / MCP</a>
-  <a href="https://github.com/bsommers/bilterm"><b>G</b>itHub</a>
-  <span class="sp"></span>
-  <span class="badge">v3.6.0</span>
-</nav>
+<main id="main">
+<div class="hero" id="top">
+  <img class="hero-art" src="assets/art/hero.svg" alt="" aria-hidden="true">
+  <div class="wrap hero-in">
+    <picture><source srcset="assets/bilterm-logo.webp" type="image/webp"><img class="logo" src="assets/bilterm-logo.png" width="1376" height="768" alt="Bilterm" fetchpriority="high"></picture>
+    <p><a class="vpill" href="https://github.com/bilterm/bilterm/releases/tag/v3.9.1"><i></i>v3.9.1 is out · Linux · macOS · Windows</a></p>
+    <h1>Your terminals,<br><span>with a control room.</span></h1>
+    <p class="lede">A terminal multiplexer and native desktop terminal written in Rust. Every pane gets a floating command prompt and a mainframe-style status line, shells outlive the window, and your AI agents can drive all of it through an API.</p>
+    <div class="hero-cmd"><div class="cmd"><pre><code id="hero-install" data-prompt="$">curl -fsSL https://raw.githubusercontent.com/bilterm/bilterm/main/scripts/install.sh | bash</code></pre><button type="button" class="copy" data-copy="hero-install" aria-label="Copy install command">Copy</button></div>
+    <p class="fine">Linux x86_64 and macOS. <a href="#install">ARM64 Linux, Windows and source builds</a>.</p></div>
+    <ul class="stats">
+      <li><b>38</b><span>MCP tools</span></li>
+      <li><b>824</b><span>command-palette entries</span></li>
+      <li><b>14</b><span>colour themes</span></li>
+      <li><b>3</b><span>layouts</span></li>
+    </ul>
+  </div>
+  <div class="wrap">
+    <figure class="screen">
+      <div class="screen-bar"><i></i><i></i><i></i><span>bilterm --gui · v3.9.1</span></div>
+      <img class="" src="assets/shots/workspace.png" width="1600" height="1000" alt="Bilterm desktop window: navigator drawer listing sessions default and ops, beside three panes showing a git log, a streaming log and a test run" fetchpriority="high">
+      <figcaption>Captured from the released v3.9.1 binary, running demo content.</figcaption>
+    </figure>
+  </div>
+</div>
 
-<main class="wrap">
-  <header class="hero">
-    <h1 class="logo">BIL<i>TERM</i></h1>
-    <p class="tag">IBM 3270 <em>&times;</em> Borland Turbo Vision <em>&times;</em> Autonomous AI Swarms</p>
-    <p class="subtag">A retro-futuristic terminal multiplexer, native desktop GUI terminal, and AI agent coordination workspace in Rust. Zero <code>SIGWINCH</code> thrash, 2D rectangular block copy, and resilient remote SSH/tmux sessions.</p>
-    <div>
-      <a class="v-pill" href="https://github.com/bsommers/bilterm/releases/tag/v3.6.0">
-        <span class="dot dot-done"></span><strong>Bilterm v3.6.0 Released</strong> &bull; Tabbed Layout &bull; Clickable URLs &bull; Thin Client by Default &bull; Crash Recovery &bull; v3.7 in progress
-      </a>
-    </div>
-  </header>
+<section id="install" class="wrap">
+  <p class="eyebrow">Install</p>
+  <h2>One line, or your way</h2>
+  <div class="tabs" role="tablist" aria-label="Platform"><button type="button" role="tab" id="tab-linux" aria-controls="panel-linux" aria-selected="true">Linux x86_64 · macOS</button><button type="button" role="tab" id="tab-arm" aria-controls="panel-arm" aria-selected="false">Linux ARM64</button><button type="button" role="tab" id="tab-win" aria-controls="panel-win" aria-selected="false">Windows</button><button type="button" role="tab" id="tab-src" aria-controls="panel-src" aria-selected="false">From source</button></div>
+  <div class="panels"><div class="panel" role="tabpanel" id="panel-linux" aria-labelledby="tab-linux"><h3 class="panel-h">Linux x86_64 · macOS</h3><p>Prebuilt binary, checked against <code>SHA256SUMS</code>, installed to <code>~/.local/bin</code> with no sudo. Adds the man page, completions and a desktop launcher. macOS: Intel and Apple silicon.</p><div class="cmd"><pre><code id="i-unix" data-prompt="$">curl -fsSL https://raw.githubusercontent.com/bilterm/bilterm/main/scripts/install.sh | bash</code></pre><button type="button" class="copy" data-copy="i-unix" aria-label="Copy install command">Copy</button></div><p>Pin this release:</p><div class="cmd"><pre><code id="i-tag" data-prompt="$">curl -fsSL https://raw.githubusercontent.com/bilterm/bilterm/main/scripts/install.sh | bash -s -- --tag v3.9.1</code></pre><button type="button" class="copy" data-copy="i-tag" aria-label="Copy pinned install command">Copy</button></div><p>Uninstall:</p><div class="cmd"><pre><code id="i-un" data-prompt="$">curl -fsSL https://raw.githubusercontent.com/bilterm/bilterm/main/scripts/install.sh | bash -s -- --uninstall</code></pre><button type="button" class="copy" data-copy="i-un" aria-label="Copy uninstall command">Copy</button></div><p class="fine">Other options: <code>--prefix DIR</code>, <code>--global</code>, <code>--cargo</code>, <code>--no-desktop</code>, <code>--dry-run</code>. Prefer to read first? <a href="https://github.com/bilterm/bilterm/blob/main/scripts/install.sh">View the script</a>.</p></div><div class="panel" role="tabpanel" id="panel-arm" aria-labelledby="tab-arm"><h3 class="panel-h">Linux ARM64</h3><p class="warn">The one-line installer does not work on ARM64 Linux yet: it asks for a <code>gnu</code> build and only a static <code>musl</code> build is published. Install the archive by hand.</p><div class="cmd"><pre><code id="i-arm" data-prompt="$">curl -fsSLO https://github.com/bilterm/bilterm/releases/download/v3.9.1/bilterm-aarch64-unknown-linux-musl.tar.gz
+curl -fsSLO https://github.com/bilterm/bilterm/releases/download/v3.9.1/SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS &amp;&amp;
+  tar -xzf bilterm-aarch64-unknown-linux-musl.tar.gz &amp;&amp;
+  install -D -m 0755 bilterm-v3.9.1-aarch64-unknown-linux-musl/bilterm ~/.local/bin/bilterm</code></pre><button type="button" class="copy" data-copy="i-arm" aria-label="Copy ARM64 install commands">Copy</button></div></div><div class="panel" role="tabpanel" id="panel-win" aria-labelledby="tab-win"><h3 class="panel-h">Windows</h3><p>PowerShell, x64 and ARM64. Download the script, then run it as a file.</p><div class="cmd"><pre><code id="i-win" data-prompt="&gt;">irm https://raw.githubusercontent.com/bilterm/bilterm/main/scripts/install.ps1 -OutFile install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1</code></pre><button type="button" class="copy" data-copy="i-win" aria-label="Copy Windows install commands">Copy</button></div><p class="fine">Installs to <code>~\.local\bin</code>, adds it to your user PATH and creates Start menu shortcuts. The v3.9.1 Windows archives are unverified on a real display, and the background session host is Unix only. <a href="https://github.com/bilterm/bilterm/blob/main/scripts/install.ps1">View the script</a>.</p></div><div class="panel" role="tabpanel" id="panel-src" aria-labelledby="tab-src"><h3 class="panel-h">From source</h3><p>Rust 1.88 or newer (edition 2024).</p><div class="cmd"><pre><code id="i-src" data-prompt="$">git clone https://github.com/bilterm/bilterm.git
+cd bilterm
+cargo build --release
+install -D -m 0755 target/release/bilterm ~/.local/bin/bilterm</code></pre><button type="button" class="copy" data-copy="i-src" aria-label="Copy source build commands">Copy</button></div></div></div>
+  <p class="fine">All downloads and checksums are on the <a href="https://github.com/bilterm/bilterm/releases/tag/v3.9.1">v3.9.1 release page</a>.</p>
+</section>
 
-  <!-- Install Section -->
-  <section class="win neon" id="install">
-    <h2>[&#9632;] Quick Start &amp; One-Line Installer</h2>
-    <div class="body">
-      <div class="cmd">
-        <span class="p">$</span>
-        <code id="cmd">curl -fsSL https://raw.githubusercontent.com/bsommers/bilterm/main/scripts/install.sh | bash</code>
-        <button id="copy" type="button" aria-label="Copy install command">COPY</button>
-      </div>
-      <p class="note" style="margin-top:14px;">Prerelease or pinned tag (v3.7.0-rc.1 is a macOS Apple silicon test build; v3.7.0 is not released yet):</p>
-      <div class="cmd">
-        <span class="p">$</span>
-        <code id="cmd2">curl -fsSL https://raw.githubusercontent.com/bsommers/bilterm/main/scripts/install.sh | bash -s -- --tag v3.7.0-rc.1</code>
-        <button id="copy2" type="button" aria-label="Copy prerelease install command">COPY</button>
-      </div>
-      <p class="note">Linux &amp; macOS supported (Windows via source/cargo). Verifies SHA256SUMS, installs the pre-built binary to <code>~/.local/bin</code> (no sudo) with manpage, bash/zsh/fish completions, and desktop icon.</p>
-      
-      <div style="margin-top:16px;background:rgba(0,0,0,.6);border:1px solid var(--neon-dim);padding:12px;">
-        <span style="color:var(--amber);font-weight:700;"># Build from Source (Rust 1.88+, Edition 2024):</span><br>
-        <code>git clone https://github.com/bsommers/bilterm.git &amp;&amp; cd bilterm<br>
-cargo build --release &amp;&amp; install -m 0755 target/release/bilterm ~/.local/bin/bilterm</code>
-      </div>
+<section id="anatomy" class="wrap">
+  <p class="eyebrow">How it works</p>
+  <h2>A pane is more than a scrollback</h2>
+  <p class="sub">The prompt, the output and the status line are separate layers of one composite pane.</p>
+  <figure class="diagram"><div class="scroll" tabindex="0" role="region" aria-label="Pane anatomy diagram"><img src="assets/art/pane-anatomy.svg" width="960" height="520" alt="Composite pane: 1, a floating command prompt; 2, the scrolling output canvas beneath it; 3, a status bar showing state, input route, prompt pin and cursor position" loading="lazy"></div></figure>
+  <p class="swipe">Swipe the diagrams sideways to see all of them.</p>
+  <h2 class="h-gap">The daemon keeps your shells</h2>
+  <p class="sub">On Linux and macOS a per-user session host owns the terminals. Clients come and go. Sessions hold windows, windows hold panes, and every one of them has an address.</p>
+  <figure class="diagram"><div class="scroll" tabindex="0" role="region" aria-label="Architecture diagram"><img src="assets/art/architecture.svg" width="1120" height="640" alt="Terminal client, desktop window, SSH client and automation connect to the session host daemon, which holds a workspace with sessions, windows and panes" loading="lazy"></div>
+  <figcaption>Windows runs the UI in-process; the background host is Unix only.</figcaption></figure>
+</section>
 
-      <div class="btns">
-        <a class="btn" href="https://github.com/bsommers/bilterm">&#9658; GitHub Repository</a>
-        <a class="btn btn-amber" href="https://github.com/bsommers/bilterm/releases">&#9658; Download v3.6.0 Binaries</a>
-        <a class="btn" href="#v3-7">&#9658; Explore v3.6 / v3.7 Features</a>
-        <a class="btn" href="https://github.com/bsommers/bilterm/blob/main/docs/user-guide/README.md">&#9658; 12-Chapter User Guide</a>
-        <a class="btn" href="https://github.com/bsommers/bilterm/blob/main/docs/API.md">&#9658; API &amp; RPC Reference</a>
-      </div>
-    </div>
-  </section>
+<section id="screens" class="wrap">
+  <p class="eyebrow">Screens</p>
+  <h2>The real program, not mock-ups</h2>
+  <p class="sub">Every screenshot here is the v3.9.1 release, driven through its own commands. Select one to enlarge it.</p>
+  <div class="pills" role="group" aria-label="Filter by category"><button type="button" class="pill" data-group="gallery" data-cat="all" aria-pressed="true">All</button><button type="button" class="pill" data-group="gallery" data-cat="work" aria-pressed="false">Workspace</button><button type="button" class="pill" data-group="gallery" data-cat="agents" aria-pressed="false">Agents</button><button type="button" class="pill" data-group="gallery" data-cat="tools" aria-pressed="false">Tools</button></div>
+  <div class="gallery"><figure class="tile" data-item="gallery" data-cat="work"><button type="button" class="zoom" data-full="assets/shots/workspace.png" data-title="Navigator drawer" data-cap="Two sessions in the drawer (F7); three windows, each with its own floating prompt and status bar." aria-label="Enlarge: Navigator drawer"><img class="" src="assets/shots/workspace.png" width="1600" height="1000" alt="Bilterm screenshot: Two sessions in the drawer (F7); three windows, each with its own floating prompt and status bar." loading="lazy"></button><figcaption><strong>Navigator drawer</strong>Two sessions in the drawer (F7); three windows, each with its own floating prompt and status bar.</figcaption></figure><figure class="tile" data-item="gallery" data-cat="work"><button type="button" class="zoom" data-full="assets/shots/stack.png" data-title="Stacked deck" data-cap="The same windows as an overlapping Z-order deck (:layout stack)." aria-label="Enlarge: Stacked deck"><img class="" src="assets/shots/stack.png" width="1600" height="1000" alt="Bilterm screenshot: The same windows as an overlapping Z-order deck (:layout stack)." loading="lazy"></button><figcaption><strong>Stacked deck</strong>The same windows as an overlapping Z-order deck (:layout stack).</figcaption></figure><figure class="tile" data-item="gallery" data-cat="work"><button type="button" class="zoom" data-full="assets/shots/tabbed.png" data-title="Tabbed layout" data-cap="One window under a tab bar (:layout tabbed, Alt+1..9 picks a tab)." aria-label="Enlarge: Tabbed layout"><img class="" src="assets/shots/tabbed.png" width="1600" height="1000" alt="Bilterm screenshot: One window under a tab bar (:layout tabbed, Alt+1..9 picks a tab)." loading="lazy"></button><figcaption><strong>Tabbed layout</strong>One window under a tab bar (:layout tabbed, Alt+1..9 picks a tab).</figcaption></figure><figure class="tile" data-item="gallery" data-cat="work"><button type="button" class="zoom" data-full="assets/shots/session-map.png" data-title="Session map" data-cap="Every session and its windows, with move by pick-up and drop (:sessions map)." aria-label="Enlarge: Session map"><img class="" src="assets/shots/session-map.png" width="1600" height="1000" alt="Bilterm screenshot: Every session and its windows, with move by pick-up and drop (:sessions map)." loading="lazy"></button><figcaption><strong>Session map</strong>Every session and its windows, with move by pick-up and drop (:sessions map).</figcaption></figure><figure class="tile" data-item="gallery" data-cat="work"><button type="button" class="zoom" data-full="assets/shots/tray.png" data-title="Minimize tray" data-cap="A minimized window waits in the tray strip (:window minimize, :tray)." aria-label="Enlarge: Minimize tray"><img class="" src="assets/shots/tray.png" width="1600" height="1000" alt="Bilterm screenshot: A minimized window waits in the tray strip (:window minimize, :tray)." loading="lazy"></button><figcaption><strong>Minimize tray</strong>A minimized window waits in the tray strip (:window minimize, :tray).</figcaption></figure><figure class="tile" data-item="gallery" data-cat="work"><button type="button" class="zoom" data-full="assets/shots/quick-terminal.png" data-title="Quick terminal" data-cap="The per-session drop-down terminal with size presets (:quake)." aria-label="Enlarge: Quick terminal"><img class="" src="assets/shots/quick-terminal.png" width="1600" height="1000" alt="Bilterm screenshot: The per-session drop-down terminal with size presets (:quake)." loading="lazy"></button><figcaption><strong>Quick terminal</strong>The per-session drop-down terminal with size presets (:quake).</figcaption></figure><figure class="tile" data-item="gallery" data-cat="agents"><button type="button" class="zoom" data-full="assets/shots/agent-traffic.png" data-title="Agent traffic" data-cap="The built-in traffic demo (:agents demo): who talks to whom, plus the conversation." aria-label="Enlarge: Agent traffic"><img class="" src="assets/shots/agent-traffic.png" width="1600" height="1000" alt="Bilterm screenshot: The built-in traffic demo (:agents demo): who talks to whom, plus the conversation." loading="lazy"></button><figcaption><strong>Agent traffic</strong>The built-in traffic demo (:agents demo): who talks to whom, plus the conversation.</figcaption></figure><figure class="tile" data-item="gallery" data-cat="agents"><button type="button" class="zoom" data-full="assets/shots/groups.png" data-title="Groups tree" data-cap="Sessions and windows with a status rollup (:groupview)." aria-label="Enlarge: Groups tree"><img class="" src="assets/shots/groups.png" width="1600" height="1000" alt="Bilterm screenshot: Sessions and windows with a status rollup (:groupview)." loading="lazy"></button><figcaption><strong>Groups tree</strong>Sessions and windows with a status rollup (:groupview).</figcaption></figure><figure class="tile" data-item="gallery" data-cat="tools"><button type="button" class="zoom" data-full="assets/shots/palette.png" data-title="Command palette" data-cap="Fuzzy search over every command (Ctrl+P)." aria-label="Enlarge: Command palette"><img class="" src="assets/shots/palette.png" width="1600" height="1000" alt="Bilterm screenshot: Fuzzy search over every command (Ctrl+P)." loading="lazy"></button><figcaption><strong>Command palette</strong>Fuzzy search over every command (Ctrl+P).</figcaption></figure><figure class="tile" data-item="gallery" data-cat="tools"><button type="button" class="zoom" data-full="assets/shots/help.png" data-title="Built-in help" data-cap="F1 opens the scrollable key and command reference." aria-label="Enlarge: Built-in help"><img class="" src="assets/shots/help.png" width="1600" height="1000" alt="Bilterm screenshot: F1 opens the scrollable key and command reference." loading="lazy"></button><figcaption><strong>Built-in help</strong>F1 opens the scrollable key and command reference.</figcaption></figure><figure class="tile" data-item="gallery" data-cat="tools"><button type="button" class="zoom" data-full="assets/shots/editor.png" data-title="Editor" data-cap="The built-in text and markdown editor with its DOS-style menu bar (:edit)." aria-label="Enlarge: Editor"><img class="" src="assets/shots/editor.png" width="1600" height="1000" alt="Bilterm screenshot: The built-in text and markdown editor with its DOS-style menu bar (:edit)." loading="lazy"></button><figcaption><strong>Editor</strong>The built-in text and markdown editor with its DOS-style menu bar (:edit).</figcaption></figure><figure class="tile" data-item="gallery" data-cat="tools"><button type="button" class="zoom" data-full="assets/shots/traffic.png" data-title="Traffic monitor" data-cap="Byte counts and sparklines per connection (:traffic)." aria-label="Enlarge: Traffic monitor"><img class="" src="assets/shots/traffic.png" width="1600" height="1000" alt="Bilterm screenshot: Byte counts and sparklines per connection (:traffic)." loading="lazy"></button><figcaption><strong>Traffic monitor</strong>Byte counts and sparklines per connection (:traffic).</figcaption></figure><figure class="tile" data-item="gallery" data-cat="tools"><button type="button" class="zoom" data-full="assets/shots/inspector.png" data-title="Terminal inspector" data-cap="Live DECSET modes, cell data and escape log (F9)." aria-label="Enlarge: Terminal inspector"><img class="" src="assets/shots/inspector.png" width="1600" height="1000" alt="Bilterm screenshot: Live DECSET modes, cell data and escape log (F9)." loading="lazy"></button><figcaption><strong>Terminal inspector</strong>Live DECSET modes, cell data and escape log (F9).</figcaption></figure></div>
+</section>
 
-  <!-- v3.6 / v3.7 Section -->
-  <section class="win amber" id="v3-7">
-    <h2>[&#9632;] What's New in Bilterm v3.6 &amp; v3.7 (in progress)</h2>
-    <div class="body">
-      <p class="note" style="margin-top:0;">v3.6.0 is released (2026-12-03). v3.7.0 is in progress and not released; wave 1 is merged on main. Known gaps: tray and group-view GUI draws are terminal-UI only for now, and macOS GUI QA is pending.</p>
-    </div>
-    <div class="body grid">
-      <div class="cell"><h3><span class="dot dot-done"></span> Tabbed Layout (v3.6)</h3>
-        <p>A third layout next to Tiled and Stacked: one window under a tab bar. <code>:layout tabbed</code>, <code>Alt+1..9</code> selects a tab.</p></div>
-      <div class="cell"><h3><span class="dot dot-done"></span> Clickable URLs (v3.6)</h3>
-        <p>Click a URL in a pane to open it in the default browser; right click for a browser menu or Copy URL.</p></div>
-      <div class="cell"><h3><span class="dot dot-done"></span> Thin Client by Default (v3.6)</h3>
-        <p>Bare <code>bilterm</code> attaches to a per-user host so terminals survive the UI closing. <code>bilterm --remote [USER@]HOST</code> attaches over ssh. Linux and macOS.</p></div>
-      <div class="cell"><h3><span class="dot dot-done"></span> Crash Recovery (v3.6)</h3>
-        <p>The session host keeps a bounded journal and rebuilds layout, cwd, titles and last screen with fresh shells after a crash; kept sessions are adopted on start.</p></div>
-      <div class="cell"><h3><span class="dot dot-working"></span> DW1 Drawer Drag-to-Session (v3.7)</h3>
-        <p>Drag a window onto another session in the drawer; a <code>[move to &lt;session&gt;]</code> chip confirms the move.</p></div>
-      <div class="cell"><h3><span class="dot dot-working"></span> QT1 Quick Terminal (v3.7)</h3>
-        <p>Per-session <code>:quake</code> terminal with size presets and a cwd selector over the session's pane directories.</p></div>
-      <div class="cell"><h3><span class="dot dot-working"></span> TR1 Minimize Tray (v3.7)</h3>
-        <p>Minimize windows into a tray inside the session window: <code>:window minimize|restore|shade</code>, <code>:tray</code>.</p></div>
-      <div class="cell"><h3><span class="dot dot-working"></span> BW1 Browser Window (v3.7)</h3>
-        <p>The browser as its own PTY-less window: <code>:browser window</code>, Window-mode <code>W</code>.</p></div>
-      <div class="cell"><h3><span class="dot dot-working"></span> AV0 GROUPS Window (v3.7)</h3>
-        <p>A tree of groups over sessions: <code>:groupview</code>, Window-mode <code>G</code>, RPC <code>groupview.tree</code>.</p></div>
-    </div>
-  </section>
+<section id="themes" class="wrap">
+  <p class="eyebrow">Themes</p>
+  <h2>Phosphor, Borland or neon</h2>
+  <div class="swatches" role="group" aria-label="Choose a theme preview"><button type="button" class="swatch sw-turbo-blue" data-theme-shot="assets/shots/theme-turbo-blue.png" data-theme-cmd=":theme turbo-blue" data-theme-name="Turbo Blue" aria-pressed="true"><i></i>Turbo Blue</button><button type="button" class="swatch sw-3278" data-theme-shot="assets/shots/theme-3278.png" data-theme-cmd=":theme ibm-3278-green" data-theme-name="IBM 3278 green" aria-pressed="false"><i></i>IBM 3278 green</button><button type="button" class="swatch sw-3279" data-theme-shot="assets/shots/theme-3279.png" data-theme-cmd=":theme ibm-3279-amber" data-theme-name="IBM 3279 amber" aria-pressed="false"><i></i>IBM 3279 amber</button><button type="button" class="swatch sw-cyberpunk" data-theme-shot="assets/shots/theme-cyberpunk.png" data-theme-cmd=":theme cyberpunk-neon" data-theme-name="Cyberpunk neon" aria-pressed="false"><i></i>Cyberpunk neon</button><button type="button" class="swatch sw-tron" data-theme-shot="assets/shots/theme-tron.png" data-theme-cmd=":appearance tron" data-theme-name="TRON" aria-pressed="false"><i></i>TRON</button></div>
+  <figure class="screen">
+    <div class="screen-bar"><i></i><i></i><i></i><span id="theme-cmd">:theme turbo-blue</span></div>
+    <img id="theme-img" src="assets/shots/theme-turbo-blue.png" width="1600" height="1000" alt="Bilterm with the Turbo Blue theme" loading="lazy">
+  </figure>
+</section>
 
-  <!-- v3.4 Highlights Section -->
-  <section class="win amber" id="v3-4">
-    <h2>[&#9632;] What's New in Bilterm v3.4.4</h2>
-    <div class="body">
-      <p class="note" style="margin-top:0;">Every feature is reachable from keyboard, mouse, colon command, JSON-RPC, CLI, and MCP. Screenshots below are generated from the current build.</p>
-    </div>
-    <div class="body grid">
-      <div class="cell">
-        <h3><span class="dot dot-done"></span> Drawer Reorder &amp; Drag and Drop</h3>
-        <p>Move sessions and windows with <code>Alt+Up</code>/<code>Alt+Down</code>, <code>:window reorder</code>, <code>:session reorder</code>, RPC, MCP, or by dragging a drawer row. Order is saved; <code>Esc</code> cancels a drag.</p>
-      </div>
-      <div class="cell">
-        <h3><span class="dot dot-done"></span> Window Drag Handle &amp; Drop Zones</h3>
-        <p>Drag a title-bar grip and every valid drop zone (swap, split edge, drawer session, float) is outlined and labelled. <code>:window place</code>, <code>:drag zones on|off</code>.</p>
-      </div>
-      <div class="cell">
-        <h3><span class="dot dot-done"></span> Session Find (<code>Ctrl+X &amp;</code>)</h3>
-        <p>Locate panes by pid, pty, cwd, command or screen text, then focus, send, beep, flash or select. Linux <code>/proc</code> first class; degraded on Windows; macOS not yet verified on a real Mac.</p>
-      </div>
-      <div class="cell">
-        <h3><span class="dot dot-done"></span> Editor &amp; Scratchpad (<code>Ctrl+X _</code>)</h3>
-        <p>Built-in text/markdown editor window with a DOS EDIT style menu bar (<code>F10</code>, <code>Alt+F/E/S/V/H</code>) and an autosaved scratchpad.</p>
-      </div>
-      <div class="cell">
-        <h3><span class="dot dot-done"></span> Pane-Mail Envelope &amp; <code>[R:host]</code> Badge</h3>
-        <p>A closed, blinking envelope on a pane title means unread mail from another session, tool or agent; <code>[R:host]</code> marks windows that live on another machine.</p>
-      </div>
-      <div class="cell">
-        <h3><span class="dot dot-working"></span> Live Session Transfer</h3>
-        <p><code>session.transfer</code> and <code>daemon restart --live</code> move running sessions between hosts with shell PIDs intact. Linux only.</p>
-      </div>
-      <div class="cell">
-        <h3><span class="dot dot-working"></span> DOS Mode (opt-in)</h3>
-        <p><code>:dos setup|run</code> runs FreeDOS in a pane (QEMU, pinned checksummed downloads, persistent C:). Build with <code>--features dos</code>; text mode only; not in release binaries.</p>
-      </div>
-      <div class="cell">
-        <h3><span class="dot dot-done"></span> Browser Pane Polish</h3>
-        <p>Follows the active theme; <code>Ctrl+Alt+U</code> opens the URL in your system browser. It is a headless Chrome screencast, not a full browser.</p>
-      </div>
-    </div>
-  </section>
+<section id="features" class="wrap">
+  <p class="eyebrow">Features</p>
+  <h2>What is in v3.9.1</h2>
+  <label class="search"><span class="sr">Search features</span><input type="search" data-search="features" placeholder="Search features… try “restore” or “ssh”" autocomplete="off"></label>
+  <div class="pills" role="group" aria-label="Filter by category"><button type="button" class="pill" data-group="features" data-cat="all" aria-pressed="true">All</button><button type="button" class="pill" data-group="features" data-cat="windows" aria-pressed="false">Windows</button><button type="button" class="pill" data-group="features" data-cat="sessions" aria-pressed="false">Sessions</button><button type="button" class="pill" data-group="features" data-cat="remote" aria-pressed="false">Remote</button><button type="button" class="pill" data-group="features" data-cat="agents" aria-pressed="false">Agents</button><button type="button" class="pill" data-group="features" data-cat="automation" aria-pressed="false">Automation</button><button type="button" class="pill" data-group="features" data-cat="terminal" aria-pressed="false">Terminal</button><button type="button" class="pill" data-group="features" data-cat="desktop" aria-pressed="false">Look &amp; GUI</button></div>
+  <p class="count" data-count="features" aria-live="polite">28 features</p>
+  <ul class="grid"><li class="card" data-item="features" data-cat="windows"><h3>Composite panes</h3><p>A floating command prompt, the scrolling PTY canvas and a 3270 status bar act as one pane. Moving the prompt never resizes your program.</p></li><li class="card" data-item="features" data-cat="windows"><h3>Tiled, stacked, tabbed<span class=since>3.6</span></h3><p>Binary splits, an overlapping Z-order deck, or one window under a tab bar. <code>:layout cycle</code> moves between them.</p></li><li class="card" data-item="features" data-cat="windows"><h3>Window drag and drop</h3><p>Drag a title-bar grip to swap, split, float or move a window into another session; drop zones are outlined and labelled.</p></li><li class="card" data-item="features" data-cat="windows"><h3>Quick terminal<span class=since>3.7</span></h3><p>A per-session drop-down terminal with size presets and a working-directory selector.</p></li><li class="card" data-item="features" data-cat="windows"><h3>Minimize tray and groups<span class=since>3.7</span></h3><p>Park windows in a tray inside the session, and see every session as a tree with a status rollup.</p></li><li class="card" data-item="features" data-cat="windows"><h3>Focus dimming<span class=since>3.8</span></h3><p>Unfocused panes and inactive sessions are drawn dimmed, so the live one stands out. <code>:dim</code> adjusts it.</p></li><li class="card" data-item="features" data-cat="sessions"><h3>Shells that outlive the UI<span class=since>3.6</span></h3><p>On Linux and macOS plain <code>bilterm</code> is a thin client of a per-user host. Close the window and your shells keep running.</p></li><li class="card" data-item="features" data-cat="sessions"><h3>Restore after quit or crash<span class=since>3.8</span></h3><p>Every live session comes back with its windows, directories and commands. Unrecognised commands wait, pre-typed, for your Enter.</p></li><li class="card" data-item="features" data-cat="sessions"><h3>Agent conversation resume<span class=since>3.8</span></h3><p>Where a conversation id is known, <code>claude</code>, <code>codex</code>, <code>grok</code>, <code>agy</code> and <code>cursor-agent</code> panes resume it, with paced launches.</p></li><li class="card" data-item="features" data-cat="sessions"><h3>Session find</h3><p><code>Ctrl+X &amp;</code> or <code>:find --pid/--cwd/--cmd/--text</code> locates a pane, then focuses, flashes or sends to it. Fullest on Linux.</p></li><li class="card" data-item="features" data-cat="sessions"><h3>Semantic addressing<span class=since>3.8</span></h3><p><code>:go @phrase</code> finds a pane by what it is; <code>:alias</code> gives it a name. Ambiguous phrases are refused, not guessed.</p></li><li class="card" data-item="features" data-cat="sessions"><h3>Live host upgrade<span class=since>3.7</span></h3><p><code>bilterm daemon restart --live</code> swaps in a new binary while every shell keeps its PID. Unix only.</p></li><li class="card" data-item="features" data-cat="remote"><h3>Named remote machines<span class=since>3.9</span></h3><p><code>bilterm remote add|check</code> saves a machine; <code>bilterm --remote NAME</code> attaches to its host over ssh.</p></li><li class="card" data-item="features" data-cat="remote"><h3>Host links<span class=since>3.9</span></h3><p><code>:hosts</code> connects to other machines and calls methods on them.</p></li><li class="card" data-item="features" data-cat="remote"><h3>Remote tmux links</h3><p><code>:ssh-tmux &lt;host&gt;</code> drives a remote tmux over control mode and reconnects after a network drop.</p></li><li class="card" data-item="features" data-cat="agents"><h3>Agent badges<span class=since>3.7</span></h3><p>Title bars, drawer and tray show which of 15 known agent CLIs, or which program, is running in a window.</p></li><li class="card" data-item="features" data-cat="agents"><h3>Agent mail and traffic</h3><p>Panes message each other with <code>:agent send</code>; the traffic window draws who is talking to whom.</p></li><li class="card" data-item="features" data-cat="agents"><h3>Status at a glance</h3><p>The navigator drawer shows working, blocked, idle, done and errored, and jumps to what needs attention.</p></li><li class="card" data-item="features" data-cat="automation"><h3>MCP server</h3><p><code>bilterm --mcp</code> serves 38 tools over stdio.</p></li><li class="card" data-item="features" data-cat="automation"><h3>JSON-RPC 2.0 and HTTP</h3><p>Drive panes with <code>bilterm ctl</code>, or run headless with loopback-only HTTP and server-sent events behind a bearer token.</p></li><li class="card" data-item="features" data-cat="automation"><h3>Playbooks and agent guide</h3><p>Run declarative TOML playbooks, and print a control guide for AI agents with <code>bilterm agents-md</code>.</p></li><li class="card" data-item="features" data-cat="terminal"><h3>Rectangular selection</h3><p><code>Alt</code> + drag selects a column or box out of logs and tables, and yanks it through OSC 52.</p></li><li class="card" data-item="features" data-cat="terminal"><h3>Password lock</h3><p>When a program turns echo off, the prompt box hides and keys go straight to the PTY.</p></li><li class="card" data-item="features" data-cat="terminal"><h3>Copy mode and hints</h3><p>Vi-style copy mode on <code>F8</code>, QuickSelect hints on <code>F3</code>, clickable URLs in pane output.</p></li><li class="card" data-item="features" data-cat="terminal"><h3>Editor, scratchpad, clipboard</h3><p>A built-in markdown editor, an autosaved scratchpad and a filterable clipboard viewer.</p></li><li class="card" data-item="features" data-cat="desktop"><h3>Native desktop window</h3><p><code>bilterm --gui</code> runs without a host terminal, with per-pane font scaling.</p></li><li class="card" data-item="features" data-cat="desktop"><h3>Themes and appearance</h3><p>14 colour themes and 9 appearance profiles, from Borland blue and phosphor green to TRON.</p></li><li class="card" data-item="features" data-cat="desktop"><h3>Browser and video panes</h3><p>A headless Chrome screencast (needs a Chromium-family browser) and an ffmpeg-backed video canvas.</p></li></ul>
+  <p class="empty" data-empty="features" hidden>Nothing matches. Try a shorter word.</p>
+</section>
 
-  <!-- v3.3 Highlights Section -->
-  <section class="win amber" id="v3-3">
-    <h2>[&#9632;] What's New in Bilterm v3.3.0 (Phases 66&ndash;71)</h2>
-    <div class="body">
-      <p class="note" style="margin-top:0;">71 development phases &bull; Beyond Herdr live control plane &bull; every feature reachable from keyboard, colon command, JSON-RPC, CLI, and MCP.</p>
-    </div>
-    <div class="body grid">
-      <div class="cell">
-        <h3><span class="dot dot-done"></span> Ph.66 &middot; Always-On Live Control Plane</h3>
-        <p>Foreground <code>0600</code> RPC socket in both TUI and GUI, child PTY env injection (<code>BILTERM_SOCKET</code>, <code>BILTERM_PANE_ID</code>), multi-instance registry with <code>--instance &lt;pid|all&gt;</code>, OIA <code>[RPC:LIVE]</code> and <code>:rpc</code>.</p>
-      </div>
-      <div class="cell">
-        <h3><span class="dot dot-working"></span> Ph.67 &middot; <code>bilterm agent|pane|workspace</code> CLI</h3>
-        <p>Herdr-style <code>w&lt;N&gt;:p&lt;M&gt;</code> and semantic selectors (<code>@claude</code>, <code>@idle</code>, <code>@blocked</code>), smart prompt injection, and zero-polling server-side <code>agent wait</code>.</p>
-      </div>
-      <div class="cell">
-        <h3><span class="dot dot-done"></span> Ph.68 &middot; Semantic Introspection &amp; Context Bus</h3>
-        <p><code>agent.last_turn</code> structured deltas, permission-gate approve/deny, per-pane FIFO prompt queue, and a cross-agent <code>bilterm context</code> bus.</p>
-      </div>
-      <div class="cell">
-        <h3><span class="dot dot-working"></span> Ph.69 &middot; Worktree Swarm &amp; DAG Runner</h3>
-        <p><code>:swarm run plan.toml</code> spawns atomic git-worktree agents in dependency waves with diff/merge and a self-healing <code>verify_cmd</code> retry loop.</p>
-      </div>
-      <div class="cell">
-        <h3><span class="dot dot-done"></span> Ph.70 &middot; Mission Control HUD &amp; Time-Travel</h3>
-        <p><code>:agents hud</code> live mini viewports and sparklines, per-turn replay scrubber, and a stall/loop watchdog.</p>
-      </div>
-      <div class="cell">
-        <h3><span class="dot dot-working"></span> Ph.71 &middot; D:(W,S,Y,P) Hierarchical Coordinates</h3>
-        <p>Five-level Daemon/Workspace/Session/Window/Pane addressing with a universal parser, title-bar coordinate badge, <code>:coords</code>, <code>coords.resolve</code> RPC and MCP <code>bilterm_coords_resolve</code>.</p>
-      </div>
-    </div>
-  </section>
+<section id="commands" class="wrap">
+  <p class="eyebrow">Commands</p>
+  <h2>Keys, colon commands, CLI</h2>
+  <p class="sub">A selection of the most used. The leader key is <kbd>Ctrl+X</kbd> or <kbd>Ctrl+B</kbd>; press <kbd>F1</kbd> inside Bilterm for the full list.</p>
+  <label class="search"><span class="sr">Search commands</span><input type="search" data-search="commands" placeholder="Search keys and commands…" autocomplete="off"></label>
+  <div class="pills" role="group" aria-label="Filter by category"><button type="button" class="pill" data-group="commands" data-cat="all" aria-pressed="true">All</button><button type="button" class="pill" data-group="commands" data-cat="windows" aria-pressed="false">Windows</button><button type="button" class="pill" data-group="commands" data-cat="sessions" aria-pressed="false">Sessions</button><button type="button" class="pill" data-group="commands" data-cat="remote" aria-pressed="false">Remote</button><button type="button" class="pill" data-group="commands" data-cat="agents" aria-pressed="false">Agents</button><button type="button" class="pill" data-group="commands" data-cat="tools" aria-pressed="false">Tools</button><button type="button" class="pill" data-group="commands" data-cat="cli" aria-pressed="false">Shell CLI</button></div>
+  <p class="count" data-count="commands" aria-live="polite">62 commands</p>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Commands table"><table><thead><tr><th scope="col">Key</th><th scope="col">Command</th><th scope="col">What it does</th></tr></thead><tbody><tr data-item="commands" data-cat="windows"><td><kbd>F2</kbd></td><td><code>:split h</code></td><td>Split the focused pane horizontally</td></tr><tr data-item="commands" data-cat="windows"><td><kbd>Alt+V</kbd></td><td><code>:split v</code></td><td>Split the focused pane vertically</td></tr><tr data-item="commands" data-cat="windows"><td><kbd>F5</kbd></td><td><code>:zoom</code></td><td>Zoom or unzoom the focused pane</td></tr><tr data-item="commands" data-cat="windows"><td><kbd>Ctrl+Shift+L · Cmd+L</kbd></td><td><code>:layout tile|stack|tabbed|cycle</code></td><td>Change layout</td></tr><tr data-item="commands" data-cat="windows"><td><kbd>F6</kbd></td><td><code>:deck next</code></td><td>Shuffle the window deck</td></tr><tr data-item="commands" data-cat="windows"><td><kbd>Alt+1 … Alt+9</kbd></td><td><code>:focus &lt;n&gt;</code></td><td>Focus window or tab n</td></tr><tr data-item="commands" data-cat="windows"><td><kbd>Alt+W</kbd></td><td><code>:close</code></td><td>Close the focused pane</td></tr><tr data-item="commands" data-cat="windows"><td><kbd>Ctrl+X w</kbd></td><td><code>:wmode</code></td><td>Sticky window mode with single-key actions</td></tr><tr data-item="commands" data-cat="windows"><td><kbd>F10 · Alt+`</kbd></td><td><code>:quake</code></td><td>Drop-down quick terminal</td></tr><tr data-item="commands" data-cat="windows"><td><span class=nokey>—</span></td><td><code>:window minimize|restore|shade</code></td><td>Send a window to the tray and back</td></tr><tr data-item="commands" data-cat="windows"><td><span class=nokey>—</span></td><td><code>:window move &lt;session&gt;</code></td><td>Move a window to another session</td></tr><tr data-item="commands" data-cat="windows"><td><span class=nokey>—</span></td><td><code>:window undo</code></td><td>Undo the last session reorganisation</td></tr><tr data-item="commands" data-cat="windows"><td><kbd>Ctrl+X =</kbd></td><td><code>:equalize</code></td><td>Even out split sizes</td></tr><tr data-item="commands" data-cat="sessions"><td><kbd>F7</kbd></td><td><code>:drawer toggle</code></td><td>Navigator drawer</td></tr><tr data-item="commands" data-cat="sessions"><td><span class=nokey>—</span></td><td><code>:sessions map</code></td><td>Session map with drag and drop</td></tr><tr data-item="commands" data-cat="sessions"><td><span class=nokey>—</span></td><td><code>:groupview</code></td><td>Tree of sessions and windows</td></tr><tr data-item="commands" data-cat="sessions"><td><kbd>Ctrl+X D</kbd></td><td><code>:detach [name]</code></td><td>Detach and save the layout</td></tr><tr data-item="commands" data-cat="sessions"><td><kbd>Ctrl+X Insert</kbd></td><td><code>:restore all</code></td><td>Launch every parked pane of a restore</td></tr><tr data-item="commands" data-cat="sessions"><td><span class=nokey>—</span></td><td><code>:restore status</code></td><td>What a restore is doing</td></tr><tr data-item="commands" data-cat="sessions"><td><kbd>Ctrl+Alt+F</kbd></td><td><code>:find agent|session|history &lt;q&gt;</code></td><td>Fuzzy find across agents, sessions and history</td></tr><tr data-item="commands" data-cat="sessions"><td><kbd>Ctrl+X &amp;</kbd></td><td><code>:find --cwd P --text T</code></td><td>Find a pane by process, directory or screen text</td></tr><tr data-item="commands" data-cat="sessions"><td><span class=nokey>—</span></td><td><code>:go @phrase</code></td><td>Focus a pane by what it is</td></tr><tr data-item="commands" data-cat="sessions"><td><span class=nokey>—</span></td><td><code>:alias NAME</code></td><td>Name a pane</td></tr><tr data-item="commands" data-cat="sessions"><td><kbd>Ctrl+Q</kbd></td><td><code>:quit</code></td><td>Quit the UI (<code>:quit --end</code> also ends the terminals)</td></tr><tr data-item="commands" data-cat="remote"><td><span class=nokey>—</span></td><td><code>:ssh-tmux &lt;host&gt; [session]</code></td><td>Persistent remote tmux link</td></tr><tr data-item="commands" data-cat="remote"><td><kbd>Ctrl+Alt+R</kbd></td><td><code>:ssh-tmux reconnect</code></td><td>Reconnect now</td></tr><tr data-item="commands" data-cat="remote"><td><span class=nokey>—</span></td><td><code>:ssh &lt;user@host&gt;</code></td><td>Open a pane connected over SSH</td></tr><tr data-item="commands" data-cat="remote"><td><span class=nokey>—</span></td><td><code>:hosts</code></td><td>Connect to other machines and call methods on them</td></tr><tr data-item="commands" data-cat="agents"><td><kbd>! in drawer</kbd></td><td><code>:drawer attention</code></td><td>Jump to what needs attention</td></tr><tr data-item="commands" data-cat="agents"><td><kbd>Ctrl+X a</kbd></td><td><code>:agents zoom</code></td><td>Agent traffic window</td></tr><tr data-item="commands" data-cat="agents"><td><span class=nokey>—</span></td><td><code>:agent send &lt;name&gt; &lt;msg&gt;</code></td><td>Message another pane’s agent</td></tr><tr data-item="commands" data-cat="agents"><td><span class=nokey>—</span></td><td><code>:agents demo</code></td><td>Built-in agent traffic demo</td></tr><tr data-item="commands" data-cat="agents"><td><kbd>Ctrl+Alt+G</kbd></td><td><code>:agent guide</code></td><td>Hand the control guide to the focused agent</td></tr><tr data-item="commands" data-cat="tools"><td><kbd>F1</kbd></td><td><code>:help</code></td><td>Key and command reference</td></tr><tr data-item="commands" data-cat="tools"><td><kbd>Ctrl+P</kbd></td><td><code>:palette</code></td><td>Fuzzy command palette</td></tr><tr data-item="commands" data-cat="tools"><td><kbd>F9</kbd></td><td><code>:inspector</code></td><td>Terminal inspector</td></tr><tr data-item="commands" data-cat="tools"><td><kbd>F11</kbd></td><td><code>:appearance &lt;name&gt;</code></td><td>Appearance profile</td></tr><tr data-item="commands" data-cat="tools"><td><kbd>F4</kbd></td><td><code>:mode standard|minimal|zen</code></td><td>Display and prompt modes</td></tr><tr data-item="commands" data-cat="tools"><td><span class=nokey>—</span></td><td><code>:theme &lt;name&gt;</code></td><td>Colour theme</td></tr><tr data-item="commands" data-cat="tools"><td><kbd>F8 · Alt+C</kbd></td><td><code>:copy</code></td><td>Vi copy mode</td></tr><tr data-item="commands" data-cat="tools"><td><kbd>F3</kbd></td><td><code>:hints</code></td><td>QuickSelect hints</td></tr><tr data-item="commands" data-cat="tools"><td><kbd>Alt+R</kbd></td><td><code>:rect</code></td><td>Rectangular selection</td></tr><tr data-item="commands" data-cat="tools"><td><kbd>Alt+P</kbd></td><td><code>:history</code></td><td>Command history pop-up</td></tr><tr data-item="commands" data-cat="tools"><td><kbd>Ctrl+X _</kbd></td><td><code>:scratch</code></td><td>Scratchpad editor</td></tr><tr data-item="commands" data-cat="tools"><td><span class=nokey>—</span></td><td><code>:edit &lt;file&gt;</code></td><td>Built-in editor</td></tr><tr data-item="commands" data-cat="tools"><td><span class=nokey>—</span></td><td><code>:traffic</code></td><td>Traffic monitor</td></tr><tr data-item="commands" data-cat="tools"><td><kbd>Ctrl+Alt+V</kbd></td><td><code>:clip</code></td><td>Clipboard viewer</td></tr><tr data-item="commands" data-cat="tools"><td><kbd>Ctrl+Alt+B</kbd></td><td><code>:browser [url]</code></td><td>Browser pane</td></tr><tr data-item="commands" data-cat="tools"><td><span class=nokey>—</span></td><td><code>:dim</code></td><td>Focus dimming</td></tr><tr data-item="commands" data-cat="cli"><td><span class=nokey>—</span></td><td><code>bilterm</code></td><td>Attach to your background host (Unix default)</td></tr><tr data-item="commands" data-cat="cli"><td><span class=nokey>—</span></td><td><code>bilterm new [session]</code></td><td>Start a named session</td></tr><tr data-item="commands" data-cat="cli"><td><span class=nokey>—</span></td><td><code>bilterm attach [session]</code></td><td>Re-attach or restore a saved layout</td></tr><tr data-item="commands" data-cat="cli"><td><span class=nokey>—</span></td><td><code>bilterm ls</code></td><td>List live and saved sessions</td></tr><tr data-item="commands" data-cat="cli"><td><span class=nokey>—</span></td><td><code>bilterm --gui</code></td><td>Native desktop window</td></tr><tr data-item="commands" data-cat="cli"><td><span class=nokey>—</span></td><td><code>bilterm --remote [user@]host</code></td><td>Attach to a remote host over ssh</td></tr><tr data-item="commands" data-cat="cli"><td><span class=nokey>—</span></td><td><code>bilterm remote list|add|check</code></td><td>Manage named machines</td></tr><tr data-item="commands" data-cat="cli"><td><span class=nokey>—</span></td><td><code>bilterm ctl &lt;method&gt; [json]</code></td><td>Call the JSON-RPC API</td></tr><tr data-item="commands" data-cat="cli"><td><span class=nokey>—</span></td><td><code>bilterm --mcp</code></td><td>MCP server over stdio</td></tr><tr data-item="commands" data-cat="cli"><td><span class=nokey>—</span></td><td><code>bilterm run &lt;playbook.toml&gt;</code></td><td>Run a TOML playbook</td></tr><tr data-item="commands" data-cat="cli"><td><span class=nokey>—</span></td><td><code>bilterm daemon restart --live</code></td><td>Upgrade the host without killing shells</td></tr><tr data-item="commands" data-cat="cli"><td><span class=nokey>—</span></td><td><code>bilterm agents-md</code></td><td>Print the control guide for AI agents</td></tr><tr data-item="commands" data-cat="cli"><td><span class=nokey>—</span></td><td><code>bilterm say &quot;text&quot;</code></td><td>Offline retro speech synthesiser</td></tr></tbody></table></div>
+  <p class="empty" data-empty="commands" hidden>Nothing matches. Try a shorter word.</p>
+</section>
 
-  <!-- v3.2 Highlights Section -->
-  <section class="win amber" id="v3-2">
-    <h2>[&#9632;] What's New in Bilterm v3.2.0 (Phases 56&ndash;65)</h2>
-    <div class="body">
-      <p class="note" style="margin-top:0;">65 development phases &bull; 175+ test suites &bull; 110+ <code>Action</code> variants &bull; every feature reachable from keyboard, colon command, JSON-RPC, and MCP.</p>
-    </div>
-    <div class="body grid">
-      <div class="cell">
-        <h3><span class="dot dot-working"></span> Ph.56 &middot; Drawer Window Peek &amp; Inline Input</h3>
-        <p>Hover or highlight any window in the drawer for a live 8-line ANSI preview (<code>:drawer preview</code> / <code>:peek</code>). Inline prompt bar and full actions without leaving the drawer.</p>
-        <div class="meta">Zero-copy &bull; Zero <code>SIGWINCH</code> &bull; <code>drawer.preview</code> RPC &bull; MCP <code>bilterm_drawer_preview</code></div>
-      </div>
-      <div class="cell">
-        <h3><span class="dot dot-done"></span> Ph.57 &middot; Smart Clipboard &amp; Content Viewer</h3>
-        <p><code>:clip</code> opens a filterable, MIME-aware overlay previewing text, JSON, diff, image, and file clipboards. <code>:paste</code> and bracketed-paste probing, plus inbound/outbound OSC 52.</p>
-        <div class="meta">Secret-masked 200-entry registry &bull; <code>Ctrl+Alt+V</code> &bull; MCP <code>bilterm_clipboard</code></div>
-      </div>
-      <div class="cell">
-        <h3><span class="dot dot-working"></span> Ph.58 &middot; Local AI Voice-to-Text</h3>
-        <p><code>:voice toggle|ptt|lang|model</code> dictates into the prompt via a local Whisper-compatible HTTP STT endpoint. Live waveform OIA badge, plus pre-flight recorder &amp; endpoint diagnostics.</p>
-        <div class="meta">Push-to-talk &bull; whisper.cpp / speaches / LocalAI &bull; <code>voice.*</code> RPC &bull; MCP <code>bilterm_voice</code></div>
-      </div>
-      <div class="cell">
-        <h3><span class="dot dot-done"></span> Ph.59 &middot; Embedded Chrome CDP Web Browser</h3>
-        <p><code>:browser [url]</code> with an editable URL bar (click or <kbd>Ctrl+L</kbd>, auto-<code>https://</code>) and Back / Forward / Reload nav bar. Dual-surface rendering: crisp RGBA in the GUI, TrueColor &#9600; half-block cells in the TUI (with +1 row top-prompt offset).</p>
-        <div class="meta">Private <code>0700</code> Chrome profile &bull; <code>browser.*</code> RPC &bull; MCP <code>bilterm_browser</code></div>
-      </div>
-      <div class="cell">
-        <h3><span class="dot dot-working"></span> Ph.59 &middot; 60fps Video Canvas</h3>
-        <p><code>:video &lt;path|url&gt;|pause|seek|stop</code> streams through a real non-blocking <code>ffmpeg</code> rawvideo RGBA pipe reader (synthetic fallback when absent) with interactive OSD controls, rendered in GUI and as TUI half-blocks.</p>
-        <div class="meta">OSD transport controls &bull; <code>video.*</code> RPC &bull; MCP <code>bilterm_video</code></div>
-      </div>
-      <div class="cell">
-        <h3><span class="dot dot-done"></span> Ph.60 &middot; Multi-Surface Web Frontend</h3>
-        <p><code>:web start|stop|status</code> launches an axum HTTP + WebSocket <code>/ws</code> server speaking <code>@agent-manager/protocol</code> v1. Zero-build browser viewport decoupled from TUI/GUI state.</p>
-        <div class="meta">Multi-client view registry &bull; <code>--web-dir</code> static SPA &bull; MCP <code>bilterm_web_surface</code></div>
-      </div>
-      <div class="cell">
-        <h3><span class="dot dot-working"></span> Ph.61 &middot; Classic 2-Line Drawer Items</h3>
-        <p>Each drawer entry is two lines: line 1 carries ID, title, badges, and action buttons; line 2 shows the live last output line of that window.</p>
-        <div class="meta"><code>:drawer rows</code> &bull; <code>[R:n]</code> chips &bull; Focus-derived zoom &bull; State preserved on stack switch</div>
-      </div>
-      <div class="cell">
-        <h3><span class="dot dot-done"></span> Ph.62 &middot; Nested-TUI Selection &amp; Vi Copy Motions</h3>
-        <p><kbd>Shift</kbd>/<kbd>Alt</kbd>+Drag bypasses a nested app's mouse capture, with an <code>[OVERRIDE -&gt; CLIPBOARD]</code> toast. Vi copy mode gains <code>w b e</code>, <code>0 ^ $</code>, <code>f F t T</code>, and <code>; ,</code> motions.</p>
-        <div class="meta">Split-read OSC 52 reassembly &bull; <code>MOUSE-&gt;APP</code> / <code>[COPY]</code> OIA badges &bull; Hint bar</div>
-      </div>
-      <div class="cell">
-        <h3><span class="dot dot-working"></span> Ph.63 &middot; Cross-OS Keys, Sticky Window Mode &amp; Menu Bar</h3>
-        <p>Primary modifier is <kbd>Cmd</kbd> on macOS and <kbd>Ctrl+Shift</kbd> on Linux/Windows (<code>:keymap profile auto|mac|linux|windows</code>). Sticky Window Mode (Leader <kbd>w</kbd>) takes single-key <kbd>s v q z f d c h j k l m</kbd> chords with a live <code>[WIN MODE]</code> HUD, a Which-Key chord popup, and a 9-category keyboard-navigable Menu Bar (Leader <kbd>m</kbd>, <kbd>Alt+S/W/P/V/A/D/N/T/H</kbd>).</p>
-        <div class="meta">Modal menu mouse hit-test priority over drawer &bull; Key conflict engine &bull; <code>:keys check|list|explain</code></div>
-      </div>
-      <div class="cell">
-        <h3><span class="dot dot-done"></span> Ph.64 &middot; 33-Hook Traffic Monitor</h3>
-        <p><code>:traffic</code> opens a live, filterable ring buffer with a detail payload inspector across 33 byte-boundary hooks: PTY, SSH, Tmux, RPC, MCP, Web, CDP, STT, and Session.</p>
-        <div class="meta">Lock-free, zero-allocation &bull; <code>traffic.*</code> RPC &bull; MCP <code>bilterm_traffic</code></div>
-      </div>
-      <div class="cell">
-        <h3><span class="dot dot-blocked"></span> Ph.65 &middot; Daemon Supervisor &amp; Core Hardening</h3>
-        <p>Floating <b>DAEMON SUPERVISOR</b> modal (Leader <kbd>B</kbd> / <code>:daemon ui</code>) with compile-time <code>SignalablePid</code> guardrails that block PID &le; 1. PTY-less <code>:ssh-tmux</code> control-mode panes with auto-reconnect, and an OIA <code>[TUI]</code>/<code>[GUI]</code> surface badge.</p>
-        <div class="meta">Real child PIDs tracked &bull; Password echo masking &bull; No local double-echo</div>
-      </div>
-    </div>
-  </section>
+<section id="quickstart" class="wrap">
+  <p class="eyebrow">Recipes</p>
+  <h2>Copy, paste, go</h2>
+  <div class="recipes"><article class="recipe"><h3>First five minutes</h3><div class="cmd"><pre><code id="r1" data-prompt="$"># attach to your background host
+bilterm
+# a named session
+bilterm new api
+# what is running
+bilterm ls</code></pre><button type="button" class="copy" data-copy="r1" aria-label="Copy First five minutes">Copy</button></div></article><article class="recipe"><h3>Drive it from a script</h3><div class="cmd"><pre><code id="r2" data-prompt="$">bilterm ctl workspace.status
+bilterm ctl pane.exec &#x27;{&quot;command&quot;: &quot;git status&quot;, &quot;pane_id&quot;: 1}&#x27;
+bilterm ctl wm.command &#x27;{&quot;command&quot;: &quot;:split v&quot;}&#x27;</code></pre><button type="button" class="copy" data-copy="r2" aria-label="Copy Drive it from a script">Copy</button></div></article><article class="recipe"><h3>Reach another machine</h3><div class="cmd"><pre><code id="r3" data-prompt="$">bilterm remote add build user@build.example
+bilterm remote check build
+bilterm --remote build</code></pre><button type="button" class="copy" data-copy="r3" aria-label="Copy Reach another machine">Copy</button></div></article><article class="recipe"><h3>Give an agent the controls</h3><div class="cmd"><pre><code id="r4" data-prompt="$"># register as a stdio MCP server
+bilterm --mcp
+# add the control guide to ./AGENTS.md
+bilterm agents-md --install</code></pre><button type="button" class="copy" data-copy="r4" aria-label="Copy Give an agent the controls">Copy</button></div></article></div>
+</section>
 
-  <!-- v3.0 Highlights Section -->
-  <section class="win amber" id="v3-highlights">
-    <h2>[&#9632;] Foundations: Bilterm v3.0 &ndash; v3.0.5</h2>
-    <div class="body grid">
-      <div class="cell">
-        <h3><span class="dot dot-working"></span> Agent-Aware Navigator (F7)</h3>
-        <p>A slide-out/push-out left sidebar (<code>:drawer style navigator</code>) displaying workspace hierarchy, sessions, and live agent status dots (<span class="dot dot-working"></span> Working, <span class="dot dot-idle"></span> Idle, <span class="dot dot-blocked"></span> Blocked, <span class="dot dot-done"></span> Done, <span class="dot dot-errored"></span> Errored).</p>
-        <div class="meta">Attention badges &bull; Jump to blocked (<code>Alt+]</code>) &bull; Snoop View (<code>:agent snoop</code>) &bull; Agent Traffic Bus</div>
-      </div>
+<section id="new" class="wrap">
+  <p class="eyebrow">What’s new</p>
+  <h2>From 3.6 to 3.9 in under two weeks</h2>
+  <ol class="timeline"><li class="rel"><div class="ver">3.9.0 · 3.9.1</div><p class="when">14–15 December 2026</p><ul><li>Named remote machines: <code>bilterm remote list|add|check</code>, then <code>--remote NAME</code>.</li><li>Host links: <code>:hosts</code> calls methods on other machines.</li><li>GUI panels at their own font scale stay under the windows above them.</li><li>3.9.1 restores the Windows archives that 3.9.0 lacked.</li></ul></li><li class="rel"><div class="ver">3.8.0 · 3.8.1</div><p class="when">13 December 2026</p><ul><li>Every live session is restored after a quit, crash or host stop.</li><li>Agents resume their conversations where an id is known.</li><li>Semantic addressing: <code>:go @phrase</code>, <code>:alias</code>.</li><li>Focus dimming, and a move-to-session picker that can create the session.</li><li>Upgrade note: session files are now format v2; 3.7.0 and older cannot load them.</li></ul></li><li class="rel"><div class="ver">3.7.0</div><p class="when">6 December 2026</p><ul><li>Drag a window onto a session, quick terminal, minimize tray.</li><li>Browser window and GROUPS tree window.</li><li>Agent and program badges.</li><li>Opt-in thin GUI and live host upgrade.</li></ul></li><li class="rel"><div class="ver">3.6.0</div><p class="when">3 December 2026</p><ul><li>Tabbed layout.</li><li>Clickable URLs.</li><li>Thin client by default on Linux and macOS.</li><li>Journal-backed crash recovery.</li></ul></li></ol>
+  <aside class="next">
+    <h3><span>Coming next</span> · unreleased, on <code>main</code>, not part of v3.9.1</h3>
+    <ul><li>New windows start at the shell’s own prompt, and the drawer is open at start-up.</li><li>Quitting from the keyboard or a menu asks first.</li><li>Sessions, windows and panes are marked apart everywhere.</li><li><code>:ssh</code> panes survive closing the in-process UI and live host restarts.</li></ul>
+  </aside>
+</section>
 
-      <div class="cell">
-        <h3><span class="dot dot-done"></span> Agent-to-Agent Messaging</h3>
-        <p>Direct inter-agent communication across terminal panes: <code>:agent send &lt;name&gt; &lt;msg&gt;</code>, per-agent bounded mailboxes (64 max), and 3 delivery modes: <code>mailbox</code>, <code>nudge</code> (when shell is idle), and <code>file</code> (for large payloads).</p>
-        <div class="meta">JSON-RPC <code>agent.*</code> &bull; MCP <code>bilterm_voice</code> &bull; <code>bilterm_browser</code> &bull; <code>bilterm_video</code> &bull; <code>bilterm_traffic</code> &bull; <code>bilterm_clipboard</code> &bull; <code>bilterm_agent_mail</code> &bull; Loop guard (8 hops) &bull; Rate limiter</div>
-      </div>
-
-      <div class="cell">
-        <h3><span class="dot dot-working"></span> Unified Registry &amp; Fuzzy Find</h3>
-        <p>Instant global search across agents, active and saved sessions, and command history: <code>:find agent|session|history &lt;query&gt;</code> or <code>Ctrl+Alt+F</code>. Automatic zero-trust secret masking protects tokens and credentials.</p>
-        <div class="meta">Fast nucleo-matcher &bull; Secret redaction &bull; Read-only RPC <code>find.*</code> &amp; MCP <code>bilterm_find</code></div>
-      </div>
-
-      <div class="cell">
-        <h3><span class="dot dot-done"></span> UI Modernization Design System</h3>
-        <p>Switch between 8 built-in visual profiles via <code>:appearance</code>: <b>Obsidian</b> (modern dark slate, fresh default), <b>Legacy</b> (Borland Blue), <b>Midnight</b>, <b>Arctic</b>, <b>Liquid</b>, <b>Amber</b>, <b>Synthwave</b>, and <b>Solarized</b>. Plus <code>:mode standard|minimal|zen</code>.</p>
-        <div class="meta">Profile export/import/save &bull; Non-destructive design tokens &bull; Frosted glass controls</div>
-      </div>
-
-      <div class="cell">
-        <h3><span class="dot dot-blocked"></span> Persistent SSH + tmux Fleet</h3>
-        <p>Remote sessions via <code>:ssh-tmux &lt;host&gt; [session]</code> maintain state across connection drops. Automatic reconnection with exponential backoff, capture-pane hydration upon reconnect, and exit hold banners.</p>
-        <div class="meta">Remote <code>tmux -CC</code> bridge &bull; Scrollback replay &bull; Crash prevention banner</div>
-      </div>
-
-      <div class="cell">
-        <h3><span class="dot dot-done"></span> First-Class Utility Windows</h3>
-        <p>Pinnable and dockable workbench windows: <b><code>:fonts</code></b> live typography preview, <b><code>:commands</code></b> execution history workbench, and <b><code>:script</code> / <code>:studio</code></b> Script Studio with multi-line editor, live recorder, and step debugger.</p>
-        <div class="meta">Clickable title badges &bull; Pinning (<code>*</code>) &bull; Floating or docked borders &bull; Panel scaling (<code>[</code>/<code>]</code>)</div>
-      </div>
-
-      <div class="cell">
-        <h3><span class="dot dot-working"></span> Session Packing Viewer &amp; Drag-and-Drop</h3>
-        <p>Visualize and pack multi-session container hierarchies with <b><code>:sessions map</code></b> in Braille/UTF-8 box-drawing or native GUI vector rendering. Move panes across sessions with mouse drag-and-drop or <code>:window move</code>.</p>
-        <div class="meta">Multi-select windows (<code>Space</code>) &bull; Bulk ops &bull; Topology undo (<code>:window undo</code>)</div>
-      </div>
-
-      <div class="cell">
-        <h3><span class="dot dot-done"></span> Daemon Supervisor &amp; Automation</h3>
-        <p>Singleton daemon supervisor with automatic startup and stale-lock recovery. Manage named daemons via <code>:daemon list|status|start|stop|prune</code>. Drive headless sessions over HTTP+SSE (<code>--http</code>) and strict RFC 8259 JSON-RPC 2.0.</p>
-        <div class="meta">11+ MCP tools &amp; resources &bull; TOML robot playbooks &bull; Dotted config <code>:get</code> / <code>:set</code></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Screenshots / Interactive Gallery -->
-  <section class="win" id="screens">
-    <h2>[&#9632;] Visual Gallery &amp; Interactive Workspace Views</h2>
-    <div class="body" style="padding:0;">
-      <div class="tabs" role="tablist">
-        <button class="tab-btn active" data-target="shot-drawer" type="button">Navigator Drawer</button>
-        <button class="tab-btn" data-target="shot-workspace" type="button">Turbo Blue Multi-Pane</button>
-        <button class="tab-btn" data-target="shot-session-find" type="button">Session Find</button>
-        <button class="tab-btn" data-target="shot-editor-menu" type="button">Editor &amp; DOS Menu Bar</button>
-        <button class="tab-btn" data-target="shot-pane-mail" type="button">Pane Mail</button>
-        <button class="tab-btn" data-target="shot-remote-badge" type="button">Remote Badge</button>
-        <button class="tab-btn" data-target="shot-drag-drop" type="button">Drag &amp; Drop Zones</button>
-        <button class="tab-btn" data-target="shot-dos-mode" type="button">DOS Mode</button>
-        <button class="tab-btn" data-target="shot-browser" type="button">Browser Pane</button>
-        <button class="tab-btn" data-target="shot-theme-3278" type="button">IBM 3278 Green</button>
-        <button class="tab-btn" data-target="shot-theme-3279" type="button">IBM 3279 Amber</button>
-        <button class="tab-btn" data-target="shot-theme-tron" type="button">TRON</button>
-        <button class="tab-btn" data-target="shot-theme-cyberpunk" type="button">Cyberpunk Neon</button>
-      </div>
-      <div class="shot-box">
-        <img id="shot-drawer" class="shot active" src="assets/screenshot-drawer.png" alt="Navigator drawer with sessions, windows and activity sparklines; reorder with Alt+Up/Down or drag." loading="lazy">
-        <img id="shot-workspace" class="shot" src="assets/screenshot-workspace.png" alt="Multi-pane workspace, Borland Turbo Blue, 3270-OIA status row on every window." loading="lazy">
-        <img id="shot-session-find" class="shot" src="assets/screenshot-session-find.png" alt="Ctrl+X & prefills :find; the matching window is flashed (yellow frame)." loading="lazy">
-        <img id="shot-editor-menu" class="shot" src="assets/screenshot-editor-menu.png" alt="Built-in editor with the DOS EDIT style menu bar (Help menu open)." loading="lazy">
-        <img id="shot-pane-mail" class="shot" src="assets/screenshot-pane-mail.png" alt="Closed envelope with a count on the logs title = unread; open envelope = read." loading="lazy">
-        <img id="shot-remote-badge" class="shot" src="assets/screenshot-remote-badge.png" alt="[R:host] on the title, in the drawer and on the status line marks remote windows." loading="lazy">
-        <img id="shot-drag-drop" class="shot" src="assets/screenshot-drag-drop.png" alt="Mid-drag: every drop zone outlined and labelled; release applies, Esc cancels." loading="lazy">
-        <img id="shot-dos-mode" class="shot" src="assets/screenshot-dos-mode.png" alt="FreeDOS text screen in a pane (synthetic CGA screen through the real renderer, not a live QEMU capture)." loading="lazy">
-        <img id="shot-browser" class="shot" src="assets/screenshot-browser.png" alt="Browser pane using the deterministic placeholder engine (real engine is a Chrome screencast)." loading="lazy">
-        <img id="shot-theme-3278" class="shot" src="assets/screenshot-theme-3278.png" alt="IBM 3278 phosphor green theme." loading="lazy">
-        <img id="shot-theme-3279" class="shot" src="assets/screenshot-theme-3279.png" alt="IBM 3279 amber theme." loading="lazy">
-        <img id="shot-theme-tron" class="shot" src="assets/screenshot-theme-tron.png" alt="TRON look (:tron, --tron)." loading="lazy">
-        <img id="shot-theme-cyberpunk" class="shot" src="assets/screenshot-theme-cyberpunk.png" alt="Cyberpunk neon theme." loading="lazy">
-      </div>
-      <p id="shot-cap" class="cap" style="padding:10px 16px;">Navigator drawer with sessions, windows and activity sparklines; reorder with Alt+Up/Down or drag.</p>
-    </div>
-  </section>
-
-  <!-- Core Architectural Capabilities -->
-  <section class="win neon" id="features">
-    <h2>[&#9632;] Core Architectural Pillars</h2>
-    <div class="body grid">
-      <div class="cell">
-        <h3>Composite Terminal Panes</h3>
-        <p>The floating command prompt, scrolling PTY output canvas, and 3270 OIA status bar form a single atomic pane. Command prompt can float, pin to top/bottom, or split, with zero <code>SIGWINCH</code> geometry thrashing.</p>
-        <div class="meta">Auto-hides on <code>vim</code> / <code>htop</code> (DECSET 1049) &bull; 3-signal <code>!ECHO LOCK</code> password protection</div>
-      </div>
-
-      <div class="cell">
-        <h3>2D Rectangular Block Select &amp; Copy</h3>
-        <p>Hold <code>Alt+LeftDrag</code> or toggle <code>:rect mode</code> to select, highlight, and copy rectangular columns and boxes directly out of terminal output, table columns, or logs. Pastes cleanly to system and OSC 52 clipboards.</p>
-        <div class="meta">Keyboard <code>Alt+R</code> &bull; Vi copy mode <code>r</code>/<code>R</code> &bull; Coordinate-based <code>:rect r1 c1 r2 c2</code></div>
-      </div>
-
-      <div class="cell">
-        <h3>Full Session Persistence</h3>
-        <p>Detach with <code>Ctrl+X D</code> or <code>:detach</code>. Bilterm serializes the complete workspace: split tree geometry, z-stack order, prompt anchors, active shells, running commands, and per-pane working directories (CWD).</p>
-        <div class="meta">Resume via <code>bilterm attach</code> &bull; Atomic <code>0600</code> crash journals &bull; Exit Guard protection</div>
-      </div>
-
-      <div class="cell">
-        <h3>Native Desktop GUI (--gui)</h3>
-        <p>Run standalone without a host terminal using hardware-accelerated desktop rendering on Linux (X11), macOS (Cocoa), and Windows (Win32 GDI). Scale each pane's font independently from 50% to 300% (<code>Ctrl+Wheel</code>).</p>
-        <div class="meta">All-border mouse resizing &bull; High-res Kitty/Sixel/Braille graphics &bull; Custom TTF/OTF fonts</div>
-      </div>
-
-      <div class="cell">
-        <h3>Mainframe Paging &amp; QuickSelect</h3>
-        <p>Experience classic IBM 3270 mainframe paging: <code>MORE...</code> / <code>HOLDING</code> page pauses prevent run-away flood from blowing away your output buffer. QuickSelect hints (<code>F3</code>) jump to URLs, paths, and hashes.</p>
-        <div class="meta">Vi Copy Mode (<code>F8</code>) &bull; Mainframe Cross-hairs (<code>Alt+X</code>) &bull; Spotlight / Zoom Lens (<code>Alt+O</code>)</div>
-      </div>
-
-      <div class="cell">
-        <h3>Zero-Trust Confinement</h3>
-        <p>All IPC sockets, session TOMLs, command history exports, and <code>.cast</code> recordings reside in <code>0700</code> directories with <code>0600</code> atomic file permissions. Unix domain sockets enforce <code>SO_PEERCRED</code> UID checking.</p>
-        <div class="meta">No secrets on CLI argv &bull; Bearer token authentication &bull; Secret-masked history logs</div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Essential Shortcuts & Reference Table -->
-  <section class="win" id="reference">
-    <h2>[&#9632;] Essential Shortcuts &amp; Colon Commands</h2>
-    <div class="body">
-      <div class="tbl-wrap">
-        <table class="ref-tbl">
-          <thead>
-            <tr>
-              <th>Action / Function</th>
-              <th>Keyboard Shortcut</th>
-              <th>Colon Command (<code>:</code>)</th>
-              <th>Notes</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><strong>Help / Palette / Inspector</strong></td>
-              <td><kbd>F1</kbd> / <kbd>Ctrl+P</kbd> / <kbd>F9</kbd></td>
-              <td><code>:help</code> / <code>:palette</code> / <code>:inspector</code></td>
-              <td>Command catalog, search &amp; 3270 inspection</td>
-            </tr>
-            <tr>
-              <td><strong>Navigator Drawer</strong></td>
-              <td><kbd>F7</kbd> (<kbd>&lt;L&gt; d</kbd>) / Click OIA</td>
-              <td><code>:drawer [toggle|navigator|classic]</code></td>
-              <td>Workspaces, sessions, agent state dots</td>
-            </tr>
-            <tr>
-              <td><strong>Global Fuzzy Finder</strong></td>
-              <td><kbd>Ctrl+Alt+F</kbd></td>
-              <td><code>:find [agent|session|history] &lt;q&gt;</code></td>
-              <td>Unified registry search with secret masking</td>
-            </tr>
-            <tr>
-              <td><strong>Agent Messaging &amp; Swarm</strong></td>
-              <td><kbd>Alt+]</kbd> (jump to blocked)</td>
-              <td><code>:agent [name|send|inbox|list|snoop]</code></td>
-              <td>Direct messaging, mailboxes, packet telemetry</td>
-            </tr>
-            <tr>
-              <td><strong>Split Horizontal / Vertical / Zoom</strong></td>
-              <td><kbd>F2</kbd> / <kbd>Alt+V</kbd> / <kbd>F5</kbd></td>
-              <td><code>:split h</code> / <code>:split v</code> / <code>:zoom</code></td>
-              <td>Binary space partitioning tiling</td>
-            </tr>
-            <tr>
-              <td><strong>Tiled Splits vs. Z-Stack Deck</strong></td>
-              <td><kbd>Alt+M</kbd> / <kbd>F6</kbd> / <kbd>Alt+1..9</kbd></td>
-              <td><code>:layout tile|stack</code> / <code>:deck next|prev</code></td>
-              <td>Borland overlapping window cascade</td>
-            </tr>
-            <tr>
-              <td><strong>Appearance &amp; Display Modes</strong></td>
-              <td><kbd>F11</kbd> / <kbd>F4</kbd></td>
-              <td><code>:appearance [obsidian|legacy|...]</code> / <code>:mode [standard|zen]</code></td>
-              <td>8 modern design profiles &amp; Zen mode</td>
-            </tr>
-            <tr>
-              <td><strong>Remote SSH + tmux Sessions</strong></td>
-              <td>—</td>
-              <td><code>:ssh-tmux &lt;host&gt; [session]</code></td>
-              <td>Auto-reconnecting resilient remote sessions</td>
-            </tr>
-            <tr>
-              <td><strong>Utility Windows (Fonts / Studio)</strong></td>
-              <td><kbd>*</kbd> (pin) / <kbd>[</kbd> / <kbd>]</kbd> (scale)</td>
-              <td><code>:fonts</code> / <code>:commands</code> / <code>:studio</code></td>
-              <td>Workbench windows, live recorder &amp; debugger</td>
-            </tr>
-            <tr>
-              <td><strong>2D Rectangular Select &amp; Copy</strong></td>
-              <td><kbd>Alt+R</kbd> / <kbd>Alt+LeftDrag</kbd></td>
-              <td><code>:rect [mode|copy|cut|clear]</code></td>
-              <td>Block highlight &amp; yank across canvas</td>
-            </tr>
-            <tr>
-              <td><strong>Detach Session / Re-Attach</strong></td>
-              <td><kbd>Ctrl+X D</kbd> / Exit Guard <kbd>[d]</kbd></td>
-              <td><code>:detach [name]</code> / <code>:attach [name]</code></td>
-              <td>Leaves shells running in background daemon</td>
-            </tr>
-            <tr>
-              <td><strong>Session Map &amp; Window Move</strong></td>
-              <td><kbd>m</kbd> (in Map)</td>
-              <td><code>:sessions map</code> / <code>:window move &lt;sess&gt;</code></td>
-              <td>Packing treemap &amp; live window migration</td>
-            </tr>
-            <tr>
-              <td><strong>Clipboard Viewer / Paste</strong></td>
-              <td><kbd>Ctrl+Alt+V</kbd></td>
-              <td><code>:clip</code> / <code>:paste</code></td>
-              <td>MIME-aware preview, OSC 52</td>
-            </tr>
-            <tr>
-              <td><strong>Voice-to-Text</strong></td>
-              <td><kbd>Ctrl+Alt+S</kbd></td>
-              <td><code>:voice toggle|ptt|lang|model</code></td>
-              <td>Local Whisper STT, OIA waveform badge</td>
-            </tr>
-            <tr>
-              <td><strong>Embedded Browser</strong></td>
-              <td><kbd>Ctrl+Alt+B</kbd> / <kbd>Ctrl+L</kbd> (URL)</td>
-              <td><code>:browser [url]</code></td>
-              <td>Chrome CDP, GUI RGBA &amp; TUI half-blocks</td>
-            </tr>
-            <tr>
-              <td><strong>Video Canvas</strong></td>
-              <td><kbd>Ctrl+Alt+Y</kbd></td>
-              <td><code>:video &lt;path|url&gt;|pause|seek|stop</code></td>
-              <td>60fps ffmpeg pipe with OSD</td>
-            </tr>
-            <tr>
-              <td><strong>Web Frontend</strong></td>
-              <td><kbd>Ctrl+Alt+W</kbd></td>
-              <td><code>:web start|stop|status</code></td>
-              <td>axum HTTP + WebSocket <code>/ws</code></td>
-            </tr>
-            <tr>
-              <td><strong>Drawer Peek &amp; Rows</strong></td>
-              <td><kbd>P</kbd> / <kbd>v</kbd> in drawer</td>
-              <td><code>:peek</code> / <code>:drawer rows</code></td>
-              <td>Live preview, 2-line items</td>
-            </tr>
-            <tr>
-              <td><strong>Sticky Window Mode / Menu Bar</strong></td>
-              <td>Leader <kbd>w</kbd> / Leader <kbd>m</kbd></td>
-              <td><code>:keymap profile auto|mac|linux|windows</code></td>
-              <td>[WIN MODE] HUD, which-key, 9-category menus</td>
-            </tr>
-            <tr>
-              <td><strong>Traffic Monitor</strong></td>
-              <td>&mdash;</td>
-              <td><code>:traffic</code></td>
-              <td>33-hook filterable ring buffer</td>
-            </tr>
-            <tr>
-              <td><strong>Daemon Supervisor</strong></td>
-              <td>Leader <kbd>B</kbd></td>
-              <td><code>:daemon ui</code></td>
-              <td>Guarded PID signalling</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <p class="note" style="margin-top:12px;">Leader Prefix (<kbd>&lt;L&gt;</kbd>) defaults to <kbd>Ctrl+X</kbd> (or <kbd>Ctrl+B</kbd> outside tmux). Every keyboard action has a colon equivalent for 100% surface parity.</p>
-    </div>
-  </section>
-
-  <!-- Automation, API, and MCP Section -->
-  <section class="win neon" id="api-mcp">
-    <h2>[&#9632;] API, JSON-RPC &amp; MCP Automation</h2>
-    <div class="body">
-      <p style="margin-top:0;">Bilterm is built from the ground up for autonomous AI coding agents, robot test harnesses, and external script orchestration:</p>
-      
-      <div class="grid">
-        <div class="cell">
-          <h3>Model Context Protocol (MCP)</h3>
-          <p>Run <code>bilterm --mcp</code> for 20+ first-class MCP tools and dynamic resources:</p>
-          <code>bilterm_voice</code> &bull; <code>bilterm_browser</code> &bull; <code>bilterm_video</code> &bull; <code>bilterm_traffic</code> &bull; <code>bilterm_clipboard</code> &bull; <code>bilterm_agent_mail</code> &bull; <code>bilterm_find</code> &bull; <code>bilterm_run_action</code> &bull; <code>bilterm_session_manager</code> &bull; <code>bilterm://state</code> &bull; <code>bilterm://config</code> &bull; <code>bilterm://agent/{name}/inbox</code>
-        </div>
-        <div class="cell">
-          <h3>Strict JSON-RPC 2.0 &amp; HTTP+SSE</h3>
-          <p>Drive headless workspaces via <code>bilterm ctl</code> or HTTP transport (<code>--http 127.0.0.1:9090</code>):</p>
-          <code>voice.*</code> &bull; <code>browser.*</code> &bull; <code>video.*</code> &bull; <code>web.*</code> &bull; <code>traffic.*</code> &bull; <code>keys.*</code> &bull; <code>agent.send</code> &bull; <code>agent.wait</code> &bull; <code>find.agents</code> &bull; <code>window.move</code> &bull; <code>daemon.list</code> &bull; <code>wm.command</code> &bull; <code>pane.send_keys</code> &bull; <code>workspace.status</code>
-        </div>
-      </div>
-
-      <div style="margin-top:16px;background:#000;border:1px solid var(--neon-dim);padding:14px;">
-        <span style="color:var(--neon);font-weight:700;"># Example: Sending a message to an agent via bilterm ctl</span><br>
-        <code>$ bilterm ctl agent.send '{"to":"auditor","body":"Review PR #42","mode":"mailbox"}'<br>
-{"jsonrpc":"2.0","result":{"delivered":true,"msg_id":"msg-104"},"id":1}</code>
-      </div>
-    </div>
-  </section>
-
-  <!-- Documentation & Ecosystem -->
-  <section class="win" id="docs">
-    <h2>[&#9632;] Comprehensive Documentation &amp; Guides</h2>
-    <div class="body grid">
-      <div class="cell">
-        <h3><a href="https://github.com/bsommers/bilterm/blob/main/docs/user-guide/README.md">12-Chapter User Guide</a></h3>
-        <p>Complete documentation from getting started to advanced multi-agent swarm orchestration, SSH fleets, and security best practices.</p>
-      </div>
-      <div class="cell">
-        <h3><a href="https://github.com/bsommers/bilterm/blob/main/docs/API.md">API &amp; RPC Specification</a></h3>
-        <p>Exhaustive wire contract for JSON-RPC 2.0 methods, HTTP SSE streaming endpoints, MCP tools, and error codes.</p>
-      </div>
-      <div class="cell">
-        <h3><a href="https://github.com/bsommers/bilterm/blob/main/docs/VISUAL_GALLERY.md">Visual Gallery</a></h3>
-        <p>Screenshots of the current build, generated by <code>scripts/gen-screenshots.sh</code>: drawer, session find, editor, drag and drop, DOS mode, browser pane and themes.</p>
-      </div>
-      <div class="cell">
-        <h3><a href="https://github.com/bsommers/bilterm/tree/main/starter-packs">Starter Packs &amp; Playbooks</a></h3>
-        <p>5 ready-to-run configurations: Multi-Agent Swarm, Remote Fleet, Robot QA, Incident War Room, and Retro CRT.</p>
-      </div>
-    </div>
-  </section>
+<section id="docs" class="wrap">
+  <p class="eyebrow">Documentation</p>
+  <h2>Read further</h2>
+  <ul class="grid docs"><li><a class="card doc" href="https://github.com/bilterm/bilterm/blob/main/docs/user-guide/README.md"><h3>User guide</h3><p>Getting started through security, chapter by chapter.</p></a></li><li><a class="card doc" href="https://github.com/bilterm/bilterm/blob/main/docs/user-guide/06-keyboard-mouse-and-command-reference.md"><h3>Keys and commands</h3><p>The complete CLI, keyboard, mouse and colon reference.</p></a></li><li><a class="card doc" href="https://github.com/bilterm/bilterm/blob/main/docs/API.md"><h3>API reference</h3><p>JSON-RPC 2.0 methods, HTTP events and MCP tools.</p></a></li><li><a class="card doc" href="https://github.com/bilterm/bilterm/blob/main/docs/mcp-usecases/README.md"><h3>MCP use cases</h3><p>Agent orchestration, driving TUIs, automated testing.</p></a></li><li><a class="card doc" href="https://github.com/bilterm/bilterm/blob/main/docs/running.md"><h3>Running</h3><p>Setup and launch recipes.</p></a></li><li><a class="card doc" href="https://github.com/bilterm/bilterm/blob/main/docs/how-to.md"><h3>How-to</h3><p>Task-by-task answers.</p></a></li><li><a class="card doc" href="https://github.com/bilterm/bilterm/blob/main/docs/architecture.md"><h3>Architecture</h3><p>How the pieces fit.</p></a></li><li><a class="card doc" href="https://github.com/bilterm/bilterm/blob/main/docs/purpose.md"><h3>Purpose and threat model</h3><p>What it is for and what it defends against.</p></a></li><li><a class="card doc" href="https://github.com/bilterm/bilterm/blob/main/starter-packs/README.md"><h3>Starter packs</h3><p>Ready-to-run configs and playbooks.</p></a></li><li><a class="card doc" href="https://github.com/bilterm/bilterm/blob/main/CHANGELOG.md"><h3>Changelog</h3><p>Everything in every release.</p></a></li></ul>
+</section>
 </main>
 
-<!-- 3270 Operator Information Area (OIA) Status Bar -->
-<footer class="status" role="contentinfo">
-  <span><b>F1</b> Help</span>
-  <span><b>F2</b> Split</span>
-  <span><b>F5</b> Zoom</span>
-  <span><b>F7</b> Navigator</span>
-  <span><b>F9</b> Inspector</span>
-  <span><b>F11</b> Appearance</span>
-  <span><b>Ctrl+P</b> Palette</span>
-  <span style="flex:1"></span>
-  <span>Apache-2.0 License</span>
-  <a href="https://github.com/bsommers/bilterm">github.com/bsommers/bilterm</a>
+<footer class="oia">
+  <span class="oia-tag">Bilterm v3.9.1</span><span class="ok">● Ready</span>
+  <a href="https://github.com/bilterm/bilterm">Source</a><a href="https://github.com/bilterm/bilterm/releases">Releases</a><a href="https://github.com/bilterm/bilterm/issues">Issues</a><a href="https://github.com/bilterm/bilterm/blob/main/LICENSE">Apache-2.0</a>
 </footer>
 
-<script>
-// Clipboard copy
-[['copy','cmd'],['copy2','cmd2']].forEach(function(ids){
-  var btn=document.getElementById(ids[0]);
-  btn.addEventListener('click',function(){
-    var b=this,el=document.getElementById(ids[1]),t=el.textContent;
-    function done(m){b.textContent=m;setTimeout(function(){b.textContent='COPY'},1600)}
-    if(navigator.clipboard){navigator.clipboard.writeText(t).then(function(){done('COPIED')},function(){done('SELECT')})}
-    else{var r=document.createRange();r.selectNode(el);var s=getSelection();s.removeAllRanges();s.addRange(r);done('SELECT')}
-  });
-});
-
-// Interactive gallery tabs
-var caps = {
-  'shot-drawer': 'Navigator drawer with sessions, windows and activity sparklines; reorder with Alt+Up/Down or drag.',
-  'shot-workspace': 'Multi-pane workspace, Borland Turbo Blue, 3270-OIA status row on every window.',
-  'shot-session-find': 'Ctrl+X & prefills :find; the matching window is flashed (yellow frame).',
-  'shot-editor-menu': 'Built-in editor with the DOS EDIT style menu bar (Help menu open).',
-  'shot-pane-mail': 'Closed envelope with a count on the logs title = unread; open envelope = read.',
-  'shot-remote-badge': '[R:host] on the title, in the drawer and on the status line marks remote windows.',
-  'shot-drag-drop': 'Mid-drag: every drop zone outlined and labelled; release applies, Esc cancels.',
-  'shot-dos-mode': 'FreeDOS text screen in a pane (synthetic CGA screen through the real renderer, not a live QEMU capture).',
-  'shot-browser': 'Browser pane using the deterministic placeholder engine (real engine is a Chrome screencast).',
-  'shot-theme-3278': 'IBM 3278 phosphor green theme.',
-  'shot-theme-3279': 'IBM 3279 amber theme.',
-  'shot-theme-tron': 'TRON look (:tron, --tron).',
-  'shot-theme-cyberpunk': 'Cyberpunk neon theme.'
-};
-
-document.querySelectorAll('.tab-btn').forEach(function(btn){
-  btn.addEventListener('click',function(){
-    document.querySelectorAll('.tab-btn').forEach(function(b){b.classList.remove('active')});
-    document.querySelectorAll('.shot').forEach(function(s){s.classList.remove('active')});
-    btn.classList.add('active');
-    var targetId = btn.getAttribute('data-target');
-    var targetImg = document.getElementById(targetId);
-    if(targetImg){
-      targetImg.classList.add('active');
-      document.getElementById('shot-cap').textContent = caps[targetId] || '';
-    }
-  });
-});
-</script>
+<dialog id="lightbox" aria-labelledby="lb-title">
+  <div class="lb-bar"><strong id="lb-title"></strong><button type="button" id="lb-prev" aria-label="Previous screenshot">‹</button><button type="button" id="lb-next" aria-label="Next screenshot">›</button><button type="button" id="lb-close" aria-label="Close">✕</button></div>
+  <img id="lb-img" alt="">
+  <p id="lb-cap"></p>
+</dialog>
 </body>
 </html>
