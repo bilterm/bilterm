@@ -43,6 +43,7 @@ pub(crate) const EXTRA: &[(&str, &str, &str)] = &[
     (":border", ":outline", "Alias of :outline."),
     (":box-select", ":rect", "Alias of :rect."),
     (":edit", "", "Open a text or markdown file in an editor window (`:edit [path]`); `bilterm ctl editor.open`, `bilterm_editor` MCP."),
+    (":compose", "", "Popup prompt editor for long prompts (`:compose`, Ctrl+X End or Ctrl+Alt+Space): `:compose send` pastes the draft into the pane it was opened from, `submit` also presses Enter, `history|recall <n>|forget <n>|clear-history` reuse sent prompts."),
     (":scratch", "", "Open or focus the scratchpad editor window (`:scratch [name]`, Ctrl+X _ or Ctrl+Alt+E): autosaved privately, restored after restart."),
     (":artifact", "", "Open or focus a shared artifact editor window (`:artifact [name]`): synced live with ContextBus (`artifact:<name>`), interactive Markdown checklists, and broadcast/preview."),
     (":board", "", "Open or focus the interactive Shared Artifact Studio webpage in a side pane (`:board [name]`): live Board, Markdown, HTML/JS sandbox, and agent broadcast."),
@@ -182,6 +183,14 @@ pub(crate) const EXCLUSION_REASONS: &[&str] = &[
 /// without a palette entry (same parsed `Action`) must be listed here; the sweep in `tests` fails
 /// for a new verb that is neither, and for a stale row that is real but already covered (D-02).
 pub(crate) const PALETTE_EXCLUSIONS: &[(&str, &str)] = &[
+    (":compose open", "combinatorial"),
+    (":compose hide", "combinatorial"),
+    (":compose send", "combinatorial"),
+    (":compose submit", "combinatorial"),
+    (":compose history", "combinatorial"),
+    (":compose recall", "numeric"),
+    (":compose forget", "numeric"),
+    (":compose clear-history", "destructive"),
     (":quake show", "combinatorial"),
     (":quake hide", "combinatorial"),
     (":quake focus", "combinatorial"),

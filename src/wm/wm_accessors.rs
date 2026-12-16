@@ -96,6 +96,11 @@ impl WindowManager {
         if let Action::Editor(op) = action {
             return self.editor_write_denied(op);
         }
+        // Sending the prompt draft writes into a pane, and its history is private.
+        if let Action::PromptPopup(op) = action {
+            return (op.is_sensitive() && !self.config.api.allow_config_write)
+                .then(|| "prompt send and history over the API are disabled; set [api] allow_config_write = true in config.toml".to_string());
+        }
         // Opening, dropping or driving a host link reaches another machine; only `list` is a read.
         if let Action::Hosts(op) = action {
             return (!matches!(op, crate::hosts::HostsOp::List) && !self.config.api.allow_config_write)

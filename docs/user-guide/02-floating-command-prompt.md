@@ -9,6 +9,7 @@
 - [3. Scrollable Multi-Line Command Prompt & Live Syntax Highlighting](#3-scrollable-multi-line-command-prompt--live-syntax-highlighting)
 - [4. Command History Pop-up Window, Session Persistence & Temp-File Export](#4-command-history-pop-up-window-session-persistence--temp-file-export)
 - [5. `OSC 133` Command Block Jumping & `OSC 52` Clipboard](#5-osc-133-command-block-jumping--osc-52-clipboard)
+- [6. Popup Prompt Editor (`:compose`)](#6-popup-prompt-editor-compose)
 
 ---
 
@@ -88,6 +89,25 @@ By default (`history_enabled = true`), Bilterm persists every submitted command 
     - `:rect <r1> <c1> <r2> <c2>` — Highlight the 1-based (`row`, `col`) rectangular region on the canvas.
     - `:rect <r1> <c1> <r2> <c2> copy` — Highlight and immediately copy that rectangular region to the clipboard.
     - `:rect all [copy]`, `:rect copy` (`:rect yank`), `:rect cut`, and `:rect clear` — Select the full visible grid as a rectangle, copy/cut the active rectangular highlight, or clear the selection.
+
+---
+
+## 6. Popup Prompt Editor (`:compose`)
+
+A floating editor for long prompts to AI coding agents. Open it over the pane you want to talk to; the title names that target. Type, then:
+
+| Key | What happens |
+|-----|--------------|
+| `Ctrl+S` | Paste the draft into the target pane as one bracketed paste and close. `Enter` is **not** pressed |
+| `Alt+Enter` | Paste, press `Enter` and close |
+| `Ctrl+R` | Sent prompts, newest first: `Enter` loads one (`Ctrl+Z` restores your draft), `Del` forgets it |
+| `Esc` or the hotkey | Hide. Nothing is lost |
+
+One draft is kept, across hide and restart. It and the last 100 sent prompts are stored privately (`0600`) in `prompt/` next to the sessions directory (by default `~/.local/state/bilterm/prompt/`). Treat them as sensitive: they hold whatever you typed. `:compose clear-history` empties the history.
+
+The target is fixed when the popup opens. If that pane has closed, nothing is sent and the draft stays: hide the popup and reopen it over another pane. A send is also refused, with the draft kept, when the pane is locked read-only, has exited, is asking for a password, or has not enabled bracketed paste and the draft has more than one line. In a pane showing bilterm's own command prompt, `Ctrl+S` places the text in that prompt for you to review.
+
+Commands: `:compose [open|hide|send|submit|history|recall <n>|forget <n>|clear-history]`; also **View > Prompt Editor** in the menu bar, and the footer chips are clickable. Over RPC/MCP, sending and history need `[api] allow_config_write = true`. To change the hotkey, add `"Ctrl+Alt+I" = ":compose"` under `[keys.bind]` (and list `"Ctrl+Alt+Space"` in `[keys] unbind` to free the default). `Ctrl+Alt+Space` is not available on the `portable` key profile; use `Ctrl+X End` there.
 
 ---
 

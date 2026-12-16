@@ -8,6 +8,7 @@ pub mod chord;
 pub mod client_event;
 pub mod clipboard_window;
 pub mod clipboard_window_keys;
+pub mod prompt_popup;
 pub mod group_view_keys;
 pub mod group_view_mouse;
 pub mod traffic_monitor;
@@ -641,6 +642,10 @@ pub fn handle_wm_paste_event(wm: &mut WindowManager, pasted_text: &str) -> Resul
                 query.push_str(&clean);
                 *selected = 0;
             }
+            return Ok(AppAction::Handled);
+        }
+        crate::wm::Modal::PromptPopup => {
+            prompt_popup::paste(wm, pasted_text);
             return Ok(AppAction::Handled);
         }
         _ => {}

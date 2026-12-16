@@ -94,6 +94,13 @@ impl EditorState {
             Mode::SaveAs(p) => format!(" Save as: {p}_   Enter save  Esc cancel"),
             Mode::Goto(n) => format!(" Go to line: {n}_   Enter go  Esc cancel"),
             Mode::ConfirmOverwrite(p) => format!(" {} exists or changed on disk. Overwrite? (y/n)", p.display()),
+            Mode::Edit if self.embedded => format!(
+                " draft  Ln {}/{} Col {}{}",
+                c.line + 1,
+                self.buf.line_count(),
+                c.col + 1,
+                self.message.as_ref().map_or(String::new(), |m| format!("  | {m}")),
+            ),
             Mode::Edit => {
                 let (done, total) = if self.markdown { self.progress_cache.map_or((0, 0), |c| c.1) } else { (0, 0) };
                 let tasks = if total > 0 { format!("  [{done}/{total}]") } else { String::new() };

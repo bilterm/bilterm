@@ -45,6 +45,7 @@ pub const PALETTE_CATALOG: &[(&str, &str, &str)] = &[
     (":daemon restart --live [name]", "—", "Live restart of a session host: a new process takes over every session, no terminal is killed or reset"),
     (":web status", "Ctrl+X @ / Ctrl+Alt+W", "Show Web UI server status: port, URL, active clients"),
     (":edit", "—", "Open a text or markdown file in an editor window (:edit <path>; no path = new buffer); Ctrl+S save, Ctrl+O save-as, Ctrl+F find, Ctrl+L wrap, Ctrl+] prompt"),
+    (":compose", "Ctrl+X End / Ctrl+Alt+Space", "Popup prompt editor: draft kept across hide and restart; Ctrl+S pastes it into the pane, Alt+Enter pastes and submits, Ctrl+R shows sent prompts"),
     (":scratch", "Ctrl+X _ / Ctrl+Alt+E", "Open or focus the scratchpad: an unnamed buffer autosaved privately and restored after restart (save-as promotes it to a file)"),
     (":artifact", "—", "Open or focus a shared cross-pane artifact backed by ContextBus (artifact:<name>) with live agent sync and interactive checklists"),
     (":board", "—", "Open or focus the interactive Shared Artifact Studio webpage in a clean side pane (:board [name])"),

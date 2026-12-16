@@ -500,6 +500,10 @@ impl WindowManager {
                 workspace_area.width.saturating_sub(4).clamp(40, 100).min(workspace_area.width),
                 workspace_area.height.saturating_sub(2).clamp(8, 20).min(workspace_area.height),
             ),
+            super::Modal::PromptPopup => (
+                workspace_area.width.saturating_sub(6).clamp(40, 110).min(workspace_area.width),
+                (workspace_area.height.saturating_mul(3) / 4).clamp(8, 30).min(workspace_area.height),
+            ),
             super::Modal::None | super::Modal::Menubar { .. } => return None,
         };
         if self.z_stack.modal_maximized {

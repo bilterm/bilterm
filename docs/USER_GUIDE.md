@@ -162,6 +162,23 @@ The editor is a normal window (tile, float, close, belongs to a session, saved w
 
 The DOS EDIT style menu bar (File, Edit, Search, View, Help) is always visible. `F10` opens File, `Alt+F`/`Alt+E`/`Alt+S`/`Alt+V`/`Alt+H` open a given menu, arrows move, `Enter` runs, `Esc` closes; `Help > Keys` lists every editor key. `:editor menu open [name]` does the same from the prompt and `editor.*` over RPC/MCP.
 
+## Popup prompt editor (`:compose`, `Ctrl+X End`, `Ctrl+Alt+Space`)
+
+A floating editor for long prompts to AI coding agents. Open it over the pane you want to talk to; the title names that target. Type, then:
+
+| Key | What happens |
+|-----|--------------|
+| `Ctrl+S` | Paste the draft into the target pane as one bracketed paste and close. `Enter` is **not** pressed |
+| `Alt+Enter` | Paste, press `Enter` and close |
+| `Ctrl+R` | Sent prompts, newest first: `Enter` loads one (`Ctrl+Z` restores your draft), `Del` forgets it |
+| `Esc` or the hotkey | Hide. Nothing is lost |
+
+One draft is kept, across hide and restart. It and the last 100 sent prompts are stored privately (`0600`) in `prompt/` next to the sessions directory (by default `~/.local/state/bilterm/prompt/`). Treat them as sensitive: they hold whatever you typed. `:compose clear-history` empties the history.
+
+The target is fixed when the popup opens. If that pane has closed, nothing is sent and the draft stays: hide the popup and reopen it over another pane. A send is also refused, with the draft kept, when the pane is locked read-only, has exited, is asking for a password, or has not enabled bracketed paste and the draft has more than one line. In a pane showing bilterm's own command prompt, `Ctrl+S` places the text in that prompt for you to review.
+
+Commands: `:compose [open|hide|send|submit|history|recall <n>|forget <n>|clear-history]`; also **View > Prompt Editor** in the menu bar, and the footer chips are clickable. Over RPC/MCP, sending and history need `[api] allow_config_write = true`. To change the hotkey, add `"Ctrl+Alt+I" = ":compose"` under `[keys.bind]` (and list `"Ctrl+Alt+Space"` in `[keys] unbind` to free the default). `Ctrl+Alt+Space` is not available on the `portable` key profile; use `Ctrl+X End` there.
+
 ## Focus dimming
 
 The window you are working in keeps full brightness and its accent border (`● ACTIVE` chip, heavy outline); every other pane, tiled or floating, is dimmed. While a side window or the quick terminal holds the keyboard, the panes are dimmed and that window is the bright one. With a single pane nothing is dimmed. In the drawer, the active session keeps its highlight and the rows of other sessions are dimmed slightly (the selected and hovered rows stay bright). Only colours change: text stays readable and nothing sent to a PTY or stored in scrollback is affected.

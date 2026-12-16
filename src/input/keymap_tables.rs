@@ -14,6 +14,7 @@ use crate::wm::tmux_manage_cmd::{RemoteRef, RemoteTmuxOp};
 use crate::wm::session_map::SessionMapOp;
 use crate::wm::clipboard_window::ClipboardWindowOp;
 use crate::wm::traffic_monitor::TrafficMonitorOp;
+use crate::wm::prompt_popup::PromptPopupOp;
 
 /// Declarative leader-chord table (`<Leader> + key` -> [`Action`], `ARCH-R01.2`).
 ///
@@ -178,8 +179,10 @@ pub const DEFAULT_LEADER_BINDINGS: &[(KeyCode, Action)] = &[
     (KeyCode::PageUp, Action::BlockPrev),
     (KeyCode::PageDown, Action::ScrollModeTogglePage),
     // Launch every parked / queued pane of the restore (`:restore all`): bare `Ctrl+R` is the prompt's
-    // fuzzy history search and the pane program's readline, so the chord is `Ctrl+X Insert` (`End` belongs to the find table).
+    // fuzzy history search and the pane program's readline, so the chord is `Ctrl+X Insert`.
     (KeyCode::Insert, Action::RestoreAll),
+    // Popup prompt editor (`Ctrl+X End`): every printable key is taken.
+    (KeyCode::End, Action::PromptPopup(PromptPopupOp::Toggle)),
 ];
 
 /// Multi-key daemon supervisor sub-chord bindings (`Ctrl+X D <key>`, `DAEM-05..08`).
@@ -289,6 +292,8 @@ pub const DEFAULT_GLOBAL_BINDINGS: &[(KeyModifiers, KeyCode, Action)] = &[
     (KeyModifiers::CONTROL.union(KeyModifiers::ALT), KeyCode::Char('B'), Action::Browser(BrowserOp::Toggle)),
     (KeyModifiers::CONTROL.union(KeyModifiers::ALT), KeyCode::Char('y'), Action::Video(VideoOp::Toggle)),
     (KeyModifiers::CONTROL.union(KeyModifiers::ALT), KeyCode::Char('Y'), Action::Video(VideoOp::Toggle)),
+    // Popup prompt editor (`:compose`): Ctrl+Alt+Space (also reserved in raw passthrough: agent TUIs are raw)
+    (KeyModifiers::CONTROL.union(KeyModifiers::ALT), KeyCode::Char(' '), Action::PromptPopup(PromptPopupOp::Toggle)),
     // Scratchpad editor window (`:scratch`): Ctrl+Alt+E (EDIT-01; opens or focuses the scratchpad)
     (KeyModifiers::CONTROL.union(KeyModifiers::ALT), KeyCode::Char('e'), Action::Editor(EditorOp::Scratch { name: None })),
     (KeyModifiers::CONTROL.union(KeyModifiers::ALT), KeyCode::Char('E'), Action::Editor(EditorOp::Scratch { name: None })),

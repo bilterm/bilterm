@@ -66,6 +66,7 @@ pub mod agent_watchdog;
 pub mod clipboard_registry;
 pub mod clipboard_image_ops;
 pub mod clipboard_window;
+pub mod prompt_popup;
 pub mod coordinates;
 pub mod semantic;
 pub mod daemon_window;
@@ -228,6 +229,8 @@ pub enum Modal {
     Find { kind: find_cmd::FindKind, query: String, selected: usize },
     /// Remote tmux manager window (`:tmux manager`, Ctrl+Alt+Q): remotes -> sessions -> windows.
     TmuxManager { selected: usize, confirm_kill: bool },
+    /// Popup prompt editor (`:compose`); its state is `prompt_popup::PromptPopup`.
+    PromptPopup,
 }
 
 /// Workspace focus target without `PaneId 0` sentinel collision (`ARCH-R02.4`).
@@ -341,6 +344,7 @@ pub struct WindowManager {
     pub(crate) clipboard_registry: clipboard_registry::ClipboardRegistry,
     /// Floating, pinnable, dockable `CLIPBOARD` viewer window (`CLIP-03`, Phase 57).
     pub(crate) clipboard_window: clipboard_window::ClipboardWindowState,
+    pub(crate) prompt_popup: prompt_popup::PromptPopup,
     /// Shared Artifact Studio loopback server & pane id (`:board`, `EDIT-07`).
     pub(crate) artifact_studio_server: Option<crate::editor::preview::PreviewServer>,
     pub(crate) artifact_studio_pane: Option<PaneId>,
@@ -511,6 +515,7 @@ impl WindowManager {
             command_window: command_window::CommandWindowState::default(),
             clipboard_registry: clipboard_registry::ClipboardRegistry::new(),
             clipboard_window: clipboard_window::ClipboardWindowState::default(),
+            prompt_popup: prompt_popup::PromptPopup::default(),
             artifact_studio_server: None,
             artifact_studio_pane: None,
             traffic_meter: crate::traffic::TrafficMeter::new(),
@@ -990,6 +995,7 @@ impl WindowManager {
         }
         changed |= self.tick_media_canvases(tm_ms);
         changed |= self.editor_tick();
+        changed |= self.prompt_popup_tick();
         registry::capture::tick(self, Instant::now());
         self.sync_clipboard_records();
         self.maybe_rebalance_scrollback(Instant::now());

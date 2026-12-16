@@ -162,6 +162,9 @@ Cycle the visual style: Classic, Snazzy, Glass, Snazzy+Glass, Modern, Liquid Gla
 \fB:tron\fR [\fBon\fR|\fBoff\fR|\fBtoggle\fR]
 Switch the TRON look on or off (bare \fB:tron\fR toggles). \fBoff\fR restores the look that was active when TRON was switched on, or Classic when TRON came from \fB\-\-tron\fR, the config file or \fB:appearance tron\fR.
 .TP
+\fBCtrl+X End\fR / \fBCtrl+Alt+Space\fR / \fB:compose\fR
+Show or hide the popup prompt editor. \fBCtrl+S\fR pastes the draft into the pane it was opened from, \fBAlt+Enter\fR pastes and submits, \fBCtrl+R\fR lists sent prompts. The draft and history are kept in \fI~/.local/state/bilterm/prompt/\fR (mode 0600).
+.TP
 \fBCtrl+Q\fR / \fB:quit\fR
 Cleanly exit Bilterm.
 .SH FILES

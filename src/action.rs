@@ -336,6 +336,8 @@ pub enum Action {
     DosSetup { yes: bool, full: bool, entries: Vec<String> },
     /// `:edit` / `:scratch` / `:editor ...`, `Ctrl+Alt+E`, `editor.*` RPC, `bilterm_editor` MCP (`EDIT-01`).
     Editor(EditorOp),
+    /// `:compose ...`, `Ctrl+X End`, `Ctrl+Alt+Space` - the popup prompt editor.
+    PromptPopup(crate::wm::prompt_popup::PromptPopupOp),
     /// `:dos doctor`: host readiness checks.
     DosDoctor,
     /// `:dos remove [--all] [--yes]`: delete downloaded DOS data.
@@ -551,6 +553,7 @@ impl Action {
                 s
             }
             Self::Editor(op) => op.colon_form(),
+            Self::PromptPopup(op) => op.colon_form(),
             Self::DosDoctor => ":dos doctor".to_string(),
             Self::DosStatus => ":dos status".to_string(),
             Self::RestoreStatus => ":restore status".to_string(),

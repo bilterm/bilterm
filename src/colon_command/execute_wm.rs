@@ -1099,6 +1099,14 @@ pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bo
             wm.apply_editor_op(op);
             false
         }
+        ColonCommand::PromptPopup(op) => {
+            wm.apply_prompt_popup_op(op);
+            false
+        }
+        ColonCommand::PasteClipboard if wm.is_prompt_popup_visible() => {
+            crate::input::prompt_popup::paste_clipboard(wm);
+            false
+        }
         ColonCommand::RespawnPaneInPlace => {
             wm.respawn_active_pane();
             false

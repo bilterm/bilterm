@@ -79,6 +79,7 @@ pub fn short_label(action: &Action) -> String {
         Action::PaneResize { dw, dh } => format!("Resize {}", dir(*dw, *dh)),
         Action::PaneMove { dx, dy } => format!("Move {}", dir(*dx, *dy)),
         Action::AgentsList(_) => "Agents".into(),
+        Action::PromptPopup(_) => "Prompt editor".into(),
         Action::AgentsHud(_) => "HUD".into(),
         Action::Find(_) => "Find".into(),
         Action::Send(crate::wm::send_bytes::SendOp::Alt(code)) => format!("Meta+{}", crate::wm::send_bytes::key_name(*code).unwrap_or_default()),

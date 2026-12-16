@@ -210,6 +210,11 @@ pub(super) fn handle_modal_mouse_event(
     }
 
     let modal_outer = wm.active_modal_rect(workspace_area)?;
+    if matches!(wm.modal(), crate::wm::Modal::PromptPopup)
+        && let Some(a) = crate::input::prompt_popup::handle_mouse(wm, mouse, modal_outer)
+    {
+        return Some(a);
+    }
     if !rect_contains(modal_outer, mouse.column, mouse.row) {
         if matches!(wm.modal(), crate::wm::Modal::TmuxManager { .. })
             && matches!(mouse.kind, MouseEventKind::Down(MouseButton::Left))
