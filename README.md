@@ -5,20 +5,20 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/bsommers/bilterm/releases/tag/v3.9.1"><img src="https://img.shields.io/badge/version-v3.9.1-blue" alt="Version v3.9.1" /></a>
+  <a href="https://github.com/bilterm/bilterm/releases/tag/v3.9.1"><img src="https://img.shields.io/badge/version-v3.9.1-blue" alt="Version v3.9.1" /></a>
   <img src="https://img.shields.io/badge/rust-1.88%2B%20(2024)-orange" alt="Rust 1.88+ Edition 2024" />
   <img src="https://img.shields.io/badge/tests-31%2F31%20suites%20passing-brightgreen" alt="Tests" />
   <img src="https://img.shields.io/badge/coverage-84%2B%25-brightgreen" alt="Coverage" />
-  <a href="https://bsommers.github.io/bilterm/"><img src="https://img.shields.io/badge/website-live%20on%20GitHub%20Pages-00e5ff" alt="GitHub Pages" /></a>
+  <a href="https://bilterm.github.io/bilterm/"><img src="https://img.shields.io/badge/website-live%20on%20GitHub%20Pages-00e5ff" alt="GitHub Pages" /></a>
   <img src="https://img.shields.io/badge/license-Apache--2.0-cyan" alt="License" />
 </p>
 
 ## Install (one line)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bsommers/bilterm/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/bilterm/bilterm/main/scripts/install.sh | bash
 # A pinned tag:
-curl -fsSL https://raw.githubusercontent.com/bsommers/bilterm/main/scripts/install.sh | bash -s -- --tag v3.9.1
+curl -fsSL https://raw.githubusercontent.com/bilterm/bilterm/main/scripts/install.sh | bash -s -- --tag v3.9.1
 ```
 
 Linux and macOS (x86_64 and arm64). It downloads the prebuilt `bilterm-<target>.tar.gz` from GitHub Releases, verifies it against `SHA256SUMS`, installs to `~/.local/bin` (no sudo; add `--prefix DIR` to change it), and clears the macOS quarantine flag. Latest release: **v3.9.1**. The Windows archives of 3.9.1 are unverified on a real display.
@@ -42,7 +42,7 @@ Linux and macOS (x86_64 and arm64). It downloads the prebuilt `bilterm-<target>.
 </p>
 
 <p align="center">
-  <em>Live site: <strong><a href="https://bsommers.github.io/bilterm/">https://bsommers.github.io/bilterm/</a></strong> &bull; <strong><a href="docs/VISUAL_GALLERY.md">Visual Gallery</a></strong> (session find, editor menu bar, pane mail, remote badge, drag and drop, DOS mode, browser pane and themes). Screenshots are generated from the current build by <code>scripts/gen-screenshots.sh</code>.</em>
+  <em>Live site: <strong><a href="https://bilterm.github.io/bilterm/">https://bilterm.github.io/bilterm/</a></strong> &bull; <strong><a href="docs/VISUAL_GALLERY.md">Visual Gallery</a></strong> (session find, editor menu bar, pane mail, remote badge, drag and drop, DOS mode, browser pane and themes). Screenshots are generated from the current build by <code>scripts/gen-screenshots.sh</code>.</em>
 </p>
 
 ---
@@ -127,7 +127,7 @@ Linux and macOS (x86_64 and arm64). It downloads the prebuilt `bilterm-<target>.
 ```bash
 # One-line installer (Linux / macOS) — downloads a prebuilt binary (no Rust needed), manpage & completions.
 # It never builds from source unless you pass --from-source (needs Rust).
-curl -fsSL https://raw.githubusercontent.com/bsommers/bilterm/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/bilterm/bilterm/main/scripts/install.sh | bash
 # Pin a release or prerelease:  ... | bash -s -- --tag v3.9.1     Build instead: ... | bash -s -- --from-source
 
 # Or build & install from source (Rust 1.88+, Edition 2024)
@@ -187,7 +187,7 @@ bilterm run starter-packs/01-multi-agent-swarm/playbook.toml
 
 ## Documentation & Ecosystem
 
-- **[GitHub Pages Live Site](https://bsommers.github.io/bilterm/)** — Interactive landing page, screenshots & quick start
+- **[GitHub Pages Live Site](https://bilterm.github.io/bilterm/)** — Interactive landing page, screenshots & quick start
 - **[Documentation Hub (`docs/README.md`)](docs/README.md)** — Master index + complete CLI & `:colon` summary tables
   - **[12-Chapter User Guide (`docs/user-guide/README.md`)](docs/user-guide/README.md)** — End-to-end interactive manual (including Navigator, Agent Traffic & Unified Find)
   - **[API & JSON-RPC 2.0 Specification (`docs/API.md`)](docs/API.md)** — Methods, parameters, error codes, HTTP SSE streaming & MCP contracts

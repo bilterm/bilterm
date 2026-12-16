@@ -13,7 +13,7 @@ Please **do not** report security vulnerabilities through public GitHub issues, 
 
 Instead, report vulnerabilities privately using **GitHub Private Vulnerability Reporting**:
 
-- **Submit a Private Security Advisory:** [https://github.com/bsommers/bilterm/security/advisories/new](https://github.com/bsommers/bilterm/security/advisories/new)
+- **Submit a Private Security Advisory:** [https://github.com/bilterm/bilterm/security/advisories/new](https://github.com/bilterm/bilterm/security/advisories/new)
 
 ### What to Include
 

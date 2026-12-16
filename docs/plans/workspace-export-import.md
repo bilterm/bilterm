@@ -51,7 +51,7 @@ message, the same way a newer session file is today.
 ```toml
 [[sessions.research.repos]]
 path = "~/src/ai/bilterm"
-remotes = { origin = "https://github.com/bsommers/bilterm.git" }
+remotes = { origin = "https://github.com/bilterm/bilterm.git" }
 branch = "main"
 head = "700204e"
 source = "detected"        # detected | pinned
