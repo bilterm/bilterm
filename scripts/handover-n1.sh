@@ -27,7 +27,9 @@ if [ ! -x "$exe" ]; then
   rm -rf "$base/src"
   mkdir -p "$base/src"
   git archive "$tag" | tar -x -C "$base/src"
-  if ! (cd "$base/src" && CARGO_TARGET_DIR="$base/build" cargo build --bin bilterm); then
+  # The ceiling stops the old build.rs from describing this checkout: the old binary would then
+  # claim HEAD's version, the two would look identical and no upgrade would be offered.
+  if ! (cd "$base/src" && GIT_CEILING_DIRECTORIES="$base" CARGO_TARGET_DIR="$base/build" cargo build --bin bilterm); then
     skip "$tag does not build here (log above)"
   fi
 fi
