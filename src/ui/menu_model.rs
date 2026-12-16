@@ -118,6 +118,7 @@ pub const MENUBAR_CATEGORIES: &[MenuCategory] = &[
             mi("Voice Dictation Toggle", ":voice toggle", 'I'),
             mi("Browser Canvas", ":browser", 'O'),
             mi("Video Canvas", ":video", 'D'),
+            mi("Prompt Editor [4]", ":compose", '4'),
         ],
     },
     MenuCategory {

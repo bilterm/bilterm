@@ -110,6 +110,8 @@ pub struct EditorState {
     left: usize,
     view: (u16, u16),
     pub(crate) close_armed: bool,
+    /// Painted inside the popup prompt editor: no menu bar, short status line.
+    pub(crate) embedded: bool,
 }
 
 pub(crate) type RowsCache = ((u64, u64), usize, Vec<artifact::RenderedRow>);
@@ -157,6 +159,7 @@ impl EditorState {
             left: 0,
             view: (24, 80),
             close_armed: false,
+            embedded: false,
         }
     }
 

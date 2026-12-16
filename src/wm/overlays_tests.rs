@@ -29,6 +29,7 @@ const fn renderers(overlay: Overlay) -> &'static [&'static str] {
             "render_help_modal",
             "render_palette_modal",
             "render_find_modal",
+            "render_prompt_popup",
             "render_tmux_manager",
             "render_exit_guard_modal",
         ],

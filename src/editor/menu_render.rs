@@ -30,7 +30,7 @@ fn fit(s: &str, w: usize) -> String {
 impl EditorState {
     /// Rows taken by the menu bar (0 in a window too small to show it).
     pub(crate) fn bar_rows(&self) -> usize {
-        usize::from(self.view.0 >= 4)
+        usize::from(self.view.0 >= 4 && !self.embedded)
     }
 
     fn item_label(&self, it: &menu::Item) -> String {

@@ -764,6 +764,7 @@ const COLON_COMMANDS: &[(&str, &[&str])] = &[
     (":url-menu", &["next", "prev", "pick", "close"]),
     (":edit", &[]),
     (":scratch", &[]),
+    (":compose", &["toggle", "open", "hide", "send", "submit", "history", "recall ", "forget ", "clear-history"]),
     (":artifact", &[]),
     (":board", &[]),
     (":editor", &["save", "saveas ", "wrap", "render", "check", "broadcast ", "preview", "find ", "findprev ", "undo", "redo", "goto ", "revert", "insert ", "text", "status", "close"]),

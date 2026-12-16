@@ -51,7 +51,7 @@ pub fn default_global_action(key: KeyEvent, fuzzy_search_active: bool) -> Option
 /// while an agent or a remote ssh prompt owns the pane.
 pub(super) fn reserved_global_action(km: &EffectiveKeymap, key: KeyEvent) -> Option<Action> {
     match km.global_action(key, false) {
-        Some(a @ (Action::Agents(AgentsOp::Toggle(_)) | Action::AgentsList(AgentsListOp::Toggle) | Action::SessionMap(SessionMapOp::Toggle) | Action::ClipboardWindow(ClipboardWindowOp::Toggle) | Action::TrafficMonitor(TrafficMonitorOp::Toggle) | Action::Find(FindOp::Open { .. }) | Action::SessionFind(SessionFindOp::Prefill) | Action::RemoteLink(RemoteLinkOp::Reconnect) | Action::RemoteTmux(RemoteTmuxOp::Toggle) | Action::AgentGuide(_))) => Some(a),
+        Some(a @ (Action::Agents(AgentsOp::Toggle(_)) | Action::AgentsList(AgentsListOp::Toggle) | Action::SessionMap(SessionMapOp::Toggle) | Action::ClipboardWindow(ClipboardWindowOp::Toggle) | Action::TrafficMonitor(TrafficMonitorOp::Toggle) | Action::Find(FindOp::Open { .. }) | Action::SessionFind(SessionFindOp::Prefill) | Action::RemoteLink(RemoteLinkOp::Reconnect) | Action::RemoteTmux(RemoteTmuxOp::Toggle) | Action::AgentGuide(_) | Action::PromptPopup(_))) => Some(a),
         _ => None,
     }
 }
@@ -266,6 +266,10 @@ pub(super) fn handle_wm_leader_key(wm: &mut WindowManager, key: KeyEvent) -> Res
     }
 
     if let Some(action) = wm.keymap().leader_action(lookup_key) {
+        if action == Action::PasteClipboard && wm.is_prompt_popup_visible() {
+            crate::input::prompt_popup::paste_clipboard(wm);
+            return Ok(AppAction::Handled);
+        }
         // Paste follows the keyboard: it never lands in the pane under a window that holds it.
         if action == Action::PasteClipboard && !wm.keyboard_owner().is_pane() {
             wm.note_key_refused();

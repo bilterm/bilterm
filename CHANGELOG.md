@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Popup prompt editor for long prompts to AI coding agents (`:compose`, `Ctrl+X End`, `Ctrl+Alt+Space`): a floating editor with one private draft that survives hide and restart and a history of sent prompts. `Ctrl+S` pastes into the pane it was opened from as one bracketed paste without pressing Enter; `Alt+Enter` also submits. Multi-line text is never sent to a pane without bracketed paste.
+
 ### Changed
 - New windows start at the shell's own prompt instead of the floating command box (`default_prompt_mode`; `F4` still switches).
 - The drawer is open at start-up (`[drawer] open`).
