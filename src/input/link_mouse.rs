@@ -38,6 +38,9 @@ pub(super) fn handle_link_banner_key(wm: &mut WindowManager, key: KeyEvent) -> R
             Ok(Some(AppAction::Handled))
         }
         KeyCode::Char('d') | KeyCode::Char('D') => {
+            if wm.hold_for_quit_confirm(crate::wm::QuitIntent::Detach) {
+                return Ok(Some(AppAction::Handled));
+            }
             wm.detach_client();
             Ok(Some(AppAction::Quit))
         }

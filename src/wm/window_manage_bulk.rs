@@ -168,6 +168,7 @@ impl WindowManager {
                             .unwrap_or_else(|_| CompositePane::new_headless(next_id, rows, cols))
                         };
                         fresh.set_scroll_mode_from_config(self.config.scroll_mode);
+                        self.init_pane_prompt_mode(&mut fresh);
                         self.panes.insert(next_id, fresh);
                         self.split_tree = SplitTree::new(next_id);
                         self.z_stack.push(next_id);
@@ -203,6 +204,7 @@ impl WindowManager {
                             .unwrap_or_else(|_| CompositePane::new_headless(next_id, rows, cols))
                         };
                         fresh.set_scroll_mode_from_config(self.config.scroll_mode);
+                        self.init_pane_prompt_mode(&mut fresh);
                         self.panes.insert(next_id, fresh);
                         self.split_tree = SplitTree::new(next_id);
                         self.z_stack.push(next_id);
@@ -333,7 +335,7 @@ impl WindowManager {
                                 prompt_width_cols: p.prompt().width_cols,
                                 prompt_x_offset: p.prompt().x_offset,
                                 prompt_input: p.prompt().text(),
-                                raw_passthrough: p.prompt().manual_raw_override,
+                                raw_passthrough: Some(p.prompt().manual_raw_override),
                                 font_scale_pct: p.font_options().scale_pct,
                                 scroll_mode: Some(p.scroll_mode()),
                                 scrollback_lines: Vec::new(),

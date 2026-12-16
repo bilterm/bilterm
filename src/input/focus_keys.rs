@@ -66,6 +66,9 @@ pub(super) fn dispatch_side_window_key(wm: &mut WindowManager, key: KeyEvent) ->
 /// Routes one pointer event through the window manager, then settles keyboard ownership: a window
 /// focused by the press becomes the only owner.
 pub fn handle_wm_mouse_event(wm: &mut WindowManager, mouse: MouseEvent, screen_area: Rect) -> Result<AppAction> {
+    if wm.quit_confirm().is_some() {
+        return Ok(super::quit_keys::mouse(wm, mouse, screen_area));
+    }
     // The swallowed state lives for one press: a new press or its release ends it, whichever
     // handler claims them.
     if matches!(mouse.kind, MouseEventKind::Down(_)) {

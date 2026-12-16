@@ -17,6 +17,7 @@ use std::ffi::c_char;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::*;
+use super::quit_hooks;
 
 /// What the delegate saw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,7 +48,6 @@ type Imp = unsafe extern "C" fn(Id, Sel, Id);
 unsafe extern "C" {
     fn objc_allocateClassPair(superclass: Id, name: *const c_char, extra: usize) -> Id;
     fn objc_registerClassPair(cls: Id);
-    fn class_addMethod(cls: Id, name: Sel, imp: Imp, types: *const c_char) -> bool;
 }
 
 #[link(name = "AppKit", kind = "framework")]
@@ -95,8 +95,9 @@ fn delegate_class() -> Id {
         let methods: [(&std::ffi::CStr, Imp); 3] =
             [(c"windowDidResize:", did_resize), (c"windowDidEndLiveResize:", did_end_live_resize), (c"biltermWake:", wake)];
         for (name, imp) in methods {
-            class_addMethod(cls, sel(name), imp, c"v@:@".as_ptr());
+            quit_hooks::class_addMethod(cls, sel(name), imp as *const std::ffi::c_void, c"v@:@".as_ptr());
         }
+        quit_hooks::add_window_should_close(cls);
         objc_registerClassPair(cls);
         cls
     }

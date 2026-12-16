@@ -104,6 +104,9 @@ impl DrawerLayoutMode {
 pub struct DrawerConfig {
     pub edge: DrawerEdge,
     pub visibility: DrawerVisibilityMode,
+    /// Open at start-up. Unset = open, except under `visibility = "auto-hide"`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<bool>,
     pub layout: DrawerLayoutMode,
     pub width_cols: u16,
     pub height_rows: u16,
@@ -132,6 +135,7 @@ impl Default for DrawerConfig {
         Self {
             edge: DrawerEdge::Left,
             visibility: DrawerVisibilityMode::OnDemand,
+            open: None,
             layout: DrawerLayoutMode::Push,
             width_cols: 34,
             height_rows: 6,
@@ -166,6 +170,22 @@ pub enum DrawerRowKind {
     FleetNode(String),
 }
 
+/// `title` without the ` [#id]` suffix some pane titles embed: every surface that lists a pane
+/// already shows its `#id` in front.
+pub(crate) fn without_id_suffix(title: &str, id: PaneId) -> String {
+    title.replacen(&format!(" [#{id}]"), "", 1)
+}
+
+/// Label of a session's window row: the arrangement that holds its panes.
+pub(crate) fn window_label(mode: WorkspaceLayoutMode) -> String {
+    let word = match mode {
+        WorkspaceLayoutMode::Tiled => "tiled",
+        WorkspaceLayoutMode::Stacked => "stacked",
+        WorkspaceLayoutMode::Tabbed => "tabs",
+    };
+    format!("window: {word}")
+}
+
 /// Formatted telemetry row in the slide-out drawer (`DRW-02`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DrawerRow {
@@ -173,7 +193,9 @@ pub struct DrawerRow {
     /// `<glyph> <label>` of the pane's agent or foreground program (empty for other rows or when
     /// badges are off).
     pub activity: String,
-    pub connector: &'static str,
+    pub connector: String,
+    /// Gutter mark of the current session, window or pane (`›`, `>` in ASCII), else empty.
+    pub gutter: &'static str,
     pub focus_rank_badge: String,
     pub spinner: char,
     pub sparkline: String,
@@ -188,33 +210,30 @@ pub struct DrawerRow {
 impl DrawerRow {
     /// Formats a rich single-line telemetry string for rendering and snapshot inspection.
     pub fn formatted_line(&self) -> String {
+        let gutter = if self.gutter.is_empty() { " " } else { self.gutter };
         match &self.kind {
             DrawerRowKind::SessionHeader(name) => {
-                let mut line = format!("◈ SESSION [{name}]");
+                let mut line = format!("{gutter} {} {name}", self.spinner);
                 for b in self.mode_badges.iter().chain(self.transport_badges.iter()) {
                     line.push(' ');
                     line.push_str(b);
                 }
                 line
             }
-            DrawerRowKind::LayoutGroup(mode) => {
-                let label = match mode {
-                    WorkspaceLayoutMode::Tiled => "WINDOW: TILED SPLITS",
-                    WorkspaceLayoutMode::Stacked => "WINDOW: Z-ORDER DECK",
-                    WorkspaceLayoutMode::Tabbed => "WINDOW: TABS",
-                };
-                format!("{} {}", self.connector, label)
+            DrawerRowKind::LayoutGroup(_) => {
+                format!("{gutter} {}{} {}", self.connector, self.spinner, self.title)
             }
             DrawerRowKind::Pane(_) | DrawerRowKind::QuickTerminal => {
-                let mut line = format!(
-                    "{} {} {} {} {} {}",
-                    self.connector,
-                    self.focus_rank_badge,
-                    self.spinner,
-                    self.sparkline,
-                    self.cmd_badge,
-                    self.title
-                );
+                let title = match self.kind {
+                    DrawerRowKind::Pane(id) => without_id_suffix(&self.title, id),
+                    _ => self.title.clone(),
+                };
+                let mut line = format!("{gutter} {}{} {title}", self.connector, self.focus_rank_badge);
+                // An idle shell's "✓ 0" says nothing: only a running or failed command is shown.
+                if self.cmd_badge != "✓ 0" && !self.cmd_badge.is_empty() {
+                    line.push(' ');
+                    line.push_str(&self.cmd_badge);
+                }
                 for b in self.mode_badges.iter().chain(self.transport_badges.iter()) {
                     line.push(' ');
                     line.push_str(b);
@@ -223,7 +242,7 @@ impl DrawerRow {
             }
             DrawerRowKind::FleetNode(_) => {
                 let mut line = format!(
-                    "{} {} {} {}",
+                    "{gutter} {}{} {} {}",
                     self.connector, self.focus_rank_badge, self.cmd_badge, self.title
                 );
                 for t in &self.transport_badges {
@@ -549,12 +568,16 @@ impl WindowManager {
         if self.is_tmux_control_attached() {
             sess_transports.push("🔗 TMUX".to_string());
         }
+        let glyphs = self.config.glyph_set();
+        let [branch, last, pipe, blank] = glyphs.tree;
+        let session_icon = glyphs.session_icon.chars().next().unwrap_or('S');
         rows.push(DrawerRow {
             activity: String::new(),
             kind: DrawerRowKind::SessionHeader(self.config.history_session.clone()),
-            connector: "",
+            connector: String::new(),
+            gutter: glyphs.current_mark,
             focus_rank_badge: String::new(),
-            spinner: '◈',
+            spinner: session_icon,
             sparkline: String::new(),
             cmd_badge: format!("{}p", self.panes.len()),
             mode_badges: sess_modes,
@@ -568,18 +591,15 @@ impl WindowManager {
         rows.push(DrawerRow {
             activity: String::new(),
             kind: DrawerRowKind::LayoutGroup(self.layout_mode),
-            connector: if has_extra_groups { "├─" } else { "╰─" },
+            connector: if has_extra_groups { branch } else { last }.to_string(),
+            gutter: glyphs.current_mark,
             focus_rank_badge: String::new(),
-            spinner: '⊞',
+            spinner: glyphs.window_icon.chars().next().unwrap_or('W'),
             sparkline: String::new(),
             cmd_badge: String::new(),
             mode_badges: Vec::new(),
             transport_badges: Vec::new(),
-            title: match self.layout_mode {
-                WorkspaceLayoutMode::Tiled => "Tiled SplitTree".to_string(),
-                WorkspaceLayoutMode::Stacked => "Stacked Z-Deck".to_string(),
-                WorkspaceLayoutMode::Tabbed => "Tabbed".to_string(),
-            },
+            title: window_label(self.layout_mode),
             is_focused_pane: false,
             navigator: None,
         });
@@ -593,12 +613,11 @@ impl WindowManager {
             let Some(pane) = self.panes.get(&id) else {
                 continue;
             };
-            let connector = if idx + 1 == pane_count && !has_extra_groups { "╰─" } else { "├─" };
+            // Panes hang under the window row; its pipe runs on while siblings follow the window.
+            let under = if has_extra_groups { pipe } else { blank };
+            let connector = format!("{under}{}", if idx + 1 == pane_count { last } else { branch });
             let is_focused = !qt_visible && top_id == Some(id);
-            let (z_pos, z_tot) = self.z_stack.rank_of(id).unwrap_or((idx + 1, pane_count));
-            let z_r = z_tot.saturating_sub(z_pos) + 1;
-            let focus_marker = if is_focused { "►" } else { " " };
-            let focus_rank_badge = format!("{focus_marker} [{id}] Z:{z_r}/{z_tot}");
+            let focus_rank_badge = format!("#{id}");
 
             let mut mode_badges: Vec<String> = pane.window_kind().drawer_tag().map(str::to_string).into_iter().collect();
             if pane.vt().is_alternate_screen() { mode_badges.push("🖥 ALT".to_string()); }
@@ -636,6 +655,7 @@ impl WindowManager {
                 activity: self.pane_badge_text(id).unwrap_or_default(),
                 kind: DrawerRowKind::Pane(id),
                 connector,
+                gutter: if is_focused { glyphs.current_mark } else { "" },
                 focus_rank_badge,
                 spinner: self.drawer.spinner_for(pane),
                 sparkline: self.drawer.sparkline_for(id, pane.vt().total_bytes_processed()),
@@ -657,8 +677,9 @@ impl WindowManager {
             rows.push(DrawerRow {
                 activity: String::new(),
                 kind: DrawerRowKind::QuickTerminal,
-                connector: if self.fleet.nodes.is_empty() { "╰─" } else { "├─" },
-                focus_rank_badge: "► [Q] Z:TOP".to_string(),
+                connector: if self.fleet.nodes.is_empty() { last } else { branch }.to_string(),
+                gutter: glyphs.current_mark,
+                focus_rank_badge: "[Q]".to_string(),
                 spinner: self.drawer.spinner_for(qt_pane),
                 sparkline: self.drawer.sparkline_for(0, qt_pane.vt().total_bytes_processed()),
                 cmd_badge: pane_cmd_badge(qt_pane),
@@ -672,7 +693,7 @@ impl WindowManager {
 
         let fleet_len = self.fleet.nodes.len();
         for (f_idx, (name, node)) in self.fleet.nodes.iter().enumerate() {
-            let connector = if f_idx + 1 == fleet_len { "╰─" } else { "├─" };
+            let connector = if f_idx + 1 == fleet_len { last } else { branch }.to_string();
             let mut transport_badges = vec!["🌐 SSH".to_string()];
             if let Some((_, host)) = self.remote_daemon_peers().into_iter().find(|(n, _)| n == name) {
                 transport_badges.push(format!("[R:{host}] daemon"));
@@ -684,7 +705,8 @@ impl WindowManager {
                 activity: String::new(),
                 kind: DrawerRowKind::FleetNode(name.clone()),
                 connector,
-                focus_rank_badge: format!("  [@{name}]"),
+                gutter: "",
+                focus_rank_badge: format!("[@{name}]"),
                 spinner: '🌐',
                 sparkline: "▁▁▁▁▁▁".to_string(),
                 cmd_badge: if node.connected { "✓ ON".to_string() } else { "✗ OFF".to_string() },
@@ -725,9 +747,10 @@ impl WindowManager {
                 rows.push(DrawerRow {
                     activity: String::new(),
                     kind: DrawerRowKind::SessionHeader(saved.clone()),
-                    connector: if parent_opt.is_some() { "├─" } else { "" },
+                    connector: String::new(),
+                    gutter: "",
                     focus_rank_badge: String::new(),
-                    spinner: '◈',
+                    spinner: session_icon,
                     sparkline: String::new(),
                     cmd_badge: "SAVED".to_string(),
                     mode_badges,

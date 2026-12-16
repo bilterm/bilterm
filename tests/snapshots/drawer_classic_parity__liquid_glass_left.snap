@@ -5,14 +5,14 @@ expression: text
 ╭ ● ● ●  💧  SESSIONS ── ─  □  × ─╮╭⠿ #1 ─ alpha · 💧  ─── ─  □  × ─╮┏⠿ #2 ━ ● ACTIVE ━━━━━ ─  ⊞ ⤢×✕━┓
 │ ◧ Left  ·  ⧉ Push  ·  ◈ OnDeman││A╭ 💧  ❯ Command · TOP ───────╮ │┃B╭ 💧  ❯ Command · TOP ───────╮ ┃
 │────────────────────────────────││ │  ❯                        │ │┃ │  ❯                        │ ┃
-│   ◈ default                    ││ ╰───────────────────────────╯ │┃ ╰───────────────────────────╯ ┃
+│   › ◈ default                  ││ ╰───────────────────────────╯ │┃ ╰───────────────────────────╯ ┃
 │     Active Workspace · 2 Panes ││                               │┃                               ┃
-│   ▾ Tiled Split Layout         ││                               │┃                               ┃
-│     ╰─ Workspace Topology      ││                               │┃                               ┃
-│ ▎ ○ #1 · alpha [#1]  ✓ 0       ││                               │┃                               ┃
-│ ▎   ⠙ ▁▁▁▂▃▂  ·  Ready         ││                               │┃                               ┃
-│   ● #2 · beta [#2]  ✓ 0        ││                               │┃                               ┃
-│     ⠏ ▁▁▁▂▃▂  ·  Ready         ││                               │┃                               ┃
+│   › └─ ▣ window: tiled         ││                               │┃                               ┃
+│                                ││                               │┃                               ┃
+│ ▎      ├─ #1 alpha  ✓ 0        ││                               │┃                               ┃
+│ ▎      │     ⠙ ▁▁▁▂▃▂  ·  Ready││                               │┃                               ┃
+│   ›    └─ #2 beta  ✓ 0         ││                               │┃                               ┃
+│              ⠏ ▁▁▁▂▃▂  ·  Ready││                               │┃                               ┃
 │                                ││                               │┃                               ┃
 │                                ││                               │┃                               ┃
 │                                ││                               │┃                               ┃
@@ -32,4 +32,4 @@ expression: text
 │────────────────────────────────││                               │┃                               ┃
 │ +Win · +Sess · JK Move · <> Par││ 💧  Bilterm · ● Ready · ❯ Comma│┃ 💧  Bilterm · ● Ready · ❯ Comma┃
 ╰────────────────────────────────⌟╰───────────────────────────────⌟┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━⌟
-style-digest: c98ebae8bc5c770f
+style-digest: fb5907cce3643f51

@@ -38,6 +38,7 @@ impl Rig {
         for d in [&rt, &home, &xdg] {
             bilterm::secure_fs::create_private_dir_all(d).unwrap();
         }
+        common::write_scripted_ui_config(&home, "");
         Self { rt, xdg, home, extra_pids: Vec::new() }
     }
 

@@ -237,6 +237,7 @@ impl WindowManager {
             .unwrap_or_else(|_| CompositePane::new_headless(1, rows, cols))
         };
         initial_pane.set_scroll_mode_from_config(self.config.scroll_mode);
+        self.init_pane_prompt_mode(&mut initial_pane);
 
         let mut new_panes = BTreeMap::new();
         new_panes.insert(1, initial_pane);

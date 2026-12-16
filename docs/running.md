@@ -185,6 +185,9 @@ If you toggle `INPUT: RAW PTY` (via **`F12`**, **`Ctrl+G`**, or `:raw`), pressin
 | `history_load_limit` | `usize` | Prior commands restored into a new pane | `10000` |
 | `default_prompt_anchor` | `string` | `"top"`, `"bottom"`, `"floating"`, `"split-top"`, `"split-bottom"` | `"top"` |
 | `default_prompt_height` | `u16` | `3..=12` | `3` |
+| `default_prompt_mode` | `string` | `"terminal"`, `"float"`, `"fixed"` | `"terminal"` |
+| `drawer.open` | `bool` | `true`, `false` | `true` (`false` under auto-hide) |
+| `confirm_quit` | `bool` | `true`, `false` | `true` |
 | `show_menu_bar` | `bool` | `true`, `false` | `false` |
 | `crt_scanlines` | `bool` | `true`, `false` | `false` |
 | `triggers` | `array of strings` | Case-insensitive output highlight patterns | `[]` |

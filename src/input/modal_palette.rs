@@ -317,6 +317,8 @@ pub(super) fn handle_active_modal_overlay_key(
             }
             Ok(None)
         }
+        // Taken by `quit_keys::intercept` before any modal handler.
+        Modal::QuitConfirm(_) => Ok(Some(AppAction::Handled)),
         Modal::ExitGuard(_) => match key.code {
             KeyCode::Left | KeyCode::BackTab => {
                 if let Some(st) = wm.exit_guard_state_mut() {

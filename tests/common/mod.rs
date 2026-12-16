@@ -366,3 +366,14 @@ pub fn sandbox_user_dirs() -> (std::sync::MutexGuard<'static, ()>, tempfile::Tem
     }
     (guard, dir)
 }
+
+/// Writes `<home>/bilterm/config.toml` for tests that drive the UI through the command box, with
+/// no drawer taking columns and no quit dialog. `extra` is prepended (top-level keys only).
+pub fn write_scripted_ui_config(home: &Path, extra: &str) {
+    let dir = home.join("bilterm");
+    bilterm::secure_fs::create_private_dir_all(&dir).unwrap();
+    let text = format!(
+        "{extra}default_prompt_mode = \"float\"\nconfirm_quit = false\n[appearance]\nprofile = \"obsidian\"\n[drawer]\nopen = false\n"
+    );
+    std::fs::write(dir.join("config.toml"), text).unwrap();
+}

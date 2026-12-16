@@ -33,6 +33,7 @@ impl Rig {
         let (rt, home) = (root.join("rt"), root.join("home"));
         bilterm::secure_fs::create_private_dir_all(&rt).unwrap();
         bilterm::secure_fs::create_private_dir_all(&home).unwrap();
+        common::write_scripted_ui_config(&home, "");
         Self { rt, home }
     }
 

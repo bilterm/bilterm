@@ -65,7 +65,7 @@ Font zoom is **client-local**: 10 % steps between 50 % and 300 % of the configur
 window only. Another window or terminal attached to the same host keeps its own size. After a zoom
 the window tells the host its new cell size and grid, and the host re-lays out panes for it.
 
-Detaching never stops the host. `:quit` detaches too; `:quit --end` ends the host and every
+Closing the window asks first (`confirm_quit`); a host older than this window closes without asking. Detaching never stops the host. `:quit` detaches too; `:quit --end` ends the host and every
 terminal (same as the terminal thin client).
 
 ## 4. `:font` and `:fontsize` typed at the host

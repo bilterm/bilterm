@@ -237,6 +237,8 @@ history_session = "default"     # or: bilterm --session <name>
 history_max_entries = 100000
 history_load_limit = 10000
 # history_dir = "/custom/path/to/bilterm-history"
+default_prompt_mode = "terminal" # new windows: "terminal" (default: the shell's own prompt), "float" (3270-style command box) or "fixed" (that box docked)
+confirm_quit = true              # ask "are you sure?" (default No) before quitting or detaching
 default_prompt_anchor = "split-top"
 default_prompt_height = 3
 ```
@@ -245,6 +247,7 @@ default_prompt_height = 3
 
 ```toml
 [drawer]
+open = true                  # open at start-up (default: open, except with visibility = "auto-hide")
 style = "navigator"          # "classic" (default) or "navigator" (agent-aware workspace > session > pane tree)
 navigator_width_cols = 28    # Navigator drawer width, 16-100, default 28 (legacy key: herdr_width_cols)
 row_lines = 2                # Navigator pane rows: 2 (default, title + user@host path) or 1 (compact)

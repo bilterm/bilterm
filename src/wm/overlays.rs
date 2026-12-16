@@ -150,7 +150,8 @@ impl Overlay {
             | Modal::ExitGuard(_)
             | Modal::Find { .. }
             | Modal::TmuxManager { .. }
-            | Modal::PromptPopup => Self::Modal,
+            | Modal::PromptPopup
+            | Modal::QuitConfirm(_) => Self::Modal,
         })
     }
 }

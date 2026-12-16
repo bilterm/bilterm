@@ -287,7 +287,7 @@ impl WindowManager {
         let sel = self.drawer.selected_index;
         match rows.get(sel)?.kind {
             DrawerRowKind::SessionHeader(ref name) => Some(name.clone()),
-            DrawerRowKind::Pane(_) => rows[..sel].iter().rev().find_map(|r| match &r.kind {
+            DrawerRowKind::Pane(_) | DrawerRowKind::LayoutGroup(_) => rows[..sel].iter().rev().find_map(|r| match &r.kind {
                 DrawerRowKind::SessionHeader(name) => Some(name.clone()),
                 _ => None,
             }),
@@ -404,7 +404,7 @@ impl WindowManager {
         };
         let target = match rows[sel].kind {
             DrawerRowKind::SessionHeader(_) => Some(sel),
-            DrawerRowKind::Pane(_) => {
+            DrawerRowKind::Pane(_) | DrawerRowKind::LayoutGroup(_) => {
                 let depth = rows[sel].navigator.as_ref().map_or(0, |m| m.depth);
                 (0..sel).rev().find(|&i| {
                     matches!(rows[i].kind, DrawerRowKind::SessionHeader(_))

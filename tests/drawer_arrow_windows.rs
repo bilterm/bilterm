@@ -79,7 +79,7 @@ fn down_walks_window_rows_of_active_and_background_sessions() {
         let mut wm = fixture(dir);
         let first = label(&wm);
         let mut seen = vec![first];
-        seen.extend(walk_down(&mut wm, 5));
+        seen.extend(walk_down(&mut wm, 7));
         for want in ["P:1@default", "P:2@default", "P:1@other", "P:2@other", "S:other", "S:default"] {
             assert!(seen.iter().any(|l| l == want), "{want} missing from {seen:?}");
         }
@@ -96,8 +96,8 @@ fn right_opens_a_folded_session_and_down_lands_on_its_first_window() {
         press(&mut wm, KeyCode::Right);
         assert!(wm.drawer().focused, "Right on a session row must keep the keyboard in the drawer");
         assert_eq!(label(&wm), "S:other");
-        assert_eq!(wm.drawer_rows().len(), 4, "other opened");
-        assert_eq!(walk_down(&mut wm, 2), ["P:1@other", "P:2@other"]);
+        assert_eq!(wm.drawer_rows().len(), 5, "other opened");
+        assert_eq!(walk_down(&mut wm, 3), ["LayoutGroup(Tiled)", "P:1@other", "P:2@other"]);
         press(&mut wm, KeyCode::Up);
         assert_eq!(label(&wm), "P:1@other");
     });
@@ -109,12 +109,12 @@ fn right_on_an_open_session_steps_onto_its_first_window_and_left_climbs_back() {
         let mut wm = fixture(dir);
         select(&mut wm, "S:default");
         press(&mut wm, KeyCode::Right);
-        assert_eq!(label(&wm), "P:1@default");
+        assert_eq!(label(&wm), "LayoutGroup(Tiled)", "the window row is the session's first child");
         press(&mut wm, KeyCode::Down);
         press(&mut wm, KeyCode::Left);
         assert_eq!(label(&wm), "S:default", "Left on a window selects its session");
         press(&mut wm, KeyCode::Left);
-        assert_eq!(wm.drawer_rows().len(), 4, "Left on an open session folds it");
+        assert_eq!(wm.drawer_rows().len(), 5, "Left on an open session folds it");
         assert!(wm.drawer().focused);
     });
 }
@@ -126,7 +126,7 @@ fn enter_on_a_background_session_window_switches_without_ending_programs() {
         press(&mut wm, KeyCode::Char('C'));
         select(&mut wm, "S:other");
         press(&mut wm, KeyCode::Right);
-        walk_down(&mut wm, 2);
+        walk_down(&mut wm, 3);
         assert_eq!(label(&wm), "P:2@other");
         press(&mut wm, KeyCode::Enter);
         assert_eq!(wm.config().history_session, "other");
@@ -174,7 +174,7 @@ fn enter_on_a_session_row_unfolds_it_and_does_not_switch() {
         select(&mut wm, "S:other");
         let folded = rows_len(&wm);
         press(&mut wm, KeyCode::Enter);
-        assert_eq!(rows_len(&wm), folded + 2, "other unfolded");
+        assert_eq!(rows_len(&wm), folded + 3, "other unfolded");
         assert_eq!(wm.config().history_session, "default", "a single Enter must not switch");
         assert!(wm.drawer().focused, "the drawer keeps the keyboard");
         assert_eq!(label(&wm), "S:other");
@@ -231,7 +231,7 @@ fn colon_enter_matches_the_key_and_activate_switches_at_once() {
         let run = |wm: &mut WindowManager, l: &str| wm.apply(bilterm::colon_command::parse_colon_command(l).unwrap().unwrap()).unwrap();
         let folded = rows_len(&wm);
         run(&mut wm, ":drawer enter");
-        assert_eq!(rows_len(&wm), folded + 2);
+        assert_eq!(rows_len(&wm), folded + 3);
         assert_eq!(wm.config().history_session, "default");
         run(&mut wm, ":drawer activate");
         assert_eq!(wm.config().history_session, "other");

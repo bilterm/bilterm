@@ -38,6 +38,10 @@ impl GlyphPack {
                 oia_separator: "│",
                 prompt_prefix: "==> ",
                 prompt_continuation: "... ",
+                session_icon: "◈",
+                window_icon: "▣",
+                current_mark: "›",
+                tree: ["├─ ", "└─ ", "│  ", "   "],
                 status_ready_icon: "●",
                 status_run_icon: "⟳",
                 status_lock_icon: "♦",
@@ -64,6 +68,10 @@ impl GlyphPack {
                 oia_separator: "║",
                 prompt_prefix: "♦=> ",
                 prompt_continuation: "··· ",
+                session_icon: "♦",
+                window_icon: "■",
+                current_mark: "»",
+                tree: ["├─ ", "└─ ", "│  ", "   "],
                 status_ready_icon: "♦",
                 status_run_icon: "►",
                 status_lock_icon: "‼",
@@ -90,6 +98,10 @@ impl GlyphPack {
                 oia_separator: "",
                 prompt_prefix: "❯=> ",
                 prompt_continuation: "... ",
+                session_icon: "◈",
+                window_icon: "▣",
+                current_mark: "›",
+                tree: ["├─ ", "└─ ", "│  ", "   "],
                 status_ready_icon: "✔",
                 status_run_icon: "⚙",
                 status_lock_icon: "",
@@ -116,6 +128,10 @@ impl GlyphPack {
                 oia_separator: "|",
                 prompt_prefix: "==> ",
                 prompt_continuation: "... ",
+                session_icon: "S",
+                window_icon: "W",
+                current_mark: ">",
+                tree: ["|- ", "`- ", "|  ", "   "],
                 status_ready_icon: "*",
                 status_run_icon: "~",
                 status_lock_icon: "!",
@@ -169,6 +185,13 @@ pub struct GlyphSet {
     /// Pane scrollbar track and thumb cells (1 column each; `:set scrollbar`).
     pub scroll_track: &'static str,
     pub scroll_thumb: &'static str,
+    /// Hierarchy marks: session and window icons (a pane is marked by its `#id`), and the gutter
+    /// mark of the current session, window and pane. One column each.
+    pub session_icon: &'static str,
+    pub window_icon: &'static str,
+    pub current_mark: &'static str,
+    /// Tree guides `[branch, last branch, pipe, blank]`, three columns each.
+    pub tree: [&'static str; 4],
 }
 
 impl Default for GlyphSet {
@@ -195,6 +218,8 @@ impl GlyphSet {
             && UnicodeWidthStr::width(self.zone_no) == 1
             && UnicodeWidthStr::width(self.scroll_track) == 1
             && UnicodeWidthStr::width(self.scroll_thumb) == 1
+            && [self.session_icon, self.window_icon, self.current_mark].iter().all(|g| UnicodeWidthStr::width(*g) == 1)
+            && self.tree.iter().all(|g| UnicodeWidthStr::width(*g) == 3)
     }
 }
 

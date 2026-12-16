@@ -896,6 +896,7 @@ async fn real_main() -> color_eyre::Result<()> {
     let session_to_restore = cfg.history_session.clone();
     app.wm.apply_config(cfg);
     app.wm.apply_default_layout_mode();
+    app.wm.apply_startup_ui_defaults();
     // Auto-reattach: terminals kept running by the last quit come back instead of a fresh workspace.
     let explicit_fresh = has_switch(&args, &["--fresh"]) || blank_session_flag || new_session_flag || attach_subcmd || attach_flag;
     let reattach = if explicit_fresh || !app.wm.config().auto_reattach {
