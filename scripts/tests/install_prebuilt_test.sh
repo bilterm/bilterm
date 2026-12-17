@@ -25,6 +25,7 @@ case "$(uname -m)" in
     x86_64|amd64) ARCH=x86_64 ;; aarch64|arm64) ARCH=aarch64 ;; *) ARCH="$(uname -m)" ;;
 esac
 TRIPLE="${ARCH}-${OSPART}"
+[ "$TRIPLE" = aarch64-unknown-linux-gnu ] && TRIPLE=aarch64-unknown-linux-musl
 ASSET="bilterm-${TRIPLE}.tar.gz"
 
 cat > "$T/fakebin/cargo" <<EOC
@@ -165,7 +166,23 @@ if [ "$OSPART" = "unknown-linux-gnu" ]; then
     else
         fail "desktop install uses the archive's icons (incl. small 16/24)"
     fi
+
+    HOME="$T/home" PATH="$T/fakebin:$PATH" XDG_DATA_HOME="$T/home/share" \
+        bash "$T/standalone/scripts/install.sh" --prefix "$T/prefix" --uninstall >"$T/out" 2>&1
+    RC=$?
+    LEFT="$(find "$T/prefix/share/icons" -name 'bilterm.*' 2>/dev/null)"
+    if [ $RC -eq 0 ] && [ -z "$LEFT" ]; then ok "uninstall removes every icon size"; else fail "uninstall removes every icon size"; fi
 fi
+
+# 9. ARM64 Linux asks for the musl archive (the only ARM64 Linux asset released)
+mkdir -p "$T/armbin"
+cat > "$T/armbin/uname" <<'EOU'
+#!/bin/sh
+case "$1" in -m) echo aarch64 ;; *) echo Linux ;; esac
+EOU
+chmod +x "$T/armbin/uname"
+PATH="$T/armbin:$PATH" HOME="$T/home" bash "$T/standalone/scripts/install.sh" --prefix "$T/prefix" --dry-run >"$T/out" 2>&1
+if grep -q 'bilterm-aarch64-unknown-linux-musl.tar.gz' "$T/out"; then ok "ARM64 Linux downloads the musl archive"; else fail "ARM64 Linux downloads the musl archive"; fi
 
 echo "$((N-FAILS))/$N passed"
 [ "$FAILS" -eq 0 ]

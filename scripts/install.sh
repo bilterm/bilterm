@@ -235,6 +235,13 @@ if [[ "$UNINSTALL" -eq 1 ]]; then
             log_ok "Removed ${item}"
         fi
     done
+    # The other icon sizes and the SVG installed next to the 256px icon.
+    for item in "$SHARE_ROOT"/icons/hicolor/*/apps/bilterm.png "${SHARE_ROOT}/icons/hicolor/scalable/apps/bilterm.svg"; do
+        if [[ -e "$item" || -L "$item" ]]; then
+            run_cmd rm -f "$item"
+            log_ok "Removed ${item}"
+        fi
+    done
     for dir_item in "$DATA_DIR" "$TARGET_MAC_APP"; do
         if [[ -d "$dir_item" ]]; then
             run_cmd rm -rf "$dir_item"
@@ -254,7 +261,10 @@ detect_target_triple() {
         aarch64|arm64) arch="aarch64" ;;
     esac
     case "$os" in
-        Linux*)  echo "${arch}-unknown-linux-gnu" ;;
+        Linux*)
+            # ARM64 releases ship only the static musl build.
+            if [[ "$arch" == "aarch64" ]]; then echo "${arch}-unknown-linux-musl"
+            else echo "${arch}-unknown-linux-gnu"; fi ;;
         Darwin*) echo "${arch}-apple-darwin" ;;
         *)       echo "unknown" ;;
     esac
