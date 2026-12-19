@@ -549,6 +549,8 @@ impl AutomationControlPlane {
             "remote.status" => self.rpc_remote_status(params),
             "pane.mail_state" => self.rpc_pane_mail_state(params),
             "pane.mail_ack" => self.rpc_pane_mail_ack(params),
+            "explorer.graph" => self.rpc_explorer_graph(params),
+            "explorer.focus" => self.rpc_explorer_focus(params),
             "workspace.list" => self.rpc_workspace_list(),
             "workspace.select" => self.rpc_workspace_select(params),
             "workspace.new" => self.rpc_workspace_new(params),

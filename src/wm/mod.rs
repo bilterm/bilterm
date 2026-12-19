@@ -110,6 +110,7 @@ mod editor_pane;
 pub mod session_empty;
 pub mod session_end;
 pub mod session_manager;
+pub mod explorer_graph;
 pub mod session_map;
 pub mod session_pack_layout;
 pub mod session_tree;
