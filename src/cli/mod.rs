@@ -8,6 +8,7 @@
 
 pub mod agent_cmd;
 mod coords_cmd;
+mod director_cmd;
 mod editor_cmd;
 mod find_cmd;
 mod sem_cmd;
@@ -21,7 +22,7 @@ use std::path::Path;
 use crate::api::JsonValue;
 
 /// Subcommand words owned by this module.
-pub const CLI_COMMANDS: &[&str] = &["agent", "pane", "window", "workspace", "coords", "editor", "find", "sem", "repaint", "tmux"];
+pub const CLI_COMMANDS: &[&str] = &["agent", "pane", "window", "workspace", "coords", "editor", "find", "sem", "repaint", "tmux", "tool", "director"];
 
 /// True when `first` is one of [`CLI_COMMANDS`].
 pub fn is_cli_command(first: Option<&str>) -> bool {
@@ -65,7 +66,7 @@ pub(crate) struct Parsed {
     pub flags: BTreeMap<String, Option<String>>,
 }
 
-const VALUE_FLAGS: &[&str] = &["timeout-ms", "until", "answer", "direction", "max-bytes", "name", "op", "turn", "lines", "pane", "style", "pid", "pgid", "sid", "pty", "cwd", "cmd", "user", "env", "title", "text", "session", "limit", "act", "send", "remote", "source", "since", "states", "from"];
+const VALUE_FLAGS: &[&str] = &["timeout-ms", "until", "answer", "direction", "max-bytes", "name", "op", "turn", "lines", "pane", "style", "pid", "pgid", "sid", "pty", "cwd", "cmd", "user", "env", "title", "text", "session", "limit", "act", "send", "remote", "source", "since", "states", "from", "choice"];
 const BOOL_FLAGS: &[&str] = &["force", "enter", "allow-echo-lock", "blank", "print", "clear", "all", "detach", "redact", "switch"];
 
 pub(crate) fn split_args(args: &[String]) -> Result<Parsed, String> {
@@ -163,6 +164,8 @@ Usage:
   bilterm repaint   (force a full repaint of the host screen; same as `bilterm ctl ui.repaint`)
   bilterm coords resolve <COORD>   (e.g. d0:w1:main:y2)
   bilterm coords format [--pane N] [--style verbose|compact|daemon|off]
+  bilterm tool register <JSON> | unregister <ID> | list | bind <TOOL_ID> [--pane N] | unbind [--pane N] | status
+  bilterm director queue [FILTER...] [--all] | inspect <KEY> | unblock <KEY> [CHOICE] [--text TEXT] [--allow-echo-lock] | batch-unblock <KEY...> [--choice C] | snooze <KEY> [SECS] | advice <KEY> <HASH> <JSON>
   bilterm find [--pid N --pgid N --sid N --pty P --cwd D --cmd C --name N --user U --env K[=V] --title T --text T --session S --pane N --limit N] [--act locate|focus|send|beep|flash|select] [--send TEXT [--enter]] [--clear]
 
 SELECTOR: w<N>:p<M> | p<M> | <id> | @claude | @agy | @idle | @working | @blocked | @done | @errored | @focused
@@ -194,6 +197,8 @@ pub fn parse(args: &[String], env: &CliEnv) -> Result<RpcCall, String> {
         "find" => find_cmd::parse_find(&p, env),
         "sem" => sem_cmd::parse_sem(&p, env),
         "tmux" => tmux_cmd::parse_tmux(&p, env),
+        "tool" => director_cmd::parse_tool(&p, env),
+        "director" => director_cmd::parse_director(&p, env),
         "repaint" | "redraw" => Ok(call("ui.repaint", base_params(env, vec![]))),
         other => Err(format!("unknown command '{other}'\n{}", usage())),
     }

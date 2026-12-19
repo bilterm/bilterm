@@ -99,6 +99,39 @@ pub async fn api_route(
             Some(params) => rpc(tx, "web.search", params).await,
             None => Err("search body must be a JSON object".to_string()),
         },
+        ("GET", ["tools"]) => rpc(tx, "tool.list", JsonValue::obj([] as [(&str, JsonValue); 0])).await,
+        ("GET", ["tools", "status"]) => rpc(tx, "tool.status", JsonValue::obj([] as [(&str, JsonValue); 0])).await,
+        ("POST", ["tools", sub @ ("register" | "unregister" | "bind" | "unbind")]) => {
+            match std::str::from_utf8(body).ok().and_then(JsonValue::parse).filter(|v| matches!(v, JsonValue::Object(_))) {
+                Some(params) => rpc(tx, &format!("tool.{sub}"), params).await,
+                None => Err("body must be a JSON object".to_string()),
+            }
+        }
+        ("GET", ["director", "queue"]) => {
+            let mut p = Vec::new();
+            if let Some(f) = query_param(full_path, "filter") {
+                p.push(("filter", JsonValue::String(f.to_string())));
+            }
+            if let Some(v) = query_param(full_path, "include_snoozed") {
+                p.push(("include_snoozed", JsonValue::Bool(matches!(v, "true" | "1"))));
+            }
+            rpc(tx, "director.queue", JsonValue::obj(p)).await
+        }
+        ("POST", ["director", sub @ ("inspect" | "unblock" | "batch_unblock" | "snooze")]) => {
+            match std::str::from_utf8(body).ok().and_then(JsonValue::parse).filter(|v| matches!(v, JsonValue::Object(_))) {
+                Some(params) => rpc(tx, &format!("director.{sub}"), params).await,
+                None => Err("body must be a JSON object".to_string()),
+            }
+        }
+        ("POST", ["director", "advice", "set"]) => {
+            match std::str::from_utf8(body).ok().and_then(JsonValue::parse).filter(|v| matches!(v, JsonValue::Object(_))) {
+                Some(params) => rpc(tx, "director.advice.set", params).await,
+                None => Err("body must be a JSON object".to_string()),
+            }
+        }
+        (_, ["tools"] | ["tools", "status" | "register" | "unregister" | "bind" | "unbind"]
+            | ["director", "queue" | "inspect" | "unblock" | "batch_unblock" | "snooze"]
+            | ["director", "advice", "set"]) => return (405, error_body("method not allowed").1),
         (_, ["health" | "agents" | "search", ..]) => return (405, error_body("method not allowed").1),
         _ => Err("route not found".to_string()),
     };
