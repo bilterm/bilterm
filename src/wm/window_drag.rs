@@ -167,7 +167,7 @@ impl WindowManager {
         self.split_tree
             .compute_rects(eff)
             .into_iter()
-            .filter(|(id, _)| *id != source)
+            .filter(|(id, _)| *id != source && !self.is_floated(*id))
             .flat_map(|(id, rect)| {
                 pane_zone_rects(rect)
                     .into_iter()

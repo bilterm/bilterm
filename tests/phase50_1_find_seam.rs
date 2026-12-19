@@ -105,6 +105,8 @@ fn finder_edit_ops_change_modal_state_and_cap_the_query() {
     run_colon(&mut wm, ":finder query abc");
     assert_eq!(wm.find_modal_state(), Some((FindKind::History, "abc", 0)));
     run_colon(&mut wm, ":finder kind next");
+    assert_eq!(wm.find_modal_state().unwrap().0, FindKind::Dir);
+    run_colon(&mut wm, ":finder kind next");
     assert_eq!(wm.find_modal_state().unwrap().0, FindKind::Agent);
     run_colon(&mut wm, ":finder query");
     assert_eq!(wm.find_modal_state().unwrap().1, "");
@@ -321,6 +323,7 @@ fn find_key_table_rows_are_unique_and_unshadowed() {
                     c,
                     KeyCode::Up
                         | KeyCode::Down
+                        | KeyCode::Home
                         | KeyCode::End
                         | KeyCode::PageUp
                         | KeyCode::PageDown

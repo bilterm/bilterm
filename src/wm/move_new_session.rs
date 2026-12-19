@@ -44,19 +44,37 @@ impl WindowManager {
             return Err(format!("Session '{name}' already exists"));
         }
         let target_session = name.to_string();
-        let (windows, op) = match then {
-            RenameDialogKind::MoveWindow { pane_id, switch, .. } => (
+        let cur = self.config.history_session.trim().to_string();
+        let (from_sess, windows, op) = match then {
+            RenameDialogKind::MoveWindow { pane_id, switch, from } => (
+                from.as_str(),
                 vec![*pane_id],
-                WindowManageOp::Move { window_id: Some(*pane_id), target_session, switch: *switch },
+                WindowManageOp::Move {
+                    window_id: Some(*pane_id),
+                    from_session: (from != &cur).then(|| from.clone()),
+                    target_session,
+                    switch: *switch,
+                },
             ),
             RenameDialogKind::BulkMove { .. } => (
+                cur.as_str(),
                 self.window_manage.selected_windows.iter().copied().collect(),
                 WindowManageOp::Bulk(BulkWindowOp::Move { target_session }),
             ),
             _ => return Err("Nothing to move".to_string()),
         };
         // Checked before the name is registered, so a move that cannot happen creates nothing.
-        if windows.is_empty() || windows.iter().any(|id| !self.panes.contains_key(id)) {
+        let exists_in_source = if from_sess == cur {
+            !windows.is_empty() && windows.iter().all(|id| self.panes.contains_key(id))
+        } else {
+            !windows.is_empty()
+                && self
+                    .window_manage
+                    .background_sessions
+                    .get(from_sess)
+                    .is_some_and(|bg| windows.iter().all(|id| bg.panes.contains_key(id)))
+        };
+        if !exists_in_source {
             return Err("No window of this session to move".to_string());
         }
         self.daemon_state.session_tree.upsert_session(name, SessionNodeKind::Rooted, None);

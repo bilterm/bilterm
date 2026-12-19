@@ -38,9 +38,9 @@ pub struct RegistryState {
     disk: DiskCache,
     results: FindResults,
     /// Per-open candidate cache, one slot per kind (`FindKind::index`).
-    cached: [Option<Vec<FindRow>>; 3],
+    cached: [Option<Vec<FindRow>>; 4],
     /// Masked count stored with each cached slot.
-    cached_masked: [usize; 3],
+    cached_masked: [usize; 4],
 }
 
 impl Default for RegistryState {
@@ -58,8 +58,8 @@ impl RegistryState {
             masked_live: 0,
             disk: DiskCache::default(),
             results: FindResults::empty(FindKind::Agent, ""),
-            cached: [None, None, None],
-            cached_masked: [0; 3],
+            cached: [None, None, None, None],
+            cached_masked: [0; 4],
         }
     }
 
@@ -128,8 +128,8 @@ impl WindowManager {
 
     /// Drops cached candidates and the disk cache (a new open, or the window closing).
     pub fn invalidate_find_cache(&mut self) {
-        self.registry.cached = [None, None, None];
-        self.registry.cached_masked = [0; 3];
+        self.registry.cached = [None, None, None, None];
+        self.registry.cached_masked = [0; 4];
         self.registry.disk.invalidate();
     }
 

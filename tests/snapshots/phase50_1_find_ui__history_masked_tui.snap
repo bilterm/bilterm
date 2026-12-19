@@ -9,7 +9,7 @@ expression: "text(&buffer(&wm, 100, 30))"
 │                                                │║                                                ║
 │                                                │║                                                ║
 │ ╔  FIND  ════════════════════════════════════════════════════════════════════════════[_][□][X]═╗ ║
-│ ║[Agents] [Sessions] [History]                                                        3 results║ ║
+│ ║[Agents] [Sessions] [History] [Dirs]                                                 3 results║ ║
 │ ║Find history > _                                                                       [clear]║ ║
 │ ║  cargo test  #2 local exit 0                                                           [live]║ ║
 │ ║▎ git push origin main  #2 local exit 1                                             [log:work]║ ║

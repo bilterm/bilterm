@@ -19,6 +19,7 @@ use ratatui::layout::Rect;
 
 use crate::ui::frame_sample;
 use crate::ui::pixel_canvas::wrap_tmux_dcs_passthrough;
+use crate::ui::surface_occlusion::{OcclusionContext, crop_rgba_to_subrect};
 use crate::wm::WindowManager;
 
 pub(crate) mod encode;
@@ -97,14 +98,18 @@ struct MediaPlacement {
     image_id: u32,
     pane_id: usize,
     is_video: bool,
+    /// Full unoccluded media body rect (used to crop source pixels when `rect != full_rect`).
+    full_rect: Rect,
+    /// Visible (possibly clipped) placement rect.
     rect: Rect,
     theme: Option<PageThemeRgb>,
 }
 
 thread_local! {
     static FRAME_PLACEMENTS: RefCell<Vec<MediaPlacement>> = const { RefCell::new(Vec::new()) };
+    static FRAME_OCCLUSION: RefCell<OcclusionContext> = const { RefCell::new(OcclusionContext { global_blocked: false, overlays: Vec::new(), panes: Vec::new() }) };
     static TUI_FRAME_ACTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// Set once per frame in [`begin_frame`]: an overlay or the layout hides pixel placements.
+    /// Set once per frame in [`begin_frame`]: a global rectless modal hides all pixel placements.
     static FRAME_BLOCKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Host compositor mode: record placements (for sideband `Surfaces`) while still painting the
     /// half-block cells, so clients without pixel support keep a faithful picture.
@@ -137,8 +142,10 @@ impl Drop for TuiFrameGuard {
 /// (probing with the real `viewport`), so render and flush agree and blocked frames fall back to
 /// half-block cells instead of blanking them.
 pub fn begin_frame(wm: &WindowManager, viewport: Rect) -> TuiFrameGuard {
+    let ctx = OcclusionContext::capture(wm, viewport);
     TUI_FRAME_ACTIVE.with(|f| f.set(true));
-    FRAME_BLOCKED.with(|f| f.set(has_blocking_overlay(wm, viewport)));
+    FRAME_BLOCKED.with(|f| f.set(ctx.global_blocked));
+    FRAME_OCCLUSION.with(|o| *o.borrow_mut() = ctx);
     FRAME_PLACEMENTS.with(|p| p.borrow_mut().clear());
     TuiFrameGuard
 }
@@ -155,21 +162,45 @@ impl Drop for CollectGuard {
 /// Starts collecting visible browser/video canvas placements during a host compose pass. Cells
 /// are painted as half-blocks as usual; the placements are read back with [`take_collected`].
 pub fn begin_collect(wm: &WindowManager, viewport: Rect) -> CollectGuard {
+    let ctx = OcclusionContext::capture(wm, viewport);
     COLLECTING.with(|f| f.set(true));
-    FRAME_BLOCKED.with(|f| f.set(has_blocking_overlay(wm, viewport)));
+    FRAME_BLOCKED.with(|f| f.set(ctx.global_blocked));
+    FRAME_OCCLUSION.with(|o| *o.borrow_mut() = ctx);
     FRAME_PLACEMENTS.with(|p| p.borrow_mut().clear());
     CollectGuard
 }
 
 /// [`begin_collect`] for a pass that also serves GUI pixel clients (11d), which hide pixels per
 /// cell under the overlay rects themselves: placements are collected even while an overlay is up.
-/// Returns whether the PR 9 rule (hide every placement) applies to this frame.
+/// Returns whether a global rectless modal blocks every placement.
 pub fn begin_collect_unblocked(wm: &WindowManager, viewport: Rect) -> (CollectGuard, bool) {
-    let blocked = has_blocking_overlay(wm, viewport);
+    let ctx = OcclusionContext::capture(wm, viewport);
+    let blocked = ctx.global_blocked;
     COLLECTING.with(|f| f.set(true));
     FRAME_BLOCKED.with(|f| f.set(false));
+    FRAME_OCCLUSION.with(|o| *o.borrow_mut() = ctx);
     FRAME_PLACEMENTS.with(|p| p.borrow_mut().clear());
     (CollectGuard, blocked)
+}
+
+/// Returns the largest uncovered sub-rectangle of `media_rect` for `pane_id` in the active frame.
+pub fn visible_rect_for_pane(pane_id: usize, media_rect: Rect) -> Option<Rect> {
+    if FRAME_BLOCKED.with(std::cell::Cell::get) {
+        return None;
+    }
+    FRAME_OCCLUSION.with(|o| {
+        let ctx = o.borrow();
+        if ctx.panes.is_empty() && ctx.overlays.is_empty() && !ctx.global_blocked {
+            Some(media_rect)
+        } else {
+            ctx.visible_rect_for(pane_id, media_rect, true)
+        }
+    })
+}
+
+/// Returns the current frame's occlusion context clone (used by `host_surfaces`).
+pub(crate) fn current_occlusion_context() -> OcclusionContext {
+    FRAME_OCCLUSION.with(|o| o.borrow().clone())
 }
 
 /// `true` during a collecting host compose pass and while no overlay hides pixel placements.
@@ -202,12 +233,33 @@ pub fn record_placement(
     rect: Rect,
     theme: Option<PageThemeRgb>,
 ) {
-    if rect.width == 0 || rect.height == 0 {
+    let Some(vis) = visible_rect_for_pane(pane_id, rect) else {
+        return;
+    };
+    record_placement_clipped(pane_id, is_video, rect, vis, theme);
+}
+
+/// Records a visible (optionally clipped) media canvas rect during `CompositePaneWidget::render`.
+pub fn record_placement_clipped(
+    pane_id: usize,
+    is_video: bool,
+    full_rect: Rect,
+    visible_rect: Rect,
+    theme: Option<PageThemeRgb>,
+) {
+    if visible_rect.width == 0 || visible_rect.height == 0 {
         return;
     }
     let Some(image_id) = image_id(is_video, pane_id) else { return };
     FRAME_PLACEMENTS.with(|p| {
-        p.borrow_mut().push(MediaPlacement { image_id, pane_id, is_video, rect, theme });
+        p.borrow_mut().push(MediaPlacement {
+            image_id,
+            pane_id,
+            is_video,
+            full_rect,
+            rect: visible_rect,
+            theme,
+        });
     });
 }
 
@@ -218,6 +270,7 @@ pub fn pane_id_supported(pane_id: usize) -> bool {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct FrameKey {
+    full_rect: Rect,
     rect: Rect,
     seq: u64,
     width_px: u16,
@@ -229,7 +282,8 @@ struct FrameKey {
 impl FrameKey {
     /// Same placement geometry and theme (only the pixel content changed).
     fn same_geometry(&self, other: &Self) -> bool {
-        self.rect == other.rect
+        self.full_rect == other.full_rect
+            && self.rect == other.rect
             && self.width_px == other.width_px
             && self.height_px == other.height_px
             && self.theme == other.theme
@@ -343,29 +397,11 @@ pub(crate) fn apply_theme_rgba<'a>(
     Cow::Owned(mapped)
 }
 
-/// Returns `true` when any modal, floating panel, dropdown, or stacked-window overlap would be
-/// occluded by host-terminal graphics placements. `probe` is the real viewport.
-pub(crate) fn has_blocking_overlay(wm: &WindowManager, probe: Rect) -> bool {
-    !matches!(wm.modal(), crate::wm::Modal::None)
-        || wm.exit_guard_state().is_some()
-        || wm.menubar_open_category().is_some()
-        || wm.rename_dialog_open()
-        || wm.is_quick_terminal_visible()
-        || wm.active_pane().prompt().history_popup_open
-        || wm.active_pane().pending_unsafe_paste().is_some()
-        || wm.drawer_rect(probe).is_some()
-        || wm.drawer_preview_rect(probe).is_some()
-        || wm.mcp_console().panel_rect(probe).is_some()
-        || wm.agents_window_rect(probe).is_some()
-        || wm.agents_list_rect(probe).is_some()
-        || wm.clipboard_window_rect(probe).is_some()
-        || wm.traffic_monitor_rect(probe).is_some()
-        || wm.group_view_rect(probe).is_some()
-        || wm.fonts_window_rect(probe).is_some()
-        || wm.command_window_rect(probe).is_some()
-        || wm.daemon_window_rect(probe).is_some()
-        || wm.script_studio_rect(probe).is_some()
-        || (wm.layout_mode() == crate::wm::WorkspaceLayoutMode::Stacked && wm.pane_count() > 1)
+/// Returns `true` when a global rectless modal blocks all host-terminal graphics placements.
+/// Overlays with a known `Rect` and stacked/floated panes are handled per-rect via
+/// [`OcclusionContext`].
+pub fn has_blocking_overlay(wm: &WindowManager, probe: Rect) -> bool {
+    OcclusionContext::capture(wm, probe).global_blocked
 }
 
 /// Flushes Kitty `APC G` or iTerm2 `OSC 1337` pixel placements for visible browser/video panes
@@ -439,6 +475,7 @@ pub(crate) fn flush_with_proto<W: Write>(
         }
         let raw_pixels = &f.rgba[..expected];
         let key = FrameKey {
+            full_rect: p.full_rect,
             rect: p.rect,
             seq: f.seq,
             width_px: f.width_px,
@@ -459,9 +496,24 @@ pub(crate) fn flush_with_proto<W: Write>(
                 continue;
             }
         }
-        let pixels = apply_theme_rgba(f.width_px, f.height_px, raw_pixels, p.theme);
+        let themed = apply_theme_rgba(f.width_px, f.height_px, raw_pixels, p.theme);
+        let (upload_w, upload_h, pixels_owned);
+        let pixels: &[u8] = if p.rect != p.full_rect {
+            let (cw, ch, cropped) = crop_rgba_to_subrect(&themed, f.width_px, f.height_px, p.full_rect, p.rect);
+            if cw == 0 || ch == 0 {
+                continue;
+            }
+            upload_w = cw;
+            upload_h = ch;
+            pixels_owned = cropped;
+            &pixels_owned
+        } else {
+            upload_w = f.width_px;
+            upload_h = f.height_px;
+            &themed
+        };
         let bmp = if proto == TuiPixelProto::ITerm2 {
-            let Some(bmp) = encode_bmp_bgra(f.width_px, f.height_px, &pixels) else { continue };
+            let Some(bmp) = encode_bmp_bgra(upload_w, upload_h, pixels) else { continue };
             Some(bmp)
         } else {
             None
@@ -476,11 +528,11 @@ pub(crate) fn flush_with_proto<W: Write>(
             (TuiPixelProto::Kitty, _) => write_kitty_chunked_rgba(
                 out,
                 p.image_id,
-                f.width_px,
-                f.height_px,
+                upload_w,
+                upload_h,
                 p.rect.width,
                 p.rect.height,
-                &pixels,
+                pixels,
                 in_tmux,
             )?,
             (TuiPixelProto::ITerm2, Some(bmp)) => {
@@ -721,7 +773,7 @@ mod tests {
         let mut st2 = TuiMediaGfxState::default();
         st2.active.insert(
             image_id(false, 1).unwrap(),
-            ActiveImage { key: FrameKey { rect, seq: 1, width_px: 1, height_px: 1, theme: None, fallback_hash: 0 }, uploaded_at: Instant::now() },
+            ActiveImage { key: FrameKey { full_rect: rect, rect, seq: 1, width_px: 1, height_px: 1, theme: None, fallback_hash: 0 }, uploaded_at: Instant::now() },
         );
         let mut out = Vec::new();
         st2.clear_all_with_proto(TuiPixelProto::ITerm2, false, &mut out).unwrap();
@@ -745,14 +797,23 @@ mod tests {
         assert!(pixel && placed == 1 && halves == 0, "unblocked frame uses pixels: {pixel} {placed} {halves}");
 
         wm.toggle_drawer();
-        let (pixel, halves, placed) = render(&wm);
-        assert!(!pixel && placed == 0 && halves > 0, "drawer open must render half-block");
+        let (pixel, _halves, placed) = render(&wm);
+        // Drawer is docked on the left, so workspace pane body remains uncovered and keeps pixel placement.
+        assert!(pixel && placed == 1, "docked drawer must not drop uncovered pane pixels");
         wm.toggle_drawer();
+
+        // A large modal (>50% covered) falls back completely to halfblock.
+        wm.apply(crate::action::Action::HelpToggle).unwrap();
+        let (pixel, halves, placed) = render(&wm);
+        assert!(pixel && placed == 0 && halves > 0, "large modal covering >=50% drops pixel placement: {placed} {halves}");
+        wm.apply(crate::action::Action::HelpToggle).unwrap();
 
         wm.apply(crate::action::Action::SplitVertical).unwrap();
         wm.set_layout_mode(crate::wm::WorkspaceLayoutMode::Stacked);
-        let blocked = has_blocking_overlay(&wm, VIEWPORT);
-        assert!(blocked, "stacked with 2 panes blocks pixels");
+        wm.focus_and_raise(_id);
+        assert!(!has_blocking_overlay(&wm, VIEWPORT), "stacked panes use per-rect occlusion, not global block");
+        let (pixel, _halves, placed) = render(&wm);
+        assert!(pixel && placed == 1, "top stacked pane still emits pixel placement: {placed}");
         PROTO_OVERRIDE.with(|p| p.set(None));
     }
 

@@ -149,6 +149,11 @@ impl WindowManager {
                 } else {
                     self.window_manage.background_sessions.get(n).map(|b| b.tray.clone()).unwrap_or_default()
                 },
+                float_layer: if self.config.history_session == *n {
+                    self.window_manage.float_layer.clone()
+                } else {
+                    self.window_manage.background_sessions.get(n).map(|b| b.float_layer.clone()).unwrap_or_default()
+                },
             });
         }
         Ok(staged)
@@ -293,6 +298,7 @@ impl WindowManager {
                 window_order: s.window_order.clone(),
                 quick_terminal: None,
                 tray: s.tray.clone(),
+                float_layer: s.float_layer.clone(),
             };
             let name = match if takeover { Ok(s.name.clone()) } else { self.free_session_name(&s.name) } {
                 Ok(n) => n,

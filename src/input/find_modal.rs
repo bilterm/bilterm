@@ -87,7 +87,7 @@ pub fn lower_find_mouse(
             if rect_contains(layout.clear_chip, col, row) {
                 return Some(vec![find(FindOp::ClearQuery)]);
             }
-            let kinds = [FindKind::Agent, FindKind::Session, FindKind::History];
+            let kinds = [FindKind::Agent, FindKind::Session, FindKind::History, FindKind::Dir];
             if let Some(i) = layout.tab_chips.iter().position(|r| rect_contains(*r, col, row)) {
                 return Some(vec![find(FindOp::SetKind(kinds[i]))]);
             }

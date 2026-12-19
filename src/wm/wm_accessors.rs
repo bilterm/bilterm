@@ -134,6 +134,14 @@ impl WindowManager {
             return (!self.config.api.allow_clipboard_image)
                 .then(|| "image paste over the API is disabled; set [api] allow_clipboard_image = true in config.toml".to_string());
         }
+        // Writing to the human's root-capable scratch shell (`quick.cd` / `:quake cd`) is gated off by default.
+        if let Action::QuickTerminal(op) = action
+            && op.is_pty_write()
+        {
+            return (!self.config.api.allow_quick_terminal_write).then(|| {
+                "quick terminal writes over the API are disabled; set [api] allow_quick_terminal_write = true in config.toml".to_string()
+            });
+        }
         let writes = matches!(action, Action::ConfigSet(..) | Action::ConfigSave | Action::AppearanceSave);
         if !writes {
             return None;

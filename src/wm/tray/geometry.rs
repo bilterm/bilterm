@@ -146,6 +146,41 @@ fn clip(s: &str, width: usize) -> String {
 }
 
 impl WindowManager {
+    /// ASCII-only status badges for one minimized tray item (`TR2`):
+    /// `!` (attention), `B`/`E`/`D` (`Blocked`/`Errored`/`Done`), `*` (unread bell or new output).
+    pub fn tray_item_badges(&self, id: PaneId, min_bytes: usize) -> String {
+        let mut s = String::new();
+        if self.pane_needs_attention(id) {
+            s.push('!');
+        }
+        match self.agent_state(id) {
+            Some(crate::wm::agent_state::AgentState::Blocked) => s.push('B'),
+            Some(crate::wm::agent_state::AgentState::Errored) => s.push('E'),
+            Some(crate::wm::agent_state::AgentState::Done) => s.push('D'),
+            _ => {}
+        }
+        if let Some(p) = self.panes.get(&id)
+            && (p.vt().unread_bell() || p.vt().total_bytes_processed() > min_bytes)
+        {
+            s.push('*');
+        }
+        s
+    }
+
+    /// ASCII-only status badges for the minimized quick terminal (`QT3`):
+    /// `PW` (password prompt pending), `*` (unread bell or new output).
+    pub fn tray_quick_badges(&self, min_bytes: usize) -> String {
+        let mut s = String::new();
+        if self.quick_terminal.pane.is_password_prompt() {
+            s.push_str("PW");
+        }
+        let vt = self.quick_terminal.pane.vt();
+        if vt.unread_bell() || vt.total_bytes_processed() > min_bytes {
+            s.push('*');
+        }
+        s
+    }
+
     /// The strip layout for the real workspace area `real_ws`; `None` when no strip is shown.
     pub fn tray_layout(&self, real_ws: Rect) -> Option<TrayLayout> {
         let strip = self.tray_strip_rect(real_ws)?;
@@ -154,12 +189,22 @@ impl WindowManager {
             .tray
             .items
             .iter()
-            .map(|it| {
-                let TrayTarget::Window(id) = it.target;
-                let raw = self.panes.get(&id).map(|p| p.title().to_string()).unwrap_or_default();
-                let title = sanitize_display(&raw, TITLE_CHARS);
-                // `<glyph> <label> <title>`: the agent or program leads the chip.
-                (id, self.pane_badge_text(id).map_or(title.clone(), |b| format!("{b} {title}")))
+            .map(|it| match it.target {
+                TrayTarget::Window(id) => {
+                    let raw = self.panes.get(&id).map(|p| p.title().to_string()).unwrap_or_default();
+                    let title = sanitize_display(&raw, TITLE_CHARS);
+                    // `<glyph> <label> <title>`: the agent or program leads the chip, ASCII badges trail.
+                    let lead = self.pane_badge_text(id).map_or(title.clone(), |b| format!("{b} {title}"));
+                    let status = self.tray_item_badges(id, it.min_bytes);
+                    let label = if status.is_empty() { lead } else { format!("{lead} {status}") };
+                    (id, label)
+                }
+                TrayTarget::QuickTerminal => {
+                    let lead = "Q quick";
+                    let status = self.tray_quick_badges(it.min_bytes);
+                    let label = if status.is_empty() { lead.to_string() } else { format!("{lead} {status}") };
+                    (0, label)
+                }
             })
             .collect();
         Some(TrayLayout::compute(strip, &titles, self.window_manage.tray.cursor))

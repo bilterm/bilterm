@@ -23,6 +23,8 @@ pub fn parse_window_manage_command(parts: &[&str]) -> Option<Result<ColonCommand
         "rename" | "renname" | "name" => Some(parse_window_rename(&parts[1..])),
         "reorder" | "order" => Some(parse_window_reorder(&parts[1..])),
         "place" => Some(parse_window_place(&parts[1..])),
+        "float" => Some(parse_window_float(&parts[1..])),
+        "unfloat" => Some(parse_window_unfloat(&parts[1..])),
         "select" => Some(parse_window_select(&parts[1..])),
         "bulk" => Some(parse_window_bulk(&parts[1..])),
         "undo" => {
@@ -62,6 +64,57 @@ pub fn parse_window_manage_command(parts: &[&str]) -> Option<Result<ColonCommand
     }
 }
 
+fn parse_window_float(parts: &[&str]) -> Result<ColonCommand, String> {
+    let mut window_id: Option<PaneId> = None;
+    let mut on: Option<bool> = None;
+    for raw in parts {
+        let lower = raw.to_ascii_lowercase();
+        match lower.as_str() {
+            "on" | "true" | "1" if on.is_none() && window_id.is_some() || lower != "1" => {
+                if on.is_some() {
+                    return Err("Usage: :window float [<id>] [on|off]".to_string());
+                }
+                on = Some(true);
+            }
+            "off" | "false" => {
+                if on.is_some() {
+                    return Err("Usage: :window float [<id>] [on|off]".to_string());
+                }
+                on = Some(false);
+            }
+            "toggle" => {
+                if on.is_some() {
+                    return Err("Usage: :window float [<id>] [on|off]".to_string());
+                }
+                on = None;
+            }
+            _ => {
+                let Ok(id) = raw.trim_start_matches('#').parse::<PaneId>() else {
+                    return Err("Usage: :window float [<id>] [on|off]".to_string());
+                };
+                if window_id.is_some() {
+                    return Err("Usage: :window float [<id>] [on|off]".to_string());
+                }
+                window_id = Some(id);
+            }
+        }
+    }
+    Ok(ColonCommand::WindowManage(WindowManageOp::Float { window_id, on }))
+}
+
+fn parse_window_unfloat(parts: &[&str]) -> Result<ColonCommand, String> {
+    let window_id = match parts {
+        [] => None,
+        [raw] => Some(
+            raw.trim_start_matches('#')
+                .parse::<PaneId>()
+                .map_err(|_| "Usage: :window unfloat [<id>]".to_string())?,
+        ),
+        _ => return Err("Usage: :window unfloat [<id>]".to_string()),
+    };
+    Ok(ColonCommand::WindowManage(WindowManageOp::Unfloat { window_id }))
+}
+
 /// Parses a `:session ...` management command. Returns:
 /// - `Some(Ok(cmd))` if it was `:session rename`, `:session move`, or `:session undo`,
 /// - `Some(Err(msg))` if syntax error,
@@ -91,24 +144,41 @@ pub fn parse_session_manage_command(parts: &[&str]) -> Option<Result<ColonComman
 
 pub(crate) fn parse_window_move(args: &[&str]) -> Result<ColonCommand, String> {
     let mut switch = false;
+    let mut from_session: Option<String> = None;
     let mut positional = Vec::new();
 
-    for arg in args {
-        if *arg == "--switch" || *arg == "-s" {
+    let mut i = 0;
+    while i < args.len() {
+        let arg = args[i];
+        if arg == "--switch" || arg == "-s" {
             switch = true;
+        } else if arg == "--from" || arg == "-f" {
+            i += 1;
+            let Some(sess) = args.get(i).filter(|s| !s.trim().is_empty()) else {
+                return Err("Usage: :window move [--switch] [--from <session>] [window_id] <target_session>".to_string());
+            };
+            from_session = Some((*sess).to_string());
+        } else if let Some(sess) = arg.strip_prefix("--from=") {
+            if sess.trim().is_empty() {
+                return Err("Usage: :window move [--switch] [--from <session>] [window_id] <target_session>".to_string());
+            }
+            from_session = Some(sess.to_string());
         } else {
-            positional.push(*arg);
+            positional.push(arg);
         }
+        i += 1;
     }
 
     match positional.len() {
         0 => Ok(ColonCommand::WindowManage(WindowManageOp::Move {
             window_id: None,
+            from_session,
             target_session: String::new(),
             switch,
         })),
         1 => Ok(ColonCommand::WindowManage(WindowManageOp::Move {
             window_id: None,
+            from_session,
             target_session: positional[0].to_string(),
             switch,
         })),
@@ -116,6 +186,7 @@ pub(crate) fn parse_window_move(args: &[&str]) -> Result<ColonCommand, String> {
             if let Ok(id) = positional[0].parse::<PaneId>() {
                 Ok(ColonCommand::WindowManage(WindowManageOp::Move {
                     window_id: Some(id),
+                    from_session,
                     target_session: positional[1].to_string(),
                     switch,
                 }))
@@ -126,7 +197,7 @@ pub(crate) fn parse_window_move(args: &[&str]) -> Result<ColonCommand, String> {
                 ))
             }
         }
-        _ => Err("Usage: :window move [--switch] [window_id] <target_session>".to_string()),
+        _ => Err("Usage: :window move [--switch] [--from <session>] [window_id] <target_session>".to_string()),
     }
 }
 

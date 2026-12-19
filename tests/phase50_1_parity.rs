@@ -81,7 +81,7 @@ fn state(wm: &WindowManager) -> State {
 
 #[derive(Clone)]
 enum Step {
-    Act(Action),
+    Act(Box<Action>),
     Key(KeyCode, KeyModifiers),
     Mouse(MouseEvent),
     MenuClick(&'static str),
@@ -102,7 +102,7 @@ fn run(wm: &mut WindowManager, steps: &[Step]) {
     for s in steps {
         match s {
             Step::Act(a) => {
-                wm.apply(a.clone()).unwrap();
+                wm.apply((**a).clone()).unwrap();
             }
             Step::Key(c, m) => {
                 handle_wm_key_event(wm, KeyEvent::new(*c, *m)).unwrap();
@@ -179,8 +179,8 @@ fn matrix() -> Vec<Cap> {
     let open_via = |cmd: &'static str, chord_keys: Vec<(KeyCode, KeyModifiers)>| {
         let a = parse(cmd);
         vec![
-            Via { name: "palette", steps: vec![Step::Act(palette_action(cmd))], strict: Some(vec![a.clone()]) },
-            Via { name: "menu item command", steps: vec![Step::Act(menu_action(cmd))], strict: Some(vec![a.clone()]) },
+            Via { name: "palette", steps: vec![Step::Act(Box::new(palette_action(cmd)))], strict: Some(vec![a.clone()]) },
+            Via { name: "menu item command", steps: vec![Step::Act(Box::new(menu_action(cmd)))], strict: Some(vec![a.clone()]) },
             Via { name: "menu click (mouse)", steps: vec![Step::MenuClick(cmd)], strict: None },
             Via { name: "key chord", steps: chord_keys.into_iter().map(|(c, m)| Step::Key(c, m)).collect(), strict: None },
         ]
@@ -199,6 +199,12 @@ fn matrix() -> Vec<Cap> {
             setup: None,
             colon: vec![":find history"],
             via: open_via(":find history", vec![(KeyCode::Char('f'), CHORD), (KeyCode::Tab, NONE), (KeyCode::Tab, NONE)]),
+        },
+        Cap {
+            name: "open dir",
+            setup: None,
+            colon: vec![":find dir"],
+            via: open_via(":find dir", vec![(KeyCode::Char('f'), CHORD), (KeyCode::Tab, NONE), (KeyCode::Tab, NONE), (KeyCode::Tab, NONE)]),
         },
         Cap {
             name: "switch kind",
@@ -337,6 +343,7 @@ fn rpc_mcp_leg() {
         ("find.agents", "agent", ":find agent"),
         ("find.sessions", "session", ":find session"),
         ("find.history", "history", ":find history"),
+        ("find.dirs", "dir", ":find dir"),
     ] {
         let rpc = plane.dispatch_method(method, &JsonValue::parse("{}").unwrap()).unwrap();
         assert_eq!(rpc.get("kind").and_then(JsonValue::as_str), Some(kind), "RPC {method} kind");
@@ -357,7 +364,7 @@ fn uni_r01_matrix() {
     for cap in matrix() {
         let colon: Vec<Action> = cap.colon.iter().map(|c| parse(c)).collect();
         let mut want_wm = opened(cap.setup);
-        run(&mut want_wm, &colon.iter().cloned().map(Step::Act).collect::<Vec<_>>());
+        run(&mut want_wm, &colon.iter().cloned().map(|a| Step::Act(Box::new(a))).collect::<Vec<_>>());
         let want = state(&want_wm);
         for via in &cap.via {
             let mut wm = opened(cap.setup);
@@ -380,6 +387,7 @@ fn matrix_row(op: &FindOp) -> &'static str {
         FindOp::Open { kind: FindKind::Agent, .. } => "open agent",
         FindOp::Open { kind: FindKind::Session, .. } => "open session",
         FindOp::Open { kind: FindKind::History, .. } => "open history",
+        FindOp::Open { kind: FindKind::Dir, .. } => "open dir",
         FindOp::SetKind(_) | FindOp::CycleKind(_) => "switch kind",
         FindOp::SetQuery(_) | FindOp::ClearQuery => "clear query",
         FindOp::Push(_) | FindOp::Pop => "edit query (E2: no mouse path)",
@@ -401,6 +409,7 @@ fn every_find_op_is_in_the_matrix() {
         open(FindKind::Agent),
         open(FindKind::Session),
         open(FindKind::History),
+        open(FindKind::Dir),
         FindOp::SetKind(FindKind::Agent),
         FindOp::CycleKind(true),
         FindOp::SetQuery("x".into()),

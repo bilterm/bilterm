@@ -73,6 +73,20 @@ pub fn render_oia_status_bar_with_surface(
     buf.set_string(x, status_rect.y, badge, style);
 }
 
+/// Renders a high-contrast `QT:PW` alert badge right-aligned on an OIA status row
+/// when the quick terminal is hidden with an active password prompt (`QT3`).
+pub fn render_oia_qt_pw_badge(status_rect: Rect, buf: &mut Buffer) {
+    if status_rect.width < 16 || status_rect.height == 0 {
+        return;
+    }
+    let x = status_rect.right().saturating_sub(8);
+    let style = Style::default()
+        .fg(Color::White)
+        .bg(Color::Red)
+        .add_modifier(Modifier::BOLD);
+    buf.set_string(x, status_rect.y, " QT:PW ", style);
+}
+
 /// Compact byte-rate label (`12B`, `1.5K`, `2.0M`) for the opt-in OIA traffic indicator.
 fn rate_label(bps: u64) -> String {
     if bps >= 1_048_576 {

@@ -44,6 +44,7 @@ fn test_window_move_surface_parity() {
         .unwrap();
     let res1 = wm1.apply(Action::WindowManage(WindowManageOp::Move {
         window_id: Some(p1_1),
+        from_session: None,
         target_session: "dev".to_string(),
         switch: false,
     }));

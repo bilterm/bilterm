@@ -98,10 +98,20 @@ impl WindowManager {
             })
             .collect();
         let empty = panes.is_empty();
-        let (split_tree, z) = if bg.tray.is_empty() {
-            (bg.split_tree.clone(), bg.z_stack.clone())
-        } else {
-            crate::wm::tray::persist::full_view(&bg.split_tree, &bg.z_stack, &bg.tray)
+        let (split_tree, z) = {
+            let mut full_tree = bg.split_tree.clone();
+            for &id in bg.float_layer.order.iter().rev() {
+                if bg.panes.contains_key(&id) && !full_tree.contains(id) {
+                    let slot_hint = bg.float_layer.slots.get(&id).and_then(|s| s.as_ref());
+                    let fallback = bg.z_stack.order().iter().rev().copied().find(|l| full_tree.contains(*l));
+                    crate::wm::tray::slot::restore_leaf(&mut full_tree, id, slot_hint, fallback);
+                }
+            }
+            if bg.tray.is_empty() {
+                (full_tree, bg.z_stack.clone())
+            } else {
+                crate::wm::tray::persist::full_view(&full_tree, &bg.z_stack, &bg.tray)
+            }
         };
         SavedWorkspaceSession {
             name: name.to_string(),
@@ -118,6 +128,7 @@ impl WindowManager {
             window_order: if empty { Vec::new() } else { bg.ordered_window_ids() },
             quick_terminal: bg.quick_terminal.as_ref().and_then(Self::saved_form_of_quick_terminal),
             tray: bg.tray.saved_items(),
+            float_layer: if empty { Vec::new() } else { bg.float_layer.order.clone() },
             quit_reason: None,
             mid_wave: self.restore_launching(name),
             held_pids: Vec::new(),

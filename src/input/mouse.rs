@@ -585,6 +585,31 @@ pub(super) fn route_wm_mouse_event(
         return Ok(action);
     }
 
+    if let Some((menu_rect, entries)) = crate::ui::tray_ui::tray_menu_layout(wm, screen_area)
+        && matches!(
+            mouse.kind,
+            MouseEventKind::Down(MouseButton::Left | MouseButton::Right)
+        )
+    {
+        if let Some((entry_idx, _, _)) = entries
+            .into_iter()
+            .find(|(_, _, r)| rect_contains(*r, mouse.column, mouse.row))
+        {
+            let _ = wm.apply(crate::action::Action::Tray(
+                crate::wm::tray::TrayOp::MenuPick { entry: entry_idx },
+            ));
+            let shell = wm.shell_layout(screen_area);
+            wm.resize_all(shell.workspace)?;
+            return Ok(AppAction::Handled);
+        }
+        let _ = wm.apply(crate::action::Action::Tray(
+            crate::wm::tray::TrayOp::MenuClose,
+        ));
+        if rect_contains(menu_rect, mouse.column, mouse.row) {
+            return Ok(AppAction::Handled);
+        }
+    }
+
     if let Some(menu) = crate::ui::drawer::navigator::standalone_context_menu_layout(wm, screen_area)
         && matches!(
             mouse.kind,

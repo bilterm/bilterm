@@ -8,6 +8,7 @@
 
 pub mod agent_cmd;
 mod coords_cmd;
+mod director_cmd;
 mod editor_cmd;
 mod find_cmd;
 mod sem_cmd;
@@ -21,7 +22,7 @@ use std::path::Path;
 use crate::api::JsonValue;
 
 /// Subcommand words owned by this module.
-pub const CLI_COMMANDS: &[&str] = &["agent", "pane", "window", "workspace", "coords", "editor", "find", "sem", "repaint", "tmux"];
+pub const CLI_COMMANDS: &[&str] = &["agent", "pane", "window", "workspace", "coords", "editor", "find", "sem", "repaint", "tmux", "tool", "director"];
 
 /// True when `first` is one of [`CLI_COMMANDS`].
 pub fn is_cli_command(first: Option<&str>) -> bool {
@@ -65,8 +66,8 @@ pub(crate) struct Parsed {
     pub flags: BTreeMap<String, Option<String>>,
 }
 
-const VALUE_FLAGS: &[&str] = &["timeout-ms", "until", "answer", "direction", "max-bytes", "name", "op", "turn", "lines", "pane", "style", "pid", "pgid", "sid", "pty", "cwd", "cmd", "user", "env", "title", "text", "session", "limit", "act", "send", "remote", "source", "since", "states"];
-const BOOL_FLAGS: &[&str] = &["force", "enter", "allow-echo-lock", "blank", "print", "clear", "all", "detach", "redact"];
+const VALUE_FLAGS: &[&str] = &["timeout-ms", "until", "answer", "direction", "max-bytes", "name", "op", "turn", "lines", "pane", "style", "pid", "pgid", "sid", "pty", "cwd", "cmd", "user", "env", "title", "text", "session", "limit", "act", "send", "remote", "source", "since", "states", "from", "choice"];
+const BOOL_FLAGS: &[&str] = &["force", "enter", "allow-echo-lock", "blank", "print", "clear", "all", "detach", "redact", "switch"];
 
 pub(crate) fn split_args(args: &[String]) -> Result<Parsed, String> {
     let mut pos = Vec::new();
@@ -149,6 +150,7 @@ Usage:
   bilterm pane mail-ack [SELECTOR | --all]
   bilterm pane remote [SELECTOR]
   bilterm window list
+  bilterm window move [--switch] [--from SESSION] [ID] <TARGET_SESSION>
   bilterm window rename [ID] <NEW_NAME>
   bilterm window minimize|restore|shade [ID]   (minimize tray; restore without ID restores the last)
   bilterm tray list | restore [N] | close N | move N TO   (1-based tray positions)
@@ -162,6 +164,8 @@ Usage:
   bilterm repaint   (force a full repaint of the host screen; same as `bilterm ctl ui.repaint`)
   bilterm coords resolve <COORD>   (e.g. d0:w1:main:y2)
   bilterm coords format [--pane N] [--style verbose|compact|daemon|off]
+  bilterm tool register <JSON> | unregister <ID> | list | bind <TOOL_ID> [--pane N] | unbind [--pane N] | status
+  bilterm director queue [FILTER...] [--all] | inspect <KEY> | unblock <KEY> [CHOICE] [--text TEXT] [--allow-echo-lock] | batch-unblock <KEY...> [--choice C] | snooze <KEY> [SECS] | advice <KEY> <HASH> <JSON>
   bilterm find [--pid N --pgid N --sid N --pty P --cwd D --cmd C --name N --user U --env K[=V] --title T --text T --session S --pane N --limit N] [--act locate|focus|send|beep|flash|select] [--send TEXT [--enter]] [--clear]
 
 SELECTOR: w<N>:p<M> | p<M> | <id> | @claude | @agy | @idle | @working | @blocked | @done | @errored | @focused
@@ -193,6 +197,8 @@ pub fn parse(args: &[String], env: &CliEnv) -> Result<RpcCall, String> {
         "find" => find_cmd::parse_find(&p, env),
         "sem" => sem_cmd::parse_sem(&p, env),
         "tmux" => tmux_cmd::parse_tmux(&p, env),
+        "tool" => director_cmd::parse_tool(&p, env),
+        "director" => director_cmd::parse_director(&p, env),
         "repaint" | "redraw" => Ok(call("ui.repaint", base_params(env, vec![]))),
         other => Err(format!("unknown command '{other}'\n{}", usage())),
     }
@@ -248,6 +254,32 @@ fn parse_window(p: &Parsed, env: &CliEnv) -> Result<RpcCall, String> {
     let (sub, rest) = p.pos.split_first().ok_or_else(usage)?;
     match sub.as_str() {
         "list" | "ls" => Ok(call("window.list", base_params(env, vec![]))),
+        "move" => {
+            let switch = p.has("switch");
+            let from_session = p.flag("from").map(str::to_string);
+            let (window_id, target_session) = match rest {
+                [target] => (None, target.clone()),
+                [id, target] => {
+                    let n = id
+                        .trim_start_matches('#')
+                        .parse::<i64>()
+                        .map_err(|_| "window move takes a numeric window ID")?;
+                    (Some(n), target.clone())
+                }
+                _ => return Err("window move needs [--switch] [--from SESSION] [ID] <TARGET_SESSION>".to_string()),
+            };
+            let mut e = vec![("target_session", str_val(&target_session))];
+            if let Some(id) = window_id {
+                e.push(("window_id", JsonValue::Number(id)));
+            }
+            if let Some(from) = from_session {
+                e.push(("from_session", str_val(&from)));
+            }
+            if switch {
+                e.push(("switch", JsonValue::Bool(true)));
+            }
+            Ok(call("window.move", base_params(env, e)))
+        }
         "rename" | "renname" | "name" => {
             if rest.is_empty() {
                 return Err("window rename needs NEW_NAME (or ID NEW_NAME)".to_string());
@@ -267,6 +299,31 @@ fn parse_window(p: &Parsed, env: &CliEnv) -> Result<RpcCall, String> {
             Ok(call("window.rename", base_params(env, e)))
         }
         "undo" => Ok(call("window.undo", base_params(env, vec![]))),
+        "float" | "unfloat" => {
+            let mut e = Vec::new();
+            let mut on: Option<bool> = (sub == "unfloat").then_some(false);
+            let mut window_id: Option<i64> = None;
+            for arg in rest {
+                match arg.to_ascii_lowercase().as_str() {
+                    "on" | "true" => on = Some(true),
+                    "off" | "false" => on = Some(false),
+                    _ => {
+                        let id = arg
+                            .trim_start_matches('#')
+                            .parse::<i64>()
+                            .map_err(|_| format!("window {sub} takes optional numeric window ID and [on|off]"))?;
+                        window_id = Some(id);
+                    }
+                }
+            }
+            if let Some(id) = window_id {
+                e.push(("window_id", JsonValue::Number(id)));
+            }
+            if let Some(flag) = on {
+                e.push(("on", JsonValue::Bool(flag)));
+            }
+            Ok(call("window.float", base_params(env, e)))
+        }
         "minimize" | "min" | "restore" | "shade" => {
             let method = match sub.as_str() {
                 "restore" => "tray.restore",

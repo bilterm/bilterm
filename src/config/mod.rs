@@ -1,10 +1,14 @@
 pub mod agents;
+pub mod tools;
+pub mod director;
 pub mod browser;
 pub use browser::BrowserConfig;
 pub mod quick_terminal;
 pub use quick_terminal::{QuickScope, QuickTerminalConfig};
 pub mod ui;
 pub use ui::UiConfig;
+pub mod windows;
+pub use windows::{FloatMode, WindowsConfig};
 pub mod dotted;
 pub mod keys;
 pub mod coords;
@@ -155,6 +159,12 @@ pub struct BiltermConfig {
     /// Also holds `[agents.watchdog]` (Phase 70, HUD-03).
     #[serde(default, skip_serializing_if = "agents::AgentsSection::is_empty")]
     pub agents: agents::AgentsSection,
+    /// Optional tool registry overrides (`[tools.<name>]`).
+    #[serde(default, skip_serializing_if = "tools::ToolsSection::is_empty")]
+    pub tools: tools::ToolsSection,
+    /// Director console and scanner settings (`[director]`).
+    #[serde(default)]
+    pub director: director::DirectorConfig,
     /// Agent traffic window settings (`[agents_window]`, e.g. `edge_fade_secs`).
     pub agents_window: agents::AgentsWindowConfig,
     /// Terminal traffic monitor settings (`[traffic]`, Phase 64).
@@ -216,6 +226,8 @@ pub struct BiltermConfig {
     pub quick_terminal: QuickTerminalConfig,
     /// `[ui]` pane-mail envelope toggles.
     pub ui: UiConfig,
+    /// `[windows]` per-window float vs session-wide Stacked (`BW2`).
+    pub windows: WindowsConfig,
     /// When `false`, mouse selection/drag only highlights text and requires an explicit copy (`Enter`/`y`/`Ctrl+C`/`:copy yank`). Default `true`.
     pub copy_on_select: bool,
     /// Pane scrollbar: `auto` (default, shown while the pane has scrollback), `on`, `off` (`:set scrollbar`).
@@ -297,6 +309,8 @@ impl Default for BiltermConfig {
             triggers: Vec::new(),
             remotes: BTreeMap::new(),
             agents: agents::AgentsSection::default(),
+            tools: tools::ToolsSection::default(),
+            director: director::DirectorConfig::default(),
             agents_window: agents::AgentsWindowConfig::default(),
             traffic: traffic::TrafficConfig::default(),
             clipboard: clipboard::ClipboardConfig::default(),
@@ -327,6 +341,7 @@ impl Default for BiltermConfig {
             browser: BrowserConfig::default(),
             quick_terminal: QuickTerminalConfig::default(),
             ui: UiConfig::default(),
+            windows: WindowsConfig::default(),
             copy_on_select: true,
             scrollbar: crate::ui::pane_scrollbar::ScrollbarMode::Auto,
             mouse_select_override: "shift_alt".to_string(),
@@ -346,6 +361,21 @@ impl BiltermConfig {
         match self.tray.enabled {
             Some(v) => v,
             None => self.explicit_new_look(),
+        }
+    }
+
+    /// Resolved float-zone behaviour (`BW2`): `[windows] float_mode` if set, else `"window"` in
+    /// explicit modern profiles and `"session"` in Legacy.
+    pub const fn effective_float_mode(&self) -> FloatMode {
+        match self.windows.float_mode {
+            Some(m) => m,
+            None => {
+                if self.explicit_new_look() {
+                    FloatMode::Window
+                } else {
+                    FloatMode::Session
+                }
+            }
         }
     }
 

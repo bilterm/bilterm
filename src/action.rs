@@ -222,6 +222,10 @@ pub enum Action {
     AgentsReplay(crate::wm::agents_hud_cmd::ReplayOp),
     /// `:agents watchdog [status]` - stall / loop watchdog status (Phase 70, HUD-03).
     AgentsWatchdog(crate::wm::agents_hud_cmd::WatchdogOp),
+    /// `:tool ...` - central `ToolRegistry` CRUD and per-pane pinning.
+    ToolRegistry(crate::wm::tool_registry::op::ToolRegistryOp),
+    /// `:director ...` / `:unblock` - Director console and blocker queue ops.
+    Director(crate::wm::director::op::DirectorOp),
     /// `:sessions map <verb>` / `:packing <verb>` - the SESSION MAP packing viewer (Phase 54, VIEW-02).
     SessionMap(crate::wm::session_map::SessionMapOp),
     /// `:fonts <verb>` - the first-class FONTS utility window (`WIN-01`, Phase 51.2).
@@ -573,6 +577,8 @@ impl Action {
             Self::AgentsHud(op) => op.colon_form(),
             Self::AgentsReplay(op) => op.colon_form(),
             Self::AgentsWatchdog(_) => ":agents watchdog status".to_string(),
+            Self::ToolRegistry(op) => op.colon_form(),
+            Self::Director(op) => op.colon_form(),
             Self::WindowManage(crate::wm::window_manage::WindowManageOp::Reorder { window_id, to }) => match window_id {
                 Some(id) => format!(":window reorder {id} {to}"),
                 None => format!(":window reorder {to}"),
@@ -583,6 +589,41 @@ impl Action {
                 format!(":window place{id} {}{to}", how.name())
             }
             Self::WindowManage(crate::wm::window_manage::WindowManageOp::List) => ":window list".to_string(),
+            Self::WindowManage(crate::wm::window_manage::WindowManageOp::Move {
+                window_id,
+                from_session,
+                target_session,
+                switch,
+            }) => {
+                let mut out = ":window move".to_string();
+                if *switch {
+                    out.push_str(" --switch");
+                }
+                if let Some(id) = window_id {
+                    out.push_str(&format!(" {id}"));
+                }
+                if !target_session.trim().is_empty() {
+                    out.push_str(&format!(" {target_session}"));
+                }
+                if let Some(from) = from_session {
+                    out.push_str(&format!(" --from {from}"));
+                }
+                out
+            }
+            Self::WindowManage(crate::wm::window_manage::WindowManageOp::Float { window_id, on }) => {
+                let mut out = ":window float".to_string();
+                if let Some(id) = window_id {
+                    out.push_str(&format!(" {id}"));
+                }
+                if let Some(v) = on {
+                    out.push_str(if *v { " on" } else { " off" });
+                }
+                out
+            }
+            Self::WindowManage(crate::wm::window_manage::WindowManageOp::Unfloat { window_id }) => match window_id {
+                Some(id) => format!(":window unfloat {id}"),
+                None => ":window unfloat".to_string(),
+            },
             Self::WindowManage(_) => ":window undo".to_string(),
             Self::SessionManage(crate::wm::window_manage::SessionManageOp::MoveOrder { name, target_pos }) => match name {
                 Some(n) => format!(":session move {n} {target_pos}"),

@@ -70,6 +70,9 @@ pub fn parse_colon_command(input: &str) -> Option<Result<ColonCommand, String>> 
     if let Some(res) = super::parse_media::parse_media_colon_command(head, &parts, rest) {
         return Some(res);
     }
+    if let Some(res) = super::parse_director::parse_director_colon(head, &parts, rest) {
+        return Some(res);
+    }
     if let Some(res) = parse_visual_colon_command(head, &parts) {
         return Some(res);
     }
@@ -320,7 +323,7 @@ pub fn parse_colon_command(input: &str) -> Option<Result<ColonCommand, String>> 
             Some(Ok(ColonCommand::LayoutProfileCommand(sub)))
         }
         "restore" => Some(super::parse_restore::parse(&parts[1..])),
-        "quake" | "guake" => Some(super::parse_quick::parse(&parts[1..])),
+        "quake" | "guake" => Some(super::parse_quick::parse(&parts[1..], rest)),
         "search" | "find" => match parts.get(1).copied() {
             None | Some("off" | "clear") => Some(Ok(ColonCommand::SearchOff)),
             Some("prefill") => Some(Ok(ColonCommand::SearchPromptPrefill)),

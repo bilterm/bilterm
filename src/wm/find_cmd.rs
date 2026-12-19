@@ -18,24 +18,28 @@ pub enum FindKind {
     Session,
     /// Command history (live ring, then `history.log`).
     History,
+    /// Working directories across the session (`QT2`).
+    Dir,
 }
 
 impl FindKind {
-    /// Wire/UI name: `agent`, `session` or `history`.
+    /// Wire/UI name: `agent`, `session`, `history`, or `dir`.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Agent => "agent",
             Self::Session => "session",
             Self::History => "history",
+            Self::Dir => "dir",
         }
     }
 
-    /// Parses `agent|agents|session|sessions|history` (the reserved first words of `:find`, D-U1).
+    /// Parses `agent|agents|session|sessions|history|dir|dirs` (the reserved first words of `:find`, D-U1).
     pub fn parse(raw: &str) -> Option<Self> {
         match raw {
             "agent" | "agents" => Some(Self::Agent),
             "session" | "sessions" => Some(Self::Session),
             "history" => Some(Self::History),
+            "dir" | "dirs" => Some(Self::Dir),
             _ => None,
         }
     }
@@ -45,25 +49,28 @@ impl FindKind {
         match self {
             Self::Agent => Self::Session,
             Self::Session => Self::History,
-            Self::History => Self::Agent,
+            Self::History => Self::Dir,
+            Self::Dir => Self::Agent,
         }
     }
 
     /// Previous kind in tab order (wraps).
     pub fn prev(self) -> Self {
         match self {
-            Self::Agent => Self::History,
+            Self::Agent => Self::Dir,
             Self::Session => Self::Agent,
             Self::History => Self::Session,
+            Self::Dir => Self::History,
         }
     }
 
-    /// Stable index (`Agent` 0, `Session` 1, `History` 2) used for per-kind caches and tab chips.
+    /// Stable index (`Agent` 0, `Session` 1, `History` 2, `Dir` 3) used for per-kind caches and tab chips.
     pub fn index(self) -> usize {
         match self {
             Self::Agent => 0,
             Self::Session => 1,
             Self::History => 2,
+            Self::Dir => 3,
         }
     }
 }
@@ -139,9 +146,11 @@ mod tests {
         assert_eq!(FindKind::parse("agents"), Some(FindKind::Agent));
         assert_eq!(FindKind::parse("sessions"), Some(FindKind::Session));
         assert_eq!(FindKind::parse("history"), Some(FindKind::History));
+        assert_eq!(FindKind::parse("dir"), Some(FindKind::Dir));
+        assert_eq!(FindKind::parse("dirs"), Some(FindKind::Dir));
         assert_eq!(FindKind::parse("foo"), None);
-        assert_eq!(FindKind::Agent.next().next().next(), FindKind::Agent);
-        assert_eq!(FindKind::Agent.prev(), FindKind::History);
+        assert_eq!(FindKind::Agent.next().next().next().next(), FindKind::Agent);
+        assert_eq!(FindKind::Agent.prev(), FindKind::Dir);
         assert_eq!(FindKind::Session.as_str(), "session");
     }
 

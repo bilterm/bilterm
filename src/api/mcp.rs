@@ -111,6 +111,8 @@ impl AutomationControlPlane {
                     "bilterm_video" => Some(Self::video_method(&args).unwrap_or("")),
                     "bilterm_keys" => Some(Self::keys_method(&args).unwrap_or("")),
                     "bilterm_agent_control" => Some(Self::agent_control_method(&args).unwrap_or("")),
+                    "bilterm_tool_registry" => Some(Self::tool_registry_method(&args).unwrap_or("")),
+                    "bilterm_director" => Some(Self::director_method(&args).unwrap_or("")),
                     "bilterm_restore" => Some(Self::restore_method(&args).unwrap_or("")),
                     "bilterm_coords_resolve" => Some("coords.resolve"),
                     "bilterm_repaint" => Some("ui.repaint"),
@@ -122,7 +124,7 @@ impl AutomationControlPlane {
                         if tool_name == "bilterm_agent_mail" {
                             Err("missing or invalid 'action' parameter: send, broadcast, inbox, ack, list, name or wait".to_string())
                         } else if tool_name == "bilterm_window_manage" {
-                            Err("missing or invalid 'action' parameter: list, move, reorder, place, session_move, session_reorder, rename, rename_session, select, bulk, undo, quick_toggle, quick_size, quick_state, minimize, restore, tray_close, tray_move, tray_list or shade".to_string())
+                            Err("missing or invalid 'action' parameter: list, move, reorder, place, float, session_move, session_reorder, rename, rename_session, select, bulk, undo, quick_toggle, quick_size, quick_state, quick_cwds, quick_cd, minimize, restore, tray_close, tray_move, tray_list or shade".to_string())
                         } else if tool_name == "bilterm_daemon" {
                             Err("missing or invalid 'action' parameter: list, status, start, new, stop, switch, host_state, attach_clients, attach_kick, session_transfer, restart".to_string())
                         } else if tool_name == "bilterm_dos" {
@@ -135,6 +137,10 @@ impl AutomationControlPlane {
                             Err("missing or invalid 'action' parameter: list, get, copy, paste, pin, delete, clear, or window".to_string())
                         } else if tool_name == "bilterm_agent_control" {
                             Err("missing or invalid 'action' parameter: hud, replay, watchdog, approve, prompt, last_turn, interrupt, events, wait, guide, pane_list, window_list, pane_split, pane_focus, pane_zoom, pane_send, pane_mail_state, pane_mail_ack, remote_status, workspace_list, workspace_select, workspace_new, workspace_rename or session_report".to_string())
+                        } else if tool_name == "bilterm_tool_registry" {
+                            Err("invalid 'action' parameter: register, unregister, list, bind, unbind or status".to_string())
+                        } else if tool_name == "bilterm_director" {
+                            Err("invalid 'action' parameter: queue, inspect, unblock, batch_unblock, snooze or advice".to_string())
                         } else if tool_name == "bilterm_keys" {
                             Err("invalid 'action' parameter: list, check, explain, profile, window_mode or menu_open".to_string())
                         } else if tool_name == "bilterm_tmux" {
@@ -277,9 +283,9 @@ impl AutomationControlPlane {
             ),
             Self::mcp_tool_schema(
                 "bilterm_find",
-                "Search the unified registry: live agents, sessions (live first, then saved on disk) or command history. Every row carries its source (live, saved-session or history-log) and the response a count of masked secret-looking entries.",
+                "Search the unified registry: live agents, sessions (live first, then saved on disk), command history, or session directories. Every row carries its source (live, saved-session or history-log) and the response a count of masked secret-looking entries.",
                 &[
-                    ("kind", "string", "What to search: agent, session or history (required)"),
+                    ("kind", "string", "What to search: agent, session, history, or dir (required)"),
                     ("query", "string", "Optional fuzzy query (empty lists everything, capped at 128 chars)"),
                     ("limit", "integer", "Maximum rows (default 50, max 200)"),
                 ],
@@ -326,15 +332,22 @@ impl AutomationControlPlane {
                 "bilterm_window_manage",
                 "Manage Bilterm windows and sessions: move, rename, select, bulk operations (close, move, rename-prefix, tile, pin), undo, and the minimize tray (minimize, restore, tray_close, tray_move, tray_list, shade).",
                 &[
-                    ("action", "string", "Operation: list | move | reorder | place | session_move | session_reorder | rename | rename_session | select | bulk | undo | quick_toggle | quick_size | quick_state | minimize | restore | tray_close | tray_move | tray_list | shade (required)"),
-                    ("preset", "string", "quick_size: drop | full | half-h | half-v | tl | tr | bl | br | float; quick_toggle uses op: toggle | show | hide | focus"),
-                    ("window_id", "integer", "Optional window (pane) ID (defaults to active window)"),
+                    ("action", "string", "Operation: list | move | reorder | place | float | session_move | session_reorder | rename | rename_session | select | bulk | undo | quick_toggle | quick_size | quick_state | quick_cwds | quick_cd | minimize | restore | tray_close | tray_move | tray_list | shade (required)"),
+                    ("on", "boolean", "For float: true = float, false = unfloat, omit = toggle"),
+                    ("preset", "string", "quick_size: drop | full | half-h | half-v | tl | tr | bl | br | float | min; quick_toggle uses op: toggle | show | hide | focus | min | restore"),
+                    ("op", "string", "For quick_toggle: toggle | show | hide | focus | min | restore"),
+                    ("quick", "boolean", "For minimize/restore/shade: target the active session's quick terminal"),
+                    ("path", "string", "Target directory path for quick_cd"),
+                    ("new", "boolean", "Respawn the quick terminal shell in path (for quick_cd)"),
+                    ("session", "string", "Optional session name filter (for quick_cwds)"),
+                    ("window_id", "integer", "Optional window (pane) ID (defaults to active window; use quick=true for the quick terminal)"),
+                    ("from_session", "string", "Optional source session name for move (defaults to active session)"),
                     ("target_session", "string", "Target session for move or bulk move"),
                     ("new_name", "string", "New window or session name"),
                     ("old_name", "string", "Old session name for rename_session"),
                     ("to", "string", "Position for reorder/session_move: up | down | top | bottom | 1..N"),
                     ("how", "string", "Placement for place: swap | left | right | up | down | float (needs target except float)"),
-                    ("target", "integer", "Target window id for place (swap/left/right/up/down)"),
+                    ("target", "integer", "Target window id for place (swap/left/right/up/down), or 'quick' for minimize/restore/shade"),
                     ("name", "string", "Session to move for session_move (default: active session)"),
                     ("names", "array", "Session names for session_reorder, in desired order"),
                     ("switch", "boolean", "Switch active session after window move"),
@@ -343,6 +356,8 @@ impl AutomationControlPlane {
                     ("prefix", "string", "Prefix string for bulk rename_prefix"),
                     ("force", "boolean", "Force bulk close bypassing exit guard"),
                     ("item", "integer", "1-based tray position for restore, tray_close and tray_move"),
+                    ("others", "boolean", "For minimize: minimize every visible window except the focused one"),
+                    ("all", "boolean", "For restore: restore every minimized window from the tray"),
                 ],
             ),
             Self::mcp_tool_schema(
@@ -548,6 +563,35 @@ impl AutomationControlPlane {
                 ],
             ),
             Self::mcp_tool_schema(
+                "bilterm_tool_registry",
+                "Manage the central ToolRegistry: register/unregister runtime tools, list descriptors, bind/unbind a pane, or query status.",
+                &[
+                    ("action", "string", "Operation: register | unregister | list | bind | unbind | status (default 'list')"),
+                    ("tool", "object", "ToolDescriptor JSON object (for action='register')"),
+                    ("id", "string", "Tool id (for action='unregister')"),
+                    ("tool_id", "string", "Tool id to pin (for action='bind')"),
+                    ("pane_id", "integer", "Optional pane ID (for bind/unbind; defaults to active pane)"),
+                    ("registered_by", "string", "Optional caller label (for bind)"),
+                ],
+            ),
+            Self::mcp_tool_schema(
+                "bilterm_director",
+                "Cross-session blocker queue and remediation console: queue, inspect, unblock, batch_unblock, snooze, or attach advice proposals.",
+                &[
+                    ("action", "string", "Operation: queue | inspect | unblock | batch_unblock | snooze | advice (default 'queue')"),
+                    ("key", "string", "Target key origin:session:pane (daemon origins may contain colons)"),
+                    ("keys", "array", "List of target keys (for batch_unblock)"),
+                    ("filter", "string", "Optional queue filter string"),
+                    ("include_snoozed", "boolean", "Include snoozed blockers in queue"),
+                    ("choice", "string", "Approval choice key (for unblock/batch_unblock)"),
+                    ("text", "string", "Free-text reply (for unblock)"),
+                    ("force_echo_lock", "boolean", "Opt-in !ECHO LOCK override (unblock only; refused on batch_unblock)"),
+                    ("secs", "integer", "Snooze duration in seconds"),
+                    ("prompt_hash", "string", "Snapshot prompt_hash (integer or decimal u64 string, for advice)"),
+                    ("proposals", "array", "AdviceProposal list (for advice)"),
+                ],
+            ),
+            Self::mcp_tool_schema(
                 "bilterm_repaint",
                 "Force a full repaint of the Bilterm screen on the next frame (clears stale or garbled cells, e.g. after wide-character width disagreement; same effect as a window resize).",
                 &[],
@@ -684,6 +728,30 @@ impl AutomationControlPlane {
             "workspace_rename" => "workspace.rename",
             _ => return None,
         })
+    }
+
+    fn tool_registry_method(args: &JsonValue) -> Option<&'static str> {
+        match args.get("action").and_then(JsonValue::as_str).unwrap_or("list") {
+            "register" => Some("tool.register"),
+            "unregister" => Some("tool.unregister"),
+            "list" => Some("tool.list"),
+            "bind" => Some("tool.bind"),
+            "unbind" => Some("tool.unbind"),
+            "status" => Some("tool.status"),
+            _ => None,
+        }
+    }
+
+    fn director_method(args: &JsonValue) -> Option<&'static str> {
+        match args.get("action").and_then(JsonValue::as_str).unwrap_or("queue") {
+            "queue" => Some("director.queue"),
+            "inspect" => Some("director.inspect"),
+            "unblock" => Some("director.unblock"),
+            "batch_unblock" => Some("director.batch_unblock"),
+            "snooze" => Some("director.snooze"),
+            "advice" => Some("director.advice.set"),
+            _ => None,
+        }
     }
 
     /// `bilterm_keys` `action` argument -> the `keys.*` / `menu.open` RPC method; `None` when unknown.
@@ -858,6 +926,7 @@ impl AutomationControlPlane {
             "rename" => Some("window.rename"),
             "reorder" => Some("window.reorder"),
             "place" => Some("window.place"),
+            "float" => Some("window.float"),
             "session_move" => Some("session.move"),
             "session_reorder" => Some("session.reorder"),
             "rename_session" => Some("session.rename"),
@@ -869,6 +938,8 @@ impl AutomationControlPlane {
             "quick_toggle" => Some("quick.toggle"),
             "quick_size" => Some("quick.size"),
             "quick_state" => Some("quick.state"),
+            "quick_cwds" => Some("quick.cwds"),
+            "quick_cd" => Some("quick.cd"),
             "minimize" => Some("tray.minimize"),
             "restore" => Some("tray.restore"),
             "tray_close" => Some("tray.close"),
@@ -913,6 +984,7 @@ impl AutomationControlPlane {
             "agent" | "agents" => Some("find.agents"),
             "session" | "sessions" => Some("find.sessions"),
             "history" => Some("find.history"),
+            "dir" | "dirs" => Some("find.dirs"),
             _ => None,
         }
     }
