@@ -511,6 +511,7 @@ impl WindowManager {
                 (workspace_area.height.saturating_mul(3) / 4).clamp(8, 30).min(workspace_area.height),
             ),
             super::Modal::QuitConfirm(_) => (workspace_area.width.min(52), workspace_area.height.min(7)),
+            super::Modal::DirectorConsole => (workspace_area.width.saturating_sub(4).clamp(60, 140).min(workspace_area.width), workspace_area.height.saturating_sub(2).clamp(12, 36).min(workspace_area.height)),
             super::Modal::None | super::Modal::Menubar { .. } => return None,
         };
         if self.z_stack.modal_maximized {

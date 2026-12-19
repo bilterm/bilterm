@@ -1020,6 +1020,14 @@ pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bo
         ColonCommand::AgentsHud(op) => super::execute_agents_hud::execute_hud(wm, &op),
         ColonCommand::AgentsReplay(op) => super::execute_agents_hud::execute_replay(wm, &op),
         ColonCommand::AgentsWatchdog(_) => super::execute_agents_hud::execute_watchdog(wm),
+        ColonCommand::ToolRegistry(op) => {
+            if let Err(e) = wm.tool_registry_apply(op) { wm.record_automation_error(e.clone()); wm.active_pane_mut().set_status_message(Some(e)); }
+            false
+        }
+        ColonCommand::Director(op) => {
+            if let Err(e) = wm.director_apply(op) { wm.record_automation_error(e.clone()); wm.active_pane_mut().set_status_message(Some(e)); }
+            false
+        }
         ColonCommand::SessionMap(op) => {
             if let Some(msg) = wm.apply_session_map_op(&op) {
                 wm.active_pane_mut().set_status_message(Some(msg));

@@ -2,6 +2,7 @@
 //! runtime CRUD with validated linear-time `PatternMatcher` rules, and hybrid per-pane binding.
 
 pub mod matcher;
+pub mod op;
 pub mod persist;
 pub mod presets;
 pub mod types;

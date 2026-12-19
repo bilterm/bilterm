@@ -174,6 +174,8 @@ fn assert_action_reachable(action: &Action) {
         Action::AgentsHud(_) => Some(":agents hud toggle"),
         Action::AgentsReplay(_) => Some(":agent replay show"),
         Action::AgentsWatchdog(_) => Some(":agents watchdog"),
+        Action::ToolRegistry(_) => None, // colon syntax wired in Task 6 / parity in Task 8
+        Action::Director(_) => None, // colon syntax wired in Task 6 / parity in Task 8
         Action::ScriptStudio(_) => Some(":script toggle"),
         Action::Find(_) => Some(":find agent"),
         Action::SessionFind(_) => Some(":find --pid 1"),
