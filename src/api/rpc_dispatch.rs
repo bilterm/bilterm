@@ -266,6 +266,7 @@ impl AutomationControlPlane {
                     crate::action::Action::Dispatch(
                         crate::wm::dispatch::DispatchOp::Spawn(_)
                             | crate::wm::dispatch::DispatchOp::Batch(_)
+                            | crate::wm::dispatch::DispatchOp::Cancel { signal_only: true, .. }
                     )
                 ) && let Some(err) = self.no_pty_error("wm.command")
                 {

@@ -66,6 +66,9 @@ impl AutomationControlPlane {
             .or_else(|| params.get("signal"))
             .and_then(JsonValue::as_bool)
             .unwrap_or(false);
+        if signal_only && let Some(err) = self.no_pty_error("dispatch.cancel") {
+            return Err(err);
+        }
         self.apply_with_data(Action::Dispatch(DispatchOp::Cancel {
             job_id: job_id.to_string(),
             signal_only,
@@ -146,6 +149,38 @@ mod tests {
             .unwrap_err();
         assert!(colon_err.starts_with("no_host_ptys:"), "unexpected error: {colon_err}");
 
+        // signal_only cancellation writes Ctrl-C to the PTY and must be refused without host PTYs.
+        let cancel_sig_err = no_pty
+            .dispatch_method(
+                "dispatch.cancel",
+                &JsonValue::obj([
+                    ("job_id", JsonValue::String("b1".into())),
+                    ("signal_only", JsonValue::Bool(true)),
+                ]),
+            )
+            .unwrap_err();
+        assert!(cancel_sig_err.starts_with("no_host_ptys:"), "unexpected error: {cancel_sig_err}");
+
+        let colon_sig_err = no_pty
+            .dispatch_method(
+                "wm.command",
+                &JsonValue::obj([(
+                    "command",
+                    JsonValue::String(":dispatch cancel b1 --signal".into()),
+                )]),
+            )
+            .unwrap_err();
+        assert!(colon_sig_err.starts_with("no_host_ptys:"), "unexpected error: {colon_sig_err}");
+
+        // Non-signal cancel bypasses no_host_ptys and reaches job lookup.
+        let cancel_err = no_pty
+            .dispatch_method(
+                "dispatch.cancel",
+                &JsonValue::obj([("job_id", JsonValue::String("missing".into()))]),
+            )
+            .unwrap_err();
+        assert!(cancel_err.contains("unknown dispatch job"), "unexpected error: {cancel_err}");
+
         // Read-only dispatch.list still works on a PTY-less daemon.
         let list = no_pty
             .dispatch_method("dispatch.list", &JsonValue::obj([] as [(&str, JsonValue); 0]))
@@ -187,13 +222,69 @@ mod tests {
             .unwrap();
         assert_eq!(cancelled.get("state").and_then(JsonValue::as_str), Some("cancelled"));
 
-        let mcp_resp = plane
-            .handle_mcp_line(
-                r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"bilterm_dispatch","arguments":{"action":"list"}}}"#,
+        // Batch dispatch accepts raw TOML and raw JSON `spec` strings.
+        let toml_batch = plane
+            .dispatch_method(
+                "dispatch.batch",
+                &JsonValue::obj([(
+                    "spec",
+                    JsonValue::String("version = 1\n[[jobs]]\njob_id = \"t1\"\nkind = \"build\"\n".into()),
+                )]),
             )
-            .expect("mcp reply");
-        assert!(mcp_resp.contains(r#""isError":false"#), "{mcp_resp}");
-        assert!(mcp_resp.contains("b1"), "{mcp_resp}");
+            .unwrap();
+        assert_eq!(
+            toml_batch.get("jobs").and_then(JsonValue::as_array).map(<[JsonValue]>::len),
+            Some(1)
+        );
+        let json_batch = plane
+            .dispatch_method(
+                "dispatch.batch",
+                &JsonValue::obj([(
+                    "spec",
+                    JsonValue::String(r#"{"version":1,"jobs":[{"job_id":"j1","kind":"build"}]}"#.into()),
+                )]),
+            )
+            .unwrap();
+        assert_eq!(
+            json_batch.get("jobs").and_then(JsonValue::as_array).map(<[JsonValue]>::len),
+            Some(1)
+        );
+
+        let mcp_spawn = plane
+            .handle_mcp_line(
+                r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"bilterm_dispatch","arguments":{"action":"spawn","job_id":"m1","kind":"build","command":"echo mcp"}}}"#,
+            )
+            .expect("mcp spawn reply");
+        assert!(mcp_spawn.contains(r#""isError":false"#) && mcp_spawn.contains("m1"), "{mcp_spawn}");
+
+        let mcp_batch = plane
+            .handle_mcp_line(
+                r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"bilterm_dispatch","arguments":{"action":"batch","spec":"{\"version\":1,\"jobs\":[{\"job_id\":\"m2\",\"kind\":\"build\"}]}"}}}"#,
+            )
+            .expect("mcp batch reply");
+        assert!(mcp_batch.contains(r#""isError":false"#) && mcp_batch.contains("m2"), "{mcp_batch}");
+
+        let mcp_list = plane
+            .handle_mcp_line(
+                r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"bilterm_dispatch","arguments":{"action":"list"}}}"#,
+            )
+            .expect("mcp list reply");
+        assert!(mcp_list.contains(r#""isError":false"#), "{mcp_list}");
+        assert!(mcp_list.contains("b1") && mcp_list.contains("m1") && mcp_list.contains("m2"), "{mcp_list}");
+
+        let mcp_status = plane
+            .handle_mcp_line(
+                r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"bilterm_dispatch","arguments":{"action":"status","job_id":"m1"}}}"#,
+            )
+            .expect("mcp status reply");
+        assert!(mcp_status.contains(r#""isError":false"#) && mcp_status.contains("m1"), "{mcp_status}");
+
+        let mcp_cancel = plane
+            .handle_mcp_line(
+                r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"bilterm_dispatch","arguments":{"action":"cancel","job_id":"m1","signal_only":true}}}"#,
+            )
+            .expect("mcp cancel reply");
+        assert!(mcp_cancel.contains(r#""isError":false"#) && mcp_cancel.contains("cancelled"), "{mcp_cancel}");
 
         let tools = AutomationControlPlane::mcp_tools_list();
         assert!(tools.to_json_string().contains("bilterm_dispatch"));
