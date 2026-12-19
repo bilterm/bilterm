@@ -17,7 +17,7 @@ use crate::wm::traffic::{TrafficEndpoint, TrafficKind};
 
 /// Methods that deliver bytes to a pane's shell/PTY: refused on a daemon without `--host-ptys`.
 const PTY_REQUIRED_METHODS: &[&str] =
-    &["pane.exec", "pane.send_keys", "pane.send", "find.send", "agent.prompt", "agent.approve", "agent.interrupt", "swarm.run", "swarm.spawn"];
+    &["pane.exec", "pane.send_keys", "pane.send", "find.send", "agent.prompt", "agent.approve", "agent.interrupt", "swarm.run", "swarm.spawn", "quick.cd"];
 
 impl AutomationControlPlane {
     /// Dispatches a JSON-RPC 2.0 control plane method against the workspace.
@@ -501,6 +501,7 @@ impl AutomationControlPlane {
             "find.agents" => self.find_rpc(FindKind::Agent, params),
             "find.sessions" => self.find_rpc(FindKind::Session, params),
             "find.history" => self.find_rpc(FindKind::History, params),
+            "find.dirs" => self.find_rpc(FindKind::Dir, params),
             "find.locate" | "find.focus" | "find.send" | "find.beep" | "find.flash" | "find.select" => self.dispatch_session_find(method, params),
             "sem.resolve" => self.dispatch_semantic(params),
             "sem.alias" => self.dispatch_sem_alias(params),
@@ -512,6 +513,7 @@ impl AutomationControlPlane {
             "window.rename" => self.handle_window_rename(params),
             "window.reorder" => self.handle_window_reorder(params),
             "window.place" => self.handle_window_place(params),
+            "window.float" => self.handle_window_float(params),
             "session.move" | "session.reorder" => self.handle_session_move(params),
             "session.rename" => self.handle_session_rename(params),
             "window.list" => self.handle_window_list(),
@@ -581,6 +583,8 @@ impl AutomationControlPlane {
             "quick.toggle" => self.rpc_quick_toggle(params),
             "quick.size" => self.rpc_quick_size(params),
             "quick.state" => self.rpc_quick_state(params),
+            "quick.cwds" => self.rpc_quick_cwds(params),
+            "quick.cd" => self.rpc_quick_cd(params),
             "coords.resolve" => self.rpc_coords_resolve(params),
             "coords.format" => self.rpc_coords_format(params),
             "context.set" => self.rpc_context_set(params),

@@ -85,7 +85,7 @@ fn find(op: FindOp) -> Action {
 fn click_on_tab_chip_lowers_to_set_kind() {
     let wm = open_with_rows(5);
     let l = layout_of(&wm);
-    for (i, kind) in [FindKind::Agent, FindKind::Session, FindKind::History].into_iter().enumerate() {
+    for (i, kind) in [FindKind::Agent, FindKind::Session, FindKind::History, FindKind::Dir].into_iter().enumerate() {
         let (c, r) = centre(l.tab_chips[i]);
         assert_eq!(lower(&wm, down(c, r), 5), Some(vec![find(FindOp::SetKind(kind))]));
     }

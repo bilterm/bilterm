@@ -28,6 +28,8 @@ pub struct ApiConfig {
     /// Allows `clipboard.paste image` / `:paste image` over the API (default `false`): it reads the
     /// host clipboard image and pastes a file path into the active pane.
     pub allow_clipboard_image: bool,
+    /// Allows `quick.cd` and `:quake cd ...` over the API (default `false`); reads remain allowed.
+    pub allow_quick_terminal_write: bool,
 }
 
 fn to_value(cfg: &BiltermConfig) -> Result<toml::Value, String> {

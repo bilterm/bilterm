@@ -58,9 +58,14 @@ impl WindowManager {
             return Err(format!("No window #{src}"));
         }
         if how == PlaceHow::Float {
-            self.set_layout_mode(WorkspaceLayoutMode::Stacked);
-            self.focus_and_raise(src);
-            return Ok(format!("Window #{src} floated (Stacked layout)"));
+            return match self.config.effective_float_mode() {
+                crate::config::FloatMode::Window => self.float_window(src),
+                crate::config::FloatMode::Session => {
+                    self.set_layout_mode(WorkspaceLayoutMode::Stacked);
+                    self.focus_and_raise(src);
+                    Ok(format!("Window #{src} floated (Stacked layout)"))
+                }
+            };
         }
         if self.layout_mode != WorkspaceLayoutMode::Tiled {
             return Err("Swap/split placement needs the Tiled layout (:layout tiled)".to_string());

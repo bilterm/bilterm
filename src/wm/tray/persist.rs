@@ -62,12 +62,13 @@ pub(crate) fn full_view(tree: &SplitTree, z: &ZStack, tray: &TrayState) -> (Spli
 }
 
 impl WindowManager {
-    /// `(split tree, z order)` for a session file: the full view when windows are minimized.
+    /// `(split tree, z order)` for a session file: the full view when windows are minimized or floated.
     pub(crate) fn tray_saved_layout(&self) -> (SplitTree, Vec<PaneId>) {
+        let base_tree = self.float_layer_full_split_tree(&self.split_tree);
         if self.window_manage.tray.is_empty() {
-            return (self.split_tree.clone(), self.z_stack.order().to_vec());
+            return (base_tree, self.z_stack.order().to_vec());
         }
-        let (t, z) = full_view(&self.split_tree, &self.z_stack, &self.window_manage.tray);
+        let (t, z) = full_view(&base_tree, &self.z_stack, &self.window_manage.tray);
         (t, z.order().to_vec())
     }
 

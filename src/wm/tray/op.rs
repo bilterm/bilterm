@@ -23,12 +23,22 @@ pub enum TrayOp {
     Minimize { target: Option<TrayTarget> },
     /// Restore an item by 0-based index or by window; with neither, the cursor item.
     Restore { item: Option<usize>, target: Option<TrayTarget> },
+    /// Minimize every visible window except the focused one (`TR2`: `:window minimize others`).
+    MinimizeOthers,
     /// Restore the most recently minimized window.
     RestoreLast,
+    /// Restore every minimized window (`TR2`: `:window restore all`).
+    RestoreAll,
     /// Close the window of an item (cursor item when `None`) through the normal exit guards.
     Close { item: Option<usize> },
     /// Move an item to another strip position (0-based).
     Reorder { item: usize, to: usize },
+    /// Open right-click menu on 0-based item (`TR2`).
+    MenuOpen { item: usize, anchor: Option<(u16, u16)> },
+    /// Execute a 0-based entry from the open tray menu (`TR2`).
+    MenuPick { entry: usize },
+    /// Dismiss the tray right-click menu (`TR2`).
+    MenuClose,
     /// Give the tray the keyboard.
     Focus,
     /// Hand the keyboard back to the pane.
@@ -55,13 +65,18 @@ impl TrayOp {
         };
         match self {
             Self::Minimize { target } => format!(":window minimize{}", w(target)),
+            Self::MinimizeOthers => ":window minimize others".to_string(),
             Self::Restore { item: Some(i), .. } => format!(":tray restore {}", i + 1),
             Self::Restore { item: None, target: Some(t) } => format!(":window restore{}", w(&Some(*t))),
             Self::Restore { item: None, target: None } => ":tray restore".to_string(),
             Self::RestoreLast => ":window restore last".to_string(),
+            Self::RestoreAll => ":window restore all".to_string(),
             Self::Close { item: Some(i) } => format!(":tray close {}", i + 1),
             Self::Close { item: None } => ":tray close".to_string(),
             Self::Reorder { item, to } => format!(":tray move {} {}", item + 1, to + 1),
+            Self::MenuOpen { item, .. } => format!(":tray menu {}", item + 1),
+            Self::MenuPick { entry } => format!(":tray menu pick {}", entry + 1),
+            Self::MenuClose => ":tray menu close".to_string(),
             Self::Focus => ":tray focus".to_string(),
             Self::Blur => ":tray blur".to_string(),
             Self::Next => ":tray next".to_string(),
@@ -88,10 +103,12 @@ impl WindowManager {
             .map(|(i, it)| {
                 let crate::wm::tray::TrayTarget::Window(id) = it.target;
                 let title = self.panes.get(&id).map(|p| p.title().to_string()).unwrap_or_default();
+                let badges = self.tray_item_badges(id, it.min_bytes);
                 JsonValue::obj([
                     ("index", JsonValue::Number(i as i64 + 1)),
                     ("window_id", JsonValue::Number(id as i64)),
                     ("title", JsonValue::String(title)),
+                    ("badges", JsonValue::String(badges)),
                     ("last", JsonValue::Bool(last == Some(i))),
                 ])
             })
@@ -130,6 +147,28 @@ impl WindowManager {
                 self.tray_minimize_window(id)?;
                 Ok(format!("Window #{id} minimized to the tray"))
             }
+            TrayOp::MinimizeOthers => {
+                if !self.tray_enabled() {
+                    return Err("Minimize others requires the tray to be enabled".to_string());
+                }
+                let active = self.active_pane_id();
+                let targets: Vec<PaneId> = self
+                    .ordered_pane_ids()
+                    .into_iter()
+                    .filter(|&id| id != active && !self.is_minimized(id))
+                    .collect();
+                let mut count = 0usize;
+                for id in targets {
+                    if self.tray_minimize_quiet(id).is_ok() {
+                        count += 1;
+                    }
+                }
+                if count == 0 {
+                    return Err("No other visible windows to minimize".to_string());
+                }
+                self.after_tray_change();
+                Ok(format!("Minimized {count} other window(s)"))
+            }
             TrayOp::Restore { item, target } => {
                 let id = match (item, target) {
                     (_, Some(TrayTarget::Window(id))) => id,
@@ -144,6 +183,40 @@ impl WindowManager {
                 let id = self.tray_window_of(i)?;
                 self.tray_restore_window(id)?;
                 Ok(format!("Window #{id} restored"))
+            }
+            TrayOp::RestoreAll => {
+                if self.window_manage.tray.is_empty() {
+                    return Err("The tray is empty".to_string());
+                }
+                let mut items: Vec<(PaneId, u64)> = self
+                    .window_manage
+                    .tray
+                    .items
+                    .iter()
+                    .map(|it| {
+                        let TrayTarget::Window(id) = it.target;
+                        (id, it.seq)
+                    })
+                    .collect();
+                // Restore oldest-minimized first or newest-first; descending seq matches full_view.
+                items.sort_by_key(|&(_, seq)| std::cmp::Reverse(seq));
+                let mut restored = 0usize;
+                let mut last_id = None;
+                for (id, _) in items {
+                    if self.tray_restore_quiet(id).is_ok() {
+                        restored += 1;
+                        last_id = Some(id);
+                    }
+                }
+                if let Some(id) = last_id {
+                    self.quick_terminal.visible = false;
+                    self.blur_floating_windows();
+                    self.window_manage.tray.focused = false;
+                    self.z_stack.raise(id);
+                    self.sync_config_scale_from_active_pane();
+                }
+                self.after_tray_change();
+                Ok(format!("Restored {restored} window(s)"))
             }
             TrayOp::Close { item } => {
                 let id = self.tray_window_of(item.unwrap_or(self.window_manage.tray.cursor))?;
@@ -164,6 +237,42 @@ impl WindowManager {
                 self.window_manage.tray.items.insert(to, it);
                 self.window_manage.tray.cursor = to;
                 Ok(format!("Tray item moved to {}", to + 1))
+            }
+            TrayOp::MenuOpen { item, anchor } => {
+                let len = self.window_manage.tray.items.len();
+                if item >= len {
+                    return Err(format!("No tray item {} (the tray holds {len})", item + 1));
+                }
+                self.window_manage.tray.cursor = item;
+                self.window_manage.tray.menu = Some(crate::wm::tray::TrayMenu { item, anchor });
+                Ok(format!("Tray menu opened for item {}", item + 1))
+            }
+            TrayOp::MenuClose => {
+                self.window_manage.tray.menu = None;
+                Ok("Tray menu closed".to_string())
+            }
+            TrayOp::MenuPick { entry } => {
+                use crate::wm::tray::TrayMenuEntry;
+                let item = self
+                    .window_manage
+                    .tray
+                    .menu
+                    .take()
+                    .map(|m| m.item)
+                    .unwrap_or(self.window_manage.tray.cursor);
+                let picked = *TrayMenuEntry::ALL
+                    .get(entry)
+                    .ok_or_else(|| format!("No tray menu entry {}", entry + 1))?;
+                let len = self.window_manage.tray.items.len();
+                let next = match picked {
+                    TrayMenuEntry::Restore => TrayOp::Restore { item: Some(item), target: None },
+                    TrayMenuEntry::Close => TrayOp::Close { item: Some(item) },
+                    TrayMenuEntry::MoveLeft => TrayOp::Reorder { item, to: item.saturating_sub(1) },
+                    TrayMenuEntry::MoveRight => TrayOp::Reorder { item, to: (item + 1).min(len.saturating_sub(1)) },
+                    TrayMenuEntry::MinimizeOthers => TrayOp::MinimizeOthers,
+                    TrayMenuEntry::RestoreAll => TrayOp::RestoreAll,
+                };
+                self.tray_apply(next)
             }
             TrayOp::Focus => {
                 if self.window_manage.tray.is_empty() || !self.tray_strip_visible() {

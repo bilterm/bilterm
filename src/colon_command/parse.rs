@@ -320,7 +320,7 @@ pub fn parse_colon_command(input: &str) -> Option<Result<ColonCommand, String>> 
             Some(Ok(ColonCommand::LayoutProfileCommand(sub)))
         }
         "restore" => Some(super::parse_restore::parse(&parts[1..])),
-        "quake" | "guake" => Some(super::parse_quick::parse(&parts[1..])),
+        "quake" | "guake" => Some(super::parse_quick::parse(&parts[1..], rest)),
         "search" | "find" => match parts.get(1).copied() {
             None | Some("off" | "clear") => Some(Ok(ColonCommand::SearchOff)),
             Some("prefill") => Some(Ok(ColonCommand::SearchPromptPrefill)),

@@ -1,5 +1,7 @@
 //! Per-session Guake/Quake-style quick terminal (`WM-05`, `QT1`).
 
+mod cd;
+mod cwds;
 mod op;
 mod preset;
 
@@ -13,6 +15,8 @@ use crate::pane::CompositePane;
 use crate::pty::PtyConfig;
 use crate::wm::WindowManager;
 
+pub use cd::{format_cd_command, quick_terminal_idle_check, validate_local_dir};
+pub use cwds::{CwdEntry, git_repo_root};
 pub use op::{QuickOp, QuickState};
 pub use preset::{FloatRect, QuickPreset, quick_rect};
 
@@ -34,6 +38,8 @@ pub struct QuickTerminal {
     pub spawned: bool,
     /// Directory the lazily spawned shell starts in (restored session), else the focused window's.
     pub spawn_cwd: Option<PathBuf>,
+    /// Target directory awaiting a second `--new` confirmation while a foreground job is running.
+    pub confirm_respawn: Option<PathBuf>,
 }
 
 impl QuickTerminal {
@@ -50,6 +56,7 @@ impl QuickTerminal {
             float_rect: None,
             spawned: false,
             spawn_cwd: None,
+            confirm_respawn: None,
         }
     }
 

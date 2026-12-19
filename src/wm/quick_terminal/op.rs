@@ -21,11 +21,30 @@ pub enum QuickOp {
     DropHeight(u16),
     /// Set the `float` geometry (percent of the workspace) and switch to the float preset.
     SetFloatRect(FloatRect),
+    /// Open the directory picker (`:find dir`) to jump the quick terminal (`QT2`).
+    Picker,
+    /// List session working directories on the status line (`:quake cwds`, `QT2`).
+    Cwds,
+    /// Change the quick terminal's working directory (`:quake cd <dir> [--new]`, `QT2`).
+    Cd { path: String, new: bool },
     /// Report state on the status line.
     State,
 }
 
+fn quote_colon_path(path: &str) -> String {
+    if path.is_empty() || path.chars().any(|c| c.is_whitespace() || matches!(c, '\'' | '"')) {
+        format!("'{}'", path.replace('\'', "'\\''"))
+    } else {
+        path.to_string()
+    }
+}
+
 impl QuickOp {
+    /// `true` when executing this op writes into the quick terminal PTY (`[api] allow_quick_terminal_write`).
+    pub fn is_pty_write(&self) -> bool {
+        matches!(self, Self::Cd { .. })
+    }
+
     /// Canonical `:quake ...` spelling (parses back to the same op).
     pub fn colon_form(&self) -> String {
         match self {
@@ -36,12 +55,19 @@ impl QuickOp {
             Self::DropHeight(p) => format!(":quake size drop {p}"),
             Self::Size(p) => format!(":quake size {}", p.label()),
             Self::SetFloatRect(r) => format!(":quake size float {} {} {} {}", r.x, r.y, r.w, r.h),
+            Self::Picker => ":quake cd".to_string(),
+            Self::Cwds => ":quake cwds".to_string(),
+            Self::Cd { path, new: false } => format!(":quake cd {}", quote_colon_path(path)),
+            Self::Cd { path, new: true } => format!(":quake cd {} --new", quote_colon_path(path)),
             Self::State => ":quake state".to_string(),
         }
     }
 
     /// Window-mode key (only honoured while the quick terminal is focused) -> op.
     pub fn from_window_mode_key(c: char) -> Option<Self> {
+        if c == 'g' {
+            return Some(Self::Picker);
+        }
         QuickPreset::from_window_mode_key(c).map(Self::Size)
     }
 }
@@ -73,8 +99,11 @@ impl WindowManager {
         }
     }
 
-    /// Runs one [`QuickOp`]; returns a status line for ops that report.
+    /// Runs one [`QuickOp`]; returns a status line for ops that report (and records errors for automation).
     pub fn apply_quick_op(&mut self, op: QuickOp) -> Option<String> {
+        if !matches!(op, QuickOp::Cd { new: true, .. }) {
+            self.quick_terminal.confirm_respawn = None;
+        }
         match op {
             QuickOp::Toggle if self.quick_terminal.visible => self.quick_hide(),
             QuickOp::Toggle | QuickOp::Show | QuickOp::Focus => self.quick_show(),
@@ -93,6 +122,33 @@ impl WindowManager {
                 self.quick_terminal.preset = QuickPreset::Float;
                 self.quick_show();
             }
+            QuickOp::Picker => {
+                let _ = self.apply(crate::action::Action::Find(crate::wm::find_cmd::FindOp::Open {
+                    kind: crate::wm::find_cmd::FindKind::Dir,
+                    query: String::new(),
+                }));
+            }
+            QuickOp::Cwds => {
+                let entries = self.session_cwds(None);
+                let msg = if entries.is_empty() {
+                    "cwds: none".to_string()
+                } else {
+                    entries
+                        .iter()
+                        .take(5)
+                        .map(|e| format!("{} [{}]", e.display, e.source.tag()))
+                        .collect::<Vec<_>>()
+                        .join(" | ")
+                };
+                return Some(msg);
+            }
+            QuickOp::Cd { path, new } => match self.quick_cd(&path, new) {
+                Ok(msg) => return Some(msg),
+                Err(err) => {
+                    self.record_automation_error(err.clone());
+                    return Some(err);
+                }
+            },
             QuickOp::State => {
                 let s = self.quick_state();
                 return Some(format!(

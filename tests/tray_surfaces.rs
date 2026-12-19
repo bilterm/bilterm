@@ -60,8 +60,10 @@ fn press(wm: &mut WindowManager, code: KeyCode) {
 }
 
 fn click(wm: &mut WindowManager, col: u16, row: u16) {
-    let ev = MouseEvent { kind: MouseEventKind::Down(MouseButton::Left), column: col, row, modifiers: NONE };
-    handle_wm_mouse_event(wm, ev, AREA).unwrap();
+    let down = MouseEvent { kind: MouseEventKind::Down(MouseButton::Left), column: col, row, modifiers: NONE };
+    handle_wm_mouse_event(wm, down, AREA).unwrap();
+    let up = MouseEvent { kind: MouseEventKind::Up(MouseButton::Left), column: col, row, modifiers: NONE };
+    handle_wm_mouse_event(wm, up, AREA).unwrap();
 }
 
 fn ws_of(wm: &WindowManager) -> Rect {
@@ -480,5 +482,160 @@ fn layout_mode_is_untouched_by_minimize() {
         let mut wm = fixture(2, true);
         colon(&mut wm, ":window minimize 2");
         assert_eq!(wm.layout_mode(), WorkspaceLayoutMode::Tiled, "the old collapse forced Stacked; the tray does not");
+    });
+}
+
+// ---- TR2: badges, drawer `_` + preview, right-click menu, strip drag reorder, MinimizeOthers/RestoreAll, migration ----
+
+#[test]
+fn tr2_badges_update_live_while_minimized() {
+    isolated(|| {
+        let mut wm = fixture(2, true);
+        colon(&mut wm, ":window minimize 2");
+        let ws = ws_of(&wm);
+        // Initially no new output or bell.
+        assert!(!wm.tray_layout(ws).unwrap().chips[0].text.contains('*'));
+
+        // New output arrives while minimized -> '*' badge appears and attention when bell/agent set.
+        wm.pane_mut(2).unwrap().process_pty_output(b"build complete\r\n");
+        let txt = wm.tray_layout(ws).unwrap().chips[0].text.clone();
+        assert!(txt.contains('*') && txt.is_ascii(), "{txt}");
+
+        // Ring bell -> '!' badge appears; password prompt / exited shell on minimized window also needs attention.
+        wm.pane_mut(2).unwrap().vt_mut().ring_bell();
+        let txt_bell = wm.tray_layout(ws).unwrap().chips[0].text.clone();
+        assert!(txt_bell.contains("!"), "{txt_bell}");
+
+        // Minimizing the sole window still treats it as background for attention.
+        colon(&mut wm, ":window minimize 1");
+        wm.pane_mut(1).unwrap().line_discipline_mut().echo_enabled = false;
+        wm.pane_mut(1).unwrap().line_discipline_mut().canonical_mode = true;
+        assert!(wm.pane_needs_attention(1), "minimized active pane still counts as background");
+        let txt1 = wm.tray_layout(ws).unwrap().chips[1].text.clone();
+        assert!(txt1.contains('!') && txt1.is_ascii(), "{txt1}");
+    });
+}
+
+#[test]
+fn tr2_drawer_underscore_tag_and_preview_restore() {
+    isolated(|| {
+        let mut wm = fixture(2, true);
+        colon(&mut wm, ":window minimize 2");
+        let rows = wm.drawer_rows();
+        let p2_row = rows
+            .iter()
+            .find(|r| r.kind == bilterm::wm::drawer::DrawerRowKind::Pane(2))
+            .expect("minimized window stays in drawer");
+        assert!(
+            p2_row.title.starts_with("_ ") || p2_row.mode_badges.contains(&"_".to_string()),
+            "{p2_row:?}"
+        );
+
+        // Preview commit restores the minimized pane.
+        let p2_idx = rows
+            .iter()
+            .position(|r| r.kind == bilterm::wm::drawer::DrawerRowKind::Pane(2))
+            .unwrap();
+        wm.drawer_mut().open = true;
+        wm.drawer_mut().selected_index = p2_idx;
+        assert!(wm.commit_drawer_preview());
+        assert!(!wm.is_minimized(2), "drawer preview commit restores tray window");
+        assert_eq!(wm.active_pane_id(), 2);
+    });
+}
+
+#[test]
+fn tr2_right_click_menu_and_strip_drag_reorder() {
+    isolated(|| {
+        let mut wm = fixture(4, true);
+        colon(&mut wm, ":window minimize 2");
+        colon(&mut wm, ":window minimize 3");
+        colon(&mut wm, ":window minimize 4");
+        let ws = ws_of(&wm);
+        let chips = wm.tray_layout(ws).unwrap().chips;
+        let c0 = chips[0].rect;
+        let c2 = chips[2].rect;
+
+        // Drag chip 0 onto chip 2 -> reorders 2 to the end (`[3, 4, 2]`).
+        let down = MouseEvent { kind: MouseEventKind::Down(MouseButton::Left), column: c0.x + 1, row: c0.y, modifiers: NONE };
+        let drag = MouseEvent { kind: MouseEventKind::Drag(MouseButton::Left), column: c2.x + 1, row: c2.y, modifiers: NONE };
+        let up = MouseEvent { kind: MouseEventKind::Up(MouseButton::Left), column: c2.x + 1, row: c2.y, modifiers: NONE };
+        handle_wm_mouse_event(&mut wm, down, AREA).unwrap();
+        handle_wm_mouse_event(&mut wm, drag, AREA).unwrap();
+        handle_wm_mouse_event(&mut wm, up, AREA).unwrap();
+        let order: Vec<_> = wm.tray().items.iter().map(|i| match i.target { TrayTarget::Window(id) => id }).collect();
+        assert_eq!(order, vec![3, 4, 2]);
+        assert_eq!(minimized_ids(&wm).len(), 3, "drag did not falsely restore");
+
+        // Right-click on chip 0 opens the tray context menu, clicking "Close" closes pane #3.
+        let chips = wm.tray_layout(ws).unwrap().chips;
+        let rclick = MouseEvent { kind: MouseEventKind::Down(MouseButton::Right), column: chips[0].rect.x + 1, row: chips[0].rect.y, modifiers: NONE };
+        handle_wm_mouse_event(&mut wm, rclick, AREA).unwrap();
+        assert!(wm.tray().menu.is_some());
+        let (_mrect, entries) = bilterm::ui::tray_ui::tray_menu_layout(&wm, AREA).expect("menu layout");
+        let (_, _, close_rect) = entries.into_iter().find(|(_, e, _)| *e == bilterm::wm::tray::TrayMenuEntry::Close).unwrap();
+        click(&mut wm, close_rect.x + 1, close_rect.y);
+        assert!(wm.tray().menu.is_none());
+        assert_eq!(wm.pane_count(), 3, "menu Close closed window #3");
+    });
+}
+
+#[test]
+fn tr2_minimize_others_and_restore_all_surfaces() {
+    isolated(|| {
+        let mut cp = AutomationControlPlane::new_headless(AREA.height, AREA.width);
+        cp.wm.config_mut().tray.enabled = Some(true);
+        for _ in 0..3 {
+            cp.wm.split_focused(SplitDirection::Vertical).unwrap();
+        }
+        cp.wm.focus_and_raise(2);
+
+        // RPC minimize {others: true}
+        cp.dispatch_method("tray.minimize", &obj(&[("others", JsonValue::Bool(true))])).unwrap();
+        assert_eq!(minimized_ids(&cp.wm), vec![1, 3, 4]);
+        assert_eq!(visible_ids(&cp.wm), vec![2]);
+
+        // RPC restore {all: true}
+        cp.dispatch_method("tray.restore", &obj(&[("all", JsonValue::Bool(true))])).unwrap();
+        assert!(minimized_ids(&cp.wm).is_empty());
+        assert_eq!(visible_ids(&cp.wm), vec![1, 2, 3, 4]);
+
+        // Colon & MCP parity
+        colon(&mut cp.wm, ":window minimize others");
+        assert_eq!(minimized_ids(&cp.wm).len(), 3);
+        let out = cp.handle_mcp_line(r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"bilterm_window_manage","arguments":{"action":"restore","all":true}}}"#);
+        assert!(out.is_some());
+        assert!(minimized_ids(&cp.wm).is_empty());
+    });
+}
+
+#[test]
+fn tr2_legacy_z_geometries_minimized_migration() {
+    isolated(|| {
+        let wm = fixture(3, true);
+        let mut snap = wm.snapshot_session("legacy");
+        assert!(snap.tray.is_empty());
+        snap.z_geometries.insert(
+            "2".to_string(),
+            bilterm::wm::FloatingWindowGeometry {
+                x_offset: Some(4),
+                y_offset: Some(2),
+                width: Some(40),
+                height: Some(12),
+                minimized: true,
+            },
+        );
+
+        // Tray enabled -> migrates z_geometries["2"].minimized into tray, clears g.minimized in ZStack.
+        let mut on = fixture(1, true);
+        on.apply_saved_session_snapshot(&snap);
+        assert!(on.is_minimized(2));
+        assert!(!on.z_stack().is_minimized(2));
+
+        // Tray disabled -> keeps old collapsed title-bar geometry untouched.
+        let mut off = fixture(1, false);
+        off.apply_saved_session_snapshot(&snap);
+        assert!(!off.is_minimized(2));
+        assert!(off.z_stack().is_minimized(2));
     });
 }

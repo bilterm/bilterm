@@ -149,3 +149,271 @@ fn quick_terminal_preset_survives_session_snapshot() {
     let back: bilterm::wm::SavedWorkspaceSession = toml::from_str(&toml).unwrap();
     assert_eq!(back.quick_terminal, Some(saved));
 }
+
+// ---- QT2: session_cwds, FindKind::Dir, quoting, idle/refusals, API gate, pane_id=0 refusal ----
+
+#[test]
+fn qt2_cd_quoting_covers_shells_and_hostile_characters() {
+    use bilterm::wm::quick_terminal::format_cd_command;
+    use std::path::Path;
+
+    let spaced = Path::new("/tmp/my 'repo'/-dir/café");
+    assert_eq!(
+        format_cd_command("/bin/zsh", spaced).unwrap(),
+        "cd -- '/tmp/my '\\''repo'\\''/-dir/café'"
+    );
+    assert_eq!(
+        format_cd_command("fish", Path::new("/tmp/-dash")).unwrap(),
+        "cd -- '/tmp/-dash'"
+    );
+    assert_eq!(
+        format_cd_command("pwsh", Path::new("C:\\Users\\O'Brien\\dir")).unwrap(),
+        "Set-Location -LiteralPath 'C:\\Users\\O''Brien\\dir'"
+    );
+    assert_eq!(
+        format_cd_command("cmd.exe", Path::new("C:\\work dir")).unwrap(),
+        "cd /d \"C:\\work dir\""
+    );
+    assert!(format_cd_command("cmd.exe", Path::new("C:\\bad\"quote")).is_err());
+    assert!(format_cd_command("cmd.exe", Path::new("C:\\bad%VAR%")).is_err());
+    assert!(format_cd_command("bash", Path::new("/tmp/line1\nline2")).is_err());
+    assert!(format_cd_command("bash", Path::new("/tmp/line1\rline2")).is_err());
+}
+
+#[test]
+fn qt2_cwd_collection_dedups_ranks_and_extracts_git_root() {
+    isolate();
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path().join("project");
+    let sub = repo.join("crates/core");
+    let other = tmp.path().join("other");
+    std::fs::create_dir_all(repo.join(".git")).unwrap();
+    std::fs::create_dir_all(&sub).unwrap();
+    std::fs::create_dir_all(&other).unwrap();
+
+    let mut wm = WindowManager::new_headless(24, 80);
+    // Window 1 uses `other`; split to create window 2 and point it to `sub` inside `repo`.
+    let osc7 = |p: &std::path::Path| format!("\x1b]7;file://localhost{}\x07", p.display()).into_bytes();
+    wm.active_pane_mut().process_pty_output(&osc7(&other));
+    wm.split_focused(bilterm::wm::SplitDirection::Vertical).unwrap();
+    let p2 = wm.active_pane_id();
+    wm.active_pane_mut().process_pty_output(&osc7(&sub));
+
+    // Add a remote SSH pane on window 3 so remote listing + unselectability are covered.
+    wm.split_focused(bilterm::wm::SplitDirection::Horizontal).unwrap();
+    let p3 = wm.active_pane_id();
+    wm.pane_mut(p3).unwrap().set_remote_target(Some("ops@prod".to_string()));
+    wm.pane_mut(p3).unwrap().process_pty_output(b"\x1b]7;file://prod/srv/app\x07");
+
+    // Refocus p2 so its dir (`sub`) must rank #1, with `repo` added as secondary git root.
+    wm.focus_and_raise(p2);
+    let cwds = wm.session_cwds(None);
+    assert_eq!(cwds[0].path, sub, "focused window cwd ranks first: {cwds:?}");
+    assert!(cwds[0].local && cwds[0].focused);
+    assert!(cwds.iter().any(|e| e.path == repo && e.is_git_root && e.local), "git root extracted: {cwds:?}");
+    let remote = cwds.iter().find(|e| !e.local).expect("remote entry listed");
+    assert!(remote.display.starts_with("ops@prod:"), "{}", remote.display);
+
+    // Dedup: two panes sharing canonical `other` collapse into one entry referencing both windows.
+    let sub_link = tmp.path().join("other_alias");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&other, &sub_link).unwrap();
+    #[cfg(unix)]
+    {
+        wm.pane_mut(p3).unwrap().set_remote_target(None);
+        wm.pane_mut(p3).unwrap().process_pty_output(&osc7(&sub_link));
+        let cwds2 = wm.session_cwds(None);
+        let other_canon = std::fs::canonicalize(&other).unwrap();
+        let count = cwds2
+            .iter()
+            .filter(|e| std::fs::canonicalize(&e.path).ok().as_ref() == Some(&other_canon))
+            .count();
+        assert_eq!(count, 1, "canonical paths dedup cleanly");
+    }
+}
+
+#[test]
+fn qt2_cd_refuses_busy_password_altscreen_remote_and_bad_paths() {
+    isolate();
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("target");
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = tmp.path().join("plain.txt");
+    std::fs::write(&file, b"hi").unwrap();
+
+    let mut wm = WindowManager::new_headless(24, 80);
+    // Non-existent, plain file, control chars, remote syntax
+    for bad in [
+        tmp.path().join("missing").display().to_string(),
+        file.display().to_string(),
+        format!("{}\n", dir.display()),
+        "ops@prod:/srv/app".to_string(),
+    ] {
+        let cmd = Action::QuickTerminal(QuickOp::Cd { path: bad.clone(), new: false });
+        assert!(wm.apply_automation(cmd, None).is_err(), "expected err for {bad}");
+    }
+
+    // Alt-screen refusal
+    wm.quick_terminal_mut().pane.process_pty_output(b"\x1b[?1049h");
+    assert_eq!(
+        wm.apply_automation(
+            Action::QuickTerminal(QuickOp::Cd { path: dir.display().to_string(), new: false }),
+            None
+        )
+        .unwrap_err(),
+        "quick terminal busy"
+    );
+    wm.quick_terminal_mut().pane.process_pty_output(b"\x1b[?1049l");
+
+    // OSC 133 CommandExecuted refusal -> returns to CommandFinished -> succeeds
+    wm.quick_terminal_mut().pane.process_pty_output(b"\x1b]133;C\x07");
+    assert_eq!(
+        wm.apply_automation(
+            Action::QuickTerminal(QuickOp::Cd { path: dir.display().to_string(), new: false }),
+            None
+        )
+        .unwrap_err(),
+        "quick terminal busy"
+    );
+    wm.quick_terminal_mut().pane.process_pty_output(b"\x1b]133;D;0\x07");
+
+    // Non-empty floating prompt refusal
+    wm.quick_terminal_mut().pane.prompt_mut().insert_str("partial");
+    assert_eq!(
+        wm.apply_automation(
+            Action::QuickTerminal(QuickOp::Cd { path: dir.display().to_string(), new: false }),
+            None
+        )
+        .unwrap_err(),
+        "quick terminal busy"
+    );
+    wm.quick_terminal_mut().pane.prompt_mut().set_text("");
+
+    // Password prompt refusal
+    wm.quick_terminal_mut().pane.line_discipline_mut().echo_enabled = false;
+    wm.quick_terminal_mut().pane.line_discipline_mut().canonical_mode = true;
+    assert_eq!(
+        wm.apply_automation(
+            Action::QuickTerminal(QuickOp::Cd { path: dir.display().to_string(), new: false }),
+            None
+        )
+        .unwrap_err(),
+        "quick terminal busy"
+    );
+    wm.quick_terminal_mut().pane.line_discipline_mut().echo_enabled = true;
+
+    // --new confirmation when busy, then success on repeat
+    wm.quick_terminal_mut().spawned = true;
+    wm.quick_terminal_mut().pane.line_discipline_mut().shell_pgid = Some(100);
+    wm.quick_terminal_mut().pane.line_discipline_mut().foreground_pgid = Some(200);
+    let err = wm
+        .apply_automation(
+            Action::QuickTerminal(QuickOp::Cd { path: dir.display().to_string(), new: true }),
+            None,
+        )
+        .unwrap_err();
+    assert!(err.contains("confirm respawn"), "{err}");
+    wm.apply_automation(
+        Action::QuickTerminal(QuickOp::Cd { path: dir.display().to_string(), new: true }),
+        None,
+    )
+    .unwrap();
+    assert_eq!(wm.quick_terminal().spawn_cwd.as_deref(), Some(dir.as_path()));
+}
+
+#[test]
+fn qt2_api_write_gate_and_pane_zero_refusal() {
+    isolate();
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("api_dir");
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let mut cp = AutomationControlPlane::new_headless(24, 80);
+    cp.wm.active_pane_mut().process_pty_output(
+        format!("\x1b]7;file://localhost{}\x07", dir.display()).as_bytes(),
+    );
+
+    // Reads are always allowed.
+    let listed = cp.dispatch_method("quick.cwds", &JsonValue::obj([] as [(&str, JsonValue); 0])).unwrap();
+    let arr = listed.get("cwds").and_then(JsonValue::as_array).unwrap();
+    assert!(!arr.is_empty());
+
+    // Writes (`quick.cd`, `:quake cd` via wm.command, MCP `quick_cd`) are denied by default.
+    let cd_params = JsonValue::obj([("path", JsonValue::String(dir.display().to_string()))]);
+    let err = cp.dispatch_method("quick.cd", &cd_params).unwrap_err();
+    assert!(err.contains("allow_quick_terminal_write"), "{err}");
+    let wm_cmd_err = cp
+        .dispatch_method(
+            "wm.command",
+            &JsonValue::obj([("command", JsonValue::String(format!(":quake cd {}", dir.display())))]),
+        )
+        .unwrap_err();
+    assert!(wm_cmd_err.contains("allow_quick_terminal_write"), "{wm_cmd_err}");
+
+    // Opting in locally via config allows `quick.cd` (and MCP `quick_cd`).
+    cp.wm.config_mut().api.allow_quick_terminal_write = true;
+    let res = cp.dispatch_method("quick.cd", &cd_params).unwrap();
+    assert_eq!(res.get("visible").and_then(JsonValue::as_bool), Some(true));
+    assert_eq!(cp.wm.quick_terminal().pane.tracked_cwd(), Some(dir.as_path()));
+
+    // pane.send / pane.list never expose or write to quick terminal id 0.
+    let plist = cp.dispatch_method("pane.list", &JsonValue::obj([] as [(&str, JsonValue); 0])).unwrap();
+    assert!(
+        plist
+            .get("panes")
+            .and_then(JsonValue::as_array)
+            .unwrap()
+            .iter()
+            .all(|p| p.get("id").and_then(JsonValue::as_i64) != Some(0))
+    );
+    let send0 = cp.dispatch_method(
+        "pane.send",
+        &JsonValue::obj([("pane_id", JsonValue::Number(0)), ("text", JsonValue::String("id\n".into()))]),
+    );
+    assert!(send0.is_err());
+}
+
+#[test]
+fn qt2_picker_surfaces_open_dir_find_and_cd() {
+    isolate();
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("picked");
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let mut wm = WindowManager::new_headless(30, 120);
+    wm.active_pane_mut().process_pty_output(
+        format!("\x1b]7;file://localhost{}\x07", dir.display()).as_bytes(),
+    );
+
+    // 1. Colon `:quake cd` (no arg) opens FindKind::Dir.
+    wm.apply(parse_colon_command(":quake cd").unwrap().unwrap()).unwrap();
+    assert_eq!(wm.find_modal_state().map(|s| s.0), Some(bilterm::wm::find_cmd::FindKind::Dir));
+    wm.close_modal();
+
+    // 2. Window mode `g` when Focus::Quick opens FindKind::Dir.
+    wm.apply(Action::QuickTerminal(QuickOp::Show)).unwrap();
+    wm.apply(Action::WindowMode(bilterm::action::WindowModeOp::Enter)).unwrap();
+    handle_wm_key_event(&mut wm, KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE)).unwrap();
+    assert_eq!(wm.find_modal_state().map(|s| s.0), Some(bilterm::wm::find_cmd::FindKind::Dir));
+    wm.close_modal();
+
+    // 3. `[cd]` title chip opens FindKind::Dir, Enter activates quick_cd.
+    let area = Rect::new(0, 0, 120, 30);
+    let ws = wm.shell_layout(area).workspace;
+    let outer = wm.quick_terminal().overlay_rect(ws);
+    let badges = bilterm::ui::quick_terminal_ui::badge_cols(&wm.config().glyph_set());
+    let chips = bilterm::ui::quick_terminal_ui::chip_layout(outer, badges);
+    let (x, _, _) = chips.iter().find(|(_, l, _)| *l == "[cd]").cloned().unwrap();
+    let click = MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: x + 1,
+        row: outer.y,
+        modifiers: KeyModifiers::NONE,
+    };
+    handle_wm_mouse_event(&mut wm, click, area).unwrap();
+    assert_eq!(wm.find_modal_state().map(|s| s.0), Some(bilterm::wm::find_cmd::FindKind::Dir));
+    assert_eq!(wm.find_results().rows.first().unwrap().label, dir.display().to_string());
+    wm.apply(Action::Find(bilterm::wm::find_cmd::FindOp::Activate)).unwrap();
+    assert!(!wm.is_find_visible());
+    assert_eq!(wm.quick_terminal().pane.tracked_cwd(), Some(dir.as_path()));
+}

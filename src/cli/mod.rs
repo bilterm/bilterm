@@ -65,8 +65,8 @@ pub(crate) struct Parsed {
     pub flags: BTreeMap<String, Option<String>>,
 }
 
-const VALUE_FLAGS: &[&str] = &["timeout-ms", "until", "answer", "direction", "max-bytes", "name", "op", "turn", "lines", "pane", "style", "pid", "pgid", "sid", "pty", "cwd", "cmd", "user", "env", "title", "text", "session", "limit", "act", "send", "remote", "source", "since", "states"];
-const BOOL_FLAGS: &[&str] = &["force", "enter", "allow-echo-lock", "blank", "print", "clear", "all", "detach", "redact"];
+const VALUE_FLAGS: &[&str] = &["timeout-ms", "until", "answer", "direction", "max-bytes", "name", "op", "turn", "lines", "pane", "style", "pid", "pgid", "sid", "pty", "cwd", "cmd", "user", "env", "title", "text", "session", "limit", "act", "send", "remote", "source", "since", "states", "from"];
+const BOOL_FLAGS: &[&str] = &["force", "enter", "allow-echo-lock", "blank", "print", "clear", "all", "detach", "redact", "switch"];
 
 pub(crate) fn split_args(args: &[String]) -> Result<Parsed, String> {
     let mut pos = Vec::new();
@@ -149,6 +149,7 @@ Usage:
   bilterm pane mail-ack [SELECTOR | --all]
   bilterm pane remote [SELECTOR]
   bilterm window list
+  bilterm window move [--switch] [--from SESSION] [ID] <TARGET_SESSION>
   bilterm window rename [ID] <NEW_NAME>
   bilterm window minimize|restore|shade [ID]   (minimize tray; restore without ID restores the last)
   bilterm tray list | restore [N] | close N | move N TO   (1-based tray positions)
@@ -248,6 +249,32 @@ fn parse_window(p: &Parsed, env: &CliEnv) -> Result<RpcCall, String> {
     let (sub, rest) = p.pos.split_first().ok_or_else(usage)?;
     match sub.as_str() {
         "list" | "ls" => Ok(call("window.list", base_params(env, vec![]))),
+        "move" => {
+            let switch = p.has("switch");
+            let from_session = p.flag("from").map(str::to_string);
+            let (window_id, target_session) = match rest {
+                [target] => (None, target.clone()),
+                [id, target] => {
+                    let n = id
+                        .trim_start_matches('#')
+                        .parse::<i64>()
+                        .map_err(|_| "window move takes a numeric window ID")?;
+                    (Some(n), target.clone())
+                }
+                _ => return Err("window move needs [--switch] [--from SESSION] [ID] <TARGET_SESSION>".to_string()),
+            };
+            let mut e = vec![("target_session", str_val(&target_session))];
+            if let Some(id) = window_id {
+                e.push(("window_id", JsonValue::Number(id)));
+            }
+            if let Some(from) = from_session {
+                e.push(("from_session", str_val(&from)));
+            }
+            if switch {
+                e.push(("switch", JsonValue::Bool(true)));
+            }
+            Ok(call("window.move", base_params(env, e)))
+        }
         "rename" | "renname" | "name" => {
             if rest.is_empty() {
                 return Err("window rename needs NEW_NAME (or ID NEW_NAME)".to_string());
@@ -267,6 +294,31 @@ fn parse_window(p: &Parsed, env: &CliEnv) -> Result<RpcCall, String> {
             Ok(call("window.rename", base_params(env, e)))
         }
         "undo" => Ok(call("window.undo", base_params(env, vec![]))),
+        "float" | "unfloat" => {
+            let mut e = Vec::new();
+            let mut on: Option<bool> = (sub == "unfloat").then_some(false);
+            let mut window_id: Option<i64> = None;
+            for arg in rest {
+                match arg.to_ascii_lowercase().as_str() {
+                    "on" | "true" => on = Some(true),
+                    "off" | "false" => on = Some(false),
+                    _ => {
+                        let id = arg
+                            .trim_start_matches('#')
+                            .parse::<i64>()
+                            .map_err(|_| format!("window {sub} takes optional numeric window ID and [on|off]"))?;
+                        window_id = Some(id);
+                    }
+                }
+            }
+            if let Some(id) = window_id {
+                e.push(("window_id", JsonValue::Number(id)));
+            }
+            if let Some(flag) = on {
+                e.push(("on", JsonValue::Bool(flag)));
+            }
+            Ok(call("window.float", base_params(env, e)))
+        }
         "minimize" | "min" | "restore" | "shade" => {
             let method = match sub.as_str() {
                 "restore" => "tray.restore",

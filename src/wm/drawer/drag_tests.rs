@@ -113,7 +113,12 @@ fn drag_session_and_cross_session_drop_lower_to_existing_actions() {
         let act = wm.drawer_drop_action(&DrawerRowKind::Pane(win), header(&wm, &other));
         assert_eq!(
             act,
-            Some(Action::WindowManage(WindowManageOp::Move { window_id: Some(win), target_session: other, switch: false }))
+            Some(Action::WindowManage(WindowManageOp::Move {
+                window_id: Some(win),
+                from_session: None,
+                target_session: other,
+                switch: false,
+            }))
         );
     }
     let _ = std::fs::remove_dir_all(dir);
@@ -182,10 +187,11 @@ fn dragging_a_background_sessions_window_never_moves_the_active_one() {
     let gamma = header_row(&wm, "gamma");
     wm.drawer_drag_update(Some(gamma));
     let hint = wm.drawer_drop_hint(gamma).unwrap();
-    assert!(!hint.ok && hint.text.contains("beta"), "{hint:?}");
-    assert!(wm.active_pane().status_message().unwrap_or("").contains("beta"));
-    wm.drawer_drag_drop();
+    assert!(hint.ok && hint.text == "Drop to move into gamma", "{hint:?}");
+    assert!(wm.drawer_drag_drop());
     assert_eq!(wm.ordered_pane_ids(), before, "a window of the active session was moved");
+    wm.switch_to_session_preserving_panes("gamma").unwrap();
+    assert_eq!(wm.pane_count(), 2, "beta's window moved into gamma");
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -203,7 +209,12 @@ fn dragging_the_active_window_is_not_confused_with_an_earlier_listed_id() {
     let action = wm.drawer_drop_action(&DrawerRowKind::Pane(1), header_row(&wm, &first));
     assert_eq!(
         action,
-        Some(Action::WindowManage(WindowManageOp::Move { window_id: Some(1), target_session: first, switch: false }))
+        Some(Action::WindowManage(WindowManageOp::Move {
+            window_id: Some(1),
+            from_session: None,
+            target_session: first,
+            switch: false,
+        }))
     );
     let _ = std::fs::remove_dir_all(dir);
 }

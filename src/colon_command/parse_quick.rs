@@ -1,18 +1,56 @@
-//! Parser for `:quake` / `:guake` (`QT1`).
+//! Parser for `:quake` / `:guake` (`QT1`, `QT2`).
 
 use super::ColonCommand;
 use crate::wm::quick_terminal::{FloatRect, QuickOp, QuickPreset};
 
-pub const QUAKE_USAGE: &str = "Usage: :quake [show|hide|focus|state|size <drop [<pct>]|full|half-h [bottom]|half-v [left]|tl|tr|bl|br|float [<x> <y> <w> <h>]>]";
+pub const QUAKE_USAGE: &str = "Usage: :quake [show|hide|focus|state|cwds|cd [<dir> [--new]]|size <drop [<pct>]|full|half-h [bottom]|half-v [left]|tl|tr|bl|br|float [<x> <y> <w> <h>]>]";
+
+fn unquote_path(raw: &str) -> String {
+    let t = raw.trim();
+    if let Some(inner) = t.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')) {
+        return inner.replace("'\\''", "'");
+    }
+    if let Some(inner) = t.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
+        return inner.to_string();
+    }
+    t.to_string()
+}
+
+fn parse_cd(raw_rest: &str) -> Result<QuickOp, String> {
+    let after_head = raw_rest
+        .trim_start()
+        .strip_prefix("quake")
+        .or_else(|| raw_rest.trim_start().strip_prefix("guake"))
+        .unwrap_or(raw_rest)
+        .trim_start();
+    let after_cd = after_head.strip_prefix("cd").unwrap_or("").trim();
+    if after_cd.is_empty() {
+        return Ok(QuickOp::Picker);
+    }
+    let (body, new) = if let Some(b) = after_cd.strip_suffix("--new") {
+        (b.trim_end(), true)
+    } else if let Some(b) = after_cd.strip_prefix("--new") {
+        (b.trim_start(), true)
+    } else {
+        (after_cd, false)
+    };
+    let path = unquote_path(body);
+    if path.is_empty() {
+        return Err(QUAKE_USAGE.to_string());
+    }
+    Ok(QuickOp::Cd { path, new })
+}
 
 /// Parses the arguments after `:quake` / `:guake`.
-pub(super) fn parse(args: &[&str]) -> Result<ColonCommand, String> {
+pub(super) fn parse(args: &[&str], raw_rest: &str) -> Result<ColonCommand, String> {
     let op = match args {
         [] | ["toggle"] => return Ok(ColonCommand::QuakeToggle),
         ["show" | "open"] => QuickOp::Show,
         ["hide" | "close"] => QuickOp::Hide,
         ["focus"] => QuickOp::Focus,
         ["state" | "status"] => QuickOp::State,
+        ["cwds"] => QuickOp::Cwds,
+        ["cd", ..] => parse_cd(raw_rest)?,
         ["size", "drop", pct] => QuickOp::DropHeight(pct.parse::<u16>().map_err(|_| QUAKE_USAGE.to_string())?),
         ["size", "float", x, y, w, h] => {
             let n = |s: &&str| s.parse::<u16>().map_err(|_| QUAKE_USAGE.to_string());

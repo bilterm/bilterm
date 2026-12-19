@@ -78,6 +78,16 @@ fn row_json(row: &FindRow) -> JsonValue {
             entries.push(("exit_code", h.exit_code.map_or(JsonValue::Null, |c| JsonValue::Number(i64::from(c)))));
             entries.push(("duration_ms", h.duration_ms.map_or(JsonValue::Null, num)));
         }
+        RowData::Dir(d) => {
+            entries.push(("path", JsonValue::String(d.path.clone())));
+            entries.push(("cwd_source", JsonValue::String(d.source.clone())));
+            entries.push((
+                "window_refs",
+                JsonValue::Array(d.window_refs.iter().cloned().map(JsonValue::String).collect()),
+            ));
+            entries.push(("local", JsonValue::Bool(d.local)));
+            entries.push(("is_git_root", JsonValue::Bool(d.is_git_root)));
+        }
     }
     JsonValue::obj(entries)
 }
@@ -319,6 +329,15 @@ fn activate(wm: &mut WindowManager) {
             } else {
                 place_in_prompt(wm, &h.command, &tag);
             }
+        }
+        RowData::Dir(d) => {
+            if !d.local {
+                status(wm, format!("Cannot cd quick terminal to remote dir ({tag})"));
+                return;
+            }
+            let path = d.path.clone();
+            close(wm);
+            wm.run_quick_op(crate::wm::quick_terminal::QuickOp::Cd { path, new: false });
         }
     }
 }

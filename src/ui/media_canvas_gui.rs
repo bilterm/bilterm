@@ -14,6 +14,27 @@ pub fn render_media_canvas_textures(
     eff_ch: u16,
     images: &mut Vec<GuiImageTexture>,
 ) {
+    render_media_canvas_textures_occluded(
+        pane,
+        canvas_rect,
+        prompt_rect.as_slice(),
+        pane_id,
+        eff_cw,
+        eff_ch,
+        images,
+    );
+}
+
+/// Generates GUI image textures with alpha cutouts under every occluding rect (prompt, higher panes, overlays).
+pub fn render_media_canvas_textures_occluded(
+    pane: &CompositePane,
+    canvas_rect: Rect,
+    occluders: &[Rect],
+    pane_id: usize,
+    eff_cw: u16,
+    eff_ch: u16,
+    images: &mut Vec<GuiImageTexture>,
+) {
     if canvas_rect.width == 0 || canvas_rect.height <= 1 {
         return;
     }
@@ -40,9 +61,9 @@ pub fn render_media_canvas_textures(
                     dst_h,
                 );
 
-                // Alpha cutout under FloatingCommandPrompt
-                if let Some(pr) = prompt_rect {
-                    mask_cutout(&mut rgba, dst_w, dst_h, viewport_rect, pr, eff_cw, eff_ch);
+                // Alpha cutout under FloatingCommandPrompt, higher panes, and overlays.
+                for &occ in occluders {
+                    mask_cutout(&mut rgba, dst_w, dst_h, viewport_rect, occ, eff_cw, eff_ch);
                 }
 
                 images.push(GuiImageTexture {
@@ -81,9 +102,9 @@ pub fn render_media_canvas_textures(
                         dst_h,
                     );
 
-                    // Alpha cutout under FloatingCommandPrompt
-                    if let Some(pr) = prompt_rect {
-                        mask_cutout(&mut rgba, dst_w, dst_h, viewport_rect, pr, eff_cw, eff_ch);
+                    // Alpha cutout under FloatingCommandPrompt, higher panes, and overlays.
+                    for &occ in occluders {
+                        mask_cutout(&mut rgba, dst_w, dst_h, viewport_rect, occ, eff_cw, eff_ch);
                     }
 
                     images.push(GuiImageTexture {

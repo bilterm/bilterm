@@ -22,10 +22,12 @@ mod bulk;
 pub enum WindowManageOp {
     /// Lists all windows/panes in the active workspace (`:window list` / `:pane list` / `window.list`).
     List,
-    /// Moves a window (default: active window) to target_session.
+    /// Moves a window (default: active window) from `from_session` (default: active session) to `target_session`.
     Move {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         window_id: Option<PaneId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from_session: Option<String>,
         target_session: String,
         #[serde(default)]
         switch: bool,
@@ -55,6 +57,18 @@ pub enum WindowManageOp {
     Select(WindowSelectTarget),
     /// Executes an atomic bulk operation on currently selected windows.
     Bulk(WindowBulkOp),
+    /// Floats or unfloats a single window over the tiled layout (`BW2`).
+    Float {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        window_id: Option<PaneId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        on: Option<bool>,
+    },
+    /// Unfloats a window back to its remembered tiled position (`BW2`).
+    Unfloat {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        window_id: Option<PaneId>,
+    },
     /// Reverts the last window/session topology mutation.
     Undo,
 }
@@ -148,6 +162,8 @@ pub struct BackgroundSessionState {
     pub quick_terminal: Option<crate::wm::quick_terminal::QuickTerminal>,
     /// Minimized windows of this session (`TR1`).
     pub tray: crate::wm::tray::TrayState,
+    /// Per-window float layer of this session (`BW2`).
+    pub float_layer: crate::wm::float_layer::FloatLayer,
 }
 
 /// Monotonic stamp for [`BackgroundSessionState::parked_seq`].
@@ -199,6 +215,8 @@ pub struct WindowManageState {
     pub window_order: Vec<PaneId>,
     /// Minimized windows of the active session (`TR1`).
     pub tray: crate::wm::tray::TrayState,
+    /// Per-window float layer of the active session (`BW2`).
+    pub float_layer: crate::wm::float_layer::FloatLayer,
 }
 
 impl std::fmt::Debug for WindowManageState {
@@ -348,11 +366,12 @@ impl WindowManager {
             WindowManageOp::List => self.list_windows_with_data(),
             WindowManageOp::Move {
                 window_id,
+                from_session,
                 target_session,
                 switch,
             } => {
                 if target_session.trim().is_empty() {
-                    self.open_window_move_dialog(*window_id, *switch);
+                    self.open_window_move_dialog_from(*window_id, from_session.as_deref(), *switch);
                     if self.rename_dialog_open() {
                         return Ok("Move window dialog opened".to_string());
                     }
@@ -361,7 +380,7 @@ impl WindowManager {
                 }
                 self.window_manage.rename_dialog = None;
                 self.window_manage.inline_rename = None;
-                self.move_window_to_session(*window_id, target_session, *switch)
+                self.move_window_from_session(*window_id, from_session.as_deref(), target_session, *switch)
             }
             WindowManageOp::Rename {
                 window_id,
@@ -397,6 +416,8 @@ impl WindowManager {
                 self.window_manage.inline_rename = None;
                 self.apply_bulk_op(bulk_op)
             }
+            WindowManageOp::Float { window_id, on } => self.toggle_float_window(*window_id, *on),
+            WindowManageOp::Unfloat { window_id } => self.toggle_float_window(*window_id, Some(false)),
             WindowManageOp::Undo => {
                 self.window_manage.rename_dialog = None;
                 self.window_manage.inline_rename = None;
@@ -443,34 +464,113 @@ impl WindowManager {
         target_session: &str,
         switch: bool,
     ) -> Result<String, String> {
+        self.move_window_from_session(window_id, None, target_session, switch)
+    }
+
+    /// Moves a window from `from_session` (default: active session) to `target_session` intact (`DW2`).
+    /// Minimized tray windows are restored into the layout before moving (`restore-then-move`).
+    pub fn move_window_from_session(
+        &mut self,
+        window_id: Option<PaneId>,
+        from_session: Option<&str>,
+        target_session: &str,
+        switch: bool,
+    ) -> Result<String, String> {
         let target_clean = target_session.trim();
         validate_session_path(target_clean)?;
         let cur_session = self.config.history_session.trim().to_string();
-        let target_id = window_id.unwrap_or_else(|| self.active_pane_id());
+        let src_clean = from_session
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&cur_session)
+            .to_string();
+        validate_session_path(&src_clean)?;
 
-        if target_clean == cur_session {
-            return Err(format!(
-                "Window {target_id} is already in session '{cur_session}'"
-            ));
+        if !self.session_exists(&src_clean) {
+            return Err(format!("Source session '{src_clean}' not found"));
         }
-
         if !self.session_exists(target_clean) {
             return Err(format!("Target session '{target_clean}' not found"));
         }
-
-        if !self.panes.contains_key(&target_id) {
-            return Err(format!("Window {target_id} not found in active session"));
+        if target_clean == src_clean {
+            let tid = window_id.unwrap_or_else(|| self.active_pane_id());
+            return Err(format!(
+                "Window {tid} is already in session '{src_clean}'"
+            ));
         }
 
-        // Hydrate a saved-only target into a live parked session BEFORE touching the source, so a
-        // failure leaves the source session exactly as it was.
-        self.hydrate_saved_session(target_clean)?;
+        if src_clean == cur_session {
+            let target_id = window_id.unwrap_or_else(|| self.active_pane_id());
+            if !self.panes.contains_key(&target_id)
+                || self.panes.get(&target_id).is_some_and(|p| p.empty_placeholder)
+            {
+                return Err(format!("Window {target_id} not found in active session"));
+            }
+            // Hydrate a saved-only target into a live parked session BEFORE touching the source.
+            self.hydrate_saved_session(target_clean)?;
+            self.capture_topology_undo(
+                &format!("move window {target_id} to session '{target_clean}'"),
+                vec![cur_session.clone(), target_clean.to_string()],
+            );
+            if self.is_minimized(target_id) {
+                let _ = self.tray_restore_quiet(target_id);
+            }
+            return self.move_active_window_into_bg(target_id, target_clean, switch);
+        }
 
-        // Capture single-step undo snapshot before mutating
+        // Moving from a parked or saved-only session (`DW2`).
+        self.hydrate_saved_session(&src_clean)?;
+        if target_clean != cur_session {
+            self.hydrate_saved_session(target_clean)?;
+        }
+        let target_id = {
+            let bg = self
+                .window_manage
+                .background_sessions
+                .get(&src_clean)
+                .ok_or_else(|| format!("Source session '{src_clean}' has no live windows"))?;
+            let id = window_id.unwrap_or_else(|| {
+                bg.z_stack
+                    .top()
+                    .or_else(|| bg.panes.keys().next().copied())
+                    .unwrap_or(1)
+            });
+            if bg.panes.get(&id).is_none_or(|p| p.empty_placeholder) {
+                return Err(format!("Window {id} not found in session '{src_clean}'"));
+            }
+            id
+        };
+
         self.capture_topology_undo(
-            &format!("move window {target_id} to session '{target_clean}'"),
-            vec![cur_session.to_string(), target_clean.to_string()],
+            &format!("move window {target_id} from '{src_clean}' to '{target_clean}'"),
+            vec![src_clean.clone(), target_clean.to_string()],
         );
+
+        self.park_active_session();
+        if !self.activate_parked_session(&src_clean) {
+            let _ = self.activate_parked_session(&cur_session);
+            return Err(format!("Source session '{src_clean}' is unavailable"));
+        }
+        if self.is_minimized(target_id) {
+            let _ = self.tray_restore_quiet(target_id);
+        }
+        let res = self.move_active_window_into_bg(target_id, target_clean, false);
+        if switch && res.is_ok() {
+            self.switch_to_session_preserving_panes(target_clean)?;
+        } else {
+            self.park_active_session();
+            let _ = self.activate_parked_session(&cur_session);
+            self.reflow_default_viewport();
+        }
+        res
+    }
+
+    fn move_active_window_into_bg(
+        &mut self,
+        target_id: PaneId,
+        target_clean: &str,
+        switch: bool,
+    ) -> Result<String, String> {
 
         // Ensure source session is never left empty
         if self.panes.len() <= 1 {
@@ -500,6 +600,7 @@ impl WindowManager {
         // Detach live CompositePane from active session
         let mut pane = self.panes.remove(&target_id).expect("pane exists");
         let chrome = self.pane_chrome.remove(&target_id);
+        self.float_layer_forget(target_id);
         let _ = self.split_tree.remove_leaf(target_id);
         self.z_stack.remove(target_id);
         self.window_manage.window_order.retain(|&i| i != target_id);
@@ -537,6 +638,7 @@ impl WindowManager {
                     window_order: Vec::new(),
                     quick_terminal: None,
                     tray: Default::default(),
+                    float_layer: Default::default(),
                 }
             });
 
