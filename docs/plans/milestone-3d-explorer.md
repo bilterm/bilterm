@@ -335,17 +335,16 @@ Code: `spikes/explorer3d/` (throwaway; `measure.js` runs S1-S3 against `serve.js
 
 | # | Result | Verdict |
 |---|---|---|
-| S1 | Default flags: no WebGL. With `--enable-unsafe-swiftshader`: WebGL2 via ANGLE, Vulkan 1.3, SwiftShader. Confirms decision 3 (flag needed). | PASS (headless Chrome); in a bilterm CDP window: not yet run |
-| S2 | 104 nodes 60.5 fps, 208 nodes 60.8 fps while orbiting; idle 0 frames in 10 s (render on demand). These are the page's own rendered frames, capped by the display refresh rate, not frames delivered through `poll_screencast_frame`. | PASS for the page; screencast delivery not yet measured |
+| S1 | Default flags: no WebGL. With `--enable-unsafe-swiftshader`: WebGL2 via ANGLE, Vulkan 1.3, SwiftShader. Confirms decision 3 (flag needed). | PASS. Re-run with bilterm's exact `chrome_args` set (sandbox on, `--force-dark-mode`) plus the flag (`measure-bilterm.js`): same result. Inside a live bilterm pane: not run (needs the 3X3 launch path). |
+| S2 | 104 nodes 60.5 fps, 208 nodes 60.8 fps while orbiting; idle 0 frames in 10 s (render on demand). These are the page's own rendered frames, capped by the display refresh rate, not frames delivered through `poll_screencast_frame`. | PASS for the page, also under bilterm's flag set (104 nodes 60.6 fps, 208 nodes 61.0 fps, idle 0). Screencast delivery not yet measured. |
 | S3 | 99 of 100 synthetic clicks at projected node centres selected the intended node. The miss was a session platform centre, where a window card stands: expected for this layout. Session nodes need a pickable edge or label. | PASS (99, the threshold) |
 | S4 | Needs the 3X1 focus method. | NOT RUN |
-| S5 | 544,352 B minified (budget 450 KB), 112,643 B brotli (budget 150 KB). Includes `CSS2DRenderer`. | FAIL on minified size; trim imports or drop the CSS2D addon, then re-measure |
+| S5 | 544,352 B minified (budget 450 KB), 112,643 B brotli (budget 150 KB). Includes `CSS2DRenderer`. | FAIL on minified size, and it cannot be trimmed: named imports change nothing, `CSS2DRenderer` is only 2.5 KB, and `three.module.js` + `three.core.js` are 538 KB of the 544 KB (the WebGLRenderer floor). Owner call: raise the minified budget to about 600 KB, or drop three.js. Brotli (113 KB, what crosses loopback) is inside its budget. |
 | S6 | Legibility in the bilterm frame (Kitty, half-block). | NOT RUN |
 | S7a | `--http` is read only at `--headless` daemon start (`src/main.rs`). A daemon started without it, including the per-user host `main`, reports `web.status` enabled=false, and no `web.*` RPC starts it. With it, `/health` and `POST /rpc` with the bearer token work. | In-process HTTP is NOT available: 3X2 adds the on-demand loopback listener (risk table fallback) |
 | S7b | `session.map` and `workspace.list` list parked sessions with EMPTY window lists; `pane.list` and `window.list` cover only the active session. Pane ids repeat per session. `workspace.select` switches session and works. `pane.focus` with an id that does not exist (2, 3, 999) returns `status: "focused"` and changes nothing. | Data hole confirmed: 3X1 must list parked windows, focus via `workspace.select` then `pane.focus`, and fail on unknown targets |
 
-Kill criteria (S1 or S2 fail on the Linux host): not triggered. Still to run before 3X3 starts: S1/S2 in a real bilterm CDP
-window, S4 (after 3X1), S6, and an S5 re-measure.
+Kill criteria (S1 or S2 fail on the Linux host): not triggered. Still to run before 3X3 starts: S1/S2 inside a live bilterm pane (screencast delivery), S4 (after 3X1) and S6.
 
 ## 8. Verification per platform
 
