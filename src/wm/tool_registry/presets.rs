@@ -36,6 +36,17 @@ pub fn default_approval_rules() -> Vec<ApprovalRule> {
             allow_free_text: false,
         },
         ApprovalRule {
+            id: "mcp-permission-allow-first".into(),
+            blocker_kind: BlockerKind::McpPermission,
+            line_pattern: "wild:*allow*mcp*".into(),
+            choices: vec![
+                choice("1", "Allow once", RiskClass::SafeRead),
+                choice("2", "Allow session", RiskClass::WorkspaceWrite),
+                choice("n", "Deny", RiskClass::SafeRead),
+            ],
+            allow_free_text: false,
+        },
+        ApprovalRule {
             id: "file-write".into(),
             blocker_kind: BlockerKind::FileWrite,
             line_pattern: "contains:do you want to make this edit".into(),
