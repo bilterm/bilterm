@@ -1,8 +1,8 @@
 # Homebrew
 
-bilterm is packaged for Homebrew through a personal tap. **The tap is not published yet.**
+bilterm is packaged for Homebrew through a personal tap. The tap is `bilterm/homebrew-tap`; it carries bilterm 3.10.0. Tested on Linux x86_64 only: macOS and Linux arm64 installs are not yet verified.
 
-## Install (once the tap exists)
+## Install
 
 ```bash
 brew install bilterm/tap/bilterm
@@ -15,7 +15,7 @@ against its SHA-256. The arm64 Linux build is the static musl one.
 
 ## Maintainer: first-time setup
 
-Creating the tap makes a public repository. Do it once, after reviewing the formula:
+The tap already exists (created once with):
 
 ```bash
 gh repo create bilterm/homebrew-tap --public --add-readme \

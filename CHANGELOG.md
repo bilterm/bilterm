@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - `explorer.graph` and `explorer.focus` (RPC, MCP `bilterm_window_manage` actions `explorer` and `explorer_focus`, `bilterm ctl`) and `:explorer list | focus`: every session with its windows, parked sessions included, and a one-call, checked switch-and-focus across sessions. Groundwork for the 3D explorer (plan `docs/plans/milestone-3d-explorer.md`, phase 3X1).
-- Homebrew packaging: a formula template, `scripts/homebrew-formula.sh` and `scripts/homebrew-publish.sh`, and `docs/homebrew.md`. The tap (`bilterm/homebrew-tap`) is not created yet.
+- Homebrew packaging: a formula template, `scripts/homebrew-formula.sh` and `scripts/homebrew-publish.sh`, and `docs/homebrew.md`. The tap `bilterm/homebrew-tap` is published with 3.10.0 (`brew install bilterm/tap/bilterm`); only Linux x86_64 is tested.
 
 ### Fixed
 - `scripts/install.sh` downloads the musl archive on ARM64 Linux (it asked for a `gnu` archive that is not released, so the install failed).
