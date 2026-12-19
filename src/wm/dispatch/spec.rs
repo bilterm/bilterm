@@ -127,6 +127,12 @@ impl DispatchJobSpec {
     pub fn validate(&self, allow_hooks: bool) -> Result<(), String> {
         validate_safe_name(&self.job_id)
             .map_err(|e| format!("invalid job_id {:?}: {e}", self.job_id))?;
+        if let Some(ref s) = self.session {
+            validate_safe_name(s).map_err(|e| format!("invalid session {s:?}: {e}"))?;
+        }
+        if let Some(ref agent) = self.agent {
+            validate_safe_name(agent).map_err(|e| format!("invalid agent {agent:?}: {e}"))?;
+        }
         validate_env_map(&self.env)?;
 
         if self.worktree.is_some() && self.remote.is_some() {
@@ -140,7 +146,9 @@ impl DispatchJobSpec {
             validate_safe_name(&wt.slug)
                 .map_err(|e| format!("invalid worktree.slug {:?}: {e}", wt.slug))?;
             if let Some(ref branch) = wt.branch
-                && (branch.is_empty() || branch.chars().any(char::is_control))
+                && (branch.is_empty()
+                    || branch.starts_with('-')
+                    || branch.chars().any(char::is_control))
             {
                 return Err(format!(
                     "invalid worktree.branch {:?} in job {:?}",
@@ -411,5 +419,30 @@ kind = "build"
         env.clear();
         env.insert("GOOD_VAR".to_string(), "bad\0val".to_string());
         assert!(validate_env_map(&env).is_err());
+    }
+
+    #[test]
+    fn rejects_invalid_session_agent_and_leading_dash_branch() {
+        let bad_session = DispatchJobSpec {
+            session: Some("../escape".into()),
+            ..DispatchJobSpec::default_build("s1")
+        };
+        assert!(bad_session.validate(false).is_err());
+
+        let bad_agent = DispatchJobSpec {
+            kind: DispatchKind::Agent,
+            agent: Some("claude/../../evil".into()),
+            ..DispatchJobSpec::default_build("a1")
+        };
+        assert!(bad_agent.validate(false).is_err());
+
+        let bad_branch = DispatchJobSpec {
+            worktree: Some(WorktreeTarget {
+                slug: "wt-1".into(),
+                branch: Some("--upload-pack=evil".into()),
+            }),
+            ..DispatchJobSpec::default_build("w1")
+        };
+        assert!(bad_branch.validate(false).is_err());
     }
 }

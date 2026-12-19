@@ -154,11 +154,19 @@ if [ -n "$HTTP_URL" ]; then
         exit 1
     }
     RPC_URL="${HTTP_URL%/}/rpc"
+    if [ "$FILE_PATH" != "-" ] && [ ! -r "$FILE_PATH" ]; then
+        echo "bilterm-dispatch.sh: cannot read '$FILE_PATH'" >&2
+        exit 1
+    fi
+    TMP_PAYLOAD=$(umask 077 && mktemp "${TMPDIR:-/tmp}/bilterm-dispatch.XXXXXX")
+    trap 'rm -f "$TMP_PAYLOAD"' EXIT
+    trap 'rm -f "$TMP_PAYLOAD"; exit 129' HUP
+    trap 'rm -f "$TMP_PAYLOAD"; exit 130' INT
+    trap 'rm -f "$TMP_PAYLOAD"; exit 143' TERM
     if [ "$FILE_PATH" = "-" ]; then
-        PAYLOAD=$(encode_rpc_payload)
+        encode_rpc_payload >"$TMP_PAYLOAD"
     else
-        [ -r "$FILE_PATH" ] || { echo "bilterm-dispatch.sh: cannot read '$FILE_PATH'" >&2; exit 1; }
-        PAYLOAD=$(encode_rpc_payload <"$FILE_PATH")
+        encode_rpc_payload <"$FILE_PATH" >"$TMP_PAYLOAD"
     fi
 
     if [ -n "$TOKEN_FILE" ]; then
@@ -168,13 +176,14 @@ if [ -n "$HTTP_URL" ]; then
         printf 'header = "Authorization: Bearer %s"\n' "$ESCAPED_TOKEN" | \
             curl -fsS -X POST "$RPC_URL" \
                 -H "Content-Type: application/json" \
-                --data-binary "$PAYLOAD" \
+                --data-binary "@$TMP_PAYLOAD" \
                 -K -
         exit "$?"
     else
-        exec curl -fsS -X POST "$RPC_URL" \
+        curl -fsS -X POST "$RPC_URL" \
             -H "Content-Type: application/json" \
-            --data-binary "$PAYLOAD"
+            --data-binary "@$TMP_PAYLOAD"
+        exit "$?"
     fi
 fi
 

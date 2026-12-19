@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 use crate::api::playbook::AutomationEvent;
 use crate::pane::PaneId;
 use crate::secure_fs::{
-    create_private_dir_all, private_runtime_dir, validate_safe_name, write_private_file,
+    create_private_dir_all, private_dir_in, private_runtime_dir, validate_safe_name,
+    write_private_file,
 };
 use crate::vt::Osc133Phase;
 use crate::wm::WindowManager;
@@ -45,11 +46,14 @@ pub fn write_dispatch_status_file(job: &DispatchJob) -> Result<PathBuf, String> 
     let stem = raw_name.strip_suffix(".json").unwrap_or(raw_name);
     validate_safe_name(stem)
         .map_err(|e| format!("invalid dispatch status file name {raw_name:?}: {e}"))?;
-    let dir = private_runtime_dir()
-        .map_err(|e| format!("failed to resolve private runtime dir: {e}"))?
-        .join("dispatch");
-    create_private_dir_all(&dir)
-        .map_err(|e| format!("failed to create private dispatch dir {}: {e}", dir.display()))?;
+    let base = private_runtime_dir()
+        .map_err(|e| format!("failed to resolve private runtime dir: {e}"))?;
+    let dir = private_dir_in(&base, "dispatch").map_err(|e| {
+        format!(
+            "failed to create private dispatch dir under {}: {e}",
+            base.display()
+        )
+    })?;
     let target = dir.join(format!("{stem}.json"));
     write_dispatch_status_file_at(job, &target)
 }
@@ -159,6 +163,15 @@ pub fn post_loopback_webhook(url: &str, body: &[u8]) -> Result<(), String> {
 /// Runs a completion shell hook command strictly when `allow_hooks` is `true`, passing job
 /// metadata exclusively via `BILTERM_*` environment variables with a 5s wall-clock cap.
 pub fn run_dispatch_hook(cmd: &str, job: &DispatchJob, allow_hooks: bool) -> Result<(), String> {
+    run_dispatch_hook_with_timeout(cmd, job, allow_hooks, HOOK_TIMEOUT)
+}
+
+fn run_dispatch_hook_with_timeout(
+    cmd: &str,
+    job: &DispatchJob,
+    allow_hooks: bool,
+    timeout: Duration,
+) -> Result<(), String> {
     if !allow_hooks {
         return Err(
             "dispatch hook refused: [api] allow_dispatch_hooks is false".to_string(),
@@ -169,8 +182,9 @@ pub fn run_dispatch_hook(cmd: &str, job: &DispatchJob, allow_hooks: bool) -> Res
     }
     #[cfg(unix)]
     let mut command = {
+        use std::os::unix::process::CommandExt;
         let mut c = Command::new("sh");
-        c.arg("-c").arg(cmd);
+        c.arg("-c").arg(cmd).process_group(0);
         c
     };
     #[cfg(windows)]
@@ -195,7 +209,7 @@ pub fn run_dispatch_hook(cmd: &str, job: &DispatchJob, allow_hooks: bool) -> Res
         .spawn()
         .map_err(|e| format!("failed to spawn dispatch hook: {e}"))?;
 
-    let deadline = Instant::now() + HOOK_TIMEOUT;
+    let deadline = Instant::now() + timeout;
     loop {
         match child
             .try_wait()
@@ -206,9 +220,19 @@ pub fn run_dispatch_hook(cmd: &str, job: &DispatchJob, allow_hooks: bool) -> Res
                 return Err(format!("dispatch hook exited with {status}"));
             }
             None if Instant::now() >= deadline => {
+                #[cfg(unix)]
+                {
+                    let pgid = child.id() as libc::pid_t;
+                    if pgid > 1 {
+                        // SAFETY: child leads its own process group (`process_group(0)`) and has
+                        // not been reaped yet, so `pgid` cannot have been reused.
+                        unsafe { libc::kill(-pgid, libc::SIGKILL) };
+                    }
+                }
+                #[cfg(not(unix))]
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err("dispatch hook timed out after 5s".to_string());
+                return Err(format!("dispatch hook timed out after {}s", timeout.as_secs()));
             }
             None => std::thread::sleep(HOOK_POLL_INTERVAL),
         }
@@ -332,10 +356,9 @@ impl WindowManager {
         let (exit_state, exit_code) = match removed_pane {
             Some(pane) if pane.has_exited() => {
                 let code = pane.exit_code();
-                let state = if code.is_some_and(|c| c != 0) {
-                    DispatchState::Failed
-                } else {
-                    DispatchState::Succeeded
+                let state = match code {
+                    Some(0) => DispatchState::Succeeded,
+                    _ => DispatchState::Failed,
                 };
                 (state, code)
             }
@@ -393,10 +416,9 @@ impl WindowManager {
             };
             if pane.has_exited() {
                 let code = pane.exit_code();
-                let state = if code.is_some_and(|c| c != 0) {
-                    DispatchState::Failed
-                } else {
-                    DispatchState::Succeeded
+                let state = match code {
+                    Some(0) => DispatchState::Succeeded,
+                    _ => DispatchState::Failed,
                 };
                 finished.push((job_id, state, code));
                 continue;
@@ -781,5 +803,77 @@ mod tests {
         assert_eq!(wm.dispatch_job(&job_id).unwrap().state, DispatchState::Running);
         assert!(wm.poll_dispatch_completions().is_empty());
         let _ = std::fs::remove_file(&status_path);
+    }
+
+    #[test]
+    fn exited_pane_with_unknown_exit_code_maps_to_failed() {
+        let mut wm = WindowManager::new_headless(24, 80);
+        let j1 = format!("notify-exit-none-tick-{}", std::process::id());
+        wm.dispatch_apply(DispatchOp::Spawn(Box::new(DispatchJobSpec::default_build(
+            &j1,
+        ))))
+        .unwrap();
+        let p1 = wm.dispatch_job(&j1).unwrap().pane_id;
+        let s1 = wm.dispatch_job(&j1).unwrap().status_path.clone();
+        wm.pane_mut(p1)
+            .unwrap()
+            .ingest_pty_events(vec![crate::pty::PtyEvent::Exited(None)]);
+        let evs = wm.poll_dispatch_completions();
+        assert_eq!(evs.len(), 1);
+        assert_eq!(wm.dispatch_job(&j1).unwrap().state, DispatchState::Failed);
+        let _ = std::fs::remove_file(&s1);
+
+        let j2 = format!("notify-exit-none-rm-{}", std::process::id());
+        wm.dispatch_apply(DispatchOp::Spawn(Box::new(DispatchJobSpec::default_build(
+            &j2,
+        ))))
+        .unwrap();
+        let p2 = wm.dispatch_job(&j2).unwrap().pane_id;
+        let s2 = wm.dispatch_job(&j2).unwrap().status_path.clone();
+        let mut exited_pane = wm.panes.remove(&p2).unwrap();
+        exited_pane.ingest_pty_events(vec![crate::pty::PtyEvent::Exited(None)]);
+        wm.finalize_dispatch_for_removed_pane(p2, Some(&exited_pane));
+        assert_eq!(wm.dispatch_job(&j2).unwrap().state, DispatchState::Failed);
+        let _ = std::fs::remove_file(&s2);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dispatch_hook_timeout_kills_process_group() {
+        let dir = tempfile::tempdir().unwrap();
+        let pidfile = dir.path().join("child.pid");
+        let status_path = dir.path().join("hook-timeout.json");
+        let job = DispatchJob::sample_finished(
+            "hook-to",
+            "batch-to",
+            9,
+            DispatchState::Failed,
+            Some(1),
+            status_path,
+        );
+        let cmd = format!("sleep 60 & echo $! > '{}'; wait", pidfile.display());
+        let err = run_dispatch_hook_with_timeout(&cmd, &job, true, Duration::from_millis(200))
+            .unwrap_err();
+        assert!(err.contains("timed out"), "{err}");
+
+        let pid_str = std::fs::read_to_string(&pidfile).unwrap_or_default();
+        let child_pid: libc::pid_t = pid_str.trim().parse().expect("grandchild pid written");
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let dead = loop {
+            // SAFETY: signal 0 only probes existence.
+            let alive = unsafe { libc::kill(child_pid, 0) } == 0;
+            let zombie = std::fs::read_to_string(format!("/proc/{child_pid}/stat"))
+                .is_ok_and(|s| s.split(") ").nth(1).is_some_and(|r| r.starts_with('Z')));
+            if !alive || zombie {
+                break true;
+            }
+            if Instant::now() >= deadline {
+                // Best-effort cleanup if the assertion is about to fail.
+                unsafe { libc::kill(child_pid, libc::SIGKILL) };
+                break false;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        assert!(dead, "hook grandchild pid {child_pid} survived timeout");
     }
 }

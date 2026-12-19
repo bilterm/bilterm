@@ -193,7 +193,7 @@ impl WindowManager {
                     .map_err(|e| e.to_string())?;
             }
             if signal_only {
-                let Some(pane) = self.panes.get_mut(&pane_id) else {
+                let Some(pane) = self.panes.get(&pane_id) else {
                     if switched {
                         self.restore_session_and_focus(&prev_session, prev_focus);
                     }
@@ -201,7 +201,25 @@ impl WindowManager {
                         "cannot signal job {job_id:?}: pane #{pane_id} not found in session {job_session:?}"
                     ));
                 };
-                let write_res = pane.write_input(b"\x03");
+                if pane.is_read_only() {
+                    if switched {
+                        self.restore_session_and_focus(&prev_session, prev_focus);
+                    }
+                    return Err(format!("pane #{pane_id} is locked read-only (PROT)"));
+                }
+                if pane.is_injection_password_locked() {
+                    if switched {
+                        self.restore_session_and_focus(&prev_session, prev_focus);
+                    }
+                    return Err(format!(
+                        "pane #{pane_id} is in !ECHO LOCK password prompt; interrupt refused"
+                    ));
+                }
+                let write_res = self
+                    .panes
+                    .get_mut(&pane_id)
+                    .expect("pane verified present")
+                    .write_input(b"\x03");
                 if switched {
                     self.restore_session_and_focus(&prev_session, prev_focus);
                 }
@@ -261,21 +279,6 @@ impl WindowManager {
     }
 
     fn validate_dispatch_job_runtime(&self, job: &DispatchJobSpec) -> Result<(), String> {
-        if let Some(ref s) = job.session {
-            validate_safe_name(s).map_err(|e| format!("invalid session {s:?}: {e}"))?;
-        }
-        if let Some(ref agent) = job.agent {
-            validate_safe_name(agent).map_err(|e| format!("invalid agent {agent:?}: {e}"))?;
-        }
-        if let Some(ref wt) = job.worktree
-            && let Some(ref branch) = wt.branch
-            && branch.starts_with('-')
-        {
-            return Err(format!(
-                "job {:?}: invalid worktree.branch {branch:?} (must not start with '-')",
-                job.job_id
-            ));
-        }
         if self.dispatch.has_active(&job.job_id) {
             return Err(format!(
                 "dispatch job {:?} is already running",
@@ -321,6 +324,7 @@ impl WindowManager {
         let mut spawned_jobs: Vec<String> = Vec::new();
         let mut created_worktrees: Vec<WorktreeSpec> = Vec::new();
         let mut created_sessions: Vec<String> = Vec::new();
+        let mut saved_session_layouts: BTreeMap<String, WorkspaceLayoutMode> = BTreeMap::new();
         let mut results: Vec<JsonValue> = Vec::new();
         let mut errors: Vec<JsonValue> = Vec::new();
         let mut last_focused: Option<(String, PaneId)> = None;
@@ -331,7 +335,12 @@ impl WindowManager {
                 None => (orig_session.clone(), orig_focus),
             };
             match self.execute_one_dispatch_job(&batch_id, job, &restore_session, restore_focus) {
-                Ok((record, spawned_pane, wt_spec, created_session)) => {
+                Ok((record, spawned_pane, wt_spec, created_session, pre_job_layout_mode)) => {
+                    if created_session.is_none() && record.session != orig_session {
+                        saved_session_layouts
+                            .entry(record.session.clone())
+                            .or_insert(pre_job_layout_mode);
+                    }
                     if job.focus {
                         last_focused = Some((record.session.clone(), record.pane_id));
                     }
@@ -354,6 +363,7 @@ impl WindowManager {
                             spawned_panes,
                             created_worktrees,
                             created_sessions,
+                            saved_session_layouts,
                             &orig_session,
                             orig_focus,
                             orig_layout_mode,
@@ -410,16 +420,25 @@ impl WindowManager {
         }
     }
 
+    #[allow(clippy::type_complexity)]
     fn execute_one_dispatch_job(
         &mut self,
         batch_id: &str,
         job: &DispatchJobSpec,
         restore_session: &str,
         restore_focus: Option<PaneId>,
-    ) -> Result<(DispatchJob, SpawnedPane, Option<WorktreeSpec>, Option<String>), String> {
+    ) -> Result<
+        (
+            DispatchJob,
+            SpawnedPane,
+            Option<WorktreeSpec>,
+            Option<String>,
+            WorkspaceLayoutMode,
+        ),
+        String,
+    > {
         self.validate_dispatch_job_runtime(job)?;
         let status_path = resolve_status_path(job)?;
-        let pre_job_layout_mode = self.layout_mode;
 
         let created_session = if let Some(ref target_session) = job.session
             && target_session != &self.config.history_session
@@ -432,6 +451,8 @@ impl WindowManager {
             None
         };
         let target_session = self.config.history_session.clone();
+        // Capture layout_mode after switching so rollback restores the target session's own mode.
+        let pre_job_layout_mode = self.layout_mode;
 
         let created_wt = if let Some(ref wt) = job.worktree {
             let start_dir = job
@@ -468,20 +489,6 @@ impl WindowManager {
                 }
             };
             if let Some(ref branch) = wt.branch {
-                if branch.starts_with('-') {
-                    self.cleanup_failed_job_state(
-                        None,
-                        None,
-                        created_session,
-                        restore_session,
-                        restore_focus,
-                        pre_job_layout_mode,
-                    );
-                    return Err(format!(
-                        "job {:?}: invalid worktree.branch {branch:?} (must not start with '-')",
-                        job.job_id
-                    ));
-                }
                 spec.branch = branch.clone();
             }
             if let Err(e) = spec.create() {
@@ -540,6 +547,7 @@ impl WindowManager {
                 DispatchPlacement::SplitH | DispatchPlacement::SplitV => {}
                 DispatchPlacement::Tab => {
                     self.layout_mode = WorkspaceLayoutMode::Tabbed;
+                    self.reflow_default_viewport();
                 }
                 DispatchPlacement::Float => {
                     self.float_window_quiet(pane_id)?;
@@ -646,6 +654,7 @@ impl WindowManager {
             },
             created_wt,
             created_session,
+            pre_job_layout_mode,
         ))
     }
 
@@ -656,6 +665,7 @@ impl WindowManager {
         spawned_panes: Vec<SpawnedPane>,
         created_worktrees: Vec<WorktreeSpec>,
         created_sessions: Vec<String>,
+        saved_session_layouts: BTreeMap<String, WorkspaceLayoutMode>,
         orig_session: &str,
         orig_focus: Option<PaneId>,
         orig_layout_mode: WorkspaceLayoutMode,
@@ -678,8 +688,15 @@ impl WindowManager {
         for wt in created_worktrees.into_iter().rev() {
             let _ = wt.cleanup(true);
         }
-        self.layout_mode = orig_layout_mode;
+        for (sess, mode) in saved_session_layouts {
+            if self.config.history_session == sess {
+                self.layout_mode = mode;
+            } else if let Some(bg) = self.window_manage.background_sessions.get_mut(&sess) {
+                bg.layout_mode = mode;
+            }
+        }
         self.restore_session_and_focus(orig_session, orig_focus);
+        self.layout_mode = orig_layout_mode;
         for sess in created_sessions.into_iter().rev() {
             if sess != orig_session {
                 let _ = self.delete_session(&sess);

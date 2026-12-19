@@ -430,3 +430,168 @@ fn float_and_minimized_placements_reflow_remaining_tiled_pane() {
         "minimized placement must reflow tiled peer to full framed width: {after_min:?}"
     );
 }
+
+fn init_temp_git_repo(name: &str) -> tempfile::TempDir {
+    let dir = tempfile::Builder::new().prefix(name).tempdir().unwrap();
+    let run = |args: &[&str]| {
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(dir.path())
+            .args(args)
+            .output()
+            .expect("run git");
+        assert!(
+            out.status.success(),
+            "git {args:?} failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    run(&["init", "-b", "main"]);
+    run(&["config", "user.email", "test@example.com"]);
+    run(&["config", "user.name", "Test"]);
+    std::fs::write(dir.path().join("README.md"), "init\n").unwrap();
+    run(&["add", "README.md"]);
+    run(&["commit", "-m", "init"]);
+    run(&["branch", "existing-feat"]);
+    dir
+}
+
+#[test]
+fn failed_dispatch_does_not_delete_existing_branch() {
+    let repo = init_temp_git_repo("bilterm-wt-keep-branch-");
+    let mut wm = WindowManager::new_headless(24, 80);
+    let before = wm.window_count();
+    let batch = DispatchBatchSpec {
+        version: 1,
+        batch_id: Some("keep-branch".into()),
+        best_effort: false,
+        jobs: vec![
+            DispatchJobSpec::default_build("spawn-before-fail"),
+            DispatchJobSpec {
+                cwd: Some(repo.path().to_string_lossy().into_owned()),
+                worktree: Some(crate::wm::dispatch::WorktreeTarget {
+                    slug: "wt-existing".into(),
+                    branch: Some("existing-feat".into()),
+                }),
+                ..DispatchJobSpec::default_build("wt-existing-job")
+            },
+        ],
+    };
+    let err = wm.dispatch_apply(DispatchOp::Batch(batch)).unwrap_err();
+    assert!(err.contains("already exists"), "{err}");
+    assert_eq!(wm.window_count(), before);
+    assert!(wm.dispatch_job("spawn-before-fail").is_none());
+
+    let survived = std::process::Command::new("git")
+        .arg("-C")
+        .arg(repo.path())
+        .args(["show-ref", "--verify", "--quiet", "refs/heads/existing-feat"])
+        .status()
+        .unwrap()
+        .success();
+    assert!(survived, "pre-existing branch must survive failed dispatch");
+}
+
+#[test]
+fn signal_only_cancel_respects_read_only_and_echo_lock_guards() {
+    let mut wm = WindowManager::new_headless(24, 80);
+    wm.dispatch_apply(DispatchOp::Spawn(Box::new(DispatchJobSpec::default_build(
+        "ro-job",
+    ))))
+    .unwrap();
+    let ro_pane = wm.dispatch_job("ro-job").unwrap().pane_id;
+    wm.pane_mut(ro_pane).unwrap().set_read_only(true);
+    let err = wm
+        .dispatch_apply(DispatchOp::Cancel {
+            job_id: "ro-job".into(),
+            signal_only: true,
+        })
+        .unwrap_err();
+    assert!(err.contains("read-only"), "{err}");
+    assert_eq!(
+        wm.dispatch_job("ro-job").unwrap().state,
+        DispatchState::Running
+    );
+    assert!(wm.pane(ro_pane).unwrap().last_pty_write().is_empty());
+
+    wm.dispatch_apply(DispatchOp::Spawn(Box::new(DispatchJobSpec {
+        session: Some("pw-sess".into()),
+        focus: false,
+        ..DispatchJobSpec::default_build("pw-job")
+    })))
+    .unwrap();
+    let orig_session = wm.config.history_session.clone();
+    let pw_pane = wm.dispatch_job("pw-job").unwrap().pane_id;
+    wm.switch_or_create_session("pw-sess").unwrap();
+    wm.pane_mut(pw_pane)
+        .unwrap()
+        .line_discipline_mut()
+        .echo_enabled = false;
+    assert!(wm.pane(pw_pane).unwrap().is_injection_password_locked());
+    wm.switch_or_create_session(&orig_session).unwrap();
+
+    let err = wm
+        .dispatch_apply(DispatchOp::Cancel {
+            job_id: "pw-job".into(),
+            signal_only: true,
+        })
+        .unwrap_err();
+    assert!(err.contains("ECHO LOCK"), "{err}");
+    assert_eq!(wm.config.history_session, orig_session);
+    assert_eq!(
+        wm.dispatch_job("pw-job").unwrap().state,
+        DispatchState::Running
+    );
+    wm.switch_or_create_session("pw-sess").unwrap();
+    assert!(wm.pane(pw_pane).unwrap().last_pty_write().is_empty());
+}
+
+#[test]
+fn cross_session_rollback_restores_layout_mode_per_session() {
+    let mut wm = WindowManager::new_headless(24, 80);
+    let orig_session = wm.config.history_session.clone();
+    wm.switch_or_create_session("bg-existing").unwrap();
+    wm.layout_mode = WorkspaceLayoutMode::Tiled;
+    wm.switch_or_create_session(&orig_session).unwrap();
+    wm.layout_mode = WorkspaceLayoutMode::Tiled;
+
+    let non_git = tempfile::tempdir().unwrap();
+    let batch = DispatchBatchSpec {
+        version: 1,
+        batch_id: Some("cross-sess-lm".into()),
+        best_effort: false,
+        jobs: vec![
+            DispatchJobSpec {
+                placement: DispatchPlacement::Tab,
+                ..DispatchJobSpec::default_build("orig-tab")
+            },
+            DispatchJobSpec {
+                session: Some("bg-existing".into()),
+                placement: DispatchPlacement::Tab,
+                ..DispatchJobSpec::default_build("bg-tab")
+            },
+            DispatchJobSpec {
+                session: Some("bg-existing".into()),
+                cwd: Some(non_git.path().to_string_lossy().into_owned()),
+                worktree: Some(crate::wm::dispatch::WorktreeTarget {
+                    slug: "wt-fail".into(),
+                    branch: None,
+                }),
+                ..DispatchJobSpec::default_build("bg-fail")
+            },
+        ],
+    };
+    assert!(wm.dispatch_apply(DispatchOp::Batch(batch)).is_err());
+    assert_eq!(wm.config.history_session, orig_session);
+    assert_eq!(
+        wm.layout_mode(),
+        WorkspaceLayoutMode::Tiled,
+        "origin session layout_mode must be restored on rollback"
+    );
+    wm.switch_or_create_session("bg-existing").unwrap();
+    assert_eq!(
+        wm.layout_mode(),
+        WorkspaceLayoutMode::Tiled,
+        "existing target session layout_mode must be restored on rollback"
+    );
+}

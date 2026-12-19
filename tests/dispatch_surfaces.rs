@@ -324,7 +324,9 @@ fn osc133_completion_writes_0600_status_emits_event_posts_webhook_and_gates_hook
     assert_eq!(status_json.get("state").and_then(JsonValue::as_str), Some("failed"));
     assert_eq!(status_json.get("exit_code").and_then(JsonValue::as_i64), Some(7));
 
-    let req = rx.recv_timeout(Duration::from_secs(5)).expect("webhook POST received");
+    let req = rx
+        .recv_timeout(common::PROCESS_DEADLINE)
+        .expect("webhook POST received");
     assert!(req.starts_with("POST /iwq/done HTTP/1.1"), "{req}");
     assert!(req.contains(r#""job_id":"int-osc""#), "{req}");
     assert!(req.contains(r#""state":"failed""#), "{req}");
@@ -575,7 +577,9 @@ fn templates_parse_and_shell_wrapper_posts_file_and_stdin_with_token() {
             ]);
         let out = common::run_with_deadline(cmd, common::PROCESS_DEADLINE);
         assert!(out.status.success(), "stderr: {}", common::stderr_of(&out));
-        let req = rx.recv_timeout(Duration::from_secs(5)).expect("mock received file POST");
+        let req = rx
+            .recv_timeout(common::PROCESS_DEADLINE)
+            .expect("mock received file POST");
         assert!(req.starts_with("POST /rpc HTTP/1.1"), "{req}");
         assert!(
             req.to_ascii_lowercase().contains(&format!("authorization: bearer {token}")),
@@ -596,15 +600,46 @@ fn templates_parse_and_shell_wrapper_posts_file_and_stdin_with_token() {
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped());
-        let mut proc = child.spawn().unwrap();
-        proc.stdin
-            .take()
-            .unwrap()
-            .write_all(br#"{"version":1,"jobs":[{"job_id":"stdin-1","kind":"build"}]}"#)
-            .unwrap();
-        let out2 = proc.wait_with_output().unwrap();
+        let mut guard = common::KillOnDrop(child.spawn().unwrap());
+        let mut out_pipe = guard.0.stdout.take().unwrap();
+        let mut err_pipe = guard.0.stderr.take().unwrap();
+        let out_t = std::thread::spawn(move || {
+            let mut b = Vec::new();
+            let _ = out_pipe.read_to_end(&mut b);
+            b
+        });
+        let err_t = std::thread::spawn(move || {
+            let mut b = Vec::new();
+            let _ = err_pipe.read_to_end(&mut b);
+            b
+        });
+        {
+            let mut stdin = guard.0.stdin.take().unwrap();
+            stdin
+                .write_all(br#"{"version":1,"jobs":[{"job_id":"stdin-1","kind":"build"}]}"#)
+                .unwrap();
+        }
+        let mut status = None;
+        let finished = common::wait_until(common::PROCESS_DEADLINE, || {
+            status = guard.0.try_wait().expect("poll stdin dispatch wrapper");
+            status.is_some()
+        });
+        if !finished {
+            let _ = guard.0.kill();
+        }
+        let status = status.unwrap_or_else(|| guard.0.wait().expect("reap stdin dispatch wrapper"));
+        let stdout = out_t.join().unwrap_or_default();
+        let stderr = err_t.join().unwrap_or_default();
+        let out2 = std::process::Output {
+            status,
+            stdout,
+            stderr,
+        };
+        assert!(finished, "stdin dispatch wrapper outlived deadline");
         assert!(out2.status.success(), "stderr: {}", common::stderr_of(&out2));
-        let req2 = rx2.recv_timeout(Duration::from_secs(5)).expect("mock received stdin POST");
+        let req2 = rx2
+            .recv_timeout(common::PROCESS_DEADLINE)
+            .expect("mock received stdin POST");
         assert!(req2.contains("dispatch.batch") && req2.contains("stdin-1"), "{req2}");
     }
 }
