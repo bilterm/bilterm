@@ -164,10 +164,13 @@ if [ -n "$HTTP_URL" ]; then
     if [ -n "$TOKEN_FILE" ]; then
         [ -r "$TOKEN_FILE" ] || { echo "bilterm-dispatch.sh: cannot read token file '$TOKEN_FILE'" >&2; exit 1; }
         TOKEN=$(tr -d '\r\n' <"$TOKEN_FILE")
-        exec curl -fsS -X POST "$RPC_URL" \
-            -H "Content-Type: application/json" \
-            -H "Authorization: Bearer $TOKEN" \
-            --data-binary "$PAYLOAD"
+        ESCAPED_TOKEN=$(printf '%s\n' "$TOKEN" | sed 's/\\/\\\\/g; s/"/\\"/g')
+        printf 'header = "Authorization: Bearer %s"\n' "$ESCAPED_TOKEN" | \
+            curl -fsS -X POST "$RPC_URL" \
+                -H "Content-Type: application/json" \
+                --data-binary "$PAYLOAD" \
+                -K -
+        exit "$?"
     else
         exec curl -fsS -X POST "$RPC_URL" \
             -H "Content-Type: application/json" \
