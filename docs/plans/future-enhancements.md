@@ -4,7 +4,7 @@ Ideas that are not scheduled for a release yet. Add new items at the top; move a
 
 ## 3D session and window explorer (browser canvas)
 
-**Status:** requested by the owner. Not designed. Candidate future milestone; if picked up, give it a phase prefix (for example `3X`) and a `milestone-3d-explorer.md` plan, and list it in `milestones-index.md`.
+**Status:** requested by the owner. Researched and planned in [`milestone-3d-explorer.md`](milestone-3d-explorer.md) (phase prefix `3X`, status PLAN, listed in `milestones-index.md`); not scheduled. Corrections from the research: focus is `pane.focus` plus `workspace.select` (`window.select` is multi-select), and no existing RPC lists windows of parked sessions.
 
 **Goal.** An interactive 3D map of every session and its windows, drawn in a browser-canvas window, where clicking a session or a window brings it to focus. The tree stays the terminal-native view (drawer, window bar); this is the spatial overview.
 
