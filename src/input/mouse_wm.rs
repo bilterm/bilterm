@@ -235,6 +235,11 @@ pub(super) fn handle_modal_mouse_event(
     {
         return Some(a);
     }
+    if matches!(wm.modal(), crate::wm::Modal::DirectorConsole)
+        && let Some(a) = crate::input::director_console::handle_director_console_mouse(wm, mouse, modal_outer)
+    {
+        return Some(a);
+    }
     match mouse.kind {
         MouseEventKind::Down(MouseButton::Left) => {
             if mouse.row == modal_outer.y {
