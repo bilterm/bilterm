@@ -842,6 +842,13 @@ pub const PALETTE_CATALOG: &[(&str, &str, &str)] = &[
     (":tab prev", "—", "Focus previous terminal window (tab alias)"),
     (":tab close", "Alt+W", "Close active terminal window (tab alias)"),
     (":browser window", "Window mode W", "Open a web browser as its own window (no shell; :browser window <url>)"),
+    (":director", "Ctrl+X Home", "Toggle the Director Console (cross-pane blocker queue)"),
+    (":director open", "—", "Open the Director Console"),
+    (":director close", "—", "Close the Director Console"),
+    (":director status", "—", "Show Director Console blocker queue status"),
+    (":director queue", "—", "List active blockers in the Director queue"),
+    (":tool list", "—", "List registered AI tools and CLI presets in ToolRegistry"),
+    (":tool status", "—", "Show ToolRegistry count and runtime tool summary"),
 ];
 
 #[cfg(test)]
