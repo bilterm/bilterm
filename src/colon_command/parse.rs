@@ -50,6 +50,9 @@ pub fn parse_colon_command(input: &str) -> Option<Result<ColonCommand, String>> 
     if let Some(res) = super::parse_web::parse_web_command(head, &parts) {
         return Some(res);
     }
+    if let Some(res) = super::parse_explorer::parse_explorer_command(head, &parts) {
+        return Some(res);
+    }
     if let Some(res) = crate::wm::url_open::parse_url_colon(head, &parts[1..]) {
         return Some(res);
     }

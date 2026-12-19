@@ -43,6 +43,7 @@ pub mod rpc_daemon;
 mod rpc_dos;
 mod rpc_restore;
 mod rpc_editor;
+mod rpc_explorer;
 pub mod rpc_handlers;
 pub mod rpc_keys;
 pub mod rpc_link;
