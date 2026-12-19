@@ -1,7 +1,7 @@
 //! `bilterm dispatch ...` and `bilterm pane spawn ...` CLI subcommands (`UNI-R01`).
 //!
 //! Lowers cleanly to `pane.spawn`, `dispatch.batch`, `dispatch.list`, `dispatch.status`,
-//! and `dispatch.cancel`. Kept flat and extensible for `bilterm dispatch watch` (Task 5).
+//! and `dispatch.cancel`; `bilterm dispatch watch` runs locally via [`super::dispatch_watch`].
 
 use std::io::Read;
 
@@ -16,7 +16,8 @@ usage:
   bilterm dispatch spawn --job-id <id> [--kind build|agent] [--cwd DIR] [--session S] [--placement P] [--cmd CMD | --agent A --prompt P] [--title T] [--remote R] [--focus]
   bilterm dispatch list
   bilterm dispatch status <id>
-  bilterm dispatch cancel <id> [--signal]";
+  bilterm dispatch cancel <id> [--signal]
+  bilterm dispatch watch (--dir <path> | --cmd <cmd>) [--poll-ms <ms>] [--once]";
 
 /// Parses `bilterm dispatch ...` into one JSON-RPC call.
 pub(super) fn parse_dispatch(p: &Parsed, env: &CliEnv) -> Result<RpcCall, String> {
@@ -55,6 +56,10 @@ pub(super) fn parse_dispatch(p: &Parsed, env: &CliEnv) -> Result<RpcCall, String
                 poll: None,
             })
         }
+        "watch" => Err(
+            "dispatch watch runs as a local loop via `bilterm dispatch watch` (dispatch_watch::run_watch), not a single-shot RPC call"
+                .to_string(),
+        ),
         other => Err(format!("unknown dispatch subcommand '{other}'\n{DISPATCH_USAGE}")),
     }
 }
