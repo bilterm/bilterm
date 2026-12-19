@@ -206,10 +206,7 @@ impl WindowManager {
                     self.restore_session_and_focus(&prev_session, prev_focus);
                 }
                 write_res.map_err(|e| format!("failed to signal job {job_id:?}: {e}"))?;
-                if let Some(job) = self.dispatch.get_mut(job_id) {
-                    job.state = DispatchState::Cancelled;
-                    job.finished_at_ms = Some(now_ms());
-                }
+                self.finalize_dispatch_job(job_id, DispatchState::Cancelled, None);
             } else if !self.panes.contains_key(&pane_id) {
                 if switched {
                     self.restore_session_and_focus(&prev_session, prev_focus);
@@ -235,13 +232,11 @@ impl WindowManager {
                         "failed to remove pane #{pane_id} for job {job_id:?}"
                     ));
                 }
+                self.emit_finalized_dispatch_job(job_id);
             } else if switched {
                 self.restore_session_and_focus(&prev_session, prev_focus);
                 self.delete_session(&job_session)?;
-                if let Some(job) = self.dispatch.get_mut(job_id) {
-                    job.state = DispatchState::Cancelled;
-                    job.finished_at_ms = Some(now_ms());
-                }
+                self.finalize_dispatch_job(job_id, DispatchState::Cancelled, None);
             } else if let Some(other_session) = self
                 .window_manage
                 .background_sessions
@@ -252,16 +247,12 @@ impl WindowManager {
                 self.switch_or_create_session(&other_session)
                     .map_err(|e| e.to_string())?;
                 self.delete_session(&job_session)?;
-                if let Some(job) = self.dispatch.get_mut(job_id) {
-                    job.state = DispatchState::Cancelled;
-                    job.finished_at_ms = Some(now_ms());
-                }
+                self.finalize_dispatch_job(job_id, DispatchState::Cancelled, None);
             } else {
                 return Err(format!(
                     "cannot remove sole pane #{pane_id} for job {job_id:?}; use signal_only: true"
                 ));
             }
-            // Task 3 wires status-file persistence and on_done notifications here.
         }
         self.dispatch
             .get(job_id)
@@ -628,7 +619,20 @@ impl WindowManager {
             started_at_ms: now_ms(),
             finished_at_ms: None,
         };
+        let watch = self.panes.get(&pane_id).map_or_else(
+            super::JobWatchState::default,
+            |pane| {
+                let blocks = pane.vt().command_blocks();
+                super::JobWatchState {
+                    initial_blocks: blocks.len(),
+                    initial_last_exit: blocks.last().and_then(|b| b.exit_code),
+                    saw_osc133_exec: false,
+                    saw_agent_working: false,
+                }
+            },
+        );
         self.dispatch.insert(job_record.clone());
+        self.dispatch.set_watch(&job_record.job_id, watch);
 
         if !job.focus {
             self.restore_session_and_focus(restore_session, restore_focus);

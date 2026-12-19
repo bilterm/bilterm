@@ -293,6 +293,9 @@ impl AutomationControlPlane {
             }
             "events.poll" => {
                 self.drain_watchdog_events();
+                for ev in self.wm.poll_dispatch_completions() {
+                    self.push_event(ev);
+                }
                 let drain = params
                     .get("drain")
                     .and_then(JsonValue::as_bool)
