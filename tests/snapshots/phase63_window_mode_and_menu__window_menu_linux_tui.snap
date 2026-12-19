@@ -21,8 +21,8 @@ expression: "menu_overlay(linux_tui(), \"Window\")"
 │         ║  Window Mode                 Ctrl+X w║│                       │║                       ║
 │         ║  Copy Coordinate                     ║│                       │║                       ║
 │         ║  Rename Window...                    ║│                       │║                       ║
+│         ║  Float / Unfloat Window    Ctrl+X w O║│                       │║                       ║
 │         ╚══════════════════════════════════════◢│                       │║                       ║
-│                                                ││                       │║                       ║
 │                                                ││                       │║                       ║
 │                                                ││                       │║                       ║
 │                                                ││                       │║                       ║

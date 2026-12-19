@@ -798,7 +798,26 @@ impl GuiWorkspaceRenderer {
 
         // Attach full-resolution Kitty / Sixel textures and high-res PixelCanvasBuffer scenes from each visible pane
         let snap = WorkspaceFrameSnapshot::capture(wm, viewport);
-        for pane_snap in snap.panes.iter().chain(snap.quick_terminal.iter()) {
+        let ws_pane_count = snap.panes.len();
+        for (snap_idx, pane_snap) in snap.panes.iter().chain(snap.quick_terminal.iter()).enumerate() {
+            let mut occluders: Vec<Rect> = Vec::new();
+            if let Some(pr) = pane_snap.prompt_rect {
+                occluders.push(pr);
+            }
+            if snap_idx < ws_pane_count {
+                occluders.extend(snap.panes[snap_idx + 1..].iter().map(|p| p.outer_rect));
+                if let Some(ref qt) = snap.quick_terminal {
+                    occluders.push(qt.outer_rect);
+                }
+                occluders.extend(drawn.iter().map(|&(_, r)| r));
+            } else {
+                occluders.extend(
+                    drawn
+                        .iter()
+                        .filter(|&&(o, _)| o as u8 > Overlay::QuickTerminal as u8)
+                        .map(|&(_, r)| r),
+                );
+            }
             let pane_ref = wm
                 .pane(pane_snap.id)
                 .or_else(|| (wm.quick_terminal().pane.id() == pane_snap.id).then_some(&wm.quick_terminal().pane));
@@ -814,11 +833,18 @@ impl GuiWorkspaceRenderer {
                     u32::from(eff_cw),
                     u32::from(eff_ch),
                 );
-                if let Some(pr) = pane_snap.prompt_rect {
-                    let ox = u32::from(pr.x.saturating_sub(pane_snap.canvas_rect.x)) * u32::from(eff_cw);
-                    let oy = u32::from(pr.y.saturating_sub(pane_snap.canvas_rect.y)) * u32::from(eff_ch);
-                    let ow = u32::from(pr.width) * u32::from(eff_cw);
-                    let oh = u32::from(pr.height) * u32::from(eff_ch);
+                for &occ in &occluders {
+                    if occ.y + occ.height <= pane_snap.canvas_rect.y
+                        || occ.y >= pane_snap.canvas_rect.bottom()
+                        || occ.x + occ.width <= pane_snap.canvas_rect.x
+                        || occ.x >= pane_snap.canvas_rect.right()
+                    {
+                        continue;
+                    }
+                    let ox = u32::from(occ.x.saturating_sub(pane_snap.canvas_rect.x)) * u32::from(eff_cw);
+                    let oy = u32::from(occ.y.saturating_sub(pane_snap.canvas_rect.y)) * u32::from(eff_ch);
+                    let ow = u32::from(occ.width) * u32::from(eff_cw);
+                    let oh = u32::from(occ.height) * u32::from(eff_ch);
                     for py in oy..(oy + oh).min(pix.height) {
                         for px in ox..(ox + ow).min(pix.width) {
                             let idx = ((py * pix.width + px) as usize) * 4;
@@ -838,10 +864,10 @@ impl GuiWorkspaceRenderer {
                 });
             }
             if let Some(pane) = pane_ref {
-                super::media_canvas_gui::render_media_canvas_textures(
+                super::media_canvas_gui::render_media_canvas_textures_occluded(
                     pane,
                     pane_snap.canvas_rect,
-                    pane_snap.prompt_rect,
+                    &occluders,
                     pane_snap.id,
                     eff_cw,
                     eff_ch,

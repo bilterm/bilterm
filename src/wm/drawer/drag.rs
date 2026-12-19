@@ -28,10 +28,6 @@ impl WorkspaceDrawer {
     }
 }
 
-fn foreign_window_refusal(session: &str) -> String {
-    format!("Switch to session '{session}' to move its windows")
-}
-
 /// Session header the row at `idx` belongs to (itself when it is a header).
 fn session_of_row(rows: &[DrawerRow], idx: usize) -> Option<String> {
     rows.get(..=idx)?.iter().rev().find_map(|r| match &r.kind {
@@ -82,9 +78,6 @@ impl WindowManager {
             d.active = true;
             refused = match d.source {
                 DrawerRowKind::QuickTerminal => Some(QUICK_TERMINAL_REFUSAL.to_string()),
-                DrawerRowKind::Pane(_) if d.session != self.config.history_session => {
-                    Some(foreign_window_refusal(&d.session))
-                }
                 _ => None,
             };
         }
@@ -111,16 +104,13 @@ impl WindowManager {
     }
 
     fn drop_hint_from(&self, source: &DrawerRowKind, from: &str, row: usize) -> Option<DropHint> {
-        if matches!(source, DrawerRowKind::Pane(_)) && from != self.config.history_session {
-            return Some(DropHint { ok: false, text: foreign_window_refusal(from) });
-        }
         let rows = self.drawer_rows();
         let tsess = session_of_row(&rows, row)?;
         let ssess = match source {
             DrawerRowKind::Pane(_) => Some(from.to_string()),
             _ => rows.iter().position(|r| r.kind == *source).and_then(|i| session_of_row(&rows, i)),
         };
-        Some(match self.drawer_drop_action(source, row) {
+        Some(match self.drawer_drop_action_from(source, from, row) {
             Some(Action::WindowManage(WindowManageOp::Move { target_session, .. })) => {
                 DropHint { ok: true, text: format!("Drop to move into {target_session}") }
             }
@@ -158,20 +148,28 @@ impl WindowManager {
         self.drawer.row_drag.take().is_some_and(|d| d.active) || win
     }
 
-    /// The Action a drop of `source` onto row `target` lowers to, `None` when it would change nothing.
-    /// A window `source` is one of the active session; windows of other sessions cannot be dropped.
+    /// The Action a drop of `source` (from the active session) onto row `target` lowers to.
     pub fn drawer_drop_action(&self, source: &DrawerRowKind, target: usize) -> Option<Action> {
+        self.drawer_drop_action_from(source, &self.config.history_session, target)
+    }
+
+    /// The Action a drop of `source` (belonging to `from` session) onto row `target` lowers to (`DW2`).
+    pub fn drawer_drop_action_from(&self, source: &DrawerRowKind, from: &str, target: usize) -> Option<Action> {
         let rows = self.drawer_rows();
         let tsess = session_of_row(&rows, target)?;
         match source {
             DrawerRowKind::Pane(id) => {
-                let ssess = self.config.history_session.clone();
-                if tsess != ssess {
+                let active = self.config.history_session.trim();
+                if tsess != from {
                     return Some(Action::WindowManage(WindowManageOp::Move {
                         window_id: Some(*id),
+                        from_session: (from != active).then(|| from.to_string()),
                         target_session: tsess,
                         switch: false,
                     }));
+                }
+                if from != active {
+                    return None;
                 }
                 let DrawerRowKind::Pane(other) = rows.get(target)?.kind else { return None };
                 if other == *id {
@@ -180,7 +178,7 @@ impl WindowManager {
                 let panes: Vec<PaneId> = rows
                     .iter()
                     .enumerate()
-                    .filter(|(i, r)| matches!(r.kind, DrawerRowKind::Pane(_)) && session_of_row(&rows, *i).as_deref() == Some(&ssess))
+                    .filter(|(i, r)| matches!(r.kind, DrawerRowKind::Pane(_)) && session_of_row(&rows, *i).as_deref() == Some(active))
                     .filter_map(|(_, r)| if let DrawerRowKind::Pane(p) = r.kind { Some(p) } else { None })
                     .collect();
                 let n = panes.iter().position(|&p| p == other)? + 1;
@@ -208,8 +206,7 @@ impl WindowManager {
         if !d.active {
             return false;
         }
-        let foreign = matches!(d.source, DrawerRowKind::Pane(_)) && d.session != self.config.history_session;
-        if !foreign && let Some(action) = d.target.and_then(|t| self.drawer_drop_action(&d.source, t)) {
+        if let Some(action) = d.target.and_then(|t| self.drawer_drop_action_from(&d.source, &d.session, t)) {
             let landed = match &action {
                 Action::WindowManage(WindowManageOp::Move { target_session, .. }) => target_session.clone(),
                 _ => d.session.clone(),

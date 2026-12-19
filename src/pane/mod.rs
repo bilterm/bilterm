@@ -30,6 +30,7 @@ pub mod typography;
 pub mod video_canvas;
 
 pub use browser_canvas::{BrowserCanvasState, BrowserOp};
+pub use scroll::CwdSource;
 pub use content_pane::WindowKind;
 pub use canvas_scene::{
     CandlestickBar, CanvasRenderBackend, CanvasSubcellMode, DeclarativePlot, InteractiveImageView,
@@ -830,6 +831,11 @@ impl CompositePane {
     /// Resolves the live working directory (`OSC 7`, `/proc/<pid>/cwd`, `tracked_cwd`, then `current_dir()`).
     pub fn resolve_cwd(&self) -> PathBuf {
         self.resolve_pane_cwd()
+    }
+
+    /// Resolves the live working directory together with its source (`QT2`).
+    pub fn resolve_cwd_with_source(&self) -> (PathBuf, CwdSource) {
+        self.resolve_pane_cwd_with_source()
     }
 
     /// Triggers or cycles `Tab` / `Shift+Tab` completion inside the floating prompt using the pane's live `cwd`.

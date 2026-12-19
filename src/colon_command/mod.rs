@@ -31,6 +31,7 @@ mod parse_restore;
 mod parse_command_window;
 mod parse_config;
 mod parse_daemon;
+mod parse_dispatch;
 mod parse_find;
 mod parse_semantic;
 pub mod parse_keys;

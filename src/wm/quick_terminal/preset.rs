@@ -24,6 +24,8 @@ pub enum QuickPreset {
     Br,
     /// Movable window; geometry in [`FloatRect`].
     Float,
+    /// Minimized to the session tray (`min`).
+    Minimize,
 }
 
 /// Float geometry in whole percent of the workspace area (`x`, `y`, `w`, `h`).
@@ -51,9 +53,9 @@ impl FloatRect {
 }
 
 impl QuickPreset {
-    pub const ALL: [QuickPreset; 11] = [
+    pub const ALL: [QuickPreset; 12] = [
         Self::Drop, Self::Full, Self::HalfTop, Self::HalfBottom, Self::HalfRight, Self::HalfLeft,
-        Self::Tl, Self::Tr, Self::Bl, Self::Br, Self::Float,
+        Self::Tl, Self::Tr, Self::Bl, Self::Br, Self::Float, Self::Minimize,
     ];
 
     /// Colon / RPC spelling (`:quake size <label>`).
@@ -70,10 +72,11 @@ impl QuickPreset {
             Self::Bl => "bl",
             Self::Br => "br",
             Self::Float => "float",
+            Self::Minimize => "min",
         }
     }
 
-    /// Parses `drop|full|half-h [bottom]|half-v [left]|tl|tr|bl|br|float` (words, case-insensitive).
+    /// Parses `drop|full|half-h [bottom]|half-v [left]|tl|tr|bl|br|float|min` (words, case-insensitive).
     pub fn parse(words: &[&str]) -> Option<Self> {
         let first = words.first()?.to_ascii_lowercase();
         let edge = words.get(1).map(|w| w.to_ascii_lowercase());
@@ -89,6 +92,7 @@ impl QuickPreset {
             ("bl", None) => Self::Bl,
             ("br", None) => Self::Br,
             ("float", None) => Self::Float,
+            ("min" | "minimize", None) => Self::Minimize,
             _ => return None,
         })
     }
@@ -105,6 +109,7 @@ impl QuickPreset {
             Self::Bl => "[BL]",
             Self::Br => "[BR]",
             Self::Float => "[flt]",
+            Self::Minimize => "[_]",
         }
     }
 
@@ -120,6 +125,7 @@ impl QuickPreset {
             Self::Bl => 'B',
             Self::Br => 'N',
             Self::Float => 'O',
+            Self::Minimize => '_',
             Self::HalfBottom | Self::HalfLeft => return None,
         })
     }
@@ -142,7 +148,7 @@ pub fn quick_rect(preset: QuickPreset, area: Rect, height_pct: u16, float: Float
         height: h.clamp(1, ah.saturating_sub(y.min(ah - 1)).max(1)),
     };
     match preset {
-        QuickPreset::Drop => {
+        QuickPreset::Drop | QuickPreset::Minimize => {
             let pct = height_pct.clamp(20, 80);
             let h = ((u32::from(ah) * u32::from(pct)) / 100).max(5).min(u32::from(ah)) as u16;
             at(0, 0, aw, h)
@@ -194,6 +200,7 @@ mod tests {
         assert_eq!(quick_rect(QuickPreset::Tl, a, 40, f), Rect::new(0, 0, 40, 12));
         assert_eq!(quick_rect(QuickPreset::Br, a, 40, f), Rect::new(40, 12, 40, 12));
         assert_eq!(quick_rect(QuickPreset::Float, a, 40, f), Rect::new(16, 4, 48, 14));
+        assert_eq!(quick_rect(QuickPreset::Minimize, a, 40, f), Rect::new(0, 0, 80, 9));
     }
 
     #[test]
@@ -202,6 +209,9 @@ mod tests {
             let words: Vec<&str> = p.label().split(' ').collect();
             assert_eq!(QuickPreset::parse(&words), Some(p));
         }
+        assert_eq!(QuickPreset::parse(&["minimize"]), Some(QuickPreset::Minimize));
+        assert_eq!(QuickPreset::Minimize.chip(), "[_]");
+        assert_eq!(QuickPreset::Minimize.window_mode_key(), Some('_'));
         assert_eq!(QuickPreset::parse(&["nope"]), None);
     }
 }

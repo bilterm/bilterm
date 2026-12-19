@@ -30,6 +30,7 @@ fn test_move_window_preserves_pty() {
     // Move p1 to session "dev" (switch = false)
     let res = wm.apply(Action::WindowManage(WindowManageOp::Move {
         window_id: Some(p1),
+        from_session: None,
         target_session: "dev".to_string(),
         switch: false,
     }));
@@ -68,6 +69,7 @@ fn test_move_window_to_nested_session() {
 
     let res = wm.apply(Action::WindowManage(WindowManageOp::Move {
         window_id: Some(p1),
+        from_session: None,
         target_session: "infra/cluster".to_string(),
         switch: true,
     }));
@@ -83,6 +85,7 @@ fn test_move_window_to_current_session_fails() {
 
     let res = wm.window_manage_apply(&WindowManageOp::Move {
         window_id: None,
+        from_session: None,
         target_session: cur.clone(),
         switch: false,
     });
@@ -100,6 +103,7 @@ fn test_move_window_to_nonexistent_session_fails() {
 
     let res = wm.window_manage_apply(&WindowManageOp::Move {
         window_id: None,
+        from_session: None,
         target_session: "ghost-session".to_string(),
         switch: false,
     });
@@ -126,6 +130,7 @@ fn test_source_session_focus_and_zorder_fallback() {
     // Move focused window p3 to session "bg"
     let res = wm.apply(Action::WindowManage(WindowManageOp::Move {
         window_id: Some(p3),
+        from_session: None,
         target_session: "bg".to_string(),
         switch: false,
     }));
@@ -151,6 +156,7 @@ fn test_move_last_window_spawns_default_shell() {
 
     let res = wm.apply(Action::WindowManage(WindowManageOp::Move {
         window_id: Some(p1),
+        from_session: None,
         target_session: "other".to_string(),
         switch: false,
     }));
@@ -473,6 +479,7 @@ fn test_single_step_topology_undo() {
 
     wm.apply(Action::WindowManage(WindowManageOp::Move {
         window_id: Some(p2),
+        from_session: None,
         target_session: "storage".to_string(),
         switch: false,
     }))

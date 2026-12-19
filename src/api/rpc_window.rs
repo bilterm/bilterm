@@ -8,7 +8,7 @@ use crate::wm::window_manage::{
 };
 
 impl AutomationControlPlane {
-    /// Handles `window.move` JSON-RPC requests (`SES-01`, `SES-05`).
+    /// Handles `window.move` JSON-RPC requests (`SES-01`, `SES-05`, `DW2`).
     pub fn handle_window_move(&mut self, params: &JsonValue) -> Result<JsonValue, String> {
         let target_session = params
             .get("target_session")
@@ -16,17 +16,37 @@ impl AutomationControlPlane {
             .ok_or_else(|| "missing 'target_session' parameter".to_string())?
             .to_string();
         let window_id = params.get("window_id").and_then(JsonValue::as_usize);
+        let from_session = params
+            .get("from_session")
+            .and_then(JsonValue::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
         let switch = params
             .get("switch")
             .and_then(JsonValue::as_bool)
             .unwrap_or(false);
 
-        let wid = window_id.unwrap_or_else(|| self.wm.active_pane_id());
-        let src_session = self.wm.config().history_session.clone();
+        let src_session = from_session
+            .clone()
+            .unwrap_or_else(|| self.wm.config().history_session.clone());
+        let wid = window_id.unwrap_or_else(|| {
+            if src_session == self.wm.config().history_session {
+                self.wm.active_pane_id()
+            } else {
+                self.wm
+                    .window_manage()
+                    .background_sessions
+                    .get(&src_session)
+                    .and_then(|bg| bg.z_stack.top().or_else(|| bg.panes.keys().next().copied()))
+                    .unwrap_or(1)
+            }
+        });
 
         self.apply_with_policy(
             Action::WindowManage(WindowManageOp::Move {
                 window_id,
+                from_session,
                 target_session: target_session.clone(),
                 switch,
             }),
@@ -335,6 +355,25 @@ impl AutomationControlPlane {
         Ok(JsonValue::obj([
             ("status", JsonValue::String("ok".to_string())),
             ("reverted", JsonValue::String(desc)),
+        ]))
+    }
+
+    /// Handles `window.float` JSON-RPC requests (`BW2`): `{window_id?, on?}`.
+    pub fn handle_window_float(&mut self, params: &JsonValue) -> Result<JsonValue, String> {
+        let window_id = params.get("window_id").and_then(JsonValue::as_usize);
+        let on = match params.get("on") {
+            None | Some(JsonValue::Null) => None,
+            Some(v) => Some(v.as_bool().ok_or("'on' must be a boolean")?),
+        };
+        let wid = window_id.unwrap_or_else(|| self.wm.active_pane_id());
+        self.apply_with_policy(
+            Action::WindowManage(WindowManageOp::Float { window_id, on }),
+            SnapshotPolicy::Trusted,
+        )?;
+        Ok(JsonValue::obj([
+            ("status", JsonValue::String("ok".to_string())),
+            ("window_id", JsonValue::Number(wid as i64)),
+            ("floated", JsonValue::Bool(self.wm.is_floated(wid))),
         ]))
     }
 }

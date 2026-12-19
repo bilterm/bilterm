@@ -201,6 +201,12 @@ fn matrix() -> Vec<Cap> {
             via: open_via(":find history", vec![(KeyCode::Char('f'), CHORD), (KeyCode::Tab, NONE), (KeyCode::Tab, NONE)]),
         },
         Cap {
+            name: "open dir",
+            setup: None,
+            colon: vec![":find dir"],
+            via: open_via(":find dir", vec![(KeyCode::Char('f'), CHORD), (KeyCode::Tab, NONE), (KeyCode::Tab, NONE), (KeyCode::Tab, NONE)]),
+        },
+        Cap {
             name: "switch kind",
             setup: Some(rows_agent),
             colon: vec![":finder kind session"],
@@ -337,6 +343,7 @@ fn rpc_mcp_leg() {
         ("find.agents", "agent", ":find agent"),
         ("find.sessions", "session", ":find session"),
         ("find.history", "history", ":find history"),
+        ("find.dirs", "dir", ":find dir"),
     ] {
         let rpc = plane.dispatch_method(method, &JsonValue::parse("{}").unwrap()).unwrap();
         assert_eq!(rpc.get("kind").and_then(JsonValue::as_str), Some(kind), "RPC {method} kind");
@@ -380,6 +387,7 @@ fn matrix_row(op: &FindOp) -> &'static str {
         FindOp::Open { kind: FindKind::Agent, .. } => "open agent",
         FindOp::Open { kind: FindKind::Session, .. } => "open session",
         FindOp::Open { kind: FindKind::History, .. } => "open history",
+        FindOp::Open { kind: FindKind::Dir, .. } => "open dir",
         FindOp::SetKind(_) | FindOp::CycleKind(_) => "switch kind",
         FindOp::SetQuery(_) | FindOp::ClearQuery => "clear query",
         FindOp::Push(_) | FindOp::Pop => "edit query (E2: no mouse path)",
@@ -401,6 +409,7 @@ fn every_find_op_is_in_the_matrix() {
         open(FindKind::Agent),
         open(FindKind::Session),
         open(FindKind::History),
+        open(FindKind::Dir),
         FindOp::SetKind(FindKind::Agent),
         FindOp::CycleKind(true),
         FindOp::SetQuery("x".into()),

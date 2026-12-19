@@ -78,7 +78,8 @@ impl WindowManager {
         {
             return true;
         }
-        let is_focused = !self.quick_terminal.visible && self.active_pane_id() == id;
+        let is_focused =
+            !self.quick_terminal.visible && !self.is_minimized(id) && self.active_pane_id() == id;
         if is_focused {
             return false;
         }

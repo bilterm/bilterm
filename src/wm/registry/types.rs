@@ -202,6 +202,15 @@ pub struct HistoryRow {
     pub at: Recency,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DirRow {
+    pub path: String,
+    pub source: String,
+    pub window_refs: Vec<String>,
+    pub local: bool,
+    pub is_git_root: bool,
+}
+
 /// Per-kind row payload.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RowData {
@@ -209,16 +218,18 @@ pub enum RowData {
     Session(SessionRow),
     Pane(PaneRow),
     History(HistoryRow),
+    Dir(DirRow),
 }
 
 impl RowData {
-    /// `row` key of the JSON shape: `agent|session|pane|history`.
+    /// `row` key of the JSON shape: `agent|session|pane|history|dir`.
     pub fn row_name(&self) -> &'static str {
         match self {
             Self::Agent(_) => "agent",
             Self::Session(_) => "session",
             Self::Pane(_) => "pane",
             Self::History(_) => "history",
+            Self::Dir(_) => "dir",
         }
     }
 }
@@ -285,6 +296,13 @@ impl FindRow {
                 duration_ms: None,
                 at: Recency::Saved,
             }),
+            FindKind::Dir => RowData::Dir(DirRow {
+                path: String::new(),
+                source: String::new(),
+                window_refs: Vec::new(),
+                local: true,
+                is_git_root: false,
+            }),
         };
         Self {
             kind,
@@ -346,8 +364,8 @@ impl FindResults {
 /// everything (a new `:find` open, or the window closing).
 #[derive(Debug, Default)]
 pub struct DiskCache {
-    loaded: [bool; 3],
-    rows: [Vec<FindRow>; 3],
+    loaded: [bool; 4],
+    rows: [Vec<FindRow>; 4],
     masked: usize,
 }
 

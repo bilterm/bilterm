@@ -672,11 +672,21 @@ impl WindowManager {
         self.panes = new_panes;
         self.restore_pane_chrome(&saved.panes);
         self.split_tree = saved.split_tree.clone();
-        let geom_map: BTreeMap<PaneId, crate::wm::FloatingWindowGeometry> = saved
+        let mut geom_map: BTreeMap<PaneId, crate::wm::FloatingWindowGeometry> = saved
             .z_geometries
             .iter()
             .filter_map(|(k, v)| k.parse::<PaneId>().ok().map(|id| (id, *v)))
             .collect();
+        let mut migrated_minimized: Vec<PaneId> = Vec::new();
+        if saved.tray.is_empty() && self.tray_enabled() {
+            for (&id, g) in &mut geom_map {
+                if g.minimized {
+                    g.minimized = false;
+                    migrated_minimized.push(id);
+                }
+            }
+            migrated_minimized.sort_unstable();
+        }
         self.z_stack = ZStack::from_order_and_geometries(saved.z_order.clone(), geom_map);
         self.layout_mode = saved.layout_mode;
         self.zoomed_pane = saved.zoomed_pane;
@@ -686,6 +696,18 @@ impl WindowManager {
         self.restore_quick_terminal(saved.quick_terminal.as_ref());
         self.next_pane_id = max_id + 1;
         self.apply_saved_tray(&saved.tray);
+        if self.quick_terminal.preset == crate::wm::quick_terminal::QuickPreset::Minimize {
+            if self.tray_enabled() {
+                self.tray_minimize_quick_quiet();
+            } else {
+                self.quick_terminal.preset =
+                    self.quick_terminal.restore_preset.take().unwrap_or(crate::wm::quick_terminal::QuickPreset::Drop);
+            }
+        }
+        for id in migrated_minimized {
+            let _ = self.tray_minimize_quiet(id);
+        }
+        self.apply_saved_float_layer(&saved.float_layer);
         self.clear_agents_demo();
         let vp = ratatui::layout::Rect::new(0, 0, self.default_size.1, self.default_size.0);
         let _ = self.resize_all(vp);

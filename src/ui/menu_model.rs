@@ -71,6 +71,7 @@ pub const MENUBAR_CATEGORIES: &[MenuCategory] = &[
             mi("Window Mode", ":wmode", 'M'),
             mi("Copy Coordinate", ":coords copy", 'O'),
             mi("Rename Window...", ":window rename", 'E'),
+            mi("Float / Unfloat Window", ":window float", 'F'),
         ],
     },
     MenuCategory {
@@ -97,6 +98,7 @@ pub const MENUBAR_CATEGORIES: &[MenuCategory] = &[
             mi("Find Agents", ":find agent", 'G'),
             mi("Find Sessions", ":find session", 'S'),
             mi("Find Command History", ":find history", 'Y'),
+            mi("Find Directories [5]", ":find dir", '5'),
             mi("Agents List", ":agents list toggle", 'L'),
             mi("Agent Demo", ":agents demo", 'E'),
             mi("Stop Agent Demo", ":agents demo stop", 'P'),

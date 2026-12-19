@@ -323,13 +323,14 @@ fn bounds_hold() {
     }
     e.plane.wm.poll_all_ptys();
     assert_eq!(e.plane.wm.registry().history_len(), CMD_RING_CAP);
-    for kind in [FindKind::Agent, FindKind::Session, FindKind::History] {
+    for kind in [FindKind::Agent, FindKind::Session, FindKind::History, FindKind::Dir] {
         let r = e.plane.wm.run_find(kind, "", 100_000);
         assert!(r.rows.len() <= FIND_RESULTS_CAP, "{kind:?}: {} rows", r.rows.len());
         let method = match kind {
             FindKind::Agent => "find.agents",
             FindKind::Session => "find.sessions",
             FindKind::History => "find.history",
+            FindKind::Dir => "find.dirs",
         };
         let j = e.rpc(method, r#"{"limit":100000}"#);
         assert!(rows(&j).len() <= FIND_RESULTS_CAP);

@@ -11,6 +11,38 @@ use crate::ui::drawer::highlight::{RowMark, mark_style};
 use crate::ui::glyphs::GlyphSet;
 use crate::ui::theme::ThemePalette;
 use crate::wm::WindowManager;
+use crate::wm::tray::TrayMenuEntry;
+
+/// Layout of the open tray right-click menu: outer rect and clickable entry rows.
+pub type TrayMenuLayout = (Rect, Vec<(usize, TrayMenuEntry, Rect)>);
+
+/// Placed right above the tray chip/anchor when [`TrayState::menu`] is open (`TR2`).
+pub fn tray_menu_layout(wm: &WindowManager, area: Rect) -> Option<TrayMenuLayout> {
+    let menu = wm.tray().menu?;
+    let ws = wm.shell_layout(area).workspace;
+    let strip = wm.tray_strip_rect(ws)?;
+    let longest = TrayMenuEntry::ALL.iter().map(|e| e.label().len()).max().unwrap_or(0) as u16;
+    let w = (longest + 3).min(area.width);
+    let h = (TrayMenuEntry::ALL.len() as u16 + 1).min(area.height);
+    if w < 6 || h < 2 {
+        return None;
+    }
+    let ax = menu.anchor.map(|(x, _)| x).unwrap_or(strip.x);
+    let x = ax.clamp(area.x, area.x + area.width - w);
+    let y = if strip.y >= area.y + h {
+        strip.y - h
+    } else {
+        (strip.y + 1).min(area.y + area.height - h)
+    };
+    let rect = Rect::new(x, y, w, h);
+    let rows = TrayMenuEntry::ALL
+        .iter()
+        .take(usize::from(h - 1))
+        .enumerate()
+        .map(|(i, &e)| (i, e, Rect::new(x, y + 1 + i as u16, w, 1)))
+        .collect();
+    Some((rect, rows))
+}
 
 fn put(buf: &mut Buffer, bounds: Rect, x: u16, text: &str, style: Style) {
     for (cx, ch) in (x..).zip(text.chars()) {
@@ -55,5 +87,22 @@ pub fn render_tray(wm: &WindowManager, ws: Rect, cfg: &BiltermConfig, palette: &
     }
     if let Some(r) = layout.right {
         put(buf, layout.strip, r.x, ">", marker);
+    }
+    if let Some((mrect, rows)) = tray_menu_layout(wm, ws) {
+        let menu_style = Style::default().fg(palette.window_frame_bg).bg(palette.title_fg);
+        crate::ui::occlusion::occlude_rect(buf, mrect);
+        for ry in mrect.y..mrect.y + mrect.height {
+            for rx in mrect.x..mrect.x + mrect.width {
+                if let Some(c) = buf.cell_mut((rx, ry)) {
+                    c.set_symbol(" ");
+                    c.set_style(menu_style);
+                }
+            }
+        }
+        let item_n = wm.tray().menu.map(|m| m.item + 1).unwrap_or(1);
+        put(buf, mrect, mrect.x, &format!(" TRAY #{item_n}"), menu_style.add_modifier(Modifier::BOLD));
+        for (_, entry, er) in rows {
+            put(buf, er, er.x, &format!(" {}", entry.label()), menu_style);
+        }
     }
 }

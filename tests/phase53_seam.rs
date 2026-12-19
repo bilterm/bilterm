@@ -18,6 +18,7 @@ fn test_window_command_parsing() {
         cmd,
         Action::WindowManage(WindowManageOp::Move {
             window_id: None,
+            from_session: None,
             target_session: "dev".to_string(),
             switch: false,
         })
@@ -28,6 +29,7 @@ fn test_window_command_parsing() {
         cmd,
         Action::WindowManage(WindowManageOp::Move {
             window_id: Some(2),
+            from_session: None,
             target_session: "dev".to_string(),
             switch: false,
         })
@@ -40,6 +42,7 @@ fn test_window_command_parsing() {
         cmd,
         Action::WindowManage(WindowManageOp::Move {
             window_id: None,
+            from_session: None,
             target_session: "dev".to_string(),
             switch: true,
         })
@@ -52,6 +55,7 @@ fn test_window_command_parsing() {
         cmd,
         Action::WindowManage(WindowManageOp::Move {
             window_id: Some(2),
+            from_session: None,
             target_session: "dev".to_string(),
             switch: true,
         })
@@ -268,6 +272,7 @@ fn test_serialization_round_trip() {
     let ops = vec![
         WindowManageOp::Move {
             window_id: Some(1),
+            from_session: None,
             target_session: "infra/nodes".to_string(),
             switch: true,
         },

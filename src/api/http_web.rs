@@ -40,7 +40,7 @@ impl WebServeOptions {
 
 /// Protocol `ErrorBody` (`{ok:false, error:{code,message,retryable}}`) and its HTTP status.
 pub fn error_body(message: &str) -> (u16, String) {
-    let (status, code) = if message.contains("not found") {
+    let (status, code) = if message.contains("not found") || message.contains("unknown dispatch job") {
         (404, "NOT_FOUND")
     } else if message.contains("unavailable") {
         (503, "BACKEND_DOWN")
@@ -99,7 +99,43 @@ pub async fn api_route(
             Some(params) => rpc(tx, "web.search", params).await,
             None => Err("search body must be a JSON object".to_string()),
         },
-        (_, ["health" | "agents" | "search", ..]) => return (405, error_body("method not allowed").1),
+        ("POST", ["dispatch", "spawn"]) => {
+            match std::str::from_utf8(body).ok().and_then(JsonValue::parse) {
+                Some(params) => rpc(tx, "pane.spawn", params).await,
+                None => Err("dispatch spawn body must be a JSON object".to_string()),
+            }
+        }
+        ("POST", ["dispatch", "batch"]) => match std::str::from_utf8(body) {
+            Ok(text) if text.trim_start().starts_with('{') => match JsonValue::parse(text.trim()) {
+                Some(params) => rpc(tx, "dispatch.batch", params).await,
+                None => Err("dispatch batch body must be valid JSON or TOML".to_string()),
+            },
+            Ok(text) => {
+                rpc(tx, "dispatch.batch", JsonValue::obj([("spec", JsonValue::String(text.to_string()))])).await
+            }
+            Err(_) => Err("dispatch batch body must be UTF-8".to_string()),
+        },
+        ("GET", ["dispatch"]) => {
+            rpc(tx, "dispatch.list", JsonValue::obj([] as [(&str, JsonValue); 0])).await
+        }
+        ("GET", ["dispatch", id]) => {
+            rpc(tx, "dispatch.status", JsonValue::obj([("job_id", JsonValue::String((*id).to_string()))])).await
+        }
+        ("DELETE", ["dispatch", id]) => {
+            let signal_only = query_param(full_path, "signal")
+                .or_else(|| query_param(full_path, "signal_only"))
+                .is_some_and(|v| matches!(v, "1" | "true" | "yes"));
+            rpc(
+                tx,
+                "dispatch.cancel",
+                JsonValue::obj([
+                    ("job_id", JsonValue::String((*id).to_string())),
+                    ("signal_only", JsonValue::Bool(signal_only)),
+                ]),
+            )
+            .await
+        }
+        (_, ["health" | "agents" | "search" | "dispatch", ..]) => return (405, error_body("method not allowed").1),
         _ => Err("route not found".to_string()),
     };
     match result {
@@ -150,4 +186,62 @@ pub async fn upgrade(
     };
     // The handshake was counted on the HTTP channel; frames are counted on `ws:web-N`.
     serve_ws(stream.into_inner(), ctx).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn dispatch_http_routes_cover_spawn_batch_list_status_delete_and_errors() {
+        let (tx, mut rx) = mpsc::channel::<RpcRequest>(16);
+        let server = tokio::spawn(async move {
+            let mut plane = AutomationControlPlane::new_headless(24, 80);
+            while let Some(req) = rx.recv().await {
+                let resp = plane.handle_jsonrpc_line(&req.line);
+                let _ = req.reply.send(resp);
+            }
+        });
+
+        let (code, body) = api_route(
+            &tx,
+            "POST",
+            "/api/dispatch/spawn",
+            br#"{"job_id":"h1","kind":"build","command":"echo ok"}"#,
+        )
+        .await;
+        assert_eq!(code, 200, "{body}");
+        assert!(body.contains(r#""job_id":"h1""#), "{body}");
+
+        let (code, body) = api_route(
+            &tx,
+            "POST",
+            "/api/dispatch/batch",
+            b"version = 1\n[[jobs]]\njob_id = \"h2\"\nkind = \"build\"\n",
+        )
+        .await;
+        assert_eq!(code, 200, "{body}");
+        assert!(body.contains(r#""job_id":"h2""#), "{body}");
+
+        let (code, body) = api_route(&tx, "GET", "/api/dispatch", &[]).await;
+        assert_eq!(code, 200, "{body}");
+        assert!(body.contains("h1") && body.contains("h2"), "{body}");
+
+        let (code, body) = api_route(&tx, "GET", "/api/dispatch/h1", &[]).await;
+        assert_eq!(code, 200, "{body}");
+        assert!(body.contains(r#""job_id":"h1""#), "{body}");
+
+        let (code, body) = api_route(&tx, "GET", "/api/dispatch/missing", &[]).await;
+        assert_eq!(code, 404, "{body}");
+
+        let (code, body) = api_route(&tx, "DELETE", "/api/dispatch/h1?signal=true", &[]).await;
+        assert_eq!(code, 200, "{body}");
+        assert!(body.contains(r#""state":"cancelled""#), "{body}");
+
+        let (code, _) = api_route(&tx, "PATCH", "/api/dispatch/h1", &[]).await;
+        assert_eq!(code, 405);
+
+        drop(tx);
+        let _ = server.await;
+    }
 }

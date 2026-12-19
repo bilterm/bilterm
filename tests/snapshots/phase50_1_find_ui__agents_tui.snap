@@ -9,7 +9,7 @@ expression: "text(&buffer(&wm, 100, 30))"
 │                                                │║                                                ║
 │                                                │║                                                ║
 │ ╔  FIND  ════════════════════════════════════════════════════════════════════════════[_][□][X]═╗ ║
-│ ║[Agents] [Sessions] [History]                                                        3 results║ ║
+│ ║[Agents] [Sessions] [History] [Dirs]                                                 3 results║ ║
 │ ║Find agent > cla_                                                                      [clear]║ ║
 │ ║▎ claude-main  #1 working local 4s                                                      [live]║ ║
 │ ║  claude-review  #2 blocked local 2m                                                    [live]║ ║

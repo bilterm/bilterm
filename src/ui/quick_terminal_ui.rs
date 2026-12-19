@@ -38,6 +38,8 @@ pub fn chip_layout(outer: Rect, badges: u16) -> Vec<(u16, &'static str, QuickOp)
     .into_iter()
     .map(|p| (p.chip(), QuickOp::Size(p)))
     .collect();
+    chips.push(("[cd]", QuickOp::Picker));
+    chips.push(("[_]", QuickOp::Minimize));
     chips.push(("[x]", QuickOp::Hide));
     let total: u16 = chips.iter().map(|(l, _)| l.chars().count() as u16).sum();
     let end = (outer.x + outer.width).saturating_sub(badges + 3);
