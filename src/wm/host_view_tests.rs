@@ -68,3 +68,37 @@ fn tmux_backed_pane_snapshot_end_to_end() {
     let layout = crate::attach::layout::WireLayout::from_body(body).unwrap();
     assert!(layout.panes.iter().any(|p| p.id == tmux_pane && p.title.contains("%3")));
 }
+
+#[test]
+fn scoped_frames_and_catalog_serve_parked_session_without_switching_active() {
+    use crate::attach::scope::ResolvedScope;
+    use std::collections::BTreeSet;
+
+    let mut wm = WindowManager::new_headless(24, 80);
+    let active_orig = wm.config().history_session.clone();
+    wm.pane_mut(1).unwrap().process_pty_output(b"ACTIVE-ONLY");
+    let second = wm.split_focused(SplitDirection::Vertical).unwrap();
+    wm.pane_mut(second).unwrap().process_pty_output(b"PARKED-PANE-2");
+    wm.pane_mut(1).unwrap().process_pty_output(b"PARKED-PANE-1");
+    let parked_name = wm.config().history_session.clone();
+    wm.switch_or_create_session("other").unwrap();
+    wm.pane_mut(1).unwrap().process_pty_output(b"OTHER-ACTIVE");
+    assert_eq!(wm.config().history_session, "other");
+    assert_ne!(active_orig, "other");
+
+    let cat = wm.host_view().scope_catalog();
+    assert_eq!(cat.active_session, "other");
+    assert!(cat.sessions["other"].active);
+    assert!(!cat.sessions[&parked_name].active);
+    assert!(cat.sessions[&parked_name].panes.contains(&second));
+
+    let scope = ResolvedScope { session: parked_name.clone(), pane_filter: Some(BTreeSet::from([second])) };
+    let frames = wm.host_view().frames_scoped(&scope);
+    assert_eq!(frames.layout.panes.len(), 1);
+    assert_eq!(frames.layout.panes[0].id, second);
+    assert_eq!(frames.layout.active, second);
+    assert!(frames.panes.contains_key(&second));
+    assert!(!frames.panes.contains_key(&1));
+    assert!(frames.panes[&second].snapshot().contents().contains("PARKED-PANE-2"));
+    assert_eq!(wm.config().history_session, "other", "host active session must never switch");
+}
