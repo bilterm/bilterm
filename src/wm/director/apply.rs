@@ -83,6 +83,36 @@ impl WindowManager {
         matches!(self.modal, Modal::DirectorConsole)
     }
 
+    pub(crate) fn clear_director_reply(&mut self) {
+        self.director.console.reply_open = false;
+        self.director.console.reply_text.clear();
+    }
+
+    /// Returns true iff `key` refers to a local writable pane currently under `!ECHO LOCK`
+    /// whose live prompt hash matches `expected_hash` (blocks stale password overrides).
+    pub(crate) fn is_live_echo_lock_matching(&self, key: &PaneTargetKey, expected_hash: u64) -> bool {
+        if key.0 != "local" {
+            return false;
+        }
+        let pane = if key.1 == self.config.history_session {
+            self.panes.get(&key.2)
+        } else {
+            self.window_manage
+                .background_sessions
+                .get(&key.1)
+                .and_then(|bg| bg.panes.get(&key.2))
+        };
+        let Some(pane) = pane else {
+            return false;
+        };
+        if pane.is_read_only() || !pane.is_injection_password_locked() {
+            return false;
+        }
+        let (tail, _) = super::scanner::extract_prompt_tail(pane);
+        super::scanner::fnv1a_prompt_hash(&tail, &crate::wm::tool_registry::BlockerKind::SudoPassword)
+            == expected_hash
+    }
+
     /// Merges `[agents.*]` and `[tools.*]` from `self.config` into `ToolRegistry`.
     pub fn director_sync_config(&mut self) -> Vec<String> {
         self.director
@@ -236,17 +266,20 @@ impl WindowManager {
         let now_ms = now_epoch_ms();
         let out = match op {
             DirectorOp::Open => {
+                self.clear_director_reply();
                 self.refresh_director_snapshots(true);
                 self.modal = Modal::DirectorConsole;
                 serde_json::json!({ "open": true }).to_string()
             }
             DirectorOp::Close => {
+                self.clear_director_reply();
                 if matches!(self.modal, Modal::DirectorConsole) {
                     self.modal = Modal::None;
                 }
                 serde_json::json!({ "open": false }).to_string()
             }
             DirectorOp::Toggle => {
+                self.clear_director_reply();
                 if self.is_director_console_visible() {
                     self.modal = Modal::None;
                 } else {

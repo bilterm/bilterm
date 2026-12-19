@@ -665,7 +665,12 @@ impl WindowManager {
     pub fn config_mut(&mut self) -> &mut BiltermConfig { &mut self.config }
     pub fn modal(&self) -> &Modal { &self.modal }
     pub fn modal_mut(&mut self) -> &mut Modal { &mut self.modal }
-    pub fn close_modal(&mut self) { self.modal = Modal::None; }
+    pub fn close_modal(&mut self) {
+        if matches!(self.modal, Modal::DirectorConsole) {
+            self.clear_director_reply();
+        }
+        self.modal = Modal::None;
+    }
     pub fn is_broadcast_input(&self) -> bool {
         self.broadcast_input
     }

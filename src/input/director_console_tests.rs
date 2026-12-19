@@ -1,0 +1,340 @@
+use super::*;
+use crate::input::{DEFAULT_GLOBAL_BINDINGS, DEFAULT_LEADER_BINDINGS};
+use crate::wm::link_cmd::RemoteLinkOp;
+
+fn key(code: KeyCode) -> KeyEvent {
+    KeyEvent::new(code, KeyModifiers::NONE)
+}
+
+fn ctrl(code: KeyCode) -> KeyEvent {
+    KeyEvent::new(code, KeyModifiers::CONTROL)
+}
+
+fn wm_with_active_blocker() -> (WindowManager, PaneTargetKey) {
+    let mut wm = WindowManager::new_headless(24, 100);
+    let id = wm.active_pane_id();
+    wm.pane_mut(id)
+        .unwrap()
+        .process_pty_output(b"Do you want to proceed? [y/N]\r\n");
+    wm.director_apply(DirectorOp::Open).unwrap();
+    let target = ("local".into(), wm.config().history_session.clone(), id);
+    (wm, target)
+}
+
+fn remote_snap(session: &str, pid: usize, password_locked: bool) -> crate::wm::director::BlockerSnapshot {
+    crate::wm::director::BlockerSnapshot {
+        origin: "daemon:n".into(),
+        session: session.into(),
+        pane_id: pid,
+        pane_key: format!("k{pid}"),
+        coords: format!("P{pid}"),
+        tool_id: None,
+        binding_kind: "auto".into(),
+        state: "blocked".into(),
+        blocker_kind: if password_locked {
+            crate::wm::tool_registry::BlockerKind::SudoPassword
+        } else {
+            crate::wm::tool_registry::BlockerKind::YesNo
+        },
+        password_locked,
+        read_only: false,
+        prompt_tail: vec!["q?".into()],
+        prompt_hash: pid as u64,
+        parsed_choices: vec![],
+        blocked_since_ms: pid as u64,
+        snoozed_until_ms: None,
+        advice: vec![],
+    }
+}
+
+#[test]
+fn leader_home_binds_director_toggle_without_disturbing_u_bindings() {
+    let home: Vec<_> = DEFAULT_LEADER_BINDINGS
+        .iter()
+        .filter(|(k, _)| *k == KeyCode::Home)
+        .collect();
+    assert_eq!(home, vec![&(KeyCode::Home, Action::Director(DirectorOp::Toggle))]);
+    assert!(DEFAULT_LEADER_BINDINGS.iter().any(|(k, a)| {
+        *k == KeyCode::Char('u') && *a == Action::RemoteLink(RemoteLinkOp::Prefill)
+    }));
+    assert!(DEFAULT_GLOBAL_BINDINGS.iter().any(|(m, k, a)| {
+        *m == KeyModifiers::CONTROL.union(KeyModifiers::ALT)
+            && *k == KeyCode::Char('u')
+            && *a == Action::WebOpenExternal { url: None }
+    }));
+
+    let mut wm = WindowManager::new_headless(24, 100);
+    assert!(!wm.is_director_console_visible());
+    crate::input::handle_wm_key_event(&mut wm, ctrl(KeyCode::Char('x'))).unwrap();
+    crate::input::handle_wm_key_event(&mut wm, key(KeyCode::Home)).unwrap();
+    assert!(wm.is_director_console_visible());
+    crate::input::handle_wm_key_event(&mut wm, key(KeyCode::Char('q'))).unwrap();
+    assert!(!wm.is_director_console_visible());
+}
+
+#[test]
+fn filter_paste_sanitizes_control_bytes_and_quick_reply_enforces_locks() {
+    let (mut wm, target) = wm_with_active_blocker();
+
+    // Filter mode + paste sanitization (matches `sanitize_paste_bytes`: ESC -> space, C0 stripped).
+    handle_director_console_key(&mut wm, key(KeyCode::Char('/'))).unwrap();
+    crate::input::handle_wm_paste_event(&mut wm, "alp\x1b[31mha\r\n").unwrap();
+    assert_eq!(wm.director().console.filter, "alp [31mha");
+    handle_director_console_key(&mut wm, key(KeyCode::Backspace)).unwrap();
+    assert_eq!(wm.director().console.filter, "alp [31mh");
+    handle_director_console_key(&mut wm, key(KeyCode::Enter)).unwrap();
+    assert!(!wm.director().console.filter_active);
+    wm.director_mut().console.filter.clear();
+
+    // Password-locked writable pane refuses blind 'y' and batch Ctrl+Enter, allows explicit reply.
+    let id = target.2;
+    {
+        let p = wm.pane_mut(id).unwrap();
+        p.process_pty_output(b"[sudo] password for root: ");
+        p.prompt_mut().running_command = Some("sudo ls".into());
+    }
+    wm.refresh_director_snapshots(true);
+    handle_director_console_key(&mut wm, key(KeyCode::Char('y'))).unwrap();
+    assert!(
+        wm.director().console.last_message.as_deref().unwrap().contains("ECHO"),
+        "{:?}",
+        wm.director().console.last_message
+    );
+
+    handle_director_console_key(&mut wm, key(KeyCode::Char(' '))).unwrap();
+    assert!(wm.director().console.multi_select.contains(&target));
+    handle_director_console_key(&mut wm, ctrl(KeyCode::Enter)).unwrap();
+    assert!(
+        wm.director().console.last_message.as_deref().unwrap().contains("ECHO"),
+        "{:?}",
+        wm.director().console.last_message
+    );
+    assert!(wm.director().console.multi_select.is_empty());
+
+    handle_director_console_key(&mut wm, key(KeyCode::Char('r'))).unwrap();
+    handle_director_console_paste(&mut wm, "sec\r\nret");
+    assert_eq!(wm.director().console.reply_text, "secret");
+    handle_director_console_key(&mut wm, key(KeyCode::Enter)).unwrap();
+    assert_eq!(wm.pane(id).unwrap().last_pty_write(), b"secret\r");
+    assert_eq!(wm.director().console.last_message.as_deref(), Some("Reply sent"));
+
+    // Read-only (PROT) pane refuses even explicit reply.
+    wm.pane_mut(id).unwrap().set_read_only(true);
+    wm.refresh_director_snapshots(true);
+    handle_director_console_key(&mut wm, key(KeyCode::Char('r'))).unwrap();
+    handle_director_console_paste(&mut wm, "nope");
+    handle_director_console_key(&mut wm, key(KeyCode::Enter)).unwrap();
+    assert!(
+        wm.director().console.last_message.as_deref().unwrap().contains("PROT"),
+        "{:?}",
+        wm.director().console.last_message
+    );
+}
+
+#[test]
+fn mouse_click_and_scroll_select_left_queue_rows_only() {
+    let mut wm = WindowManager::new_headless(24, 100);
+    wm.director_apply(DirectorOp::Open).unwrap();
+    for (sess, pid) in [("a", 1), ("b", 2)] {
+        wm.director_mut()
+            .snapshots
+            .insert(("daemon:n".into(), sess.into(), pid), remote_snap(sess, pid, false));
+    }
+    let outer = Rect::new(2, 1, 96, 22);
+    let click_left = MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: outer.x + 3,
+        row: outer.y + 3,
+        modifiers: KeyModifiers::NONE,
+    };
+    assert_eq!(handle_director_console_mouse(&mut wm, click_left, outer), Some(AppAction::Handled));
+    assert_eq!(wm.director().console.selected, 1);
+
+    let click_right = MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: outer.right() - 4,
+        row: outer.y + 2,
+        modifiers: KeyModifiers::NONE,
+    };
+    assert_eq!(handle_director_console_mouse(&mut wm, click_right, outer), Some(AppAction::Handled));
+    assert_eq!(wm.director().console.selected, 1);
+
+    let click_title = MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: outer.x + 10,
+        row: outer.y,
+        modifiers: KeyModifiers::NONE,
+    };
+    assert_eq!(handle_director_console_mouse(&mut wm, click_title, outer), None);
+
+    let scroll_up = MouseEvent {
+        kind: MouseEventKind::ScrollUp,
+        column: outer.x + 3,
+        row: outer.y + 3,
+        modifiers: KeyModifiers::NONE,
+    };
+    assert_eq!(handle_director_console_mouse(&mut wm, scroll_up, outer), Some(AppAction::Handled));
+    assert_eq!(wm.director().console.selected, 0);
+}
+
+#[test]
+fn mouse_selection_is_locked_while_reply_open_and_close_clears_reply_draft() {
+    let mut wm = WindowManager::new_headless(24, 100);
+    wm.director_apply(DirectorOp::Open).unwrap();
+    wm.director_mut()
+        .snapshots
+        .insert(("daemon:n".into(), "locked".into(), 1), remote_snap("locked", 1, true));
+    wm.director_mut()
+        .snapshots
+        .insert(("daemon:n".into(), "plain".into(), 2), remote_snap("plain", 2, false));
+
+    handle_director_console_key(&mut wm, key(KeyCode::Char('r'))).unwrap();
+    handle_director_console_paste(&mut wm, "topsecret");
+    assert!(wm.director().console.reply_open);
+    assert_eq!(wm.director().console.selected, 0);
+
+    let outer = Rect::new(2, 1, 96, 22);
+    let click_row1 = MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: outer.x + 3,
+        row: outer.y + 3,
+        modifiers: KeyModifiers::NONE,
+    };
+    let scroll_down = MouseEvent {
+        kind: MouseEventKind::ScrollDown,
+        column: outer.x + 3,
+        row: outer.y + 3,
+        modifiers: KeyModifiers::NONE,
+    };
+    assert_eq!(handle_director_console_mouse(&mut wm, click_row1, outer), Some(AppAction::Handled));
+    assert_eq!(handle_director_console_mouse(&mut wm, scroll_down, outer), Some(AppAction::Handled));
+    assert_eq!(wm.director().console.selected, 0, "selection must stay locked while reply_open");
+
+    wm.close_modal();
+    assert!(!wm.director().console.reply_open);
+    assert!(wm.director().console.reply_text.is_empty());
+
+    wm.director_apply(DirectorOp::Open).unwrap();
+    handle_director_console_key(&mut wm, key(KeyCode::Char('r'))).unwrap();
+    handle_director_console_paste(&mut wm, "another");
+    wm.director_apply(DirectorOp::Toggle).unwrap();
+    assert!(!wm.director().console.reply_open);
+    assert!(wm.director().console.reply_text.is_empty());
+}
+
+#[test]
+fn interrupt_refuses_parked_session_sharing_active_pane_id() {
+    let mut wm = WindowManager::new_headless(24, 100);
+    let active_id = wm.active_pane_id();
+    wm.director_apply(DirectorOp::Open).unwrap();
+    let mut parked = remote_snap("other-session", active_id, false);
+    parked.origin = "local".into();
+    wm.director_mut().snapshots.insert(parked.target_key(), parked);
+
+    handle_director_console_key(&mut wm, key(KeyCode::Char('i'))).unwrap();
+    assert_eq!(wm.pane(active_id).unwrap().last_pty_write(), b"", "must not ^C active pane");
+    assert!(
+        wm.director()
+            .console
+            .last_message
+            .as_deref()
+            .unwrap()
+            .contains("active-session"),
+        "{:?}",
+        wm.director().console.last_message
+    );
+}
+
+#[test]
+fn reply_refuses_force_echo_lock_when_live_prompt_hash_changed() {
+    let (mut wm, target) = wm_with_active_blocker();
+    let id = target.2;
+    {
+        let p = wm.pane_mut(id).unwrap();
+        p.process_pty_output(b"[sudo] password for alice: ");
+        p.prompt_mut().running_command = Some("sudo ls".into());
+    }
+    wm.refresh_director_snapshots(true);
+    handle_director_console_key(&mut wm, key(KeyCode::Char('r'))).unwrap();
+    handle_director_console_paste(&mut wm, "secret");
+
+    wm.pane_mut(id)
+        .unwrap()
+        .process_pty_output(b"\r\n[sudo] password for root: ");
+    handle_director_console_key(&mut wm, key(KeyCode::Enter)).unwrap();
+    assert_eq!(wm.pane(id).unwrap().last_pty_write(), b"", "stale !ECHO LOCK must refuse write");
+    assert!(
+        wm.director()
+            .console
+            .last_message
+            .as_deref()
+            .unwrap()
+            .contains("prompt changed"),
+        "{:?}",
+        wm.director().console.last_message
+    );
+}
+
+#[test]
+fn enter_keeps_console_open_on_federated_and_failed_session_switch() {
+    let mut wm = WindowManager::new_headless(24, 100);
+    wm.director_apply(DirectorOp::Open).unwrap();
+    wm.director_mut()
+        .snapshots
+        .insert(("daemon:n".into(), "s1".into(), 1), remote_snap("s1", 1, false));
+    handle_director_console_key(&mut wm, key(KeyCode::Enter)).unwrap();
+    assert!(wm.is_director_console_visible(), "federated Enter must keep console open");
+    assert!(
+        wm.director()
+            .console
+            .last_message
+            .as_deref()
+            .unwrap()
+            .contains("federated"),
+        "{:?}",
+        wm.director().console.last_message
+    );
+
+    wm.director_mut().snapshots.clear();
+    let mut invalid_local = remote_snap("../bad", 1, false);
+    invalid_local.origin = "local".into();
+    wm.director_mut()
+        .snapshots
+        .insert(invalid_local.target_key(), invalid_local);
+    handle_director_console_key(&mut wm, key(KeyCode::Enter)).unwrap();
+    assert!(wm.is_director_console_visible(), "failed session switch must keep console open");
+    assert!(
+        wm.director()
+            .console
+            .last_message
+            .as_deref()
+            .unwrap()
+            .contains("Session switch failed"),
+        "{:?}",
+        wm.director().console.last_message
+    );
+}
+
+#[test]
+fn mouse_click_uses_scrolled_queue_offset() {
+    let mut wm = WindowManager::new_headless(12, 100);
+    wm.director_apply(DirectorOp::Open).unwrap();
+    for i in 1..=9 {
+        wm.director_mut()
+            .snapshots
+            .insert(("daemon:n".into(), format!("s{i}"), i), remote_snap(&format!("s{i}"), i, false));
+    }
+    wm.director_mut().console.selected = 8;
+    let outer = Rect::new(2, 1, 96, 10);
+    let click_first_visible = MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: outer.x + 3,
+        row: outer.y + 2,
+        modifiers: KeyModifiers::NONE,
+    };
+    assert_eq!(
+        handle_director_console_mouse(&mut wm, click_first_visible, outer),
+        Some(AppAction::Handled)
+    );
+    assert_eq!(wm.director().console.selected, 3);
+}

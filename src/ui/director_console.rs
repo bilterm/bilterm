@@ -20,6 +20,17 @@ pub(crate) fn split_left_width(inner_width: u16) -> u16 {
         .min(inner_width.saturating_sub(20))
 }
 
+/// Shared scroll window offset for the left queue pane so render and mouse hit-testing agree.
+pub(crate) fn queue_scroll_offset(selected: usize, items_len: usize, queue_rows: usize) -> usize {
+    if queue_rows == 0 || items_len <= queue_rows {
+        return 0;
+    }
+    let sel = selected.min(items_len - 1);
+    sel.saturating_add(1)
+        .saturating_sub(queue_rows)
+        .min(items_len - queue_rows)
+}
+
 fn format_age(now_ms: u64, since_ms: u64) -> String {
     let secs = now_ms.saturating_sub(since_ms) / 1000;
     if secs >= 3600 {
@@ -146,7 +157,14 @@ pub fn render_director_console(
 
     let selected = st.selected.min(items.len().saturating_sub(1));
     let queue_rows = usize::from(footer_y.saturating_sub(inner.y + 1));
-    for (i, snap) in items.iter().take(queue_rows).enumerate() {
+    let queue_offset = queue_scroll_offset(selected, items.len(), queue_rows);
+    for (row_idx, (i, snap)) in items
+        .iter()
+        .enumerate()
+        .skip(queue_offset)
+        .take(queue_rows)
+        .enumerate()
+    {
         let mark = if st.multi_select.contains(&snap.target_key()) {
             "*"
         } else {
@@ -165,7 +183,7 @@ pub fn render_director_console(
             age
         );
         let sty = if i == selected { sel_style } else { base };
-        put_line(buf, inner.x, inner.y + 1 + i as u16, left_w, &row, sty);
+        put_line(buf, inner.x, inner.y + 1 + row_idx as u16, left_w, &row, sty);
     }
 
     if let Some(snap) = items.get(selected) {
@@ -329,5 +347,32 @@ mod tests {
         let snap = crate::ui::buffer_to_snapshot_string(&buf);
         assert!(!snap.contains("hunter2"), "password reply must be masked:\n{snap}");
         assert!(snap.contains("Reply> *******_"), "{snap}");
+    }
+
+    #[test]
+    fn scrolls_left_queue_window_to_keep_selected_row_visible() {
+        let mut wm = WindowManager::new_headless(12, 100);
+        wm.director_apply(crate::wm::director::op::DirectorOp::Open).unwrap();
+        // outer height is 10 -> inner height 8 -> queue_rows = 6.
+        for i in 1..=9 {
+            let mut s = sample_snapshot();
+            s.origin = "daemon:n".into();
+            s.session = format!("s{i}");
+            s.pane_id = i;
+            s.tool_id = Some(format!("tool-{i}"));
+            s.blocked_since_ms = i as u64;
+            s.password_locked = false;
+            s.read_only = false;
+            wm.director_mut().snapshots.insert(s.target_key(), s);
+        }
+        wm.director_mut().console.selected = 8;
+        let area = Rect::new(0, 0, 100, 12);
+        let mut buf = Buffer::empty(area);
+        let cfg = wm.config();
+        render_director_console(&wm, area, cfg, &cfg.palette(), &cfg.glyph_set(), &mut buf);
+        let snap = crate::ui::buffer_to_snapshot_string(&buf);
+        assert!(snap.contains("[9] [MCP] tool-9"), "selected row 9 must be visible:\n{snap}");
+        assert!(snap.contains("[4] [MCP] tool-4"), "window should start at row 4:\n{snap}");
+        assert!(!snap.contains("[1] [MCP] tool-1"), "row 1 should be scrolled out:\n{snap}");
     }
 }
