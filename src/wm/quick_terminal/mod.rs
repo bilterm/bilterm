@@ -32,6 +32,8 @@ pub struct QuickTerminal {
     pub height_pct: u16,
     /// Sizing preset (default [`QuickPreset::Drop`]).
     pub preset: QuickPreset,
+    /// Preset to return to after restoring from [`QuickPreset::Minimize`].
+    pub restore_preset: Option<QuickPreset>,
     /// Geometry used by [`QuickPreset::Float`]; `None` = the default centered 60% x 60%.
     pub float_rect: Option<FloatRect>,
     /// `false` while the pane is a model-only placeholder awaiting its first toggle (lazy spawn).
@@ -53,6 +55,7 @@ impl QuickTerminal {
             visible: false,
             height_pct: 40,
             preset: QuickPreset::Drop,
+            restore_preset: None,
             float_rect: None,
             spawned: false,
             spawn_cwd: None,
@@ -88,6 +91,9 @@ impl QuickTerminal {
 pub struct SavedQuickTerminal {
     /// [`QuickPreset::label`] spelling.
     pub preset: String,
+    /// [`QuickPreset::label`] spelling to restore when `preset == "min"`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restore_preset: Option<String>,
     /// `[x, y, w, h]` percent of the workspace for the float preset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub float_rect: Option<[u16; 4]>,
@@ -112,8 +118,12 @@ impl WindowManager {
         } else {
             qt.spawn_cwd.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()
         };
+        let restore_preset = (qt.preset == QuickPreset::Minimize)
+            .then(|| qt.restore_preset.map(|p| p.label().to_string()))
+            .flatten();
         Some(SavedQuickTerminal {
             preset: qt.preset.label().to_string(),
+            restore_preset,
             float_rect: qt.float_rect.map(|r| [r.x, r.y, r.w, r.h]),
             cwd,
         })
@@ -125,6 +135,17 @@ impl WindowManager {
         let words: Vec<&str> = s.preset.split_whitespace().collect();
         let qt = &mut self.quick_terminal;
         qt.preset = QuickPreset::parse(&words).unwrap_or_default();
+        qt.restore_preset = s
+            .restore_preset
+            .as_deref()
+            .and_then(|raw| {
+                let words: Vec<&str> = raw.split_whitespace().collect();
+                QuickPreset::parse(&words)
+            })
+            .filter(|p| *p != QuickPreset::Minimize);
+        if qt.preset == QuickPreset::Minimize {
+            qt.visible = false;
+        }
         qt.float_rect = s.float_rect.map(|[x, y, w, h]| FloatRect { x, y, w, h }.clamped());
         if !qt.spawned && !s.cwd.is_empty() {
             qt.spawn_cwd = Some(PathBuf::from(&s.cwd));
@@ -135,6 +156,7 @@ impl WindowManager {
     /// unspawned one for whatever session is built next. `None` under `scope = "global"`.
     pub(crate) fn take_quick_terminal_for_park(&mut self) -> Option<QuickTerminal> {
         if self.config.quick_terminal.scope == crate::config::QuickScope::Global {
+            self.tray_remove_quick_quiet();
             return None;
         }
         let (rows, cols) = self.default_size;

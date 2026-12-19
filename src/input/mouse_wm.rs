@@ -366,7 +366,8 @@ pub(super) fn handle_quick_terminal_border_mouse_down(
         let badges = crate::ui::quick_terminal_ui::badge_cols(&wm.config().glyph_set());
         let op = crate::ui::quick_terminal_ui::chip_hit(outer, badges, mouse.column, mouse.row).or_else(|| {
             match detect_title_bar_badge_click(wm, outer, mouse.column) {
-                Some(0 | 2) => Some(QuickOp::Hide),
+                Some(0) => Some(QuickOp::Minimize),
+                Some(2) => Some(QuickOp::Hide),
                 // Zoom badge: full workspace, or back to the drop-down.
                 Some(1) => Some(QuickOp::Size(if wm.quick_terminal().preset == QuickPreset::Full {
                     QuickPreset::Drop

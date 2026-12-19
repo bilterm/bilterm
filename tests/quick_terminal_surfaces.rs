@@ -417,3 +417,151 @@ fn qt2_picker_surfaces_open_dir_find_and_cd() {
     assert!(!wm.is_find_visible());
     assert_eq!(wm.quick_terminal().pane.tracked_cwd(), Some(dir.as_path()));
 }
+
+#[test]
+fn qt3_minimize_to_tray_and_restore_preserves_pty_and_preset() {
+    isolate();
+    let mut wm = WindowManager::new_headless(30, 120);
+    wm.config_mut().tray.enabled = Some(true);
+
+    // Put quick terminal in HalfRight and write persistent PTY output.
+    wm.apply(Action::QuickTerminal(QuickOp::Size(QuickPreset::HalfRight))).unwrap();
+    wm.quick_terminal_mut().pane.process_pty_output(b"QT3_PERSIST_MARKER\r\n");
+    assert!(wm.is_quick_terminal_visible());
+
+    // 1. `:quake min` minimizes into the tray, keeps PTY, hides overlay.
+    wm.apply(parse_colon_command(":quake min").unwrap().unwrap()).unwrap();
+    assert!(!wm.is_quick_terminal_visible());
+    assert_eq!(wm.quick_terminal().preset, QuickPreset::Minimize);
+    assert!(wm.tray().contains_quick());
+    let ws = wm.shell_layout(Rect::new(0, 0, 120, 30)).workspace;
+    let layout = wm.tray_layout(ws).expect("tray strip shown");
+    assert!(layout.chips.iter().any(|c| c.text.contains("Q quick")));
+
+    // 2. `:quake restore` restores previous preset and preserves PTY output.
+    wm.apply(parse_colon_command(":quake restore").unwrap().unwrap()).unwrap();
+    assert!(wm.is_quick_terminal_visible());
+    assert_eq!(wm.quick_terminal().preset, QuickPreset::HalfRight);
+    assert!(!wm.tray().contains_quick());
+    assert!(wm.quick_terminal().pane.vt().contents().contains("QT3_PERSIST_MARKER"));
+
+    // 3. `[_]` title chip click minimizes to tray (use Drop so full 120-col width renders chips); TrayOp::Restore brings it back.
+    wm.apply(Action::QuickTerminal(QuickOp::Size(QuickPreset::Drop))).unwrap();
+    let area = Rect::new(0, 0, 120, 30);
+    let ws = wm.shell_layout(area).workspace;
+    let outer = wm.quick_terminal().overlay_rect(ws);
+    let badges = bilterm::ui::quick_terminal_ui::badge_cols(&wm.config().glyph_set());
+    let chips = bilterm::ui::quick_terminal_ui::chip_layout(outer, badges);
+    let (x, _, _) = chips.iter().find(|(_, l, _)| *l == "[_]").cloned().unwrap();
+    handle_wm_mouse_event(
+        &mut wm,
+        MouseEvent { kind: MouseEventKind::Down(MouseButton::Left), column: x + 1, row: outer.y, modifiers: KeyModifiers::NONE },
+        area,
+    )
+    .unwrap();
+    assert!(!wm.is_quick_terminal_visible());
+    assert!(wm.tray().contains_quick());
+    wm.apply(Action::Tray(bilterm::wm::tray::TrayOp::Restore {
+        item: None,
+        target: Some(bilterm::wm::tray::TrayTarget::QuickTerminal),
+    }))
+    .unwrap();
+    assert!(wm.is_quick_terminal_visible());
+    assert_eq!(wm.quick_terminal().preset, QuickPreset::Drop);
+
+    // 4. RPC `quick.size {preset: "min"}` and `quick.toggle {op: "restore"}` parity.
+    let mut cp = AutomationControlPlane::new_headless(30, 120);
+    cp.wm.config_mut().tray.enabled = Some(true);
+    cp.dispatch_method("quick.size", &JsonValue::obj([("preset", JsonValue::String("tr".into()))])).unwrap();
+    let res = cp
+        .dispatch_method("quick.size", &JsonValue::obj([("preset", JsonValue::String("min".into()))]))
+        .unwrap();
+    assert_eq!(res.get("visible").and_then(JsonValue::as_bool), Some(false));
+    assert_eq!(res.get("preset").and_then(JsonValue::as_str), Some("min"));
+    assert!(cp.wm.tray().contains_quick());
+    let res2 = cp
+        .dispatch_method("quick.toggle", &JsonValue::obj([("op", JsonValue::String("restore".into()))]))
+        .unwrap();
+    assert_eq!(res2.get("visible").and_then(JsonValue::as_bool), Some(true));
+    assert_eq!(res2.get("preset").and_then(JsonValue::as_str), Some("tr"));
+
+    // 5. Legacy / tray disabled: `:quake min` hides without adding a tray item.
+    let mut legacy = WindowManager::new_headless(30, 120);
+    legacy.config_mut().tray.enabled = Some(false);
+    legacy.apply(Action::QuickTerminal(QuickOp::Show)).unwrap();
+    legacy.apply(Action::QuickTerminal(QuickOp::Minimize)).unwrap();
+    assert!(!legacy.is_quick_terminal_visible());
+    assert!(!legacy.tray().contains_quick());
+}
+
+fn buffer_text(buf: &ratatui::buffer::Buffer) -> String {
+    let mut out = String::new();
+    for y in 0..buf.area.height {
+        for x in 0..buf.area.width {
+            out.push_str(buf[(x, y)].symbol());
+        }
+        out.push('\n');
+    }
+    out
+}
+
+#[test]
+fn qt3_password_prompt_shows_qt_pw_badge_on_status_and_tray_until_cleared() {
+    use ratatui::widgets::Widget;
+    isolate();
+    let mut wm = WindowManager::new_headless(24, 90);
+    wm.config_mut().tray.enabled = Some(true);
+    wm.apply(Action::QuickTerminal(QuickOp::Show)).unwrap();
+    wm.quick_terminal_mut().pane.line_discipline_mut().echo_enabled = false;
+    wm.quick_terminal_mut().pane.line_discipline_mut().canonical_mode = true;
+    wm.apply(Action::QuickTerminal(QuickOp::Minimize)).unwrap();
+    assert!(wm.quick_has_pending_password());
+
+    // Tray chip shows `PW` badge.
+    let area = Rect::new(0, 0, 90, 24);
+    let ws = wm.shell_layout(area).workspace;
+    let chips = wm.tray_layout(ws).unwrap().chips;
+    assert!(chips.iter().any(|c| c.text.contains("Q quick") && c.text.contains("PW")), "{chips:?}");
+
+    // Bottom status row renders `QT:PW` with fkey bar enabled...
+    let mut buf = ratatui::buffer::Buffer::empty(area);
+    bilterm::ui::WorkspaceWidget::new(&wm).render(area, &mut buf);
+    assert!(buffer_text(&buf).contains("QT:PW"));
+
+    // ...and on active pane's OIA row when bottom fkey bar is disabled.
+    wm.config_mut().show_dos_fkey_bar = false;
+    let mut buf2 = ratatui::buffer::Buffer::empty(area);
+    bilterm::ui::WorkspaceWidget::new(&wm).render(area, &mut buf2);
+    assert!(buffer_text(&buf2).contains("QT:PW"));
+
+    // Clearing echo-off removes both badges.
+    wm.quick_terminal_mut().pane.line_discipline_mut().echo_enabled = true;
+    assert!(!wm.quick_has_pending_password());
+    let mut buf3 = ratatui::buffer::Buffer::empty(area);
+    bilterm::ui::WorkspaceWidget::new(&wm).render(area, &mut buf3);
+    assert!(!buffer_text(&buf3).contains("QT:PW"));
+    let chips2 = wm.tray_layout(ws).unwrap().chips;
+    assert!(!chips2.iter().any(|c| c.text.contains("PW")), "{chips2:?}");
+}
+
+#[test]
+fn qt3_saved_session_roundtrip_restores_minimized_quick_terminal() {
+    isolate();
+    let mut wm = WindowManager::new_headless(24, 80);
+    wm.config_mut().tray.enabled = Some(true);
+    wm.apply(Action::QuickTerminal(QuickOp::Size(QuickPreset::HalfTop))).unwrap();
+    wm.apply(Action::QuickTerminal(QuickOp::Minimize)).unwrap();
+    wm.save_session("qt3").unwrap();
+
+    let mut wm2 = WindowManager::new_headless(24, 80);
+    wm2.config_mut().tray.enabled = Some(true);
+    wm2.restore_session("qt3").unwrap();
+    assert_eq!(wm2.quick_terminal().preset, QuickPreset::Minimize);
+    assert!(!wm2.is_quick_terminal_visible());
+    assert!(wm2.tray().contains_quick());
+
+    wm2.apply(Action::QuickTerminal(QuickOp::Restore)).unwrap();
+    assert!(wm2.is_quick_terminal_visible());
+    assert_eq!(wm2.quick_terminal().preset, QuickPreset::HalfTop);
+    assert!(!wm2.tray().contains_quick());
+}

@@ -391,6 +391,8 @@ pub const PALETTE_CATALOG: &[(&str, &str, &str)] = &[
     (":window restore all", "—", "Restore all minimized windows from the tray"),
     (":quake cd", "—", "Open the directory picker to cd the quick terminal"),
     (":quake cwds", "—", "List ranked working directories across the session"),
+    (":quake min", "—", "Minimize the quick terminal to the tray"),
+    (":quake restore", "—", "Restore the quick terminal from the tray"),
     (":find", "—", "Search the active pane's scrollback: :find <text>, then :find next|prev|off (alias of :search); agent, session, history open the Find window"),
     (":fkeys", "—", "Cycle F-key mode (Bilterm / app passthrough / auto); :fkeys status, :fkeys send F5"),
     (":inspect", "—", "Toggle the 3270 Terminal Inspector (alias of :inspector, F9)"),

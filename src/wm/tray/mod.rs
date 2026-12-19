@@ -136,6 +136,14 @@ impl TrayState {
         self.position_of(id).is_some()
     }
 
+    pub fn position_of_quick(&self) -> Option<usize> {
+        self.items.iter().position(|i| i.target == TrayTarget::QuickTerminal)
+    }
+
+    pub fn contains_quick(&self) -> bool {
+        self.position_of_quick().is_some()
+    }
+
     /// Item index of the most recently minimized window.
     pub fn last_index(&self) -> Option<usize> {
         self.items.iter().enumerate().max_by_key(|(_, i)| i.seq).map(|(i, _)| i)
@@ -300,6 +308,28 @@ impl WindowManager {
         Ok(())
     }
 
+    /// Minimizes the quick terminal into the tray without reflow or autosave (no-op if present).
+    pub(crate) fn tray_minimize_quick_quiet(&mut self) {
+        if self.window_manage.tray.contains_quick() {
+            return;
+        }
+        let min_bytes = self.quick_terminal.pane.vt().total_bytes_processed();
+        let hint = RestoreHint { slot: None, z_index: 0, zoomed: false, floated: false };
+        self.window_manage.tray.push(TrayTarget::QuickTerminal, hint, min_bytes);
+    }
+
+    /// Removes the quick terminal from the tray without reflow or autosave; `true` if removed.
+    pub(crate) fn tray_remove_quick_quiet(&mut self) -> bool {
+        let Some(idx) = self.window_manage.tray.position_of_quick() else {
+            return false;
+        };
+        self.window_manage.tray.items.remove(idx);
+        self.window_manage.tray.menu = None;
+        self.window_manage.tray.drag = None;
+        self.window_manage.tray.clamp_cursor();
+        true
+    }
+
     /// Layout re-insertion shared by restore and the session-file full view.
     fn reinsert_window(&mut self, id: PaneId, hint: &RestoreHint) {
         persist::reinsert(&mut self.split_tree, &mut self.z_stack, id, hint);
@@ -339,14 +369,22 @@ impl WindowManager {
             .iter()
             .filter_map(|i| match i.target {
                 TrayTarget::Window(id) => (!self.panes.contains_key(&id)).then_some(id),
+                TrayTarget::QuickTerminal => None,
             })
             .collect();
         for id in gone {
             self.tray_forget(id);
         }
-        let ids: Vec<PaneId> = self.window_manage.tray.items.iter().map(|i| match i.target {
-            TrayTarget::Window(id) => id,
-        }).collect();
+        let ids: Vec<PaneId> = self
+            .window_manage
+            .tray
+            .items
+            .iter()
+            .filter_map(|i| match i.target {
+                TrayTarget::Window(id) => Some(id),
+                TrayTarget::QuickTerminal => None,
+            })
+            .collect();
         for id in ids {
             self.z_stack.detach(id);
             if self.split_tree.leaves().len() > 1 {

@@ -666,6 +666,8 @@ impl Widget for WorkspaceWidget<'_> {
         let framed = self.wm.is_framed();
         let top_workspace_id = self.wm.z_stack().top();
         let qt_visible = self.wm.is_quick_terminal_visible();
+        let qt_pw = self.wm.quick_has_pending_password();
+        let mut active_status_rect: Option<Rect> = None;
         // While a side window holds the keyboard the top pane is drawn like an inactive one
         // (frame, cursor) and its status row names the owner (`FOCUS-01`).
         let kbd_owner = self.wm.keyboard_owner_shown();
@@ -683,7 +685,7 @@ impl Widget for WorkspaceWidget<'_> {
             // Per-window theme / outline / bold / cursor overrides (`:window`, `:theme`, `:cursor`)
             let chrome_style = self.wm.pane_chrome(id);
             let (pane_cfg, pane_palette) = chrome_style.resolve_config_and_palette(cfg);
-            if framed {
+            let pane_area = if framed {
                 let is_floating = self.wm.layout_mode() == WorkspaceLayoutMode::Stacked || self.wm.is_floated(id);
                 if cfg.liquid_glass && is_floating {
                     visual_style::render_liquid_ambient_halo(buf, outer, workspace_area, &pane_palette);
@@ -788,12 +790,17 @@ impl Widget for WorkspaceWidget<'_> {
                     .with_surface_badge(self.gui_badge())
                     .with_keyboard_owner(pane_kbd)
                     .render(inner, buf);
+                inner
             } else {
                 CompositePaneWidget::with_config(pane, is_active, &pane_cfg)
                     .with_palette(Some(pane_palette.clone()))
                     .with_surface_badge(self.gui_badge())
                     .with_keyboard_owner(pane_kbd)
                     .render(outer, buf);
+                outer
+            };
+            if is_top {
+                active_status_rect = Some(pane.status_bar_rect(pane_area));
             }
             // Drawn after the cached canvas layer and the frame, so it is never stale.
             pane_scrollbar::render_pane_scrollbar(
@@ -846,6 +853,11 @@ impl Widget for WorkspaceWidget<'_> {
 
         if let Some(fkey_rect) = shell.bottom_bar {
             render_dos_fkey_bar(fkey_rect, &palette, buf);
+            if qt_pw {
+                status_bar::render_qt_pw_badge(fkey_rect, buf);
+            }
+        } else if qt_pw && let Some(status_rect) = active_status_rect {
+            oia::render_oia_qt_pw_badge(status_rect, buf);
         }
 
         // Drawn below every workspace modal so a modal raised while the window is open (for example

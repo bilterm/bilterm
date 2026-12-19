@@ -42,13 +42,15 @@ const fn renderers(overlay: Overlay) -> &'static [&'static str] {
 }
 
 /// Drawn by the workspace renderer but not an overlay over the panes.
-const CHROME: [&str; 14] = [
+const CHROME: [&str; 16] = [
     "render_tab_bar",                // tab strip chrome, its own mouse handler
     "render_left_attention_beacon",  // decoration, takes no input
     "render_window_drag",            // drop zones; the running window drag owns the pointer
     "render_navigator",              // top bar, outside the workspace
     "render_top_menubar",            // top bar, outside the workspace
     "render_dos_fkey_bar",           // bottom bar, outside the workspace
+    "render_qt_pw_badge",            // bottom bar status badge for quick-terminal password prompt
+    "render_oia_qt_pw_badge",        // pane OIA status badge for quick-terminal password prompt
     "render_top_bar",                // workspace top bar chrome
     "render_pane_frame_base",        // a pane's own frame, as are the next three
     "render_grip",

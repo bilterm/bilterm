@@ -11,6 +11,7 @@ fn state_json(wm: &crate::wm::WindowManager) -> JsonValue {
     JsonValue::obj([
         ("visible", JsonValue::Bool(s.visible)),
         ("spawned", JsonValue::Bool(s.spawned)),
+        ("password_pending", JsonValue::Bool(s.password_pending)),
         ("preset", JsonValue::String(s.preset.label().to_string())),
         ("height_pct", JsonValue::Number(i64::from(s.height_pct))),
         (
@@ -33,14 +34,16 @@ impl AutomationControlPlane {
         Ok(state_json(&self.wm))
     }
 
-    /// `quick.toggle {action?: toggle|show|hide|focus}`.
+    /// `quick.toggle {op?: toggle|show|hide|focus|min|restore}`.
     pub(super) fn rpc_quick_toggle(&mut self, params: &JsonValue) -> Result<JsonValue, String> {
         let op = match params.get("op").and_then(JsonValue::as_str).unwrap_or("toggle") {
             "toggle" => QuickOp::Toggle,
             "show" | "open" => QuickOp::Show,
             "hide" | "close" => QuickOp::Hide,
             "focus" => QuickOp::Focus,
-            other => return Err(format!("unknown quick.toggle op: {other} (toggle|show|hide|focus)")),
+            "min" | "minimize" => QuickOp::Minimize,
+            "restore" => QuickOp::Restore,
+            other => return Err(format!("unknown quick.toggle op: {other} (toggle|show|hide|focus|min|restore)")),
         };
         self.quick_apply(op)
     }
@@ -51,7 +54,7 @@ impl AutomationControlPlane {
         let preset = params
             .get("preset")
             .and_then(JsonValue::as_str)
-            .ok_or("missing 'preset' (drop|full|half-h|half-v|tl|tr|bl|br|float)")?;
+            .ok_or("missing 'preset' (drop|full|half-h|half-v|tl|tr|bl|br|float|min)")?;
         let mut words: Vec<&str> = preset.split_whitespace().collect();
         if let Some(edge) = params.get("edge").and_then(JsonValue::as_str) {
             words.push(edge);

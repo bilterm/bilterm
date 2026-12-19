@@ -8,6 +8,14 @@ use crate::action::Action;
 use crate::wm::tray::{TrayOp, TrayTarget};
 
 fn window_target(params: &JsonValue) -> Option<TrayTarget> {
+    if params.get("quick").and_then(JsonValue::as_bool) == Some(true)
+        || params
+            .get("target")
+            .and_then(JsonValue::as_str)
+            .is_some_and(|s| s.eq_ignore_ascii_case("quick"))
+    {
+        return Some(TrayTarget::QuickTerminal);
+    }
     params.get("window_id").and_then(JsonValue::as_usize).map(TrayTarget::Window)
 }
 
@@ -31,7 +39,7 @@ impl AutomationControlPlane {
         Ok(out)
     }
 
-    /// `tray.minimize {window_id?, others?}`.
+    /// `tray.minimize {window_id?, quick?, target?, others?}`.
     pub(super) fn rpc_tray_minimize(&mut self, params: &JsonValue) -> Result<JsonValue, String> {
         let op = if params.get("others").and_then(JsonValue::as_bool) == Some(true) {
             TrayOp::MinimizeOthers
@@ -41,7 +49,7 @@ impl AutomationControlPlane {
         self.tray_run(op)
     }
 
-    /// `tray.restore {item? | window_id? | last? | all?}`; no argument restores the last window.
+    /// `tray.restore {item? | window_id? | quick? | target? | last? | all?}`; no argument restores the last window.
     pub(super) fn rpc_tray_restore(&mut self, params: &JsonValue) -> Result<JsonValue, String> {
         let op = if params.get("all").and_then(JsonValue::as_bool) == Some(true) {
             TrayOp::RestoreAll

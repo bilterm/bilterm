@@ -149,8 +149,16 @@ fn assert_action_reachable(action: &Action) {
         Action::FontsWindow(_) => Some(":fonts toggle"),
         Action::CommandWindow(_) => Some(":commands toggle"),
         Action::ClipboardWindow(_) => Some(":clipboard toggle"),
+        Action::QuickTerminal(crate::wm::quick_terminal::QuickOp::Minimize) => Some(":quake min"),
+        Action::QuickTerminal(crate::wm::quick_terminal::QuickOp::Restore) => Some(":quake restore"),
+        Action::QuickTerminal(crate::wm::quick_terminal::QuickOp::Size(
+            crate::wm::quick_terminal::QuickPreset::Minimize,
+        )) => Some(":quake size min"),
         Action::QuickTerminal(_) => Some(":quake size full"),
         Action::TrafficMonitor(_) => Some(":traffic toggle"),
+        Action::Tray(crate::wm::tray::TrayOp::Minimize {
+            target: Some(crate::wm::tray::TrayTarget::QuickTerminal),
+        }) => Some(":window minimize quick"),
         Action::Tray(_) => Some(":tray list"),
         Action::GroupView(_) => Some(":groupview toggle"),
         Action::KeyboardFocus(_) => Some(":focus cycle"),
@@ -483,6 +491,11 @@ fn every_action_is_reachable_from_keymap_colon_or_rpc() {
         Action::CommandWindow(crate::wm::command_window::CommandWindowOp::Toggle),
         Action::ClipboardWindow(crate::wm::clipboard_window::ClipboardWindowOp::Toggle),
         Action::QuickTerminal(crate::wm::quick_terminal::QuickOp::Size(crate::wm::quick_terminal::QuickPreset::Full)),
+        Action::QuickTerminal(crate::wm::quick_terminal::QuickOp::Minimize),
+        Action::QuickTerminal(crate::wm::quick_terminal::QuickOp::Restore),
+        Action::QuickTerminal(crate::wm::quick_terminal::QuickOp::Size(
+            crate::wm::quick_terminal::QuickPreset::Minimize,
+        )),
         Action::QuickTerminal(crate::wm::quick_terminal::QuickOp::State),
         Action::QuickTerminal(crate::wm::quick_terminal::QuickOp::Picker),
         Action::QuickTerminal(crate::wm::quick_terminal::QuickOp::Cwds),
@@ -490,6 +503,9 @@ fn every_action_is_reachable_from_keymap_colon_or_rpc() {
         Action::ClipboardWindow(crate::wm::clipboard_window::ClipboardWindowOp::PasteImage),
         Action::TrafficMonitor(crate::wm::traffic_monitor::TrafficMonitorOp::Toggle),
         Action::Tray(crate::wm::tray::TrayOp::List),
+        Action::Tray(crate::wm::tray::TrayOp::Minimize {
+            target: Some(crate::wm::tray::TrayTarget::QuickTerminal),
+        }),
         Action::Tray(crate::wm::tray::TrayOp::MinimizeOthers),
         Action::Tray(crate::wm::tray::TrayOp::RestoreAll),
         Action::Tray(crate::wm::tray::TrayOp::MenuOpen { item: 0, anchor: None }),

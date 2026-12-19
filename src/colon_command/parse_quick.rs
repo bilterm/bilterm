@@ -3,7 +3,7 @@
 use super::ColonCommand;
 use crate::wm::quick_terminal::{FloatRect, QuickOp, QuickPreset};
 
-pub const QUAKE_USAGE: &str = "Usage: :quake [show|hide|focus|state|cwds|cd [<dir> [--new]]|size <drop [<pct>]|full|half-h [bottom]|half-v [left]|tl|tr|bl|br|float [<x> <y> <w> <h>]>]";
+pub const QUAKE_USAGE: &str = "Usage: :quake [show|hide|focus|min|restore|state|cwds|cd [<dir> [--new]]|size <drop [<pct>]|full|half-h [bottom]|half-v [left]|tl|tr|bl|br|float [<x> <y> <w> <h>]|min>]";
 
 fn unquote_path(raw: &str) -> String {
     let t = raw.trim();
@@ -48,6 +48,8 @@ pub(super) fn parse(args: &[&str], raw_rest: &str) -> Result<ColonCommand, Strin
         ["show" | "open"] => QuickOp::Show,
         ["hide" | "close"] => QuickOp::Hide,
         ["focus"] => QuickOp::Focus,
+        ["min" | "minimize"] => QuickOp::Minimize,
+        ["restore"] => QuickOp::Restore,
         ["state" | "status"] => QuickOp::State,
         ["cwds"] => QuickOp::Cwds,
         ["cd", ..] => parse_cd(raw_rest)?,
@@ -79,6 +81,17 @@ mod tests {
             Some(Ok(ColonCommand::QuickTerminal(QuickOp::SetFloatRect(FloatRect { x: 10, y: 10, w: 50, h: 50 }))))
         );
         assert!(parse_colon_command(":quake size bogus").is_some_and(|r| r.is_err()));
+        assert_eq!(parse_colon_command(":quake min"), Some(Ok(ColonCommand::QuickTerminal(QuickOp::Minimize))));
+        assert_eq!(parse_colon_command(":quake minimize"), Some(Ok(ColonCommand::QuickTerminal(QuickOp::Minimize))));
+        assert_eq!(parse_colon_command(":quake restore"), Some(Ok(ColonCommand::QuickTerminal(QuickOp::Restore))));
+        assert_eq!(
+            parse_colon_command(":quake size min"),
+            Some(Ok(ColonCommand::QuickTerminal(QuickOp::Size(QuickPreset::Minimize))))
+        );
+        assert_eq!(
+            parse_colon_command(":quake size minimize"),
+            Some(Ok(ColonCommand::QuickTerminal(QuickOp::Size(QuickPreset::Minimize))))
+        );
         for p in QuickPreset::ALL {
             let op = QuickOp::Size(p);
             assert_eq!(parse_colon_command(&op.colon_form()), Some(Ok(ColonCommand::QuickTerminal(op))));

@@ -563,7 +563,10 @@ fn tr2_right_click_menu_and_strip_drag_reorder() {
         handle_wm_mouse_event(&mut wm, down, AREA).unwrap();
         handle_wm_mouse_event(&mut wm, drag, AREA).unwrap();
         handle_wm_mouse_event(&mut wm, up, AREA).unwrap();
-        let order: Vec<_> = wm.tray().items.iter().map(|i| match i.target { TrayTarget::Window(id) => id }).collect();
+        let order: Vec<_> = wm.tray().items.iter().filter_map(|i| match i.target {
+            TrayTarget::Window(id) => Some(id),
+            TrayTarget::QuickTerminal => None,
+        }).collect();
         assert_eq!(order, vec![3, 4, 2]);
         assert_eq!(minimized_ids(&wm).len(), 3, "drag did not falsely restore");
 

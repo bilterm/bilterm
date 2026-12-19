@@ -69,7 +69,7 @@ pub const HELP_LINES: &[(&str, &str)] = &[
     (":resize <left|right|up|down|reset> [n]", "Resize split ratio or Z-Stack floating window dimensions"),
     (":move <left|right|up|down|reset> [n]", "Move Z-Stack floating window or swap Tiled panes"),
     (":cascade / :equalize", "Reset custom Z-Stack window positions & equalize split ratios"),
-    (":quake / :guake", "Toggle Quake Quick Terminal (:quake [show|hide|focus|size|state|cwds|cd [<dir> [--new]]])"),
+    (":quake / :guake", "Toggle Quake Quick Terminal (:quake [show|hide|focus|min|restore|size|state|cwds|cd [<dir> [--new]]])"),
     (":drawer [toggle|focus|float|push]", "Control Slide-Out Drawer (n/c/+=NewWin, N=NewSess, J/K=Move, </>=Parent, b=Branch)"),
     (":drawer [left|right|top|bottom|size <n>]", "Dock Slide-Out Drawer on any screen edge or set size"),
     (":drawer [fixed|autohide|ondemand]", "Set Slide-Out Drawer visibility behavior"),

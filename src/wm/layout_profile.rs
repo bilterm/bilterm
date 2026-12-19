@@ -696,6 +696,14 @@ impl WindowManager {
         self.restore_quick_terminal(saved.quick_terminal.as_ref());
         self.next_pane_id = max_id + 1;
         self.apply_saved_tray(&saved.tray);
+        if self.quick_terminal.preset == crate::wm::quick_terminal::QuickPreset::Minimize {
+            if self.tray_enabled() {
+                self.tray_minimize_quick_quiet();
+            } else {
+                self.quick_terminal.preset =
+                    self.quick_terminal.restore_preset.take().unwrap_or(crate::wm::quick_terminal::QuickPreset::Drop);
+            }
+        }
         for id in migrated_minimized {
             let _ = self.tray_minimize_quiet(id);
         }

@@ -19,6 +19,9 @@ fn item(s: &str) -> Result<usize, String> {
 }
 
 fn window(s: &str) -> Result<TrayTarget, String> {
+    if s.eq_ignore_ascii_case("quick") {
+        return Ok(TrayTarget::QuickTerminal);
+    }
     s.trim_start_matches('#').parse::<PaneId>().map(TrayTarget::Window).or_else(|_| usage())
 }
 
@@ -74,12 +77,15 @@ mod tests {
 
     fn all_ops() -> Vec<Op> {
         let w = Some(TrayTarget::Window(7));
+        let q = Some(TrayTarget::QuickTerminal);
         vec![
             Op::Minimize { target: None },
             Op::Minimize { target: w },
+            Op::Minimize { target: q },
             Op::MinimizeOthers,
             Op::Restore { item: Some(2), target: None },
             Op::Restore { item: None, target: w },
+            Op::Restore { item: None, target: q },
             Op::Restore { item: None, target: None },
             Op::RestoreLast,
             Op::RestoreAll,
@@ -99,6 +105,7 @@ mod tests {
             Op::List,
             Op::Shade { target: None },
             Op::Shade { target: w },
+            Op::Shade { target: q },
         ]
     }
 
@@ -113,6 +120,18 @@ mod tests {
     #[test]
     fn aliases_and_errors() {
         assert_eq!(parse_colon_command(":min"), Some(Ok(ColonCommand::Tray(Op::Minimize { target: None }))));
+        assert_eq!(
+            parse_colon_command(":window minimize QUICK"),
+            Some(Ok(ColonCommand::Tray(Op::Minimize { target: Some(TrayTarget::QuickTerminal) })))
+        );
+        assert_eq!(
+            parse_colon_command(":tray minimize quick"),
+            Some(Ok(ColonCommand::Tray(Op::Minimize { target: Some(TrayTarget::QuickTerminal) })))
+        );
+        assert_eq!(
+            parse_colon_command(":window restore quick"),
+            Some(Ok(ColonCommand::Tray(Op::Restore { item: None, target: Some(TrayTarget::QuickTerminal) })))
+        );
         assert_eq!(parse_colon_command(":window restore"), Some(Ok(ColonCommand::Tray(Op::RestoreLast))));
         assert!(matches!(parse_colon_command(":tray restore 0"), Some(Err(_))));
         assert!(matches!(parse_colon_command(":tray bogus"), Some(Err(_))));

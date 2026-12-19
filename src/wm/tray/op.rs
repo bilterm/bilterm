@@ -10,10 +10,11 @@ use crate::pane::PaneId;
 use crate::wm::WindowManager;
 use crate::wm::keyboard_focus::KeyboardOwner;
 
-/// What a tray item stands for. The quick terminal and above-layer windows join in `TR3`.
+/// What a tray item stands for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TrayTarget {
     Window(PaneId),
+    QuickTerminal,
 }
 
 /// One tray operation.
@@ -61,6 +62,7 @@ impl TrayOp {
     pub fn colon_form(&self) -> String {
         let w = |t: &Option<TrayTarget>| match t {
             Some(TrayTarget::Window(id)) => format!(" {id}"),
+            Some(TrayTarget::QuickTerminal) => " quick".to_string(),
             None => String::new(),
         };
         match self {
@@ -100,17 +102,31 @@ impl WindowManager {
             .items
             .iter()
             .enumerate()
-            .map(|(i, it)| {
-                let crate::wm::tray::TrayTarget::Window(id) = it.target;
-                let title = self.panes.get(&id).map(|p| p.title().to_string()).unwrap_or_default();
-                let badges = self.tray_item_badges(id, it.min_bytes);
-                JsonValue::obj([
-                    ("index", JsonValue::Number(i as i64 + 1)),
-                    ("window_id", JsonValue::Number(id as i64)),
-                    ("title", JsonValue::String(title)),
-                    ("badges", JsonValue::String(badges)),
-                    ("last", JsonValue::Bool(last == Some(i))),
-                ])
+            .map(|(i, it)| match it.target {
+                TrayTarget::Window(id) => {
+                    let title = self.panes.get(&id).map(|p| p.title().to_string()).unwrap_or_default();
+                    let badges = self.tray_item_badges(id, it.min_bytes);
+                    JsonValue::obj([
+                        ("index", JsonValue::Number(i as i64 + 1)),
+                        ("window_id", JsonValue::Number(id as i64)),
+                        ("title", JsonValue::String(title)),
+                        ("badges", JsonValue::String(badges)),
+                        ("last", JsonValue::Bool(last == Some(i))),
+                    ])
+                }
+                TrayTarget::QuickTerminal => {
+                    let title = self.quick_terminal.pane.title().to_string();
+                    let badges = self.tray_quick_badges(it.min_bytes);
+                    JsonValue::obj([
+                        ("index", JsonValue::Number(i as i64 + 1)),
+                        ("window_id", JsonValue::Number(0)),
+                        ("kind", JsonValue::String("quick".to_string())),
+                        ("quick", JsonValue::Bool(true)),
+                        ("title", JsonValue::String(title)),
+                        ("badges", JsonValue::String(badges)),
+                        ("last", JsonValue::Bool(last == Some(i))),
+                    ])
+                }
             })
             .collect();
         JsonValue::obj([
@@ -122,14 +138,13 @@ impl WindowManager {
         ])
     }
 
-    fn tray_window_of(&self, item: usize) -> Result<PaneId, String> {
-        match self.window_manage.tray.items.get(item) {
-            Some(i) => {
-                let TrayTarget::Window(id) = i.target;
-                Ok(id)
-            }
-            None => Err(format!("No tray item {} (the tray holds {})", item + 1, self.window_manage.tray.items.len())),
-        }
+    fn tray_target_of(&self, item: usize) -> Result<TrayTarget, String> {
+        self.window_manage
+            .tray
+            .items
+            .get(item)
+            .map(|i| i.target)
+            .ok_or_else(|| format!("No tray item {} (the tray holds {})", item + 1, self.window_manage.tray.items.len()))
     }
 
     /// Runs one [`TrayOp`]; the returned text is the status line.
@@ -139,13 +154,26 @@ impl WindowManager {
                 if !self.tray_enabled() {
                     return self.tray_apply(TrayOp::Shade { target });
                 }
-                let id = match target {
-                    Some(TrayTarget::Window(id)) => id,
-                    None if self.z_stack.order().is_empty() => return Err("No visible window to minimize".to_string()),
-                    None => self.active_pane_id(),
-                };
-                self.tray_minimize_window(id)?;
-                Ok(format!("Window #{id} minimized to the tray"))
+                match target {
+                    Some(TrayTarget::QuickTerminal) => {
+                        self.quick_minimize();
+                        Ok("Quick terminal minimized to the tray".to_string())
+                    }
+                    None if self.quick_terminal.visible => {
+                        self.quick_minimize();
+                        Ok("Quick terminal minimized to the tray".to_string())
+                    }
+                    Some(TrayTarget::Window(id)) => {
+                        self.tray_minimize_window(id)?;
+                        Ok(format!("Window #{id} minimized to the tray"))
+                    }
+                    None if self.z_stack.order().is_empty() => Err("No visible window to minimize".to_string()),
+                    None => {
+                        let id = self.active_pane_id();
+                        self.tray_minimize_window(id)?;
+                        Ok(format!("Window #{id} minimized to the tray"))
+                    }
+                }
             }
             TrayOp::MinimizeOthers => {
                 if !self.tray_enabled() {
@@ -170,34 +198,52 @@ impl WindowManager {
                 Ok(format!("Minimized {count} other window(s)"))
             }
             TrayOp::Restore { item, target } => {
-                let id = match (item, target) {
-                    (_, Some(TrayTarget::Window(id))) => id,
-                    (Some(i), None) => self.tray_window_of(i)?,
-                    (None, None) => self.tray_window_of(self.window_manage.tray.cursor)?,
+                let target = match (item, target) {
+                    (_, Some(t)) => t,
+                    (Some(i), None) => self.tray_target_of(i)?,
+                    (None, None) => self.tray_target_of(self.window_manage.tray.cursor)?,
                 };
-                self.tray_restore_window(id)?;
-                Ok(format!("Window #{id} restored"))
+                match target {
+                    TrayTarget::QuickTerminal => {
+                        if !self.window_manage.tray.contains_quick()
+                            && self.quick_terminal.preset != crate::wm::quick_terminal::QuickPreset::Minimize
+                        {
+                            return Err("Quick terminal is not minimized".to_string());
+                        }
+                        self.quick_restore();
+                        Ok("Quick terminal restored".to_string())
+                    }
+                    TrayTarget::Window(id) => {
+                        self.tray_restore_window(id)?;
+                        Ok(format!("Window #{id} restored"))
+                    }
+                }
             }
             TrayOp::RestoreLast => {
                 let i = self.window_manage.tray.last_index().ok_or("The tray is empty")?;
-                let id = self.tray_window_of(i)?;
-                self.tray_restore_window(id)?;
-                Ok(format!("Window #{id} restored"))
+                match self.tray_target_of(i)? {
+                    TrayTarget::QuickTerminal => {
+                        self.quick_restore();
+                        Ok("Quick terminal restored".to_string())
+                    }
+                    TrayTarget::Window(id) => {
+                        self.tray_restore_window(id)?;
+                        Ok(format!("Window #{id} restored"))
+                    }
+                }
             }
             TrayOp::RestoreAll => {
                 if self.window_manage.tray.is_empty() {
                     return Err("The tray is empty".to_string());
                 }
-                let mut items: Vec<(PaneId, u64)> = self
-                    .window_manage
-                    .tray
-                    .items
-                    .iter()
-                    .map(|it| {
-                        let TrayTarget::Window(id) = it.target;
-                        (id, it.seq)
-                    })
-                    .collect();
+                let mut has_quick = false;
+                let mut items: Vec<(PaneId, u64)> = Vec::new();
+                for it in &self.window_manage.tray.items {
+                    match it.target {
+                        TrayTarget::Window(id) => items.push((id, it.seq)),
+                        TrayTarget::QuickTerminal => has_quick = true,
+                    }
+                }
                 // Restore oldest-minimized first or newest-first; descending seq matches full_view.
                 items.sort_by_key(|&(_, seq)| std::cmp::Reverse(seq));
                 let mut restored = 0usize;
@@ -215,11 +261,19 @@ impl WindowManager {
                     self.z_stack.raise(id);
                     self.sync_config_scale_from_active_pane();
                 }
-                self.after_tray_change();
+                if has_quick {
+                    self.quick_restore();
+                    restored += 1;
+                } else {
+                    self.after_tray_change();
+                }
                 Ok(format!("Restored {restored} window(s)"))
             }
             TrayOp::Close { item } => {
-                let id = self.tray_window_of(item.unwrap_or(self.window_manage.tray.cursor))?;
+                let target = self.tray_target_of(item.unwrap_or(self.window_manage.tray.cursor))?;
+                let TrayTarget::Window(id) = target else {
+                    return Err("Quick terminal cannot be closed from the tray; use :quake hide".to_string());
+                };
                 if !self.editor_allow_close(id) {
                     return Err(format!("Window #{id} has unsaved changes"));
                 }
@@ -315,8 +369,14 @@ impl WindowManager {
                 Ok(format!("Tray: {n} minimized window(s)"))
             }
             TrayOp::Shade { target } => {
+                if target == Some(TrayTarget::QuickTerminal)
+                    || (target.is_none() && self.quick_terminal.visible)
+                {
+                    return Err("Quick terminal does not support shade; use :quake min".to_string());
+                }
                 let id = match target {
                     Some(TrayTarget::Window(id)) => id,
+                    Some(TrayTarget::QuickTerminal) => unreachable!(),
                     None => self.active_pane_id(),
                 };
                 if !self.panes.contains_key(&id) {

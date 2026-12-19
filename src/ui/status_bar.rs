@@ -94,6 +94,20 @@ pub fn render_dos_fkey_bar(rect: Rect, palette: &ThemePalette, buf: &mut Buffer)
     Paragraph::new(Line::from(spans)).render(rect, buf);
 }
 
+/// Renders a high-contrast `QT:PW` alert badge right-aligned on the bottom status bar
+/// when the quick terminal is hidden with an active password prompt (`QT3`).
+pub fn render_qt_pw_badge(rect: Rect, buf: &mut Buffer) {
+    if rect.width < 10 || rect.height == 0 {
+        return;
+    }
+    let x = rect.right().saturating_sub(8);
+    let style = Style::default()
+        .fg(Color::White)
+        .bg(Color::Red)
+        .add_modifier(Modifier::BOLD);
+    buf.set_string(x, rect.y, " QT:PW ", style);
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_floating_prompt(
     pane: &CompositePane,
