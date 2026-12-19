@@ -126,13 +126,24 @@ pub fn post_loopback_webhook(url: &str, body: &[u8]) -> Result<(), String> {
         .map_err(|e| format!("webhook write failed: {e}"))?;
 
     let mut buf = [0u8; MAX_WEBHOOK_RESP_BYTES];
-    let n = stream
-        .read(&mut buf)
-        .map_err(|e| format!("webhook read failed: {e}"))?;
-    if n == 0 {
+    let mut len = 0usize;
+    while len < MAX_WEBHOOK_RESP_BYTES {
+        match stream.read(&mut buf[len..]) {
+            Ok(0) => break,
+            Ok(n) => {
+                len += n;
+                if buf[..len].contains(&b'\n') {
+                    break;
+                }
+            }
+            Err(ref e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(format!("webhook read failed: {e}")),
+        }
+    }
+    if len == 0 {
         return Err("webhook closed connection without HTTP response".to_string());
     }
-    let head = String::from_utf8_lossy(&buf[..n]);
+    let head = String::from_utf8_lossy(&buf[..len]);
     let status_line = head.lines().next().unwrap_or("");
     let code = status_line
         .split_whitespace()
@@ -309,6 +320,28 @@ impl WindowManager {
         let ev = completion_event(&job);
         self.dispatch.push_event(ev);
         emit_completion_side_effects(&job, self.config.api.allow_dispatch_hooks);
+    }
+
+    /// Classifies a removed pane's exit state and finalizes any running job bound to
+    /// `(self.config.history_session, pane_id)`.
+    pub(crate) fn finalize_dispatch_for_removed_pane(
+        &mut self,
+        pane_id: PaneId,
+        removed_pane: Option<&crate::pane::CompositePane>,
+    ) {
+        let (exit_state, exit_code) = match removed_pane {
+            Some(pane) if pane.has_exited() => {
+                let code = pane.exit_code();
+                let state = if code.is_some_and(|c| c != 0) {
+                    DispatchState::Failed
+                } else {
+                    DispatchState::Succeeded
+                };
+                (state, code)
+            }
+            _ => (DispatchState::Cancelled, None),
+        };
+        self.finalize_dispatch_pane_removed(pane_id, exit_state, exit_code);
     }
 
     /// Finalizes any running job bound to `(self.config.history_session, pane_id)` when that pane
@@ -505,6 +538,47 @@ mod tests {
         }
         let _ = sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
         String::from_utf8_lossy(&raw).into_owned()
+    }
+
+    #[test]
+    fn loopback_webhook_reassembles_fragmented_status_line() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let handle = std::thread::spawn(move || {
+            let (mut sock, _) = listener.accept().unwrap();
+            let mut raw = Vec::new();
+            let mut chunk = [0u8; 2048];
+            loop {
+                let n = sock.read(&mut chunk).unwrap();
+                if n == 0 {
+                    break;
+                }
+                raw.extend_from_slice(&chunk[..n]);
+                if let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                    let head = String::from_utf8_lossy(&raw[..pos]);
+                    let cl = head
+                        .lines()
+                        .find_map(|l| {
+                            let (k, v) = l.split_once(':')?;
+                            k.eq_ignore_ascii_case("content-length")
+                                .then(|| v.trim().parse::<usize>().ok())?
+                        })
+                        .unwrap_or(0);
+                    if raw.len() >= pos + 4 + cl {
+                        break;
+                    }
+                }
+            }
+            sock.write_all(b"HTTP/1.1 ").unwrap();
+            sock.flush().unwrap();
+            std::thread::sleep(Duration::from_millis(15));
+            sock.write_all(b"200 OK\r\nContent-Length: 2\r\n\r\nok")
+                .unwrap();
+            sock.flush().unwrap();
+        });
+        let url = format!("http://{addr}/iwq/frag");
+        post_loopback_webhook(&url, br#"{"job_id":"frag"}"#).unwrap();
+        handle.join().unwrap();
     }
 
     #[test]

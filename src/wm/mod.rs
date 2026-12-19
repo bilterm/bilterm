@@ -842,18 +842,6 @@ impl WindowManager {
         self.float_layer_forget(target_id);
         let _ = self.split_tree.remove_leaf(target_id);
         let removed_pane = self.panes.remove(&target_id);
-        let (exit_state, exit_code) = match removed_pane {
-            Some(ref pane) if pane.has_exited() => {
-                let code = pane.exit_code();
-                let state = if code.is_some_and(|c| c != 0) {
-                    dispatch::DispatchState::Failed
-                } else {
-                    dispatch::DispatchState::Succeeded
-                };
-                (state, code)
-            }
-            _ => (dispatch::DispatchState::Cancelled, None),
-        };
         self.window_manage.window_order.retain(|&i| i != target_id);
         self.pane_chrome.remove(&target_id);
         self.z_stack.remove(target_id);
@@ -876,7 +864,7 @@ impl WindowManager {
         self.agent_mail.remove_pane(target_id);
         self.pane_mail.remove(target_id);
         self.prompt_queue.remove_pane(target_id);
-        self.finalize_dispatch_pane_removed(target_id, exit_state, exit_code);
+        self.finalize_dispatch_for_removed_pane(target_id, removed_pane.as_ref());
         self.reflow_default_viewport();
         self.rebalance_scrollback(Instant::now());
         self.maybe_autosave_layout();
