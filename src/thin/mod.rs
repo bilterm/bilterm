@@ -224,6 +224,15 @@ pub async fn run(_args: &[String]) -> i32 {
     crate::attach::client::EXIT_IO
 }
 
+/// Parses `--ro` from thin-client arguments (`Role::Ro` when present, `Role::Rw` otherwise).
+pub fn parse_role(args: &[String]) -> crate::attach::msg::Role {
+    if has(args, "--ro") {
+        crate::attach::msg::Role::Ro
+    } else {
+        crate::attach::msg::Role::Rw
+    }
+}
+
 /// Entry point: returns the process exit code. Never starts an in-process UI: if the host cannot
 /// be reached or is too old, it says so and exits non-zero rather than spawning competing shells.
 #[cfg(unix)]
@@ -270,6 +279,7 @@ pub async fn run(args: &[String]) -> i32 {
         extra_caps: term::sideband_caps(),
         scope: scope_args.scope,
         window: scope_args.window,
+        read_only: parse_role(args) == crate::attach::msg::Role::Ro,
     };
     let (cols, rows) = crossterm::terminal::size().map_or((80, 24), |(c, r)| (c.max(1), r.max(1)));
     let kitty = load_config(args).map_or(crate::config::keys::KittyProtocol::Auto, |c| c.keys.kitty_protocol);
@@ -646,5 +656,12 @@ mod tests {
         assert!(usage_error(&v(&["--thin", "--session", "ops", "--pane", "2"])).is_none());
         assert!(usage_error(&v(&["--thin", "--session", "../bad"])).is_some());
         assert!(usage_error(&v(&["--remote", "h", "--pane", "1", "--window", "w1:ops"])).is_some());
+    }
+
+    #[test]
+    fn parse_role_maps_ro_flag_to_role_ro_and_defaults_to_rw() {
+        use crate::attach::msg::Role;
+        assert_eq!(parse_role(&v(&["--remote", "box"])), Role::Rw);
+        assert_eq!(parse_role(&v(&["--remote", "box", "--session", "ops", "--ro"])), Role::Ro);
     }
 }

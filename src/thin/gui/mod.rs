@@ -114,6 +114,7 @@ pub async fn run(args: &[String]) -> i32 {
         extra_caps: gui_caps(),
         scope: None,
         window: None,
+        read_only: false,
     };
     let Some((connector, link, ())) = super::connect_local(100, 32, &opts, || Ok(())).await else { return EXIT_IO };
     let link = match link {

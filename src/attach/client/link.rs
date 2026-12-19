@@ -76,6 +76,7 @@ pub struct ComposeOpts {
     pub extra_caps: Vec<String>,
     pub scope: Option<AttachScope>,
     pub window: Option<String>,
+    pub read_only: bool,
 }
 
 pub struct Link<S> {
@@ -165,19 +166,13 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Link<S> {
         }
         let Some(c) = compose else {
             let mut session = self.info.host_name.clone();
-            let mut pane_filter = None;
             if let Some(s) = scope {
                 match s {
                     AttachScope::Full => {}
-                    AttachScope::Session(name) => {
+                    AttachScope::Session(name) | AttachScope::Panes { session: Some(name), .. } => {
                         session = format!("{SCOPE_SESSION_PREFIX}{name}");
                     }
-                    AttachScope::Panes { session: sess, panes } => {
-                        if let Some(name) = sess {
-                            session = format!("{SCOPE_SESSION_PREFIX}{name}");
-                        }
-                        pane_filter = Some(panes.clone());
-                    }
+                    AttachScope::Panes { session: None, .. } => {}
                 }
             }
             return self.send(&ClientMsg::Attach {
@@ -185,7 +180,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Link<S> {
                 role,
                 cols,
                 rows,
-                pane_filter,
+                pane_filter: None,
                 scope: scope.cloned(),
                 window: window.map(str::to_string),
             }).await;
@@ -202,6 +197,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Link<S> {
         if !c.env.is_empty() {
             self.send(&ClientMsg::Env { vars: c.env.clone() }).await?;
         }
+        let role = if c.read_only { Role::Ro } else { role };
         self.send(&ClientMsg::Attach {
             session: SCREEN_SESSION.to_string(),
             role,
@@ -404,6 +400,7 @@ mod tests {
             extra_caps: vec![],
             scope: None,
             window: None,
+            read_only: false,
         }
     }
 
@@ -516,10 +513,62 @@ mod tests {
             ClientMsg::Attach { session, role, pane_filter, scope, window, .. } => {
                 assert_eq!(session, "@scope:ops");
                 assert_eq!(role, Role::Ro);
-                assert_eq!(pane_filter, Some(vec![2, 5]));
-                assert_eq!(scope, Some(sc));
+                assert_eq!(pane_filter, None);
+                assert_eq!(scope, Some(sc.clone()));
                 assert_eq!(window, None);
+
+                let mut sessions = std::collections::BTreeMap::new();
+                sessions.insert(
+                    "ops".into(),
+                    crate::attach::scope::SessionCatalog {
+                        name: "ops".into(),
+                        active: false,
+                        panes: vec![2, 5, 9],
+                        window_order: vec![2, 5, 9],
+                    },
+                );
+                let cat = crate::attach::scope::ScopeCatalog { active_session: "ops".into(), sessions };
+                let resolved = crate::attach::scope::resolve_attach_scope(
+                    &session,
+                    pane_filter.as_deref(),
+                    scope.as_ref(),
+                    window.as_deref(),
+                    "h",
+                    &cat,
+                )
+                .unwrap()
+                .unwrap();
+                assert_eq!(resolved.session, "ops");
+                assert_eq!(resolved.pane_filter_vec(), Some(vec![2, 5]));
             }
+            m => panic!("{m:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn v2_compose_opts_read_only_sends_role_ro() {
+        let (a, mut b) = tokio::io::duplex(8192);
+        let host = tokio::spawn(async move {
+            let mut r = FrameReader::new(Direction::ClientToHost);
+            let mut buf = [0u8; 4096];
+            let mut got = Vec::new();
+            loop {
+                let n = b.read(&mut buf).await.unwrap();
+                got.extend(r.push_all(&buf[..n]).unwrap());
+                if got.len() == 1 {
+                    b.write_all(&v2_hello_ok(2, &["compose"]).encode().unwrap()).await.unwrap();
+                }
+                if got.len() == 4 {
+                    return got;
+                }
+            }
+        });
+        let mut opts = compose_opts();
+        opts.read_only = true;
+        let _ = Link::connect_with(a, Role::Rw, 100, 30, Some(&opts)).await.unwrap();
+        let frames = host.await.unwrap();
+        match ClientMsg::decode(&frames[3]).unwrap() {
+            ClientMsg::Attach { role, .. } => assert_eq!(role, Role::Ro),
             m => panic!("{m:?}"),
         }
     }

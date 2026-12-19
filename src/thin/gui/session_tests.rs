@@ -85,7 +85,7 @@ async fn fake_host() -> (ThinLink, Host) {
 }
 
 fn target(dir: &std::path::Path) -> GuiTarget {
-    let opts = ComposeOpts { client_name: "t".into(), info: super::super::gui_client_info((9, 18)), env: vec![], extra_caps: vec![], scope: None, window: None };
+    let opts = ComposeOpts { client_name: "t".into(), info: super::super::gui_client_info((9, 18)), env: vec![], extra_caps: vec![], scope: None, window: None, read_only: false };
     GuiTarget { connector: Connector::local(dir.to_path_buf(), "main".into(), dir.join("host-main.attach.sock")), opts, image_limits: ImageLimits::default() }
 }
 
