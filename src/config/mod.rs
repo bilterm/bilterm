@@ -1,4 +1,5 @@
 pub mod agents;
+pub mod tools;
 pub mod browser;
 pub use browser::BrowserConfig;
 pub mod quick_terminal;
