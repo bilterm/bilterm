@@ -69,7 +69,18 @@ pub struct SessionInfo {
 #[serde(tag = "t", rename_all = "snake_case")]
 pub enum ClientMsg {
     Hello { proto_min: u16, proto_max: u16, client_kind: ClientKind, client_name: String, #[serde(default)] caps: Vec<String> },
-    Attach { session: String, role: Role, cols: u16, rows: u16, #[serde(default)] pane_filter: Option<Vec<PaneId>> },
+    Attach {
+        session: String,
+        role: Role,
+        cols: u16,
+        rows: u16,
+        #[serde(default)]
+        pane_filter: Option<Vec<PaneId>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        scope: Option<super::scope::AttachScope>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        window: Option<String>,
+    },
     Detach {},
     Input { pane: PaneId, data_b64: String },
     /// Colon-command text (`":split h"`); parsed host-side, never a serialized `Action`.
@@ -207,11 +218,17 @@ impl ClientMsg {
                 }
                 caps.iter().try_for_each(|c| s(c, "cap"))
             }
-            Self::Attach { session, cols, rows, pane_filter, .. } => {
+            Self::Attach { session, cols, rows, pane_filter, scope, window, .. } => {
                 s(session, "session")?;
                 limits::validate_dims(*cols, *rows).map_err(|_| MsgError::Invalid("attach size"))?;
                 if pane_filter.as_ref().is_some_and(|p| p.len() > MAX_PANE_FILTER) {
                     return Err(MsgError::Invalid("pane_filter"));
+                }
+                if let Some(sc) = scope {
+                    super::scope::validate_scope_field(sc).map_err(MsgError::Invalid)?;
+                }
+                if let Some(w) = window {
+                    super::scope::parse_window_coord(w).map_err(|_| MsgError::Invalid("window"))?;
                 }
                 Ok(())
             }

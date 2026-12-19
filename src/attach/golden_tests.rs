@@ -20,7 +20,7 @@ const BYE: &str = "4254485300018e00000000247b2274223a22627965222c22726561736f6e2
 fn client_cases() -> Vec<(&'static str, ClientMsg)> {
     vec![
         (HELLO, ClientMsg::Hello { proto_min: 1, proto_max: 1, client_kind: ClientKind::Tui, client_name: "bilterm".into(), caps: vec!["diff".into()] }),
-        (ATTACH, ClientMsg::Attach { session: "main".into(), role: Role::Rw, cols: 80, rows: 24, pane_filter: None }),
+        (ATTACH, ClientMsg::Attach { session: "main".into(), role: Role::Rw, cols: 80, rows: 24, pane_filter: None, scope: None, window: None }),
         (INPUT, ClientMsg::Input { pane: 1, data_b64: "bHMK".into() }),
         (PING, ClientMsg::Ping { n: 7 }),
     ]

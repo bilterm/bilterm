@@ -26,7 +26,7 @@ fn frame(code: u8, json: &str) -> Frame {
 #[test]
 fn every_client_message_round_trips() {
     rt_client(hello());
-    rt_client(ClientMsg::Attach { session: "main".into(), role: Role::Rw, cols: 80, rows: 24, pane_filter: Some(vec![1, 2]) });
+    rt_client(ClientMsg::Attach { session: "main".into(), role: Role::Rw, cols: 80, rows: 24, pane_filter: Some(vec![1, 2]), scope: None, window: None });
     rt_client(ClientMsg::Detach {});
     rt_client(ClientMsg::Input { pane: 3, data_b64: "aGk=".into() });
     rt_client(ClientMsg::Act { cmd: ":split h".into() });
@@ -93,7 +93,7 @@ fn malformed_json_is_an_error_not_a_panic() {
 
 #[test]
 fn attach_dims_bounded_before_use() {
-    let mk = |c, r| ClientMsg::Attach { session: "s".into(), role: Role::Ro, cols: c, rows: r, pane_filter: None };
+    let mk = |c, r| ClientMsg::Attach { session: "s".into(), role: Role::Ro, cols: c, rows: r, pane_filter: None, scope: None, window: None };
     assert!(mk(MAX_ATTACH_COLS, MAX_ATTACH_ROWS).validate().is_ok());
     assert!(mk(MAX_ATTACH_COLS + 1, 1).validate().is_err());
     assert!(mk(1, MAX_ATTACH_ROWS + 1).validate().is_err());
@@ -122,7 +122,7 @@ fn string_and_count_caps_exact_and_over() {
     let act = |n| ClientMsg::Act { cmd: "x".repeat(n) };
     assert!(act(MAX_ACT_CMD_BYTES).validate().is_ok());
     assert!(act(MAX_ACT_CMD_BYTES + 1).validate().is_err());
-    let pf = |n| ClientMsg::Attach { session: "s".into(), role: Role::Rw, cols: 1, rows: 1, pane_filter: Some(vec![0; n]) };
+    let pf = |n| ClientMsg::Attach { session: "s".into(), role: Role::Rw, cols: 1, rows: 1, pane_filter: Some(vec![0; n]), scope: None, window: None };
     assert!(pf(MAX_PANE_FILTER).validate().is_ok());
     assert!(pf(MAX_PANE_FILTER + 1).validate().is_err());
 }
@@ -159,4 +159,58 @@ fn fuzz_random_payloads_never_panic() {
         let _ = ClientMsg::decode(&f);
         let _ = HostMsg::decode(&f);
     }
+}
+
+#[test]
+fn attach_scope_round_trips_and_omits_when_none() {
+    use super::scope::AttachScope;
+    let plain = ClientMsg::Attach {
+        session: "main".into(),
+        role: Role::Rw,
+        cols: 80,
+        rows: 24,
+        pane_filter: None,
+        scope: None,
+        window: None,
+    };
+    let json = serde_json::to_string(&plain).unwrap();
+    assert!(!json.contains("\"scope\"") && !json.contains("\"window\""), "{json}");
+    rt_client(ClientMsg::Attach {
+        session: "@screen".into(),
+        role: Role::Rw,
+        cols: 80,
+        rows: 24,
+        pane_filter: None,
+        scope: Some(AttachScope::Panes { session: Some("parked-s".into()), panes: vec![2] }),
+        window: None,
+    });
+    rt_client(ClientMsg::Attach {
+        session: "h".into(),
+        role: Role::Ro,
+        cols: 80,
+        rows: 24,
+        pane_filter: None,
+        scope: Some(AttachScope::Session("ops".into())),
+        window: Some("w1:ops".into()),
+    });
+    let unsafe_scope = ClientMsg::Attach {
+        session: "h".into(),
+        role: Role::Rw,
+        cols: 80,
+        rows: 24,
+        pane_filter: None,
+        scope: Some(AttachScope::Session("../evil".into())),
+        window: None,
+    };
+    assert!(unsafe_scope.validate().is_err());
+    let empty_panes = ClientMsg::Attach {
+        session: "h".into(),
+        role: Role::Rw,
+        cols: 80,
+        rows: 24,
+        pane_filter: None,
+        scope: Some(AttachScope::Panes { session: None, panes: vec![] }),
+        window: None,
+    };
+    assert!(empty_panes.validate().is_err());
 }

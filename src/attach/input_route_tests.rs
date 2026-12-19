@@ -146,7 +146,7 @@ impl Rig {
         if let Some(ci) = ci {
             p.send(&ClientMsg::ClientInfo { info: ci }).await;
         }
-        p.send(&ClientMsg::Attach { session: SCREEN_SESSION.into(), role, cols, rows, pane_filter: None }).await;
+        p.send(&ClientMsg::Attach { session: SCREEN_SESSION.into(), role, cols, rows, pane_filter: None, scope: None, window: None }).await;
         tokio::time::sleep(Duration::from_millis(30)).await;
         (p, t)
     }
@@ -460,7 +460,7 @@ async fn production_host_advertises_compose_and_serves_screen() {
     let HostMsg::HelloOk { proto, caps, .. } = HostMsg::decode(&f).unwrap() else { panic!() };
     assert_eq!(proto, 2);
     assert!(caps.iter().any(|c| c == CAP_COMPOSE), "{caps:?}");
-    s.write_all(&ClientMsg::Attach { session: SCREEN_SESSION.into(), role: Role::Rw, cols: 80, rows: 24, pane_filter: None }.encode().unwrap()).await.unwrap();
+    s.write_all(&ClientMsg::Attach { session: SCREEN_SESSION.into(), role: Role::Rw, cols: 80, rows: 24, pane_filter: None, scope: None, window: None }.encode().unwrap()).await.unwrap();
     let mut seen = false;
     for _ in 0..40 {
         plane.host_tick();

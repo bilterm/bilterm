@@ -128,7 +128,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Link<S> {
         }
         let Some(c) = compose else {
             let session = self.info.host_name.clone();
-            return self.send(&ClientMsg::Attach { session, role, cols, rows, pane_filter: None }).await;
+            return self.send(&ClientMsg::Attach { session, role, cols, rows, pane_filter: None, scope: None, window: None }).await;
         };
         if self.info.proto < 2 || !self.info.caps.iter().any(|x| x == CAP_COMPOSE) {
             return Err(LinkError::HostTooOld { proto: self.info.proto, version: self.info.host_version.clone() });
@@ -142,7 +142,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Link<S> {
         if !c.env.is_empty() {
             self.send(&ClientMsg::Env { vars: c.env.clone() }).await?;
         }
-        self.send(&ClientMsg::Attach { session: SCREEN_SESSION.to_string(), role, cols, rows, pane_filter: None }).await
+        self.send(&ClientMsg::Attach { session: SCREEN_SESSION.to_string(), role, cols, rows, pane_filter: None, scope: None, window: None }).await
     }
 
     /// Sends one message (bounded by a write timeout). Not cancel-safe: do not use in `select!`.

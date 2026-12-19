@@ -514,7 +514,7 @@ fn handle(
 ) -> Step {
     match msg {
         ClientMsg::Hello { .. } => soft_step(ErrorCode::BadRequest, "already greeted"),
-        ClientMsg::Attach { session, role, cols, rows, pane_filter } => {
+        ClientMsg::Attach { session, role, cols, rows, pane_filter, .. } => {
             if slot.registry().lock().is_attached(slot.id()) {
                 return soft_step(ErrorCode::BadRequest, "already attached");
             }
