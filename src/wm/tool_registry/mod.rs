@@ -23,10 +23,13 @@ use crate::secure_fs::validate_safe_name;
 #[derive(Clone, Debug)]
 pub struct ToolRegistry {
     descriptors: BTreeMap<String, ToolDescriptor>,
+    /// Built-in + config layer preserved so `unregister_runtime` restores shadowed tools.
+    base_descriptors: BTreeMap<String, ToolDescriptor>,
     /// Match precedence order (`grok-build` before `grok`, then sorted ids).
     match_order: Vec<String>,
     runtime_ids: Vec<String>,
     compiled: BTreeMap<String, Vec<(ApprovalRule, PatternMatcher)>>,
+    base_compiled: BTreeMap<String, Vec<(ApprovalRule, PatternMatcher)>>,
     default_compiled: Vec<(ApprovalRule, PatternMatcher)>,
     bindings: BTreeMap<PaneId, PaneToolBinding>,
 }
@@ -41,9 +44,11 @@ impl ToolRegistry {
     pub fn new_with_builtins() -> Self {
         let mut reg = Self {
             descriptors: BTreeMap::new(),
+            base_descriptors: BTreeMap::new(),
             match_order: Vec::new(),
             runtime_ids: Vec::new(),
             compiled: BTreeMap::new(),
+            base_compiled: BTreeMap::new(),
             default_compiled: presets::default_approval_rules()
                 .into_iter()
                 .filter_map(|r| PatternMatcher::compile(&r.line_pattern).ok().map(|m| (r, m)))
@@ -53,8 +58,10 @@ impl ToolRegistry {
         for desc in presets::builtin_tools() {
             let id = desc.id.clone();
             if let Ok(rules) = compile_rules(&desc.approval_rules) {
+                reg.base_compiled.insert(id.clone(), rules.clone());
                 reg.compiled.insert(id.clone(), rules);
                 reg.match_order.push(id.clone());
+                reg.base_descriptors.insert(id.clone(), desc.clone());
                 reg.descriptors.insert(id, desc);
             }
         }
@@ -69,7 +76,7 @@ impl ToolRegistry {
                 continue;
             }
             let p = raw.sanitized();
-            let entry = self.descriptors.entry(name.clone()).or_insert_with(|| ToolDescriptor {
+            let entry = self.base_descriptors.entry(name.clone()).or_insert_with(|| ToolDescriptor {
                 id: name.clone(),
                 label: name.clone(),
                 kind: ToolKind::Agent,
@@ -95,11 +102,17 @@ impl ToolRegistry {
             if !p.blocked.is_empty() {
                 entry.blocked_patterns = p.blocked;
             }
-            if !self.match_order.contains(name) {
-                self.match_order.push(name.clone());
-            }
             if let Ok(rules) = compile_rules(&entry.approval_rules) {
-                self.compiled.insert(name.clone(), rules);
+                self.base_compiled.insert(name.clone(), rules.clone());
+                if !self.runtime_ids.contains(name) {
+                    self.compiled.insert(name.clone(), rules);
+                }
+            }
+            if !self.runtime_ids.contains(name) {
+                self.descriptors.insert(name.clone(), entry.clone());
+                if !self.match_order.contains(name) {
+                    self.match_order.push(name.clone());
+                }
             }
         }
         for (name, cfg) in &tools.0 {
@@ -107,13 +120,17 @@ impl ToolRegistry {
                 errs.push(format!("[tools.{name}] invalid id: {e}"));
                 continue;
             }
-            match apply_tool_config(self.descriptors.get(name).cloned(), name, cfg) {
+            match apply_tool_config(self.base_descriptors.get(name).cloned(), name, cfg) {
                 Ok((desc, rules)) => {
-                    self.compiled.insert(name.clone(), rules);
-                    if !self.match_order.contains(name) {
-                        self.match_order.insert(0, name.clone());
+                    self.base_compiled.insert(name.clone(), rules.clone());
+                    self.base_descriptors.insert(name.clone(), desc.clone());
+                    if !self.runtime_ids.contains(name) {
+                        self.compiled.insert(name.clone(), rules);
+                        if !self.match_order.contains(name) {
+                            self.match_order.insert(0, name.clone());
+                        }
+                        self.descriptors.insert(name.clone(), desc);
                     }
-                    self.descriptors.insert(name.clone(), desc);
                 }
                 Err(e) => errs.push(format!("[tools.{name}] {e}")),
             }
@@ -142,10 +159,18 @@ impl ToolRegistry {
             return Ok(false);
         };
         self.runtime_ids.remove(pos);
-        self.descriptors.remove(id);
-        self.compiled.remove(id);
-        self.match_order.retain(|x| x != id);
-        self.bindings.retain(|_, b| b.tool_id() != id);
+        if let (Some(base_desc), Some(base_rules)) = (
+            self.base_descriptors.get(id).cloned(),
+            self.base_compiled.get(id).cloned(),
+        ) {
+            self.descriptors.insert(id.to_string(), base_desc);
+            self.compiled.insert(id.to_string(), base_rules);
+        } else {
+            self.descriptors.remove(id);
+            self.compiled.remove(id);
+            self.match_order.retain(|x| x != id);
+            self.bindings.retain(|_, b| b.tool_id() != id);
+        }
         Ok(true)
     }
 
@@ -449,6 +474,52 @@ mod tests {
             reg.detect_and_update_auto(1, Some("grok-build --watch"), "term", None).as_deref(),
             Some("grok-build")
         );
+    }
+
+    #[test]
+    fn wildcard_anchors_start_and_end_segments() {
+        assert!(PatternMatcher::compile("wild:foo*bar").unwrap().is_match("foo x bar"));
+        assert!(!PatternMatcher::compile("wild:foo*bar").unwrap().is_match("foo x bar baz"));
+        assert!(PatternMatcher::compile("wild:foo*bar*").unwrap().is_match("foo x bar baz"));
+        assert!(PatternMatcher::compile("wild:exact").unwrap().is_match("exact"));
+        assert!(!PatternMatcher::compile("wild:exact").unwrap().is_match("exact extra"));
+        assert!(!PatternMatcher::compile("wild:ab*ba").unwrap().is_match("aba"));
+    }
+
+    #[test]
+    fn unregister_runtime_restores_shadowed_builtin_and_config_tool() {
+        let mut reg = ToolRegistry::new_with_builtins();
+        let orig_claude = reg.get("claude").unwrap().clone();
+        reg.bind_pinned(7, "claude", "test".into(), BTreeMap::new()).unwrap();
+
+        let mut override_claude = sample_tool("claude", "contains:override");
+        override_claude.label = "Runtime Claude".into();
+        reg.register_runtime(override_claude).unwrap();
+        assert_eq!(reg.get("claude").unwrap().label, "Runtime Claude");
+
+        assert!(reg.unregister_runtime("claude").unwrap());
+        assert_eq!(reg.get("claude").unwrap(), &orig_claude);
+        assert_eq!(reg.binding(7).map(PaneToolBinding::tool_id), Some("claude"));
+
+        // Also verify restoring a config-defined tool after runtime override, and full removal of runtime-only tool.
+        let mut tools = ToolsSection::default();
+        tools.0.insert("cfgtool".into(), ToolConfigEntry {
+            label: Some("Cfg Label".into()),
+            ..Default::default()
+        });
+        assert!(reg.merge_config(&AgentsSection::default(), &tools).is_empty());
+        let mut override_cfg = sample_tool("cfgtool", "contains:override");
+        override_cfg.label = "Runtime Cfg".into();
+        reg.register_runtime(override_cfg).unwrap();
+        assert_eq!(reg.get("cfgtool").unwrap().label, "Runtime Cfg");
+        assert!(reg.unregister_runtime("cfgtool").unwrap());
+        assert_eq!(reg.get("cfgtool").unwrap().label, "Cfg Label");
+
+        reg.register_runtime(sample_tool("ephemeral", "contains:tmp")).unwrap();
+        reg.bind_pinned(8, "ephemeral", "test".into(), BTreeMap::new()).unwrap();
+        assert!(reg.unregister_runtime("ephemeral").unwrap());
+        assert!(reg.get("ephemeral").is_none());
+        assert!(reg.binding(8).is_none());
     }
 
     fn sample_tool(id: &str, pat: &str) -> ToolDescriptor {

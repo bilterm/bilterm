@@ -62,23 +62,33 @@ impl PatternMatcher {
                 stripped.starts_with(tok.as_str())
             }
             Self::Wildcard(parts) => {
+                if parts.len() == 1 {
+                    return t == parts[0];
+                }
                 let mut rest = t;
-                for (idx, part) in parts.iter().enumerate() {
+                // Anchor start when there is no leading `*`.
+                if !parts[0].is_empty() {
+                    let Some(after) = rest.strip_prefix(parts[0].as_str()) else {
+                        return false;
+                    };
+                    rest = after;
+                }
+                // Anchor end when there is no trailing `*` (after start strip to avoid overlap).
+                let last = &parts[parts.len() - 1];
+                if !last.is_empty() {
+                    let Some(before) = rest.strip_suffix(last.as_str()) else {
+                        return false;
+                    };
+                    rest = before;
+                }
+                for part in &parts[1..parts.len() - 1] {
                     if part.is_empty() {
                         continue;
                     }
-                    if idx == 0 && !parts[0].is_empty() {
-                        // First literal segment may match anywhere only if leading `*` created empty part[0].
-                        if let Some(after) = rest.strip_prefix(part.as_str()) {
-                            rest = after;
-                        } else {
-                            return false;
-                        }
-                    } else if let Some(pos) = rest.find(part.as_str()) {
-                        rest = &rest[pos + part.len()..];
-                    } else {
+                    let Some(pos) = rest.find(part.as_str()) else {
                         return false;
-                    }
+                    };
+                    rest = &rest[pos + part.len()..];
                 }
                 true
             }
