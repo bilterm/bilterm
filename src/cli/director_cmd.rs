@@ -2,23 +2,10 @@
 
 use super::{CliEnv, Parsed, RpcCall, base_params, str_val};
 use crate::api::JsonValue;
+use crate::wm::director::types::parse_target_key;
 
 fn validate_target_key(raw: &str) -> Result<(), String> {
-    // Split from the right so daemon origins containing colons (e.g. `daemon:node2:main:1`) validate cleanly.
-    let mut parts = raw.rsplitn(3, ':');
-    let pane_raw = parts.next().ok_or("target key needs origin:session:pane")?;
-    let _session = parts
-        .next()
-        .filter(|s| !s.is_empty())
-        .ok_or("target key needs origin:session:pane")?;
-    let _origin = parts
-        .next()
-        .filter(|s| !s.is_empty())
-        .ok_or("target key needs origin:session:pane")?;
-    pane_raw
-        .parse::<usize>()
-        .map_err(|_| "pane id in target key must be numeric")?;
-    Ok(())
+    parse_target_key(raw).map(|_| ())
 }
 
 fn parse_pane_flag(p: &Parsed) -> Result<Option<JsonValue>, String> {
@@ -288,6 +275,9 @@ mod tests {
 
         assert!(parse(&["tool".into(), "bind".into(), "pi".into(), "--pane".into(), "nope".into()], &env).is_err());
         assert!(parse(&["director".into(), "inspect".into(), "bad".into()], &env).is_err());
+        assert!(parse(&["director".into(), "inspect".into(), "daemon:../evil:main:1".into()], &env).is_err());
+        assert!(parse(&["director".into(), "inspect".into(), "daemon::main:1".into()], &env).is_err());
+        assert!(parse(&["director".into(), "inspect".into(), "local:main:+2".into()], &env).is_err());
         assert!(parse(&["director".into(), "snooze".into(), "local:main:2".into(), "abc".into()], &env).is_err());
     }
 }

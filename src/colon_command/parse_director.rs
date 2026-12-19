@@ -1,28 +1,10 @@
 //! Parser for `:tool`, `:director`, and `:unblock` colon commands (Spec 1 §4.2).
 
 use crate::action::Action;
-use crate::wm::director::PaneTargetKey;
 use crate::wm::director::op::DirectorOp;
+use crate::wm::director::types::parse_target_key;
 use crate::wm::tool_registry::ToolDescriptor;
 use crate::wm::tool_registry::op::ToolRegistryOp;
-
-fn parse_target_key(raw: &str) -> Result<PaneTargetKey, String> {
-    // Split from the right so daemon origins containing colons (e.g. `daemon:node2:main:1`) round-trip.
-    let mut parts = raw.rsplitn(3, ':');
-    let pane_raw = parts.next().ok_or("target key needs origin:session:pane")?;
-    let session = parts
-        .next()
-        .filter(|s| !s.is_empty())
-        .ok_or("target key needs origin:session:pane")?;
-    let origin = parts
-        .next()
-        .filter(|s| !s.is_empty())
-        .ok_or("target key needs origin:session:pane")?;
-    let pane_id = pane_raw
-        .parse::<usize>()
-        .map_err(|_| "pane id must be a positive integer")?;
-    Ok((origin.to_string(), session.to_string(), pane_id))
-}
 
 pub fn parse_director_colon(
     head: &str,
