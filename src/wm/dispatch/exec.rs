@@ -155,35 +155,118 @@ impl WindowManager {
             DispatchOp::Cancel {
                 job_id,
                 signal_only,
-            } => {
-                let (pane_id, was_running) = {
-                    let job = self
-                        .dispatch
-                        .get_mut(&job_id)
-                        .ok_or_else(|| format!("unknown dispatch job {job_id:?}"))?;
-                    let running = job.state == DispatchState::Running;
-                    if running {
-                        job.state = DispatchState::Cancelled;
-                        job.finished_at_ms = Some(now_ms());
-                    }
-                    (job.pane_id, running)
-                };
-                if was_running {
-                    if signal_only {
-                        if let Some(pane) = self.panes.get_mut(&pane_id) {
-                            let _ = pane.write_input(b"\x03");
-                        }
-                    } else {
-                        self.remove_pane(pane_id);
-                    }
-                    // Task 3 wires status-file persistence and on_done notifications here.
-                }
-                self.dispatch
-                    .get(&job_id)
-                    .map(DispatchJob::to_json)
-                    .ok_or_else(|| format!("unknown dispatch job {job_id:?}"))
-            }
+            } => self.cancel_dispatch_job(&job_id, signal_only),
         }
+    }
+
+    fn cancel_dispatch_job(
+        &mut self,
+        job_id: &str,
+        signal_only: bool,
+    ) -> Result<JsonValue, String> {
+        let (pane_id, job_session, was_running) = {
+            let job = self
+                .dispatch
+                .get(job_id)
+                .ok_or_else(|| format!("unknown dispatch job {job_id:?}"))?;
+            (
+                job.pane_id,
+                job.session.clone(),
+                job.state == DispatchState::Running,
+            )
+        };
+        if was_running {
+            let prev_session = self.config.history_session.clone();
+            let prev_focus = self.z_stack.top();
+            let switched = job_session != prev_session;
+            if switched {
+                if !self
+                    .window_manage
+                    .background_sessions
+                    .contains_key(&job_session)
+                {
+                    return Err(format!(
+                        "cannot cancel job {job_id:?}: target session {job_session:?} is not live"
+                    ));
+                }
+                self.switch_or_create_session(&job_session)
+                    .map_err(|e| e.to_string())?;
+            }
+            if signal_only {
+                let Some(pane) = self.panes.get_mut(&pane_id) else {
+                    if switched {
+                        self.restore_session_and_focus(&prev_session, prev_focus);
+                    }
+                    return Err(format!(
+                        "cannot signal job {job_id:?}: pane #{pane_id} not found in session {job_session:?}"
+                    ));
+                };
+                let write_res = pane.write_input(b"\x03");
+                if switched {
+                    self.restore_session_and_focus(&prev_session, prev_focus);
+                }
+                write_res.map_err(|e| format!("failed to signal job {job_id:?}: {e}"))?;
+                if let Some(job) = self.dispatch.get_mut(job_id) {
+                    job.state = DispatchState::Cancelled;
+                    job.finished_at_ms = Some(now_ms());
+                }
+            } else if !self.panes.contains_key(&pane_id) {
+                if switched {
+                    self.restore_session_and_focus(&prev_session, prev_focus);
+                }
+                return Err(format!(
+                    "cannot cancel job {job_id:?}: pane #{pane_id} not found in session {job_session:?}"
+                ));
+            } else if self.panes.len() > 1 {
+                if let Some(job) = self.dispatch.get_mut(job_id) {
+                    job.state = DispatchState::Cancelled;
+                    job.finished_at_ms = Some(now_ms());
+                }
+                let removed = self.remove_pane(pane_id);
+                if switched {
+                    self.restore_session_and_focus(&prev_session, prev_focus);
+                }
+                if !removed {
+                    if let Some(job) = self.dispatch.get_mut(job_id) {
+                        job.state = DispatchState::Running;
+                        job.finished_at_ms = None;
+                    }
+                    return Err(format!(
+                        "failed to remove pane #{pane_id} for job {job_id:?}"
+                    ));
+                }
+            } else if switched {
+                self.restore_session_and_focus(&prev_session, prev_focus);
+                self.delete_session(&job_session)?;
+                if let Some(job) = self.dispatch.get_mut(job_id) {
+                    job.state = DispatchState::Cancelled;
+                    job.finished_at_ms = Some(now_ms());
+                }
+            } else if let Some(other_session) = self
+                .window_manage
+                .background_sessions
+                .keys()
+                .next()
+                .cloned()
+            {
+                self.switch_or_create_session(&other_session)
+                    .map_err(|e| e.to_string())?;
+                self.delete_session(&job_session)?;
+                if let Some(job) = self.dispatch.get_mut(job_id) {
+                    job.state = DispatchState::Cancelled;
+                    job.finished_at_ms = Some(now_ms());
+                }
+            } else {
+                return Err(format!(
+                    "cannot remove sole pane #{pane_id} for job {job_id:?}; use signal_only: true"
+                ));
+            }
+            // Task 3 wires status-file persistence and on_done notifications here.
+        }
+        self.dispatch
+            .get(job_id)
+            .map(DispatchJob::to_json)
+            .ok_or_else(|| format!("unknown dispatch job {job_id:?}"))
     }
 
     fn validate_dispatch_job_runtime(&self, job: &DispatchJobSpec) -> Result<(), String> {
@@ -208,6 +291,12 @@ impl WindowManager {
                 job.job_id
             ));
         }
+        if !self.model_only_panes() && job.remote.is_some() {
+            return Err(format!(
+                "job {:?}: remote dispatch is not yet implemented",
+                job.job_id
+            ));
+        }
         if job.remote.is_none()
             && job.worktree.is_none()
             && let Some(ref cwd) = job.cwd
@@ -222,8 +311,7 @@ impl WindowManager {
     }
 
     fn execute_dispatch_batch(&mut self, batch: DispatchBatchSpec) -> Result<JsonValue, String> {
-        // Task 3/4 wires `[api] allow_dispatch_hooks` config here.
-        batch.validate(false)?;
+        batch.validate(self.config.api.allow_dispatch_hooks)?;
         if !batch.best_effort {
             for job in &batch.jobs {
                 self.validate_dispatch_job_runtime(job)?;
@@ -241,26 +329,30 @@ impl WindowManager {
         let mut spawned_panes: Vec<SpawnedPane> = Vec::new();
         let mut spawned_jobs: Vec<String> = Vec::new();
         let mut created_worktrees: Vec<WorktreeSpec> = Vec::new();
+        let mut created_sessions: Vec<String> = Vec::new();
         let mut results: Vec<JsonValue> = Vec::new();
         let mut errors: Vec<JsonValue> = Vec::new();
-        let mut any_focus = false;
+        let mut last_focused: Option<(String, PaneId)> = None;
 
         for job in &batch.jobs {
-            match self.execute_one_dispatch_job(
-                &batch_id,
-                job,
-                &orig_session,
-                orig_focus,
-                orig_layout_mode,
-            ) {
-                Ok((record, spawned_pane, wt_spec)) => {
+            let (restore_session, restore_focus) = match last_focused {
+                Some((ref s, p)) => (s.clone(), Some(p)),
+                None => (orig_session.clone(), orig_focus),
+            };
+            match self.execute_one_dispatch_job(&batch_id, job, &restore_session, restore_focus) {
+                Ok((record, spawned_pane, wt_spec, created_session)) => {
                     if job.focus {
-                        any_focus = true;
+                        last_focused = Some((record.session.clone(), record.pane_id));
                     }
                     spawned_jobs.push(record.job_id.clone());
                     spawned_panes.push(spawned_pane);
                     if let Some(wt) = wt_spec {
                         created_worktrees.push(wt);
+                    }
+                    if let Some(sess) = created_session
+                        && !created_sessions.contains(&sess)
+                    {
+                        created_sessions.push(sess);
                     }
                     results.push(record.to_json());
                 }
@@ -270,6 +362,7 @@ impl WindowManager {
                             spawned_jobs,
                             spawned_panes,
                             created_worktrees,
+                            created_sessions,
                             &orig_session,
                             orig_focus,
                             orig_layout_mode,
@@ -284,8 +377,9 @@ impl WindowManager {
             }
         }
 
-        if !any_focus {
-            self.restore_session_and_focus(&orig_session, orig_focus);
+        match last_focused {
+            Some((ref fs, fp)) => self.restore_session_and_focus(fs, Some(fp)),
+            None => self.restore_session_and_focus(&orig_session, orig_focus),
         }
 
         Ok(JsonValue::obj([
@@ -296,23 +390,56 @@ impl WindowManager {
         ]))
     }
 
+    fn cleanup_failed_job_state(
+        &mut self,
+        pane_id: Option<PaneId>,
+        created_wt: Option<WorktreeSpec>,
+        created_session: Option<String>,
+        restore_session: &str,
+        restore_focus: Option<PaneId>,
+        pre_job_layout_mode: WorkspaceLayoutMode,
+    ) {
+        if let Some(pid) = pane_id
+            && !self.remove_pane(pid)
+            && self.panes.len() == 1
+            && self.panes.contains_key(&pid)
+            && created_session.is_none()
+        {
+            self.enter_empty_session();
+        }
+        if let Some(wt) = created_wt {
+            let _ = wt.cleanup(true);
+        }
+        self.layout_mode = pre_job_layout_mode;
+        self.restore_session_and_focus(restore_session, restore_focus);
+        if let Some(sess) = created_session
+            && sess != self.config.history_session
+        {
+            let _ = self.delete_session(&sess);
+        }
+    }
+
     fn execute_one_dispatch_job(
         &mut self,
         batch_id: &str,
         job: &DispatchJobSpec,
-        orig_session: &str,
-        orig_focus: Option<PaneId>,
-        orig_layout_mode: WorkspaceLayoutMode,
-    ) -> Result<(DispatchJob, SpawnedPane, Option<WorktreeSpec>), String> {
+        restore_session: &str,
+        restore_focus: Option<PaneId>,
+    ) -> Result<(DispatchJob, SpawnedPane, Option<WorktreeSpec>, Option<String>), String> {
         self.validate_dispatch_job_runtime(job)?;
         let status_path = resolve_status_path(job)?;
+        let pre_job_layout_mode = self.layout_mode;
 
-        if let Some(ref target_session) = job.session
+        let created_session = if let Some(ref target_session) = job.session
             && target_session != &self.config.history_session
         {
-            self.switch_or_create_session(target_session)
+            let (resolved, _, created) = self
+                .switch_or_create_session(target_session)
                 .map_err(|e| e.to_string())?;
-        }
+            created.then_some(resolved)
+        } else {
+            None
+        };
         let target_session = self.config.history_session.clone();
 
         let created_wt = if let Some(ref wt) = job.worktree {
@@ -324,20 +451,41 @@ impl WindowManager {
             let repo = match ops::repo_root(&start_dir) {
                 Ok(r) => r,
                 Err(e) => {
-                    self.restore_session_and_focus(orig_session, orig_focus);
+                    self.cleanup_failed_job_state(
+                        None,
+                        None,
+                        created_session,
+                        restore_session,
+                        restore_focus,
+                        pre_job_layout_mode,
+                    );
                     return Err(e.to_string());
                 }
             };
             let mut spec = match WorktreeSpec::new(&repo, &wt.slug) {
                 Ok(s) => s,
                 Err(e) => {
-                    self.restore_session_and_focus(orig_session, orig_focus);
+                    self.cleanup_failed_job_state(
+                        None,
+                        None,
+                        created_session,
+                        restore_session,
+                        restore_focus,
+                        pre_job_layout_mode,
+                    );
                     return Err(e.to_string());
                 }
             };
             if let Some(ref branch) = wt.branch {
                 if branch.starts_with('-') {
-                    self.restore_session_and_focus(orig_session, orig_focus);
+                    self.cleanup_failed_job_state(
+                        None,
+                        None,
+                        created_session,
+                        restore_session,
+                        restore_focus,
+                        pre_job_layout_mode,
+                    );
                     return Err(format!(
                         "job {:?}: invalid worktree.branch {branch:?} (must not start with '-')",
                         job.job_id
@@ -346,7 +494,14 @@ impl WindowManager {
                 spec.branch = branch.clone();
             }
             if let Err(e) = spec.create() {
-                self.restore_session_and_focus(orig_session, orig_focus);
+                self.cleanup_failed_job_state(
+                    None,
+                    None,
+                    created_session,
+                    restore_session,
+                    restore_focus,
+                    pre_job_layout_mode,
+                );
                 return Err(e.to_string());
             }
             Some(spec)
@@ -372,10 +527,14 @@ impl WindowManager {
         let pane_id = match self.spawn_dispatch_pane(direction, pane_cwd, &job.env) {
             Ok(id) => id,
             Err(e) => {
-                if let Some(wt) = created_wt {
-                    let _ = wt.cleanup(true);
-                }
-                self.restore_session_and_focus(orig_session, orig_focus);
+                self.cleanup_failed_job_state(
+                    None,
+                    created_wt,
+                    created_session,
+                    restore_session,
+                    restore_focus,
+                    pre_job_layout_mode,
+                );
                 return Err(e.to_string());
             }
         };
@@ -393,18 +552,14 @@ impl WindowManager {
                 }
                 DispatchPlacement::Float => {
                     self.float_window_quiet(pane_id)?;
+                    self.reflow_default_viewport();
                 }
                 DispatchPlacement::Minimized => {
                     self.tray_minimize_quiet(pane_id)?;
+                    self.after_tray_change();
                 }
             }
             if job.remote.is_some() {
-                if !self.model_only_panes() {
-                    return Err(format!(
-                        "job {:?}: remote dispatch is not yet implemented",
-                        job.job_id
-                    ));
-                }
                 return Ok(());
             }
             match job.kind {
@@ -441,12 +596,14 @@ impl WindowManager {
         })();
 
         if let Err(err) = setup_res {
-            self.remove_pane(pane_id);
-            if let Some(wt) = created_wt {
-                let _ = wt.cleanup(true);
-            }
-            self.layout_mode = orig_layout_mode;
-            self.restore_session_and_focus(orig_session, orig_focus);
+            self.cleanup_failed_job_state(
+                Some(pane_id),
+                created_wt,
+                created_session,
+                restore_session,
+                restore_focus,
+                pre_job_layout_mode,
+            );
             return Err(err);
         }
 
@@ -474,7 +631,7 @@ impl WindowManager {
         self.dispatch.insert(job_record.clone());
 
         if !job.focus {
-            self.restore_session_and_focus(orig_session, orig_focus);
+            self.restore_session_and_focus(restore_session, restore_focus);
         }
 
         Ok((
@@ -484,14 +641,17 @@ impl WindowManager {
                 pane_id,
             },
             created_wt,
+            created_session,
         ))
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn rollback_dispatch_batch(
         &mut self,
         spawned_jobs: Vec<String>,
         spawned_panes: Vec<SpawnedPane>,
         created_worktrees: Vec<WorktreeSpec>,
+        created_sessions: Vec<String>,
         orig_session: &str,
         orig_focus: Option<PaneId>,
         orig_layout_mode: WorkspaceLayoutMode,
@@ -503,13 +663,24 @@ impl WindowManager {
             if self.config.history_session != sp.session {
                 let _ = self.switch_or_create_session(&sp.session);
             }
-            self.remove_pane(sp.pane_id);
+            if !self.remove_pane(sp.pane_id)
+                && self.panes.len() == 1
+                && self.panes.contains_key(&sp.pane_id)
+                && !created_sessions.contains(&sp.session)
+            {
+                self.enter_empty_session();
+            }
         }
         for wt in created_worktrees.into_iter().rev() {
             let _ = wt.cleanup(true);
         }
         self.layout_mode = orig_layout_mode;
         self.restore_session_and_focus(orig_session, orig_focus);
+        for sess in created_sessions.into_iter().rev() {
+            if sess != orig_session {
+                let _ = self.delete_session(&sess);
+            }
+        }
     }
 
     fn restore_session_and_focus(&mut self, orig_session: &str, orig_focus: Option<PaneId>) {
@@ -593,209 +764,6 @@ impl WindowManager {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::wm::WindowManager;
+#[path = "exec_tests.rs"]
+mod tests;
 
-    #[test]
-    fn duplicate_active_job_id_is_rejected_and_batch_rolls_back_on_error() {
-        let mut wm = WindowManager::new_headless(24, 80);
-        let j1 = DispatchJobSpec {
-            job_id: "b1".into(),
-            kind: DispatchKind::Build,
-            session: None,
-            placement: DispatchPlacement::SplitV,
-            cwd: None,
-            title: Some("build-1".into()),
-            command: Some("echo hi".into()),
-            agent: None,
-            prompt: None,
-            env: Default::default(),
-            worktree: None,
-            remote: None,
-            status_file: None,
-            on_done: None,
-            focus: false,
-        };
-        let res = wm
-            .dispatch_apply(DispatchOp::Spawn(Box::new(j1.clone())))
-            .unwrap();
-        assert_eq!(res.get("job_id").and_then(JsonValue::as_str), Some("b1"));
-        assert!(wm.dispatch_apply(DispatchOp::Spawn(Box::new(j1))).is_err());
-
-        let before = wm.window_count();
-        let bad_batch = DispatchBatchSpec {
-            version: 1,
-            batch_id: Some("batch-fail".into()),
-            best_effort: false,
-            jobs: vec![
-                DispatchJobSpec {
-                    job_id: "b2".into(),
-                    cwd: None,
-                    ..DispatchJobSpec::default_build("b2")
-                },
-                DispatchJobSpec {
-                    job_id: "b3".into(),
-                    cwd: Some("/nonexistent/bilterm/dispatch/dir".into()),
-                    ..DispatchJobSpec::default_build("b3")
-                },
-            ],
-        };
-        assert!(wm.dispatch_apply(DispatchOp::Batch(bad_batch)).is_err());
-        assert_eq!(
-            wm.window_count(),
-            before,
-            "batch failure rolled back spawned panes"
-        );
-        assert!(wm.dispatch_job("b2").is_none());
-    }
-
-    #[test]
-    fn placement_minimized_and_float_work_per_job() {
-        let mut wm = WindowManager::new_headless(24, 80);
-        wm.config_mut().tray.enabled = Some(true);
-        let job = DispatchJobSpec {
-            placement: DispatchPlacement::Minimized,
-            ..DispatchJobSpec::default_build("min-1")
-        };
-        wm.dispatch_apply(DispatchOp::Spawn(Box::new(job))).unwrap();
-        let pane_id = wm.dispatch_job("min-1").unwrap().pane_id;
-        assert!(wm.is_minimized(pane_id));
-
-        let float_job = DispatchJobSpec {
-            placement: DispatchPlacement::Float,
-            title: Some("float-win".into()),
-            ..DispatchJobSpec::default_build("flt-1")
-        };
-        wm.dispatch_apply(DispatchOp::Spawn(Box::new(float_job)))
-            .unwrap();
-        let float_pane_id = wm.dispatch_job("flt-1").unwrap().pane_id;
-        assert!(wm.is_floated(float_pane_id));
-        assert_eq!(wm.pane(float_pane_id).unwrap().title(), "float-win");
-    }
-
-    #[test]
-    fn mid_batch_worktree_failure_rolls_back_earlier_spawned_pane() {
-        let mut wm = WindowManager::new_headless(24, 80);
-        let before = wm.window_count();
-        let non_git = std::env::temp_dir().join(format!(
-            "bilterm-dispatch-nogit-{}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&non_git).unwrap();
-
-        let batch = DispatchBatchSpec {
-            version: 1,
-            batch_id: Some("mid-fail".into()),
-            best_effort: false,
-            jobs: vec![
-                DispatchJobSpec::default_build("ok-first"),
-                DispatchJobSpec {
-                    cwd: Some(non_git.to_string_lossy().into_owned()),
-                    worktree: Some(crate::wm::dispatch::WorktreeTarget {
-                        slug: "wt-fail".into(),
-                        branch: Some("feat/ok".into()),
-                    }),
-                    ..DispatchJobSpec::default_build("wt-second")
-                },
-            ],
-        };
-        let err = wm.dispatch_apply(DispatchOp::Batch(batch)).unwrap_err();
-        let _ = std::fs::remove_dir_all(&non_git);
-        assert!(!err.is_empty());
-        assert_eq!(wm.window_count(), before);
-        assert!(wm.dispatch_job("ok-first").is_none());
-        assert!(wm.dispatch_job("wt-second").is_none());
-    }
-
-    #[test]
-    fn status_list_cancel_and_agent_prompt_queue_work() {
-        let mut wm = WindowManager::new_headless(24, 80);
-        let orig_pane = wm.active_pane_id();
-        let agent_job = DispatchJobSpec {
-            job_id: "ag-1".into(),
-            kind: DispatchKind::Agent,
-            agent: Some("claude".into()),
-            prompt: Some("fix failing tests".into()),
-            focus: false,
-            ..DispatchJobSpec::default_build("ag-1")
-        };
-        wm.dispatch_apply(DispatchOp::Spawn(Box::new(agent_job)))
-            .unwrap();
-        assert_eq!(wm.active_pane_id(), orig_pane);
-
-        let pane_id = wm.dispatch_job("ag-1").unwrap().pane_id;
-        assert_eq!(wm.prompt_queue().items(pane_id), vec!["fix failing tests"]);
-
-        let status = wm
-            .dispatch_apply(DispatchOp::Status {
-                job_id: "ag-1".into(),
-            })
-            .unwrap();
-        assert_eq!(
-            status.get("state").and_then(JsonValue::as_str),
-            Some("running")
-        );
-
-        let list = wm.dispatch_apply(DispatchOp::List).unwrap();
-        assert_eq!(
-            list.get("jobs")
-                .and_then(JsonValue::as_array)
-                .map(<[JsonValue]>::len),
-            Some(1)
-        );
-
-        let cancelled = wm
-            .dispatch_apply(DispatchOp::Cancel {
-                job_id: "ag-1".into(),
-                signal_only: true,
-            })
-            .unwrap();
-        assert_eq!(
-            cancelled.get("state").and_then(JsonValue::as_str),
-            Some("cancelled")
-        );
-        assert_eq!(
-            wm.dispatch_job("ag-1").unwrap().state,
-            DispatchState::Cancelled
-        );
-        assert!(wm.pane(pane_id).is_some(), "signal_only keeps pane alive");
-    }
-
-    #[test]
-    fn action_dispatch_executes_via_window_manager_apply() {
-        let mut wm = WindowManager::new_headless(24, 80);
-        let action = crate::action::Action::Dispatch(DispatchOp::Spawn(Box::new(
-            DispatchJobSpec::default_build("act-1"),
-        )));
-        wm.apply(action).unwrap();
-        assert!(wm.dispatch_job("act-1").is_some());
-        let data = wm.take_command_data().expect("command_data populated");
-        assert!(data.contains("\"act-1\""));
-    }
-
-    #[test]
-    fn rejects_leading_dash_worktree_branch_and_unsafe_session() {
-        let mut wm = WindowManager::new_headless(24, 80);
-        let bad_branch = DispatchJobSpec {
-            worktree: Some(crate::wm::dispatch::WorktreeTarget {
-                slug: "wt-dash".into(),
-                branch: Some("--upload-pack=evil".into()),
-            }),
-            ..DispatchJobSpec::default_build("dash-1")
-        };
-        assert!(
-            wm.dispatch_apply(DispatchOp::Spawn(Box::new(bad_branch)))
-                .is_err()
-        );
-
-        let bad_session = DispatchJobSpec {
-            session: Some("../escape".into()),
-            ..DispatchJobSpec::default_build("sess-1")
-        };
-        assert!(
-            wm.dispatch_apply(DispatchOp::Spawn(Box::new(bad_session)))
-                .is_err()
-        );
-    }
-}
