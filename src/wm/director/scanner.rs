@@ -11,6 +11,14 @@ use crate::wm::tool_registry::{BlockerKind, ToolRegistry};
 pub const PROMPT_TAIL_ROWS: usize = 40;
 pub const PROMPT_TAIL_MAX_BYTES: usize = 8 * 1024;
 
+#[derive(Clone, Debug, PartialEq)]
+#[allow(clippy::large_enum_variant)] // Matches exact API; never stored in collections.
+pub enum ScanOutcome {
+    Unchanged,
+    Cleared,
+    Blocked(BlockerSnapshot),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct PaneStamp {
     vt_gen: u64,
@@ -45,8 +53,7 @@ impl BlockerScanner {
         start..end
     }
 
-    /// Returns `Some(snapshot)` only when the pane stamp changed and it is blocked/errored,
-    /// `None` when unchanged or not blocked. Callers use `stamp_changed` to decide eviction.
+    /// Tri-state incremental scan: callers keep cached on `Unchanged`, evict on `Cleared`, upsert on `Blocked`.
     #[allow(clippy::too_many_arguments)]
     pub fn scan_if_changed(
         &mut self,
@@ -57,17 +64,20 @@ impl BlockerScanner {
         coords: String,
         now_ms: u64,
         prev: Option<&BlockerSnapshot>,
-    ) -> Option<BlockerSnapshot> {
+    ) -> ScanOutcome {
         let stamp = PaneStamp {
             vt_gen: pane.vt().generation(),
             echo_lock: pane.is_injection_password_locked(),
             read_only: pane.is_read_only(),
         };
         if self.stamps.get(&key) == Some(&stamp) {
-            return None;
+            return ScanOutcome::Unchanged;
         }
         self.stamps.insert(key.clone(), stamp);
-        scan_pane(tools, &key.0, &key.1, pane, pane_key, coords, now_ms, prev)
+        match scan_pane(tools, &key.0, &key.1, pane, pane_key, coords, now_ms, prev) {
+            Some(snap) => ScanOutcome::Blocked(snap),
+            None => ScanOutcome::Cleared,
+        }
     }
 
     pub fn stamp_changed(&self, key: &PaneTargetKey, pane: &CompositePane) -> bool {
@@ -140,9 +150,9 @@ pub fn scan_pane(
 ) -> Option<BlockerSnapshot> {
     let argv = pane.prompt().running_command.as_deref();
     let title = pane.title();
-    let tool_id = tools.detect_and_update_auto(pane.id(), argv, title, None);
+    let tool_id = tools.detect_and_update_auto_in(session, pane.id(), argv, title, None);
     let binding_kind = tools
-        .binding(pane.id())
+        .binding_in(session, pane.id())
         .map(|b| b.kind_str().to_string())
         .unwrap_or_else(|| "auto".to_string());
 

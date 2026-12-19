@@ -5,7 +5,7 @@ pub mod types;
 
 use std::collections::BTreeMap;
 
-pub use scanner::BlockerScanner;
+pub use scanner::{BlockerScanner, ScanOutcome};
 pub use types::{
     AdviceAction, AdviceProposal, BlockerSnapshot, DaemonHealth, DirectorConsoleState,
     PaneTargetKey, PromptChoice,
@@ -241,7 +241,7 @@ mod tests {
         let mut cache = BTreeMap::new();
         for p in &panes {
             let key = ("local".into(), "s".into(), p.id());
-            if let Some(s) = scanner.scan_if_changed(&mut tools, key.clone(), p, "k".into(), "c".into(), 100, cache.get(&key)) {
+            if let ScanOutcome::Blocked(s) = scanner.scan_if_changed(&mut tools, key.clone(), p, "k".into(), "c".into(), 100, cache.get(&key)) {
                 cache.insert(key, s);
             }
         }
@@ -251,13 +251,58 @@ mod tests {
         let mut rescanned = 0usize;
         for p in &panes {
             let key = ("local".into(), "s".into(), p.id());
-            if scanner.scan_if_changed(&mut tools, key.clone(), p, "k".into(), "c".into(), 200, cache.get(&key)).is_some() {
+            if !matches!(
+                scanner.scan_if_changed(&mut tools, key.clone(), p, "k".into(), "c".into(), 200, cache.get(&key)),
+                ScanOutcome::Unchanged
+            ) {
                 rescanned += 1;
             }
         }
         let elapsed = t0.elapsed();
         assert_eq!(rescanned, 0, "unchanged VT generation must skip in O(1)");
         assert!(elapsed.as_millis() < 50, "320-pane O(1) sweep took {}ms", elapsed.as_millis());
+    }
+
+    #[test]
+    fn scan_if_changed_transitions_blocked_unchanged_cleared() {
+        let mut tools = ToolRegistry::new_with_builtins();
+        let mut scanner = BlockerScanner::default();
+        let mut pane = CompositePane::new_headless(9, 24, 80);
+        let key: PaneTargetKey = ("local".into(), "alpha".into(), 9);
+
+        pane.process_pty_output(b"Do you want to proceed? [y/N]\r\n");
+        let first = scanner.scan_if_changed(&mut tools, key.clone(), &pane, "k9".into(), "c9".into(), 100, None);
+        let ScanOutcome::Blocked(snap) = first else {
+            panic!("expected Blocked, got {first:?}");
+        };
+        assert_eq!(snap.blocker_kind, BlockerKind::ToolApproval);
+
+        let second = scanner.scan_if_changed(&mut tools, key.clone(), &pane, "k9".into(), "c9".into(), 200, Some(&snap));
+        assert_eq!(second, ScanOutcome::Unchanged);
+
+        pane.process_pty_output(b"\x1b[2J\x1b[Hdone\r\n");
+        let third = scanner.scan_if_changed(&mut tools, key.clone(), &pane, "k9".into(), "c9".into(), 300, Some(&snap));
+        assert_eq!(third, ScanOutcome::Cleared);
+
+        let fourth = scanner.scan_if_changed(&mut tools, key, &pane, "k9".into(), "c9".into(), 400, None);
+        assert_eq!(fourth, ScanOutcome::Unchanged);
+    }
+
+    #[test]
+    fn scan_pane_isolates_tool_bindings_by_session() {
+        let mut tools = ToolRegistry::new_with_builtins();
+        tools.bind_pinned_in("sess-a", 1, "pi", "dispatch".into(), BTreeMap::new()).unwrap();
+        let mut pane_a = CompositePane::new_headless(1, 24, 80);
+        pane_a.process_pty_output(b"Do you want to proceed? [y/N]\r\n");
+        let mut pane_b = CompositePane::new_headless(1, 24, 80);
+        pane_b.process_pty_output(b"Do you want to proceed? [y/N]\r\n");
+
+        let snap_a = scan_pane(&mut tools, "local", "sess-a", &pane_a, "ka".into(), "ca".into(), 100, None).unwrap();
+        let snap_b = scan_pane(&mut tools, "local", "sess-b", &pane_b, "kb".into(), "cb".into(), 100, None).unwrap();
+        assert_eq!(snap_a.tool_id.as_deref(), Some("pi"));
+        assert_eq!(snap_a.binding_kind, "pinned");
+        assert_eq!(snap_b.tool_id, None);
+        assert_eq!(snap_b.binding_kind, "auto");
     }
 
     #[test]

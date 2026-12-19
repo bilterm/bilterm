@@ -31,7 +31,7 @@ pub struct ToolRegistry {
     compiled: BTreeMap<String, Vec<(ApprovalRule, PatternMatcher)>>,
     base_compiled: BTreeMap<String, Vec<(ApprovalRule, PatternMatcher)>>,
     default_compiled: Vec<(ApprovalRule, PatternMatcher)>,
-    bindings: BTreeMap<PaneId, PaneToolBinding>,
+    bindings: BTreeMap<(String, PaneId), PaneToolBinding>,
 }
 
 impl Default for ToolRegistry {
@@ -204,12 +204,23 @@ impl ToolRegistry {
         registered_by: String,
         meta: BTreeMap<String, String>,
     ) -> Result<(), String> {
+        self.bind_pinned_in("", pane_id, tool_id, registered_by, meta)
+    }
+
+    pub fn bind_pinned_in(
+        &mut self,
+        session: &str,
+        pane_id: PaneId,
+        tool_id: &str,
+        registered_by: String,
+        meta: BTreeMap<String, String>,
+    ) -> Result<(), String> {
         validate_safe_name(tool_id).map_err(|e| format!("tool_id invalid: {e}"))?;
         if !self.descriptors.contains_key(tool_id) {
             return Err(format!("unknown tool '{tool_id}'"));
         }
         self.bindings.insert(
-            pane_id,
+            (session.to_string(), pane_id),
             PaneToolBinding::Pinned {
                 tool_id: tool_id.to_string(),
                 registered_by,
@@ -220,15 +231,27 @@ impl ToolRegistry {
     }
 
     pub fn unbind(&mut self, pane_id: PaneId) -> bool {
-        self.bindings.remove(&pane_id).is_some()
+        self.unbind_in("", pane_id)
+    }
+
+    pub fn unbind_in(&mut self, session: &str, pane_id: PaneId) -> bool {
+        self.bindings.remove(&(session.to_string(), pane_id)).is_some()
     }
 
     pub fn binding(&self, pane_id: PaneId) -> Option<&PaneToolBinding> {
-        self.bindings.get(&pane_id)
+        self.binding_in("", pane_id)
+    }
+
+    pub fn binding_in(&self, session: &str, pane_id: PaneId) -> Option<&PaneToolBinding> {
+        self.bindings.get(&(session.to_string(), pane_id))
     }
 
     pub fn remove_pane(&mut self, pane_id: PaneId) {
-        self.bindings.remove(&pane_id);
+        self.remove_pane_in("", pane_id);
+    }
+
+    pub fn remove_pane_in(&mut self, session: &str, pane_id: PaneId) {
+        self.bindings.remove(&(session.to_string(), pane_id));
     }
 
     /// Updates `PaneToolBinding::Auto` unless `pane_id` already has a `Pinned` binding.
@@ -239,13 +262,26 @@ impl ToolRegistry {
         title: &str,
         env_tool: Option<&str>,
     ) -> Option<String> {
-        if let Some(b @ PaneToolBinding::Pinned { .. }) = self.bindings.get(&pane_id) {
+        self.detect_and_update_auto_in("", pane_id, argv, title, env_tool)
+    }
+
+    /// Session-scoped variant preventing cross-session `PaneId` collisions.
+    pub fn detect_and_update_auto_in(
+        &mut self,
+        session: &str,
+        pane_id: PaneId,
+        argv: Option<&str>,
+        title: &str,
+        env_tool: Option<&str>,
+    ) -> Option<String> {
+        let key = (session.to_string(), pane_id);
+        if let Some(b @ PaneToolBinding::Pinned { .. }) = self.bindings.get(&key) {
             return Some(b.tool_id().to_string());
         }
         if let Some(env_id) = env_tool.map(str::trim).filter(|s| !s.is_empty())
             && self.descriptors.contains_key(env_id)
         {
-            self.bindings.insert(pane_id, PaneToolBinding::Auto { tool_id: env_id.to_string() });
+            self.bindings.insert(key, PaneToolBinding::Auto { tool_id: env_id.to_string() });
             return Some(env_id.to_string());
         }
         let argv_l = argv.unwrap_or("").to_lowercase();
@@ -256,10 +292,10 @@ impl ToolRegistry {
                 || d.match_titles.iter().any(|p| !p.is_empty() && title_l.contains(&p.to_lowercase()))
         });
         if let Some(id) = matched.cloned() {
-            self.bindings.insert(pane_id, PaneToolBinding::Auto { tool_id: id.clone() });
+            self.bindings.insert(key, PaneToolBinding::Auto { tool_id: id.clone() });
             Some(id)
         } else {
-            self.bindings.remove(&pane_id);
+            self.bindings.remove(&key);
             None
         }
     }
@@ -520,6 +556,30 @@ mod tests {
         assert!(reg.unregister_runtime("ephemeral").unwrap());
         assert!(reg.get("ephemeral").is_none());
         assert!(reg.binding(8).is_none());
+    }
+
+    #[test]
+    fn bindings_are_isolated_across_sessions_with_same_pane_id() {
+        let mut reg = ToolRegistry::new_with_builtins();
+        reg.bind_pinned_in("session-a", 1, "pi", "dispatch".into(), BTreeMap::new()).unwrap();
+        assert_eq!(
+            reg.detect_and_update_auto_in("session-b", 1, Some("grok-build --watch"), "term", None).as_deref(),
+            Some("grok-build")
+        );
+        assert_eq!(reg.binding_in("session-a", 1).map(PaneToolBinding::tool_id), Some("pi"));
+        assert_eq!(reg.binding_in("session-a", 1).map(PaneToolBinding::kind_str), Some("pinned"));
+        assert_eq!(reg.binding_in("session-b", 1).map(PaneToolBinding::tool_id), Some("grok-build"));
+        assert_eq!(reg.binding_in("session-b", 1).map(PaneToolBinding::kind_str), Some("auto"));
+        assert!(reg.binding_in("default", 1).is_none());
+
+        assert!(reg.unbind_in("session-a", 1));
+        assert!(reg.binding_in("session-a", 1).is_none());
+        assert_eq!(reg.binding_in("session-b", 1).map(PaneToolBinding::tool_id), Some("grok-build"));
+
+        reg.bind_pinned_in("session-a", 1, "claude", "test".into(), BTreeMap::new()).unwrap();
+        reg.remove_pane_in("session-b", 1);
+        assert!(reg.binding_in("session-b", 1).is_none());
+        assert_eq!(reg.binding_in("session-a", 1).map(PaneToolBinding::tool_id), Some("claude"));
     }
 
     fn sample_tool(id: &str, pat: &str) -> ToolDescriptor {
