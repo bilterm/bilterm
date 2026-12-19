@@ -170,7 +170,19 @@ fn assert_action_reachable(action: &Action) {
         Action::AgentInterrupt { .. } => Some(":agent interrupt"),
         Action::Send(_) => Some(":send \\em"),
         Action::Swarm(_) => Some(":swarm status"),
-        Action::Dispatch(_) => None, // colon/RPC surfaces wired in Task 4
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::List) => Some(":dispatch list"),
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::Status { .. }) => {
+            Some(":dispatch status build-1")
+        }
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::Cancel { .. }) => {
+            Some(":dispatch cancel build-1")
+        }
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::Spawn(_)) => {
+            Some(r#":dispatch spawn {"job_id":"b1","kind":"build","command":"cargo test -q"}"#)
+        }
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::Batch(_)) => {
+            Some(r#":dispatch batch {"version":1,"jobs":[{"job_id":"b1","kind":"build"}]}"#)
+        }
         Action::Hosts(_) => Some(":hosts list"),
         Action::AgentsHud(_) => Some(":agents hud toggle"),
         Action::AgentsReplay(_) => Some(":agent replay show"),
@@ -521,6 +533,25 @@ fn every_action_is_reachable_from_keymap_colon_or_rpc() {
         Action::AgentGate(crate::wm::context_queue_ops::AgentGateOp::Approve),
         Action::AgentGuide(crate::wm::agent_guide::AgentGuideOp::Inject(crate::wm::agent_guide::GuideTarget::Focused)),
         Action::Swarm(crate::wm::swarm_surface::SwarmOp::Status),
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::List),
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::Status {
+            job_id: "build-1".to_string(),
+        }),
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::Cancel {
+            job_id: "build-1".to_string(),
+            signal_only: false,
+        }),
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::Spawn(Box::new(
+            crate::wm::dispatch::DispatchJobSpec::default_build("b1"),
+        ))),
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::Batch(
+            crate::wm::dispatch::DispatchBatchSpec {
+                version: crate::wm::dispatch::DISPATCH_SPEC_VERSION,
+                batch_id: None,
+                best_effort: false,
+                jobs: vec![crate::wm::dispatch::DispatchJobSpec::default_build("b1")],
+            },
+        )),
         Action::Hosts(crate::hosts::HostsOp::List),
         Action::AgentsHud(crate::wm::agents_hud_cmd::HudOp::Toggle),
         Action::AgentsReplay(crate::wm::agents_hud_cmd::ReplayOp::Open(1)),

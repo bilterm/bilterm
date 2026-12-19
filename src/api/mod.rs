@@ -30,6 +30,7 @@ pub mod output_ring;
 pub mod playbook;
 pub mod rpc;
 pub mod rpc_dispatch;
+mod rpc_dispatch_jobs;
 pub mod rpc_find;
 pub mod rpc_semantic;
 pub mod rpc_agents;

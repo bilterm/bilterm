@@ -17,7 +17,7 @@ use crate::wm::traffic::{TrafficEndpoint, TrafficKind};
 
 /// Methods that deliver bytes to a pane's shell/PTY: refused on a daemon without `--host-ptys`.
 const PTY_REQUIRED_METHODS: &[&str] =
-    &["pane.exec", "pane.send_keys", "pane.send", "find.send", "agent.prompt", "agent.approve", "agent.interrupt", "swarm.run", "swarm.spawn", "quick.cd"];
+    &["pane.exec", "pane.spawn", "pane.send_keys", "pane.send", "find.send", "agent.prompt", "agent.approve", "agent.interrupt", "swarm.run", "swarm.spawn", "quick.cd", "dispatch.batch"];
 
 impl AutomationControlPlane {
     /// Dispatches a JSON-RPC 2.0 control plane method against the workspace.
@@ -261,6 +261,16 @@ impl AutomationControlPlane {
                 };
                 let action = parse_colon_command(&normalized)
                     .ok_or_else(|| format!("not a valid :colon command: {normalized}"))??;
+                if matches!(
+                    action,
+                    crate::action::Action::Dispatch(
+                        crate::wm::dispatch::DispatchOp::Spawn(_)
+                            | crate::wm::dispatch::DispatchOp::Batch(_)
+                    )
+                ) && let Some(err) = self.no_pty_error("wm.command")
+                {
+                    return Err(err);
+                }
                 let app_action = self
                     .apply_with_policy(action, SnapshotPolicy::Confined)
                     .map_err(|e| format!("action execution error: {e}"))?;
@@ -546,9 +556,14 @@ impl AutomationControlPlane {
             "agent.replay" => self.rpc_agent_replay(params),
             "agent.watchdog" => self.rpc_agent_watchdog(params),
             "pane.list" => self.rpc_pane_list(),
+            "pane.spawn" => self.rpc_pane_spawn(params),
             "pane.split" => self.rpc_pane_split(params),
             "pane.focus" => self.rpc_pane_focus(params),
             "pane.zoom" => self.rpc_pane_zoom(params),
+            "dispatch.batch" => self.rpc_dispatch_batch(params),
+            "dispatch.status" => self.rpc_dispatch_status(params),
+            "dispatch.list" => self.rpc_dispatch_list(params),
+            "dispatch.cancel" => self.rpc_dispatch_cancel(params),
             "ui.repaint" => self.rpc_ui_repaint(),
             "pane.send" => self.rpc_pane_send(params),
             "remote.status" => self.rpc_remote_status(params),

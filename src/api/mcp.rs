@@ -111,6 +111,7 @@ impl AutomationControlPlane {
                     "bilterm_video" => Some(Self::video_method(&args).unwrap_or("")),
                     "bilterm_keys" => Some(Self::keys_method(&args).unwrap_or("")),
                     "bilterm_agent_control" => Some(Self::agent_control_method(&args).unwrap_or("")),
+                    "bilterm_dispatch" => Some(super::rpc_dispatch_jobs::mcp_dispatch_method(&args).unwrap_or("")),
                     "bilterm_restore" => Some(Self::restore_method(&args).unwrap_or("")),
                     "bilterm_coords_resolve" => Some("coords.resolve"),
                     "bilterm_repaint" => Some("ui.repaint"),
@@ -135,6 +136,8 @@ impl AutomationControlPlane {
                             Err("missing or invalid 'action' parameter: list, get, copy, paste, pin, delete, clear, or window".to_string())
                         } else if tool_name == "bilterm_agent_control" {
                             Err("missing or invalid 'action' parameter: hud, replay, watchdog, approve, prompt, last_turn, interrupt, events, wait, guide, pane_list, window_list, pane_split, pane_focus, pane_zoom, pane_send, pane_mail_state, pane_mail_ack, remote_status, workspace_list, workspace_select, workspace_new, workspace_rename or session_report".to_string())
+                        } else if tool_name == "bilterm_dispatch" {
+                            Err("missing or invalid 'action' parameter: spawn, batch, list, status or cancel".to_string())
                         } else if tool_name == "bilterm_keys" {
                             Err("invalid 'action' parameter: list, check, explain, profile, window_mode or menu_open".to_string())
                         } else if tool_name == "bilterm_tmux" {
@@ -587,6 +590,7 @@ impl AutomationControlPlane {
                     ("horizontal", "boolean", "split: side by side (default true) or stacked"),
                 ],
             ),
+            super::rpc_dispatch_jobs::mcp_dispatch_tool(),
             Self::mcp_tool_schema(
                 "bilterm_restore",
                 "Paced session restore (same as :restore): status of every pane's restore job (queued, starting, started, parked, failed) and the sessions still waiting to be restored on focus, launch one parked or queued pane now, queue every parked pane, pause or resume the paced launches. now and all run saved commands, so they need [api] allow_config_write.",
