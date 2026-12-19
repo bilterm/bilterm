@@ -13,8 +13,10 @@ use crate::attach::scope::ResolvedScope;
 use crate::pane::{CompositePane, PaneId};
 use crate::ui::CompositePaneWidget;
 use crate::wm::chrome_style::PaneChromeStyle;
+use crate::wm::float_layer::FloatLayer;
 use crate::wm::host_view::HostView;
 use crate::wm::split_tree::SplitTree;
+use crate::wm::tray::TrayState;
 use crate::wm::z_stack::ZStack;
 use crate::wm::WorkspaceLayoutMode;
 
@@ -24,6 +26,44 @@ struct ScopedSource<'a> {
     layout_mode: WorkspaceLayoutMode,
     pane_chrome: &'a BTreeMap<PaneId, PaneChromeStyle>,
     z_stack: &'a ZStack,
+    float_layer: &'a FloatLayer,
+    tray: &'a TrayState,
+}
+
+fn compute_scoped_float_rects(src: &ScopedSource<'_>, area: Rect) -> Vec<(PaneId, Rect)> {
+    let order = &src.float_layer.order;
+    if order.is_empty() || area.width == 0 || area.height == 0 {
+        return Vec::new();
+    }
+    let default_w = ((area.width * 3) / 4).max(20).min(area.width);
+    let default_h = ((area.height * 3) / 4).max(6).min(area.height);
+    let base_x = area.width.saturating_sub(default_w) / 2;
+    let base_y = area.height.saturating_sub(default_h) / 2;
+    let step_x = (area.width / 12).clamp(1, 3);
+    let step_y = (area.height / 12).clamp(1, 2);
+    let min_w = 16.min(area.width.max(1));
+    let min_h = 5.min(area.height.max(1));
+    let geoms = src.z_stack.geometries();
+
+    order
+        .iter()
+        .enumerate()
+        .filter(|(_, id)| src.panes.contains_key(id) && !src.tray.contains(**id))
+        .map(|(idx, &id)| {
+            let geom = geoms.get(&id).copied().unwrap_or_default();
+            let w = geom.width.unwrap_or(default_w).clamp(min_w, area.width.max(1));
+            let h = if geom.minimized {
+                3.min(area.height.max(1))
+            } else {
+                geom.height.unwrap_or(default_h).clamp(min_h, area.height.max(1))
+            };
+            let def_rel_x = base_x.saturating_add((idx as u16) * step_x);
+            let def_rel_y = base_y.saturating_add((idx as u16) * step_y);
+            let rel_x = geom.x_offset.unwrap_or(def_rel_x).min(area.width.saturating_sub(w));
+            let rel_y = geom.y_offset.unwrap_or(def_rel_y).min(area.height.saturating_sub(h));
+            (id, Rect::new(area.x + rel_x, area.y + rel_y, w, h))
+        })
+        .collect()
 }
 
 impl HostView<'_> {
@@ -35,6 +75,8 @@ impl HostView<'_> {
                 layout_mode: self.wm.layout_mode,
                 pane_chrome: &self.wm.pane_chrome,
                 z_stack: &self.wm.z_stack,
+                float_layer: &self.wm.window_manage.float_layer,
+                tray: &self.wm.window_manage.tray,
             });
         }
         let bg = self.wm.window_manage.background_sessions.get(session)?;
@@ -44,6 +86,8 @@ impl HostView<'_> {
             layout_mode: bg.layout_mode,
             pane_chrome: &bg.pane_chrome,
             z_stack: &bg.z_stack,
+            float_layer: &bg.float_layer,
+            tray: &bg.tray,
         })
     }
 
@@ -62,7 +106,16 @@ impl HostView<'_> {
         };
 
         let mut visible: Vec<(PaneId, Rect)> = match src.layout_mode {
-            WorkspaceLayoutMode::Tiled => src.split_tree.compute_rects(area),
+            WorkspaceLayoutMode::Tiled => {
+                let mut rects: Vec<(PaneId, Rect)> = src
+                    .split_tree
+                    .compute_rects(area)
+                    .into_iter()
+                    .filter(|(id, _)| !src.float_layer.contains(*id) && !src.tray.contains(*id))
+                    .collect();
+                rects.extend(compute_scoped_float_rects(&src, area));
+                rects
+            }
             WorkspaceLayoutMode::Stacked => src.z_stack.compute_cascade_rects(area),
             WorkspaceLayoutMode::Tabbed => {
                 // Render in ascending z-order so the topmost allowed tab paints last and is visible.
@@ -89,7 +142,14 @@ impl HostView<'_> {
             }
         }
 
-        let active_id = src.z_stack.top().filter(|id| visible.iter().any(|(v, _)| v == id)).or_else(|| visible.first().map(|(id, _)| *id));
+        let active_id = src
+            .z_stack
+            .top()
+            .filter(|id| visible.iter().any(|(v, _)| v == id))
+            .or_else(|| match src.layout_mode {
+                WorkspaceLayoutMode::Stacked | WorkspaceLayoutMode::Tabbed => visible.last().map(|(id, _)| *id),
+                WorkspaceLayoutMode::Tiled => visible.first().map(|(id, _)| *id),
+            });
         let mut title = format!("[{}] bilterm", scope.session);
         for (id, rect) in visible {
             let Some(pane) = src.panes.get(&id) else { continue };
@@ -221,5 +281,65 @@ mod tests {
         wm.switch_or_create_session("other").unwrap();
         let f_stacked = wm.host_view().compose_scoped(&scope, 80, 24, ComposeSurface::Tui);
         assert!(frame_text(&f_stacked).contains("TAB_FIRST_TAG"), "top stacked window should be visible");
+    }
+
+    #[test]
+    fn compose_scoped_tabbed_and_stacked_fallback_picks_topmost_visible_pane() {
+        let mut wm = WindowManager::new_headless(24, 80);
+        let sess = wm.config().history_session.clone();
+        wm.pane_mut(1).unwrap().process_pty_output(b"\x1b]0;first-pane\x07\x1b[6;1HFIRST_VIS_TAG");
+        let p2 = wm.split_focused(SplitDirection::Vertical).unwrap();
+        wm.pane_mut(p2).unwrap().process_pty_output(b"\x1b]0;second-pane\x07\x1b[6;1HSECOND_VIS_TAG");
+        let p3 = wm.split_focused(SplitDirection::Vertical).unwrap();
+        wm.pane_mut(p3).unwrap().process_pty_output(b"\x1b]0;third-pane\x07\x1b[6;1HTHIRD_EXC_TAG");
+
+        // z_stack order becomes [1, p2, p3] with z_stack.top() == Some(p3).
+        wm.set_layout_mode(WorkspaceLayoutMode::Tabbed);
+        wm.focus_and_raise(1);
+        wm.focus_and_raise(p2);
+        wm.focus_and_raise(p3);
+        let expected_p2_title = format!("{} [{sess}] - bilterm", wm.pane(p2).unwrap().title().trim());
+        wm.switch_or_create_session("front").unwrap();
+
+        let scope = ResolvedScope { session: sess.clone(), pane_filter: Some(BTreeSet::from([1, p2])) };
+        let f_tabbed = wm.host_view().compose_scoped(&scope, 80, 24, ComposeSurface::Tui);
+        let txt_tabbed = frame_text(&f_tabbed);
+        assert!(txt_tabbed.contains("SECOND_VIS_TAG"), "topmost allowed tab must be visible");
+        assert!(!txt_tabbed.contains("THIRD_EXC_TAG"), "excluded top tab must not render");
+        assert_eq!(f_tabbed.title, expected_p2_title, "Tabbed fallback active_id must pick visible.last()");
+
+        wm.switch_or_create_session(&sess).unwrap();
+        wm.set_layout_mode(WorkspaceLayoutMode::Stacked);
+        wm.switch_or_create_session("front").unwrap();
+        let f_stacked = wm.host_view().compose_scoped(&scope, 80, 24, ComposeSurface::Tui);
+        assert_eq!(f_stacked.title, expected_p2_title, "Stacked fallback active_id must pick visible.last()");
+    }
+
+    #[test]
+    fn compose_scoped_tiled_renders_floated_pane_and_expands_single_floated_filter() {
+        let mut wm = WindowManager::new_headless(24, 80);
+        let sess = wm.config().history_session.clone();
+        wm.pane_mut(1).unwrap().process_pty_output(b"\x1b[6;1HTILED_BASE_TAG");
+        let p2 = wm.split_focused(SplitDirection::Vertical).unwrap();
+        wm.pane_mut(p2).unwrap().resize_viewport(Rect::new(0, 0, 100, 24)).unwrap();
+        let wide_float = format!("\x1b[6;1H{}FLOAT_WIDE_END", "F".repeat(62));
+        wm.pane_mut(p2).unwrap().process_pty_output(wide_float.as_bytes());
+        wm.float_window(p2).unwrap();
+        wm.switch_or_create_session("front").unwrap();
+
+        // Session-wide scope in Tiled mode must render the floated pane on top.
+        let full_scope = ResolvedScope { session: sess.clone(), pane_filter: None };
+        let f_full = wm.host_view().compose_scoped(&full_scope, 80, 24, ComposeSurface::Tui);
+        let txt_full = frame_text(&f_full);
+        assert!(txt_full.contains("FFFFFFFFFF"), "floated pane content missing from Tiled scoped compose");
+
+        // Single-pane filter targeting the floated pane must expand it to full 80x24 viewport.
+        let single_scope = ResolvedScope { session: sess, pane_filter: Some(BTreeSet::from([p2])) };
+        let f_single = wm.host_view().compose_scoped(&single_scope, 80, 24, ComposeSurface::Tui);
+        let txt_single = frame_text(&f_single);
+        assert!(
+            txt_single.contains("FLOAT_WIDE_END"),
+            "single floated pane filter did not expand to full client viewport"
+        );
     }
 }
