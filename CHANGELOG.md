@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Homebrew packaging: a formula template, `scripts/homebrew-formula.sh` and `scripts/homebrew-publish.sh`, and `docs/homebrew.md`. The tap (`bilterm/homebrew-tap`) is not created yet.
+
 ### Fixed
 - `scripts/install.sh` downloads the musl archive on ARM64 Linux (it asked for a `gnu` archive that is not released, so the install failed).
 - `scripts/install.sh --uninstall` removes every installed icon size and the SVG, not only the 256px icon.
