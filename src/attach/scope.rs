@@ -61,9 +61,9 @@ impl ResolvedScope {
 
     /// Fail-closed policy for `HostRequest::Act` from a scoped client.
     pub fn allows_action(&self, action: &Action) -> bool {
-        if self.is_pane_scoped() {
-            return match action {
-                Action::Scrollback { .. }
+        let pane_safe = matches!(
+            action,
+            Action::Scrollback { .. }
                 | Action::ScrollModeSet(_)
                 | Action::ScrollModeTogglePage
                 | Action::ScrollPageAdvance
@@ -72,33 +72,52 @@ impl ResolvedScope {
                 | Action::DeckNext
                 | Action::DeckPrev
                 | Action::Clear
-                | Action::Repaint => true,
-                Action::FocusPane(id) => self.allows_pane(*id),
-                _ => false,
-            };
+                | Action::Repaint
+        ) || matches!(action, Action::FocusPane(id) if self.allows_pane(*id));
+
+        if self.is_pane_scoped() {
+            return pane_safe;
         }
-        // Session-scoped clients may operate inside their session, never quit/switch/destroy host state.
-        !matches!(
-            action,
-            Action::Quit
-                | Action::QuitEnd
-                | Action::ForceQuit
-                | Action::SessionEnd { .. }
-                | Action::SessionManage(_)
-                | Action::SessionTreeCommand(_)
-                | Action::SessionMap(_)
-                | Action::SessionFind(_)
-                | Action::SessionOnEmpty(_)
-                | Action::Daemon(_)
-                | Action::DaemonSupervisor(_)
-                | Action::Hosts(_)
-                | Action::RestoreAll
-                | Action::RestoreNow(_)
-                | Action::FocusPaneNamed(_)
-        ) && match action {
-            Action::FocusPane(id) => self.allows_pane(*id),
-            _ => true,
-        }
+        // Session-scoped clients use a strict allowlist of in-session pane/layout/search actions.
+        pane_safe
+            || matches!(
+                action,
+                Action::PromptTop
+                    | Action::PromptBottom
+                    | Action::PromptSplitTop
+                    | Action::PromptSplitBottom
+                    | Action::PromptSplitToggle
+                    | Action::PromptModeSet(_)
+                    | Action::PromptFloat(_)
+                    | Action::PromptHeight(_)
+                    | Action::PromptWidth(_)
+                    | Action::PromptMoveVertical(_)
+                    | Action::PromptResizeHeight(_)
+                    | Action::PromptResizeWidth(_)
+                    | Action::BlockPrev
+                    | Action::BlockNext
+                    | Action::Yank
+                    | Action::PasteClipboard
+                    | Action::RawToggle
+                    | Action::SplitHorizontal
+                    | Action::SplitVertical
+                    | Action::PaneFocusDirection { .. }
+                    | Action::ZoomToggle
+                    | Action::ClosePane
+                    | Action::LayoutMode(_)
+                    | Action::LayoutCycle
+                    | Action::SearchQuery(_)
+                    | Action::SearchPromptPrefill
+                    | Action::SearchNext
+                    | Action::SearchPrev
+                    | Action::SearchOff
+                    | Action::SelectCommand(_)
+                    | Action::LinksYank
+                    | Action::PaneResize { .. }
+                    | Action::PaneMove { .. }
+                    | Action::WindowResetGeometry
+                    | Action::ArrangeGrid
+            )
     }
 }
 
@@ -292,10 +311,12 @@ pub fn resolve_attach_scope(
         return Ok(Some(ResolvedScope { session: target, pane_filter: Some(BTreeSet::from([pane_id])) }));
     }
 
+    if scope.is_some() && pane_filter.is_some() {
+        return Err(ScopeError::ConflictingSelectors);
+    }
+
     let effective = if let Some(s) = scope {
         s.clone()
-    } else if session == SCREEN_SESSION {
-        AttachScope::Full
     } else if let Some(s) = session.strip_prefix(SCOPE_SESSION_PREFIX) {
         check_session_name(s)?;
         match pane_filter {
@@ -303,9 +324,9 @@ pub fn resolve_attach_scope(
             None => AttachScope::Session(s.to_string()),
         }
     } else if let Some(panes) = pane_filter {
-        let sess = (session != host_name && session != "main").then(|| session.to_string());
+        let sess = (session != host_name && session != "main" && session != SCREEN_SESSION).then(|| session.to_string());
         AttachScope::Panes { session: sess, panes: panes.to_vec() }
-    } else if session == host_name || session == "main" {
+    } else if session == SCREEN_SESSION || session == host_name || session == "main" {
         AttachScope::Full
     } else {
         AttachScope::Session(session.to_string())
@@ -404,6 +425,13 @@ mod tests {
         // Legacy v1 @scope:<session> + pane_filter encoding.
         let leg = resolve_attach_scope("@scope:parked-s", Some(&[10]), None, None, "h", &cat).unwrap().unwrap();
         assert_eq!((leg.session.as_str(), leg.pane_filter_vec()), ("parked-s", Some(vec![10])));
+
+        // @screen with pane_filter and no explicit scope resolves to active session's pane subset.
+        assert!(attach_requests_scope("@screen", Some(&[2]), None, None, "h"));
+        let scr_pf = resolve_attach_scope("@screen", Some(&[2]), None, None, "h", &cat).unwrap().unwrap();
+        assert_eq!((scr_pf.session.as_str(), scr_pf.pane_filter_vec()), ("active", Some(vec![2])));
+        assert!(!attach_requests_scope("@screen", None, Some(&AttachScope::Full), None, "h"));
+        assert_eq!(resolve_attach_scope("@screen", None, Some(&AttachScope::Full), None, "h", &cat).unwrap(), None);
     }
 
     #[test]
@@ -444,6 +472,22 @@ mod tests {
             resolve_attach_scope("h", None, Some(&AttachScope::Session("active".into())), Some("w1:parked-s"), "h", &cat),
             Err(ScopeError::ConflictingSelectors)
         ));
+        // scope + pane_filter together when window is None must also reject as conflicting.
+        assert!(matches!(
+            resolve_attach_scope(
+                "h",
+                Some(&[10]),
+                Some(&AttachScope::Session("parked-s".into())),
+                None,
+                "h",
+                &cat
+            ),
+            Err(ScopeError::ConflictingSelectors)
+        ));
+        assert!(matches!(
+            resolve_attach_scope("h", Some(&[1]), Some(&AttachScope::Full), None, "h", &cat),
+            Err(ScopeError::ConflictingSelectors)
+        ));
         assert!(matches!(parse_window_coord("w0:active"), Err(ScopeError::InvalidWindowCoord(_))));
         assert!(parse_pane_list("1,2, 3").unwrap() == vec![1, 2, 3]);
         assert!(parse_pane_list("").is_err());
@@ -467,6 +511,11 @@ mod tests {
         let sess_scope = ResolvedScope { session: "parked-s".into(), pane_filter: None };
         assert!(sess_scope.allows_action(&Action::CopyModeToggle));
         assert!(sess_scope.allows_action(&Action::SplitHorizontal));
+        assert!(sess_scope.allows_action(&Action::FocusPane(10)));
+        assert!(!sess_scope.allows_action(&Action::ConfigSet("theme".into(), "green".into())));
+        assert!(!sess_scope.allows_action(&Action::SessionRestore("other".into())));
+        assert!(!sess_scope.allows_action(&Action::RemoteExec { selector: "all".into(), command: "id".into() }));
+        assert!(!sess_scope.allows_action(&Action::TabSelect(1)));
         assert!(!sess_scope.allows_action(&Action::Quit));
         assert!(!sess_scope.allows_action(&Action::SessionEnd { name: None, delete: false }));
     }
