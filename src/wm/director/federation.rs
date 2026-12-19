@@ -1,15 +1,19 @@
 //! Multi-daemon federation over local Unix JSON-RPC sockets (Spec 1 §3.2).
 
 use std::path::{Path, PathBuf};
+#[cfg(unix)]
 use std::time::Duration;
 
 use super::types::BlockerSnapshot;
 use crate::api::JsonValue;
-use crate::secure_fs::{read_private_secret, validate_safe_name};
+#[cfg(unix)]
+use crate::secure_fs::read_private_secret;
+use crate::secure_fs::validate_safe_name;
 
 pub const FEDERATION_TIMEOUT_MS: u64 = 500;
 pub const BACKOFF_BASE_MS: u64 = 500;
 pub const BACKOFF_MAX_MS: u64 = 30_000;
+#[cfg(unix)]
 const MAX_RPC_RESPONSE_BYTES: u64 = 4 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq)]

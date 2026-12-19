@@ -338,3 +338,88 @@ fn mouse_click_uses_scrolled_queue_offset() {
     );
     assert_eq!(wm.director().console.selected, 3);
 }
+
+#[test]
+fn reply_key_on_empty_queue_reports_error_instead_of_opening_reply() {
+    let mut wm = WindowManager::new_headless(24, 100);
+    wm.director_apply(DirectorOp::Open).unwrap();
+    assert!(wm.director().snapshots.is_empty());
+
+    handle_director_console_key(&mut wm, key(KeyCode::Char('r'))).unwrap();
+    assert!(!wm.director().console.reply_open);
+    assert_eq!(
+        wm.director().console.last_message.as_deref(),
+        Some("No blocked session selected")
+    );
+}
+
+#[test]
+fn chord_modifiers_block_pty_unblock_and_input_mutation() {
+    let (mut wm, target) = wm_with_active_blocker();
+    let id = target.2;
+    let chord = |m, c| KeyEvent::new(KeyCode::Char(c), m);
+
+    for (mods, ch) in [
+        (KeyModifiers::CONTROL, 'y'),
+        (KeyModifiers::ALT, 'y'),
+        (KeyModifiers::ALT, '1'),
+        (KeyModifiers::SUPER, 'n'),
+        (KeyModifiers::CONTROL, 'q'),
+        (KeyModifiers::ALT, 'q'),
+    ] {
+        handle_director_console_key(&mut wm, chord(mods, ch)).unwrap();
+        assert_eq!(wm.pane(id).unwrap().last_pty_write(), b"", "chord {mods:?}+{ch} wrote PTY");
+        assert!(wm.is_director_console_visible(), "chord {mods:?}+{ch} closed console");
+    }
+
+    // Filter mode rejects Ctrl/Alt/Super chars while keeping shifted uppercase chars.
+    handle_director_console_key(&mut wm, key(KeyCode::Char('/'))).unwrap();
+    for mods in [KeyModifiers::CONTROL, KeyModifiers::ALT, KeyModifiers::SUPER] {
+        handle_director_console_key(&mut wm, chord(mods, 'a')).unwrap();
+    }
+    assert!(wm.director().console.filter.is_empty());
+    handle_director_console_key(&mut wm, chord(KeyModifiers::SHIFT, 'A')).unwrap();
+    assert_eq!(wm.director().console.filter, "A");
+    handle_director_console_key(&mut wm, key(KeyCode::Esc)).unwrap();
+
+    // Reply mode rejects Ctrl/Alt/Super chars while keeping shifted uppercase chars.
+    handle_director_console_key(&mut wm, key(KeyCode::Char('r'))).unwrap();
+    for mods in [KeyModifiers::CONTROL, KeyModifiers::ALT, KeyModifiers::SUPER] {
+        handle_director_console_key(&mut wm, chord(mods, 'a')).unwrap();
+    }
+    assert!(wm.director().console.reply_text.is_empty());
+    handle_director_console_key(&mut wm, chord(KeyModifiers::SHIFT, 'S')).unwrap();
+    assert_eq!(wm.director().console.reply_text, "S");
+}
+
+#[test]
+fn top_right_border_clicks_do_not_close_or_maximize_director_console() {
+    let mut wm = WindowManager::new_headless(24, 100);
+    let ws = Rect::new(0, 0, 100, 24);
+    wm.director_apply(DirectorOp::Open).unwrap();
+    let outer = wm.active_modal_rect(ws).unwrap();
+
+    let badge_cols: Vec<u16> = (outer.x..outer.right())
+        .filter(|&col| crate::input::mouse_wm::detect_title_bar_badge_click(&wm, outer, col).is_some())
+        .collect();
+    assert!(!badge_cols.is_empty(), "expected non-empty badge hit range for width {}", outer.width);
+
+    for col in badge_cols {
+        let click = MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: col,
+            row: outer.y,
+            modifiers: KeyModifiers::NONE,
+        };
+        assert_eq!(
+            crate::input::mouse_wm::handle_modal_mouse_event(&mut wm, click, ws),
+            Some(AppAction::Handled)
+        );
+        assert!(wm.is_director_console_visible(), "invisible badge at col {col} closed console");
+        assert_eq!(
+            wm.active_modal_rect(ws),
+            Some(outer),
+            "invisible badge at col {col} resized/maximized console"
+        );
+    }
+}

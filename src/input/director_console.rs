@@ -11,6 +11,10 @@ use crate::wm::director::op::DirectorOp;
 use crate::wm::director::PaneTargetKey;
 use crate::wm::WindowManager;
 
+fn has_chord_mod(modifiers: KeyModifiers) -> bool {
+    modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT | KeyModifiers::SUPER)
+}
+
 fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -87,7 +91,7 @@ pub fn handle_director_console_key(
             KeyCode::Backspace => {
                 wm.director_mut().console.reply_text.pop();
             }
-            KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            KeyCode::Char(c) if !has_chord_mod(key.modifiers) => {
                 wm.director_mut().console.reply_text.push(c);
             }
             _ => {}
@@ -104,12 +108,16 @@ pub fn handle_director_console_key(
                 wm.director_mut().console.filter.pop();
                 wm.director_mut().console.selected = 0;
             }
-            KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            KeyCode::Char(c) if !has_chord_mod(key.modifiers) => {
                 wm.director_mut().console.filter.push(c);
                 wm.director_mut().console.selected = 0;
             }
             _ => {}
         }
+        return Ok(Some(AppAction::Handled));
+    }
+
+    if matches!(key.code, KeyCode::Char(_)) && has_chord_mod(key.modifiers) {
         return Ok(Some(AppAction::Handled));
     }
 
@@ -189,8 +197,13 @@ pub fn handle_director_console_key(
             }
         }
         (_, KeyCode::Char('r')) => {
-            wm.director_mut().console.reply_open = true;
-            wm.director_mut().console.reply_text.clear();
+            if selected_key(wm).is_some() {
+                wm.director_mut().console.reply_open = true;
+                wm.director_mut().console.reply_text.clear();
+            } else {
+                wm.director_mut().console.last_message =
+                    Some("No blocked session selected".into());
+            }
         }
         (_, KeyCode::Char('s')) => {
             if let Some(target) = selected_key(wm) {
