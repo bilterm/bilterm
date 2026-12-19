@@ -153,6 +153,10 @@ impl AutomationControlPlane {
                     self.attach_reply_pub(client, ErrorCode::ReadOnly, "read-only client".into());
                     return false;
                 }
+                if self.attach_hub.as_ref().is_some_and(|h| h.scope_of(client).is_some()) {
+                    self.attach_reply_pub(client, ErrorCode::BadRequest, "image paste is not permitted in scoped attach".into());
+                    return false;
+                }
                 // Same effect as `:paste image` in the in-process UI: store privately, paste the path.
                 self.wm.paste_uploaded_image(&image.bytes);
                 true
@@ -161,6 +165,10 @@ impl AutomationControlPlane {
                 if !self.client_is_rw(client) && self.wm.attach_registry().is_some() {
                     self.attach_reply_pub(client, ErrorCode::ReadOnly, "read-only client".into());
                     return false;
+                }
+                if let Some(scope) = self.attach_hub.as_ref().and_then(|h| h.scope_of(client)) {
+                    let Some(c) = st.ctx(client) else { return false };
+                    return self.apply_scoped_client_event(client, c, &scope, ev, now);
                 }
                 let Some(c) = st.ctx(client) else { return false };
                 let (changed, quit) = self.apply_client_event(client, c, ev, now);
@@ -220,6 +228,51 @@ impl AutomationControlPlane {
         (true, quit)
     }
 
+    fn apply_scoped_client_event(
+        &mut self,
+        client: u64,
+        c: &mut ClientCtx,
+        scope: &crate::attach::scope::ResolvedScope,
+        ev: ClientEvent,
+        now: Instant,
+    ) -> bool {
+        let bytes = match ev {
+            ClientEvent::Paste { text, more } => match reassemble(&mut c.paste, &text, more, now) {
+                Some(done) => done.into_bytes(),
+                None => return false,
+            },
+            ClientEvent::Key { kind: crate::attach::compose::KeyKind::Release, .. } => return false,
+            ClientEvent::Key { code, mods, kind, text } => {
+                let Some(k) = crate::input::client_event::key_from_wire(&code, mods, kind, text.as_deref()) else {
+                    return false;
+                };
+                crate::input::encode::encode_key_to_pty_bytes(k)
+            }
+            ClientEvent::Focus { .. } | ClientEvent::Resize { .. } | ClientEvent::Mouse { .. } => return false,
+        };
+        if bytes.is_empty() {
+            return false;
+        }
+        let session_panes = self
+            .wm
+            .host_view()
+            .scope_catalog()
+            .sessions
+            .get(&scope.session)
+            .map(|s| s.panes.clone())
+            .unwrap_or_default();
+        let Some(pane) = scope.default_pane(&session_panes) else {
+            self.attach_reply_pub(client, ErrorCode::BadRequest, "no pane available in attach scope".into());
+            return false;
+        };
+        if let Err(why) = self.wm.pane_input_bytes_in_session(&scope.session, pane, &bytes) {
+            let code = if why.contains("read-only") { ErrorCode::ReadOnly } else { ErrorCode::BadRequest };
+            self.attach_reply_pub(client, code, why);
+            return false;
+        }
+        true
+    }
+
     /// Sends the URL opens queued by the input just applied to the client that sent it.
     fn send_url_opens(&mut self, client: u64) {
         let opens = self.wm.take_client_url_opens();
@@ -236,8 +289,15 @@ impl AutomationControlPlane {
         use crate::attach::msg::HostMsg;
         let osc = self.wm.drain_outbound_osc52();
         let bell = self.wm.take_host_bell();
-        let ids = self.wm.attach_registry().map(|r| r.lock().screen_client_ids()).unwrap_or_default();
         let Some(hub) = self.attach_hub.clone() else { return };
+        let ids: Vec<u64> = self
+            .wm
+            .attach_registry()
+            .map(|r| r.lock().screen_client_ids())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|id| hub.scope_of(*id).is_none())
+            .collect();
         for seq in osc {
             let Some((kind, data_b64)) = parse_osc52(&seq) else { continue };
             for id in &ids {
@@ -281,9 +341,32 @@ impl AutomationControlPlane {
         published
     }
 
+    fn compose_publish_scoped(&mut self, hub: &crate::attach::hub::AttachHub, st: &mut ComposeState) -> bool {
+        let mut any = false;
+        for entry in hub.scoped_clients(true) {
+            let gui = st.clients.get(&entry.id).is_some_and(|c| c.gui);
+            let kind = if gui { ComposeSurface::Gui } else { ComposeSurface::Tui };
+            let f = self.wm.host_view().compose_scoped(&entry.scope, entry.cols, entry.rows, kind);
+            st.composes += 1;
+            st.generation = st.generation.wrapping_add(1);
+            let snap = cells_to_snapshot(f.cols, f.rows, &f.cells, st.generation);
+            hub.publish_scoped_screen(entry.id, PaneFrame::with_title(snap, &f.title), gui);
+            any = true;
+        }
+        any
+    }
+
     fn compose_publish_inner(&mut self, hub: &crate::attach::hub::AttachHub, st: &mut ComposeState) -> bool {
         crate::attach::sideband::set_upload_limits(self.wm.config().clipboard.images.settings().limits);
-        let ids = self.wm.attach_registry().map(|r| r.lock().screen_client_ids()).unwrap_or_default();
+        let scoped_changed = self.compose_publish_scoped(hub, st);
+        let ids: Vec<u64> = self
+            .wm
+            .attach_registry()
+            .map(|r| r.lock().screen_client_ids())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|id| hub.scope_of(*id).is_none())
+            .collect();
         if ids.is_empty() {
             if st.published_surfaces.take().is_some() {
                 hub.publish_surfaces(None);
@@ -295,7 +378,7 @@ impl AutomationControlPlane {
                 st.gui_clients = Arc::default();
                 hub.publish_screen(None);
             }
-            return false;
+            return scoped_changed;
         }
         let want_surfaces = self.wm.attach_registry().is_some_and(|r| r.lock().screen_clients_with_cap(CAP_SURFACES) > 0);
         // Decision 3 of the GUI spike: compose once per distinct client surface kind.
@@ -378,7 +461,7 @@ impl AutomationControlPlane {
             hub.publish_screens(ScreenSet { tui: frame(ComposeSurface::Tui), gui: frame(ComposeSurface::Gui), gui_clients: st.gui_clients.clone() });
             published = true;
         }
-        published
+        published | scoped_changed
     }
 }
 
@@ -467,5 +550,91 @@ mod tests {
         assert_eq!(reassemble(&mut p, "old", true, t), None);
         let later = t + PASTE_STALE + Duration::from_secs(1);
         assert_eq!(reassemble(&mut p, "new", false, later).as_deref(), Some("new"));
+    }
+
+    #[test]
+    fn scoped_screen_publish_runs_without_unscoped_clients_and_isolates_host() {
+        let mut plane = AutomationControlPlane::new_headless(24, 80);
+        let parked = plane.wm.config().history_session.clone();
+        let p2 = plane.wm.split_focused(crate::wm::SplitDirection::Vertical).unwrap();
+        plane.wm.switch_or_create_session("front").unwrap();
+        let front_active = plane.wm.active_pane_id();
+        let hub = Arc::new(crate::attach::hub::AttachHub::new());
+        let (_tx, rx) = tokio::sync::mpsc::channel(8);
+        plane.set_attach_hub(hub.clone());
+        plane.set_compose_requests(rx);
+        let scope = crate::attach::scope::ResolvedScope { session: parked, pane_filter: Some(BTreeSet::from([p2])) };
+        let joined = hub.join_scoped(42, scope, true, 60, 20).unwrap();
+        assert!(plane.compose_publish());
+        assert!(joined.frames.borrow().screen.is_some());
+        assert_eq!(joined.frames.borrow().size, Some((60, 20)));
+        assert_eq!(plane.wm.config().history_session, "front");
+        assert_eq!(plane.wm.active_pane_id(), front_active);
+        assert_eq!(hub.applied_size(), None);
+    }
+
+    #[test]
+    fn scoped_clients_do_not_receive_host_bell_notice() {
+        use crate::attach::compose::SCREEN_SESSION;
+        use crate::attach::msg::{ClientKind, HostMsg};
+        use crate::attach::registry::SharedRegistry;
+
+        let mut plane = AutomationControlPlane::new_headless(24, 80);
+        let parked = plane.wm.config().history_session.clone();
+        plane.wm.switch_or_create_session("front").unwrap();
+        let reg = SharedRegistry::new(8);
+        let now = Instant::now();
+        let full_id = reg.lock().reserve(now).unwrap();
+        let scoped_id = reg.lock().reserve(now).unwrap();
+        {
+            let mut r = reg.lock();
+            r.set_hello(full_id, ClientKind::Tui, "full".into(), vec![]);
+            r.set_attached(full_id, SCREEN_SESSION.into(), Role::Rw, 80, 24);
+            r.set_hello(scoped_id, ClientKind::Tui, "scoped".into(), vec![]);
+            r.set_attached(scoped_id, SCREEN_SESSION.into(), Role::Rw, 60, 20);
+        }
+        plane.wm.set_attach_registry(reg);
+        let hub = Arc::new(crate::attach::hub::AttachHub::new());
+        plane.set_attach_hub(hub.clone());
+        let mut full_j = hub.join(full_id, Role::Rw, 80, 24).unwrap();
+        let scope = crate::attach::scope::ResolvedScope { session: parked, pane_filter: None };
+        let mut scoped_j = hub.join_scoped(scoped_id, scope, true, 60, 20).unwrap();
+        plane.wm.ring_host_bell();
+        plane.forward_notices();
+        assert!(matches!(full_j.replies.try_recv(), Ok(HostMsg::Bell { .. })));
+        assert!(scoped_j.replies.try_recv().is_err());
+    }
+
+    #[test]
+    fn scoped_compose_event_ignores_release_and_blocks_image_paste() {
+        use crate::attach::compose::KeyKind;
+        use crate::attach::sideband::{UploadState, UploadStep};
+        let mut plane = AutomationControlPlane::new_headless(24, 80);
+        let parked = plane.wm.config().history_session.clone();
+        let p2 = plane.wm.split_focused(crate::wm::SplitDirection::Vertical).unwrap();
+        plane.wm.switch_or_create_session("front").unwrap();
+        let hub = Arc::new(crate::attach::hub::AttachHub::new());
+        let (tx, rx) = tokio::sync::mpsc::channel(8);
+        plane.set_attach_hub(hub.clone());
+        plane.set_compose_requests(rx);
+        let scope = crate::attach::scope::ResolvedScope { session: parked, pane_filter: Some(BTreeSet::from([p2])) };
+        let mut joined = hub.join_scoped(45, scope, true, 60, 20).unwrap();
+        let mut up = UploadState::default();
+        let limits = crate::clipboard_image::ImageLimits::default();
+        let UploadStep::Done(image) = up.chunk(1, 0, Some(3), true, "AQID", &limits, Instant::now()) else {
+            panic!("expected completed test upload");
+        };
+        tx.try_send(ComposeRequest::Event {
+            client: 45,
+            ev: ClientEvent::Key { code: "a".into(), mods: 0, kind: KeyKind::Release, text: None },
+        })
+        .unwrap();
+        tx.try_send(ComposeRequest::Image { client: 45, image }).unwrap();
+        assert!(!plane.drain_compose_requests());
+        assert!(matches!(
+            joined.replies.try_recv(),
+            Ok(crate::attach::msg::HostMsg::Error { code: ErrorCode::BadRequest, .. })
+        ));
+        assert_eq!(plane.wm.config().history_session, "front");
     }
 }

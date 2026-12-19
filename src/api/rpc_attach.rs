@@ -42,6 +42,7 @@ impl AutomationControlPlane {
 
     /// Installs the streaming hub shared with attach connections (`attach::host::start_attach`).
     pub fn set_attach_hub(&mut self, hub: std::sync::Arc<crate::attach::hub::AttachHub>) {
+        hub.set_catalog(self.wm.host_view().scope_catalog());
         self.attach_hub = Some(hub);
     }
 
@@ -67,8 +68,23 @@ impl AutomationControlPlane {
             };
             any = true;
             let is_act = matches!(req, HostRequest::Act { .. });
+            let scope = self.attach_hub.as_ref().and_then(|h| match &req {
+                HostRequest::PaneInput { client, .. } | HostRequest::Act { client, .. } => h.scope_of(*client),
+            });
             let (client, action) = match req {
                 HostRequest::PaneInput { client, pane, bytes } => {
+                    if let Some(sc) = scope {
+                        if !sc.allows_pane(pane) {
+                            tracing::debug!(client, pane, session = %sc.session, "scoped attach input rejected");
+                            self.attach_reply(client, ErrorCode::BadRequest, format!("pane #{pane} is outside attach scope"));
+                            continue;
+                        }
+                        if let Err(why) = self.wm.pane_input_bytes_in_session(&sc.session, pane, &bytes) {
+                            let code = if why.contains("read-only") { ErrorCode::ReadOnly } else { ErrorCode::BadRequest };
+                            self.attach_reply(client, code, why);
+                        }
+                        continue;
+                    }
                     if let Err(why) = self.wm.pane_input_allowed(pane) {
                         let code = if why.contains("read-only") { ErrorCode::ReadOnly } else { ErrorCode::BadRequest };
                         self.attach_reply(client, code, why);
@@ -77,6 +93,22 @@ impl AutomationControlPlane {
                     (client, Action::PaneInputBytes { pane, bytes })
                 }
                 HostRequest::Act { client, action } => {
+                    if let Some(sc) = scope {
+                        if !sc.allows_action(&action) {
+                            tracing::debug!(client, session = %sc.session, "scoped attach action rejected");
+                            self.attach_reply(client, ErrorCode::BadRequest, "action is not permitted in scoped attach".into());
+                            continue;
+                        }
+                        if sc.session != self.wm.config().history_session {
+                            tracing::debug!(client, session = %sc.session, "parked scoped attach action rejected");
+                            self.attach_reply(
+                                client,
+                                ErrorCode::BadRequest,
+                                format!("action not supported for background session '{}'", sc.session),
+                            );
+                            continue;
+                        }
+                    }
                     if let Some(why) = self.wm.config_write_denied(&action) {
                         tracing::debug!(client, why, "attach act refused");
                         self.attach_reply(client, ErrorCode::ReadOnly, format!("refused: {why}"));
@@ -114,8 +146,92 @@ impl AutomationControlPlane {
 
     /// Publishes the frames every attached client diffs against; free when nobody is attached.
     pub(super) fn attach_publish(&mut self) {
-        if let Some(hub) = self.attach_hub.as_ref().filter(|h| h.has_clients()) {
-            hub.publish(self.wm.host_view().frames());
+        let Some(hub) = self.attach_hub.clone() else { return };
+        let catalog = self.wm.host_view().scope_catalog();
+        hub.set_catalog(catalog);
+        if !hub.has_clients() {
+            return;
         }
+        hub.publish(self.wm.host_view().frames());
+        for entry in hub.scoped_clients(false) {
+            let frames = self.wm.host_view().frames_scoped(&entry.scope);
+            hub.publish_scoped_frames(entry.id, frames);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::attach::hub::AttachHub;
+    use crate::attach::input::HostRequest;
+    use crate::attach::msg::{ErrorCode, HostMsg};
+    use crate::attach::scope::ResolvedScope;
+    use crate::wm::SplitDirection;
+    use std::collections::BTreeSet;
+    use std::sync::Arc;
+
+    #[test]
+    fn scoped_requests_block_out_of_scope_panes_and_global_actions() {
+        let mut plane = AutomationControlPlane::new_headless(24, 80);
+        let parked = plane.wm.config().history_session.clone();
+        let p2 = plane.wm.split_focused(SplitDirection::Vertical).unwrap();
+        plane.wm.switch_or_create_session("front").unwrap();
+        let hub = Arc::new(AttachHub::new());
+        let (tx, rx) = tokio::sync::mpsc::channel(8);
+        plane.set_attach_hub(hub.clone());
+        plane.set_attach_requests(rx);
+        let scope = ResolvedScope { session: parked, pane_filter: Some(BTreeSet::from([p2])) };
+        let mut joined = hub.join_scoped(42, scope, false, 80, 24).unwrap();
+        tx.try_send(HostRequest::PaneInput { client: 42, pane: 1, bytes: b"nope".to_vec() }).unwrap();
+        tx.try_send(HostRequest::Act { client: 42, action: Action::Quit }).unwrap();
+        plane.drain_attach_requests();
+        assert!(matches!(joined.replies.try_recv(), Ok(HostMsg::Error { code: ErrorCode::BadRequest, .. })));
+        assert!(matches!(joined.replies.try_recv(), Ok(HostMsg::Error { code: ErrorCode::BadRequest, .. })));
+        assert_eq!(plane.wm.config().history_session, "front");
+    }
+
+    #[test]
+    fn set_attach_hub_populates_catalog_and_attach_publish_streams_scoped_frames() {
+        let mut plane = AutomationControlPlane::new_headless(24, 80);
+        let parked = plane.wm.config().history_session.clone();
+        let p2 = plane.wm.split_focused(SplitDirection::Vertical).unwrap();
+        plane.wm.switch_or_create_session("front").unwrap();
+        let hub = Arc::new(AttachHub::new());
+        plane.set_attach_hub(hub.clone());
+        let cat = hub.catalog();
+        assert_eq!(cat.active_session, "front");
+        assert!(cat.sessions.contains_key(&parked));
+        let scope = ResolvedScope { session: parked, pane_filter: Some(BTreeSet::from([p2])) };
+        let joined = hub.join_scoped(43, scope, false, 60, 20).unwrap();
+        plane.attach_publish();
+        let pub_frames = joined.frames.borrow();
+        let ids: Vec<_> = pub_frames.frames.panes.keys().copied().collect();
+        assert_eq!(ids, vec![p2]);
+        assert_eq!(pub_frames.size, Some((60, 20)));
+        assert_eq!(plane.wm.config().history_session, "front");
+    }
+
+    #[test]
+    fn parked_scoped_action_is_rejected_and_readonly_pane_input_reports_readonly() {
+        let mut plane = AutomationControlPlane::new_headless(24, 80);
+        let parked = plane.wm.config().history_session.clone();
+        let p2 = plane.wm.split_focused(SplitDirection::Vertical).unwrap();
+        plane.wm.pane_mut(p2).unwrap().set_read_only(true);
+        plane.wm.switch_or_create_session("front").unwrap();
+        let front_active = plane.wm.active_pane_id();
+        let hub = Arc::new(AttachHub::new());
+        let (tx, rx) = tokio::sync::mpsc::channel(8);
+        plane.set_attach_hub(hub.clone());
+        plane.set_attach_requests(rx);
+        let scope = ResolvedScope { session: parked, pane_filter: Some(BTreeSet::from([p2])) };
+        let mut joined = hub.join_scoped(44, scope, false, 80, 24).unwrap();
+        tx.try_send(HostRequest::Act { client: 44, action: Action::CopyModeToggle }).unwrap();
+        tx.try_send(HostRequest::PaneInput { client: 44, pane: p2, bytes: b"hi".to_vec() }).unwrap();
+        plane.drain_attach_requests();
+        assert!(matches!(joined.replies.try_recv(), Ok(HostMsg::Error { code: ErrorCode::BadRequest, .. })));
+        assert!(matches!(joined.replies.try_recv(), Ok(HostMsg::Error { code: ErrorCode::ReadOnly, .. })));
+        assert_eq!(plane.wm.config().history_session, "front");
+        assert_eq!(plane.wm.active_pane_id(), front_active);
     }
 }
