@@ -256,6 +256,8 @@ pub enum Action {
     Send(crate::wm::send_bytes::SendOp),
     /// `:swarm status|load|clear` - worktree swarm DAG orchestrator (`UNI-R01`, Phase 69).
     Swarm(crate::wm::swarm_surface::SwarmOp),
+    /// `:dispatch ...` - transactional build/agent job batch dispatcher.
+    Dispatch(crate::wm::dispatch::DispatchOp),
     /// `:hosts list|connect|disconnect|reconnect|call` - persistent links to other machines' bilterms (SOS phase 1).
     Hosts(crate::hosts::HostsOp),
     /// `:script <verb>` / `:studio <verb>` - SCRIPT STUDIO floating window (Plan 51.2-03, WIN-03).

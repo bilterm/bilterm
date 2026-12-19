@@ -170,6 +170,7 @@ fn assert_action_reachable(action: &Action) {
         Action::AgentInterrupt { .. } => Some(":agent interrupt"),
         Action::Send(_) => Some(":send \\em"),
         Action::Swarm(_) => Some(":swarm status"),
+        Action::Dispatch(_) => None, // colon/RPC surfaces wired in Task 4
         Action::Hosts(_) => Some(":hosts list"),
         Action::AgentsHud(_) => Some(":agents hud toggle"),
         Action::AgentsReplay(_) => Some(":agent replay show"),

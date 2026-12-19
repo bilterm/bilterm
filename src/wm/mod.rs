@@ -376,6 +376,7 @@ pub struct WindowManager {
     /// Per-pane prompt queues (`BEYOND-03`, Phase 68).
     prompt_queue: prompt_queue::PromptQueue,
     swarm_surface: swarm_surface::SwarmSurface,
+    dispatch: dispatch::DispatchRegistry,
     /// Persistent control links to other machines' bilterms (`:hosts`, SOS phase 1).
     host_links: crate::hosts::HostLinks,
     agents_demo: agents_demo::AgentsDemoState,
@@ -538,6 +539,7 @@ impl WindowManager {
             context_bus: context_bus::ContextBus::new(),
             prompt_queue: prompt_queue::PromptQueue::new(),
             swarm_surface: swarm_surface::SwarmSurface::default(),
+            dispatch: dispatch::DispatchRegistry::new(),
             host_links: crate::hosts::HostLinks::new(),
             agents_demo: agents_demo::AgentsDemoState::default(),
             wm_mouse_drag: None,
@@ -582,7 +584,7 @@ impl WindowManager {
         // before and after so rows rebuilt during or right after it are fresh (WR-05).
         self.drawer.invalidate_saved_sessions();
         self.freeze_session_order();
-        let quit = execute_wm_colon_command(self, action);
+        let quit = if let Action::Dispatch(op) = action { self.apply_dispatch_action(op) } else { execute_wm_colon_command(self, action) };
         self.sync_pane_names();
         self.drawer.invalidate_saved_sessions();
         self.settle_keyboard_owner();
@@ -862,6 +864,7 @@ impl WindowManager {
         self.agent_mail.remove_pane(target_id);
         self.pane_mail.remove(target_id);
         self.prompt_queue.remove_pane(target_id);
+        self.dispatch.on_pane_removed(target_id);
         self.reflow_default_viewport();
         self.rebalance_scrollback(Instant::now());
         self.maybe_autosave_layout();
