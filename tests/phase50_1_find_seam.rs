@@ -323,6 +323,7 @@ fn find_key_table_rows_are_unique_and_unshadowed() {
                     c,
                     KeyCode::Up
                         | KeyCode::Down
+                        | KeyCode::Home
                         | KeyCode::End
                         | KeyCode::PageUp
                         | KeyCode::PageDown
