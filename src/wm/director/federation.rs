@@ -10,6 +10,7 @@ use crate::secure_fs::{read_private_secret, validate_safe_name};
 pub const FEDERATION_TIMEOUT_MS: u64 = 500;
 pub const BACKOFF_BASE_MS: u64 = 500;
 pub const BACKOFF_MAX_MS: u64 = 30_000;
+const MAX_RPC_RESPONSE_BYTES: u64 = 4 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DaemonPeer {
@@ -28,7 +29,7 @@ pub fn next_backoff_ms(prev_ms: u64) -> u64 {
 
 /// Discovers sibling sockets under `<runtime_dir>/daemons/*.sock` plus explicit configured paths.
 pub fn discover_daemon_peers(runtime_dir: &Path, configured: &[String]) -> Vec<DaemonPeer> {
-    let mut out = Vec::new();
+    let mut out: Vec<DaemonPeer> = Vec::new();
     let daemons_dir = runtime_dir.join("daemons");
     if let Ok(rd) = std::fs::read_dir(&daemons_dir) {
         for entry in rd.flatten() {
@@ -39,7 +40,7 @@ pub fn discover_daemon_peers(runtime_dir: &Path, configured: &[String]) -> Vec<D
             let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
                 continue;
             };
-            if validate_safe_name(stem).is_err() {
+            if validate_safe_name(stem).is_err() || out.iter().any(|p| p.name == stem) {
                 continue;
             }
             let token_path = daemons_dir.join(format!("{stem}.token"));
@@ -51,14 +52,18 @@ pub fn discover_daemon_peers(runtime_dir: &Path, configured: &[String]) -> Vec<D
         }
     }
     for raw in configured {
-        let path = PathBuf::from(raw.trim());
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let path = PathBuf::from(trimmed);
         let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
             continue;
         };
         if validate_safe_name(stem).is_err() {
             continue;
         }
-        if out.iter().any(|p| p.socket_path == path) {
+        if out.iter().any(|p| p.socket_path == path || p.name == stem) {
             continue;
         }
         let token = path.with_extension("token");
@@ -83,8 +88,42 @@ pub async fn poll_peer_queue(peer: &DaemonPeer) -> Result<Vec<BlockerSnapshot>, 
     let items_val = result
         .get("items")
         .ok_or_else(|| format!("daemon '{}' director.queue missing 'items'", peer.name))?;
-    serde_json::from_str(&items_val.to_json_string())
-        .map_err(|e| format!("daemon '{}' invalid items payload: {e}", peer.name))
+    let items: Vec<BlockerSnapshot> = serde_json::from_str(&items_val.to_json_string())
+        .map_err(|e| format!("daemon '{}' invalid items payload: {e}", peer.name))?;
+    for item in &items {
+        if let Some(tool_id) = item.tool_id.as_deref() {
+            validate_safe_name(tool_id)
+                .map_err(|e| format!("daemon '{}' invalid tool_id '{tool_id}': {e}", peer.name))?;
+        }
+    }
+    Ok(items)
+}
+
+#[cfg(unix)]
+fn build_rpc_line(id: i64, method: &str, params: JsonValue) -> String {
+    let payload = JsonValue::obj([
+        ("jsonrpc", JsonValue::String("2.0".into())),
+        ("id", JsonValue::Number(id)),
+        ("method", JsonValue::String(method.into())),
+        ("params", params),
+    ]);
+    format!("{}\n", payload.to_json_string())
+}
+
+#[cfg(unix)]
+fn parse_rpc_result(peer_name: &str, line: &str) -> Result<JsonValue, String> {
+    let val = JsonValue::parse(line.trim())
+        .ok_or_else(|| format!("daemon '{peer_name}' returned invalid JSON"))?;
+    if let Some(err) = val.get("error") {
+        let msg = err
+            .get("message")
+            .and_then(JsonValue::as_str)
+            .unwrap_or("remote RPC error");
+        return Err(format!("daemon '{peer_name}': {msg}"));
+    }
+    val.get("result")
+        .cloned()
+        .ok_or_else(|| format!("daemon '{peer_name}' response missing 'result'"))
 }
 
 /// Sends a single length-bounded JSON-RPC 2.0 request over `peer.socket_path` (500ms timeout).
@@ -101,17 +140,7 @@ pub async fn forward_peer_rpc(
         Some(p) => Some(read_private_secret(p).map_err(|e| format!("token read failed: {e}"))?),
         None => None,
     };
-    let mut fields = vec![
-        ("jsonrpc".to_string(), JsonValue::String("2.0".into())),
-        ("id".to_string(), JsonValue::Number(1)),
-        ("method".to_string(), JsonValue::String(method.into())),
-        ("params".to_string(), params),
-    ];
-    if let Some(tok) = token {
-        let tok_str = tok.expose().trim().to_string();
-        fields.push(("token".to_string(), JsonValue::String(tok_str)));
-    }
-    let line = format!("{}\n", JsonValue::obj(fields).to_json_string());
+    let req_line = build_rpc_line(1, method, params);
     let timeout = Duration::from_millis(FEDERATION_TIMEOUT_MS);
 
     tokio::time::timeout(timeout, async {
@@ -119,29 +148,37 @@ pub async fn forward_peer_rpc(
             .await
             .map_err(|e| format!("connect {}: {e}", peer.socket_path.display()))?;
         let (r, mut w) = stream.into_split();
-        w.write_all(line.as_bytes())
+        let mut reader = BufReader::new(r.take(MAX_RPC_RESPONSE_BYTES));
+
+        if let Some(tok) = token {
+            let auth_params = JsonValue::obj([("token", JsonValue::String(tok.expose().trim().to_string()))]);
+            let auth_line = build_rpc_line(0, "auth.login", auth_params);
+            w.write_all(auth_line.as_bytes())
+                .await
+                .map_err(|e| format!("write {}: {e}", peer.socket_path.display()))?;
+            w.flush()
+                .await
+                .map_err(|e| format!("flush {}: {e}", peer.socket_path.display()))?;
+            let mut auth_reply = String::new();
+            reader
+                .read_line(&mut auth_reply)
+                .await
+                .map_err(|e| format!("read {}: {e}", peer.socket_path.display()))?;
+            parse_rpc_result(&peer.name, &auth_reply)?;
+        }
+
+        w.write_all(req_line.as_bytes())
             .await
             .map_err(|e| format!("write {}: {e}", peer.socket_path.display()))?;
         w.flush()
             .await
             .map_err(|e| format!("flush {}: {e}", peer.socket_path.display()))?;
         let mut resp_line = String::new();
-        BufReader::new(r.take(4 * 1024 * 1024))
+        reader
             .read_line(&mut resp_line)
             .await
             .map_err(|e| format!("read {}: {e}", peer.socket_path.display()))?;
-        let val = JsonValue::parse(&resp_line)
-            .ok_or_else(|| format!("daemon '{}' returned invalid JSON", peer.name))?;
-        if let Some(err) = val.get("error") {
-            let msg = err
-                .get("message")
-                .and_then(JsonValue::as_str)
-                .unwrap_or("remote RPC error");
-            return Err(format!("daemon '{}': {msg}", peer.name));
-        }
-        val.get("result")
-            .cloned()
-            .ok_or_else(|| format!("daemon '{}' response missing 'result'", peer.name))
+        parse_rpc_result(&peer.name, &resp_line)
     })
     .await
     .map_err(|_| format!("daemon '{}' timed out after {FEDERATION_TIMEOUT_MS}ms", peer.name))?
@@ -188,6 +225,35 @@ mod tests {
         assert!(!names.contains(&"CON"), "{names:?}");
     }
 
+    #[test]
+    fn discover_daemon_peers_skips_empty_and_deduplicates_by_name_and_path() {
+        let dir = crate::secure_fs::short_tempdir();
+        let daemons = dir.path().join("daemons");
+        std::fs::create_dir_all(&daemons).unwrap();
+        std::fs::write(daemons.join("alpha.sock"), b"").unwrap();
+
+        let custom_dir = dir.path().join("custom");
+        std::fs::create_dir_all(&custom_dir).unwrap();
+        let dup_alpha = custom_dir.join("alpha.sock");
+        let beta_first = custom_dir.join("beta.sock");
+        let beta_second = dir.path().join("beta.sock");
+
+        let peers = discover_daemon_peers(
+            dir.path(),
+            &[
+                String::new(),
+                "   ".into(),
+                dup_alpha.display().to_string(),
+                beta_first.display().to_string(),
+                beta_second.display().to_string(),
+            ],
+        );
+        let names: Vec<&str> = peers.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, vec!["alpha", "beta"]);
+        assert_eq!(peers[0].socket_path, daemons.join("alpha.sock"));
+        assert_eq!(peers[1].socket_path, beta_first);
+    }
+
     #[cfg(unix)]
     #[tokio::test]
     async fn polls_mock_unix_socket_and_reports_unreachable_without_panicking() {
@@ -219,5 +285,83 @@ mod tests {
             token_path: None,
         };
         assert!(poll_peer_queue(&dead).await.is_err());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn forward_peer_rpc_performs_auth_login_handshake_when_token_configured() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        use tokio::net::UnixListener;
+
+        let dir = crate::secure_fs::short_tempdir();
+        let sock = dir.path().join("authed.sock");
+        let tok_path = dir.path().join("authed.token");
+        crate::secure_fs::write_private_file(&tok_path, b"secret-token-value\n").unwrap();
+
+        let listener = UnixListener::bind(&sock).unwrap();
+        let srv = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (r, mut w) = stream.into_split();
+            let mut lines = BufReader::new(r).lines();
+
+            let auth_line = lines.next_line().await.unwrap().unwrap();
+            let auth_json = JsonValue::parse(&auth_line).unwrap();
+            assert_eq!(auth_json.get("method").and_then(JsonValue::as_str), Some("auth.login"));
+            assert_eq!(
+                auth_json.get("params").and_then(|p| p.get("token")).and_then(JsonValue::as_str),
+                Some("secret-token-value")
+            );
+            assert!(auth_json.get("token").is_none(), "token must not be top-level: {auth_line}");
+            w.write_all(b"{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"authenticated\":true}}\n")
+                .await
+                .unwrap();
+
+            let req_line = lines.next_line().await.unwrap().unwrap();
+            let req_json = JsonValue::parse(&req_line).unwrap();
+            assert_eq!(req_json.get("method").and_then(JsonValue::as_str), Some("director.queue"));
+            assert!(req_json.get("token").is_none());
+            w.write_all(b"{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"ok\":true}}\n")
+                .await
+                .unwrap();
+        });
+
+        let peer = DaemonPeer {
+            name: "authed".into(),
+            socket_path: sock,
+            token_path: Some(tok_path),
+        };
+        let res = forward_peer_rpc(
+            &peer,
+            "director.queue",
+            JsonValue::obj([("include_snoozed", JsonValue::Bool(true))]),
+        )
+        .await
+        .unwrap();
+        assert_eq!(res.get("ok").and_then(JsonValue::as_bool), Some(true));
+        srv.await.unwrap();
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn poll_peer_queue_rejects_unsafe_remote_tool_id() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        use tokio::net::UnixListener;
+
+        let dir = crate::secure_fs::short_tempdir();
+        let sock = dir.path().join("unsafe.sock");
+        let listener = UnixListener::bind(&sock).unwrap();
+        let srv = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (r, mut w) = stream.into_split();
+            let mut lines = BufReader::new(r).lines();
+            let _ = lines.next_line().await.unwrap().unwrap();
+            let resp = r#"{"jsonrpc":"2.0","id":1,"result":{"items":[{"origin":"local","session":"s1","pane_id":2,"pane_key":"k","coords":"D0:(W0,s1,Y2,P2)","tool_id":"../bad","binding_kind":"auto","state":"blocked","blocker_kind":{"kind":"yes_no"},"password_locked":false,"read_only":false,"prompt_tail":["Proceed? [y/N]"],"prompt_hash":42,"parsed_choices":[],"blocked_since_ms":100,"snoozed_until_ms":null,"advice":[]}]}}"#;
+            w.write_all(format!("{resp}\n").as_bytes()).await.unwrap();
+        });
+
+        let peer = DaemonPeer { name: "unsafe".into(), socket_path: sock, token_path: None };
+        let err = poll_peer_queue(&peer).await.unwrap_err();
+        assert!(err.contains("invalid tool_id"), "{err}");
+        srv.await.unwrap();
     }
 }
