@@ -361,27 +361,9 @@ impl AutomationControlPlane {
         ]))
     }
 
-    /// Every session except the active one, in `w2..` order, with whether its panes are live in
-    /// the background: saved sessions by name, then live sessions that have no saved layout yet.
+    /// Every session except the active one, in `w2..` order (see `WindowManager::other_sessions`).
     fn other_workspaces(&self) -> Vec<(String, bool)> {
-        let active = &self.wm.config().history_session;
-        let live = &self.wm.window_manage().background_sessions;
-        let mut rows: Vec<(String, bool)> = self
-            .wm
-            .list_sessions()
-            .into_iter()
-            .filter(|n| n != active)
-            .map(|n| {
-                let is_live = live.contains_key(&n);
-                (n, is_live)
-            })
-            .collect();
-        for name in live.keys() {
-            if name != active && !rows.iter().any(|(n, _)| n == name) {
-                rows.push((name.clone(), true));
-            }
-        }
-        rows
+        self.wm.other_sessions()
     }
 
     /// `workspace.list`: `w1` is the active session; the rest are saved sessions and sessions

@@ -98,6 +98,8 @@ pub const RPC_METHODS: &[&str] = &[
     "remote.status",
     "pane.mail_state",
     "pane.mail_ack",
+    "explorer.graph",
+    "explorer.focus",
     "workspace.list",
     "workspace.select",
     "workspace.new",
