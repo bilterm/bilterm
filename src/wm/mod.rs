@@ -141,6 +141,7 @@ pub mod window_style;
 pub mod z_stack;
 pub mod tabbed;
 pub mod tray;
+pub mod dispatch;
 
 pub use window_manage::{
     BulkWindowOp, InlineRenameState, SelectSpec, SessionManageOp, TopologyUndoEntry,
