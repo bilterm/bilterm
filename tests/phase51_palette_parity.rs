@@ -85,12 +85,16 @@ fn new_palette_entries_execute() {
     let entries = new_entries();
     assert!(entries.len() >= 100, "expected the ~110-130 new entries, found {}", entries.len());
     for &(cmd, _, _) in entries {
-        if skip.contains(&cmd) {
+        if skip.contains(&cmd) || cmd.ends_with(' ') {
             continue;
         }
         let mut wm = WindowManager::new_headless(24, 80);
         run(&mut wm, cmd); // parses and executes without panic
     }
+    let mut wm = WindowManager::new_headless(24, 80);
+    run(&mut wm, r#":dispatch spawn {"job_id":"pal1","kind":"build","command":"echo ok"}"#);
+    run(&mut wm, ":dispatch status pal1");
+    run(&mut wm, ":dispatch cancel pal1");
 
     // checked state changes
     let mut wm = WindowManager::new_headless(24, 80);
