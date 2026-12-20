@@ -67,7 +67,10 @@ fn scan_entry(
             director.upsert_snapshot(snap);
             changed
         }
-        ScanOutcome::Cleared => director.snapshots.remove(&key).is_some(),
+        ScanOutcome::Cleared => {
+            director.emitted_blockers.remove(&key);
+            director.snapshots.remove(&key).is_some()
+        }
     }
 }
 
@@ -127,9 +130,14 @@ impl WindowManager {
         self.director.tools.remove_pane(id);
         let key = ("local".to_string(), session, id);
         self.director.snapshots.remove(&key);
+        self.director.emitted_blockers.remove(&key);
         self.director.scanner.forget_key(&key);
         self.director.advice_requests.remove(&key);
         self.director.console.multi_select.remove(&key);
+    }
+
+    pub fn take_director_blocker_events(&mut self) -> Vec<super::DirectorBlockerEvent> {
+        std::mem::take(&mut self.director.pending_blocker_events)
     }
 
     /// Builds `AdviceRecentContext` from the target pane's last OSC-133 command block (if local).
@@ -243,6 +251,9 @@ impl WindowManager {
                 .snapshots
                 .retain(|k, _| k.0 != "local" || live_local.contains(k));
             self.director
+                .emitted_blockers
+                .retain(|k, _| k.0 != "local" || live_local.contains(k));
+            self.director
                 .scanner
                 .retain_origin_keys("local", &live_local);
         }
@@ -332,8 +343,12 @@ impl WindowManager {
             DirectorOp::Queue { filter, include_snoozed } => {
                 self.refresh_director_snapshots(true);
                 let f = filter.unwrap_or_default();
-                let items: Vec<&BlockerSnapshot> =
-                    self.director.queue_sorted(&f, now_ms, include_snoozed);
+                let items: Vec<BlockerSnapshot> = self
+                    .director
+                    .queue_sorted(&f, now_ms, include_snoozed)
+                    .into_iter()
+                    .map(advisor::redact_inspect_snapshot)
+                    .collect();
                 serde_json::to_string(&serde_json::json!({
                     "items": items,
                     "daemons": self.director.daemon_health,
@@ -344,8 +359,9 @@ impl WindowManager {
                 let snap = self.director.snapshots.get(&key).ok_or_else(|| {
                     format!("snapshot not found for {}:{}:{}", key.0, key.1, key.2)
                 })?;
-                let redacted = advisor::redact_inspect_snapshot(snap);
-                serde_json::to_string(&redacted).map_err(|e| e.to_string())?
+                let ctx = self.director_recent_context(&key);
+                let val = advisor::redacted_inspect_json(snap, ctx);
+                serde_json::to_string(&val).map_err(|e| e.to_string())?
             }
             DirectorOp::Unblock { key, choice, text, force_echo_lock } => {
                 let payload = match (text, choice) {
@@ -466,6 +482,8 @@ impl WindowManager {
                         "read-only PROT"
                     } else if prop.risk_class == RiskClass::Destructive {
                         "warning: confirm manually (destructive)"
+                    } else if prop.risk_class == RiskClass::SecretInput {
+                        "warning: confirm manually (secret input)"
                     } else {
                         "escalated to human"
                     };

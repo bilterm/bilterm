@@ -1,17 +1,13 @@
 //! JSON-RPC handlers for `director.advice.{set,clear,request}` and redacted `director.inspect` payloads.
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use super::json::JsonValue;
+use super::playbook::AutomationEvent;
 use super::rpc::{AutomationControlPlane, SnapshotPolicy};
+use super::rpc_director::parse_prompt_hash;
 use crate::action::Action;
-use crate::wm::director::advisor::{
-    AdviceRecentContext, build_advice_bundle, redact_inspect_snapshot,
-    validate_and_normalize_proposals,
-};
 use crate::wm::director::op::DirectorOp;
 use crate::wm::director::types::{parse_target_key, validate_origin};
-use crate::wm::director::{AdviceProposal, BlockerSnapshot, PaneTargetKey};
+use crate::wm::director::{AdviceProposal, PaneTargetKey};
 
 /// Parses `{"target":"origin:session:pane_id"}`, `{"key":...}`, or `{"origin","session","pane_id"}`.
 pub(super) fn parse_target(params: &JsonValue) -> Result<PaneTargetKey, String> {
@@ -47,70 +43,31 @@ pub(super) fn parse_target(params: &JsonValue) -> Result<PaneTargetKey, String> 
     Ok((origin, session, pane_id))
 }
 
-fn parse_prompt_hash(params: &JsonValue) -> Result<u64, String> {
-    match params.get("prompt_hash") {
-        Some(JsonValue::Number(n)) => {
-            u64::try_from(*n).map_err(|_| "invalid 'prompt_hash' parameter".to_string())
-        }
-        // Accept decimal u64 strings so FNV-1a hashes above i64::MAX round-trip losslessly.
-        Some(JsonValue::String(s)) => s
-            .parse::<u64>()
-            .map_err(|_| "invalid 'prompt_hash' parameter".to_string()),
-        Some(_) => Err("invalid 'prompt_hash' parameter".to_string()),
-        None => Err("missing 'prompt_hash' parameter".to_string()),
-    }
-}
-
-/// Converts `serde_json::Value` to `JsonValue`, stringifying integers above `i64::MAX`
-/// (e.g. FNV-1a `u64` `prompt_hash` values) because `JsonValue::Number` is signed `i64`.
-pub(super) fn serde_to_json(v: serde_json::Value) -> JsonValue {
-    match v {
-        serde_json::Value::Null => JsonValue::Null,
-        serde_json::Value::Bool(b) => JsonValue::Bool(b),
-        serde_json::Value::Number(n) => {
-            if let Some(i) = n.as_i64() {
-                JsonValue::Number(i)
-            } else if let Some(u) = n.as_u64() {
-                JsonValue::String(u.to_string())
-            } else if let Some(f) = n.as_f64().filter(|f| f.is_finite()) {
-                JsonValue::Float(f)
-            } else {
-                JsonValue::String(n.to_string())
-            }
-        }
-        serde_json::Value::String(s) => JsonValue::String(s),
-        serde_json::Value::Array(arr) => {
-            JsonValue::Array(arr.into_iter().map(serde_to_json).collect())
-        }
-        serde_json::Value::Object(map) => JsonValue::Object(
-            map.into_iter()
-                .map(|(k, val)| (k, serde_to_json(val)))
-                .collect(),
-        ),
-    }
-}
-
 /// Builds a redacted `director.inspect` JSON payload including `advice_bundle` (`null` on `!ECHO`).
-pub(super) fn inspect_payload(snapshot: &BlockerSnapshot, ctx: AdviceRecentContext) -> JsonValue {
-    let safe = redact_inspect_snapshot(snapshot);
-    let mut obj = match serde_json::to_value(&safe) {
-        Ok(serde_json::Value::Object(map)) => map,
-        _ => serde_json::Map::new(),
-    };
-    let bundle = build_advice_bundle(snapshot, ctx, Vec::new())
-        .and_then(|b| serde_json::to_value(&b).ok())
-        .unwrap_or(serde_json::Value::Null);
-    obj.insert("advice_bundle".to_string(), bundle);
-    serde_to_json(serde_json::Value::Object(obj))
-}
-
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as u64)
+#[cfg(test)]
+pub(super) fn inspect_payload(
+    snapshot: &crate::wm::director::BlockerSnapshot,
+    ctx: crate::wm::director::advisor::AdviceRecentContext,
+) -> JsonValue {
+    super::rpc_director::serde_to_json(crate::wm::director::advisor::redacted_inspect_json(
+        snapshot, ctx,
+    ))
 }
 
 impl AutomationControlPlane {
+    /// Moves queued `DirectorBlockerDetected` events into the RPC event queue.
+    pub(super) fn drain_director_blocker_events(&mut self) {
+        for ev in self.wm.take_director_blocker_events() {
+            self.push_event(AutomationEvent::DirectorBlockerDetected {
+                origin: ev.origin,
+                session: ev.session,
+                pane_id: ev.pane_id,
+                tool_id: ev.tool_id,
+                blocker_kind: ev.blocker_kind,
+            });
+        }
+    }
+
     /// `director.advice.set {target | key | origin/session/pane_id, prompt_hash, proposals | proposal}`.
     pub(super) fn rpc_director_advice_set(
         &mut self,
@@ -129,13 +86,12 @@ impl AutomationControlPlane {
         } else {
             return Err("missing 'proposals' parameter".to_string());
         };
-        let proposals = validate_and_normalize_proposals(parsed, "mcp:advisor", now_ms())?;
-        let count = proposals.len();
+        let count = parsed.len();
         self.apply_with_policy(
             Action::Director(DirectorOp::SetAdvice {
                 target: target.clone(),
                 prompt_hash,
-                proposals,
+                proposals: parsed,
             }),
             SnapshotPolicy::Confined,
         )?;
@@ -191,7 +147,7 @@ impl AutomationControlPlane {
             .director()
             .snapshots()
             .get(&target)
-            .ok_or_else(|| format!("director target not found: {}:{}", target.1, target.2))?
+            .ok_or_else(|| format!("director target not found: {}:{}:{}", target.0, target.1, target.2))?
             .password_locked;
         if locked {
             return Ok(JsonValue::obj([(
@@ -256,7 +212,7 @@ mod tests {
             snoozed_until_ms: None,
             advice: Vec::new(),
         };
-        let out = inspect_payload(&locked, AdviceRecentContext::default());
+        let out = inspect_payload(&locked, crate::wm::director::advisor::AdviceRecentContext::default());
         assert_eq!(
             out.get("prompt_tail").and_then(JsonValue::as_array).unwrap()[0].as_str(),
             Some("[redacted: !ECHO password prompt]")
@@ -422,5 +378,69 @@ mod tests {
 
         drop(tx);
         srv.await.unwrap();
+    }
+
+    #[test]
+    fn events_poll_emits_director_blocker_detected_with_dedup_and_skips_echo_lock() {
+        let mut p = AutomationControlPlane::new_headless(24, 80);
+        let id = p.wm.active_pane_id();
+        let sess = p.wm.config().history_session.clone();
+
+        // Normal blocker emits once even across repeated refreshes with identical prompt_hash.
+        p.wm.pane_mut(id)
+            .unwrap()
+            .process_pty_output(b"Do you want to proceed? [y/N]\r\n");
+        p.wm.refresh_director_snapshots(true);
+        p.wm.refresh_director_snapshots(true);
+        let evs = p
+            .dispatch_method("events.poll", &JsonValue::obj([("drain", JsonValue::Bool(true))]))
+            .unwrap();
+        let arr = evs.get("events").and_then(JsonValue::as_array).unwrap();
+        assert_eq!(arr.len(), 1, "{arr:?}");
+        assert_eq!(arr[0].get("type").and_then(JsonValue::as_str), Some("director_blocker_detected"));
+        assert_eq!(arr[0].get("origin").and_then(JsonValue::as_str), Some("local"));
+        assert_eq!(arr[0].get("session").and_then(JsonValue::as_str), Some(sess.as_str()));
+        assert_eq!(arr[0].get("pane_id").and_then(JsonValue::as_usize), Some(id));
+
+        // Steady refresh with same prompt_hash emits nothing.
+        p.wm.refresh_director_snapshots(true);
+        let steady = p
+            .dispatch_method("events.poll", &JsonValue::obj([("drain", JsonValue::Bool(true))]))
+            .unwrap();
+        assert!(steady.get("events").and_then(JsonValue::as_array).unwrap().is_empty());
+
+        // Changed prompt_hash re-emits.
+        p.wm.pane_mut(id)
+            .unwrap()
+            .process_pty_output(b"\r\nAllow MCP tool read_file?\r\n");
+        p.wm.refresh_director_snapshots(true);
+        let changed = p
+            .dispatch_method("events.poll", &JsonValue::obj([("drain", JsonValue::Bool(true))]))
+            .unwrap();
+        assert_eq!(changed.get("events").and_then(JsonValue::as_array).unwrap().len(), 1);
+
+        // !ECHO password_locked pane must NEVER emit DirectorBlockerDetected.
+        {
+            let pane = p.wm.pane_mut(id).unwrap();
+            pane.process_pty_output(b"[sudo] password for root: ");
+            pane.prompt_mut().running_command = Some("sudo ls".into());
+        }
+        p.wm.refresh_director_snapshots(true);
+        let locked_evs = p
+            .dispatch_method("events.poll", &JsonValue::obj([("drain", JsonValue::Bool(true))]))
+            .unwrap();
+        assert!(
+            locked_evs.get("events").and_then(JsonValue::as_array).unwrap().is_empty(),
+            "{locked_evs:?}"
+        );
+
+        // Unknown target error includes origin.
+        let missing = p
+            .dispatch_method(
+                "director.advice.request",
+                &JsonValue::obj([("target", JsonValue::String("daemon:n1:work:99".into()))]),
+            )
+            .unwrap_err();
+        assert!(missing.contains("daemon:n1:work:99"), "{missing}");
     }
 }

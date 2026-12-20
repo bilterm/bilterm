@@ -304,6 +304,7 @@ impl AutomationControlPlane {
             }
             "events.poll" => {
                 self.drain_watchdog_events();
+                self.drain_director_blocker_events();
                 for ev in self.wm.poll_dispatch_completions() {
                     self.push_event(ev);
                 }

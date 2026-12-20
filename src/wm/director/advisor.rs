@@ -129,7 +129,34 @@ pub fn redact_inspect_snapshot(snapshot: &BlockerSnapshot) -> BlockerSnapshot {
         choice.label = scrub_text(&choice.label);
         choice.payload = scrub_text(&choice.payload);
     }
+    for prop in &mut copy.advice {
+        match &mut prop.action {
+            AdviceAction::SendChoice(c) => *c = scrub_text(c),
+            AdviceAction::SendText(t) => *t = scrub_text(t),
+            AdviceAction::Interrupt | AdviceAction::EscalateHuman => {}
+        }
+        prop.payload = scrub_text(&prop.payload);
+        prop.rationale = scrub_text(&prop.rationale);
+        prop.source = scrub_text(&prop.source);
+    }
     copy
+}
+
+/// Builds the redacted `director.inspect` JSON object including `advice_bundle` (`null` on `!ECHO`).
+pub fn redacted_inspect_json(
+    snapshot: &BlockerSnapshot,
+    ctx: AdviceRecentContext,
+) -> serde_json::Value {
+    let safe = redact_inspect_snapshot(snapshot);
+    let mut obj = match serde_json::to_value(&safe) {
+        Ok(serde_json::Value::Object(map)) => map,
+        _ => serde_json::Map::new(),
+    };
+    let bundle = build_advice_bundle(snapshot, ctx, Vec::new())
+        .and_then(|b| serde_json::to_value(&b).ok())
+        .unwrap_or(serde_json::Value::Null);
+    obj.insert("advice_bundle".to_string(), bundle);
+    serde_json::Value::Object(obj)
 }
 
 /// Validates proposal fields, truncates `rationale` to 200 chars, fills default `source`/`created_at_ms`, and sorts by rank.
@@ -269,6 +296,23 @@ mod tests {
         assert_eq!(redacted.prompt_tail, vec![REDACTED_ECHO_TAIL.to_string()]);
         assert!(redacted.parsed_choices.is_empty());
         assert!(redacted.advice.is_empty());
+
+        let mut with_secret_advice = sample_snapshot(false, false, 43);
+        with_secret_advice.advice.push(AdviceProposal {
+            id: "s1".to_string(),
+            rank: 1,
+            action: AdviceAction::SendText("echo ok".to_string()),
+            payload: "API_KEY=hunter2secret123".to_string(),
+            confidence: 0.9,
+            risk_class: RiskClass::SafeRead,
+            rationale: "TOKEN=abcdef123456".to_string(),
+            source: "PASSWORD=topsecret".to_string(),
+            created_at_ms: 1000,
+        });
+        let safe = redact_inspect_snapshot(&with_secret_advice);
+        assert_eq!(safe.advice[0].payload, "[redacted]");
+        assert_eq!(safe.advice[0].rationale, "[redacted]");
+        assert_eq!(safe.advice[0].source, "[redacted]");
     }
 
     #[test]

@@ -85,11 +85,21 @@ impl Eq for DirectorOp {}
 impl DirectorOp {
     pub fn colon_form(&self) -> String {
         match self {
-            Self::Open => ":director".to_string(),
+            Self::Open => ":director open".to_string(),
             Self::Close => ":director close".to_string(),
             Self::Toggle => ":unblock".to_string(),
             Self::Status => ":director status".to_string(),
-            Self::Queue { .. } => ":director queue".to_string(),
+            Self::Queue { filter, include_snoozed } => {
+                let mut cmd = ":director queue".to_string();
+                if *include_snoozed {
+                    cmd.push_str(" --all");
+                }
+                if let Some(f) = filter.as_deref().filter(|s| !s.is_empty()) {
+                    cmd.push(' ');
+                    cmd.push_str(f);
+                }
+                cmd
+            }
             Self::Inspect { key } => format!(":director inspect {}:{}:{}", key.0, key.1, key.2),
             Self::Unblock { key, choice, .. } => match choice {
                 Some(c) => format!(":director unblock {}:{}:{} {c}", key.0, key.1, key.2),
@@ -97,12 +107,15 @@ impl DirectorOp {
             },
             Self::BatchUnblock { .. } => ":director batch".to_string(),
             Self::Snooze { key, secs } => format!(":director snooze {}:{}:{} {}", key.0, key.1, key.2, secs.unwrap_or(300)),
-            Self::SetAdvice { target, .. } => format!(":director advice {}:{}:{}", target.0, target.1, target.2),
+            Self::SetAdvice { target, prompt_hash, proposals } => {
+                let json = serde_json::to_string(proposals).unwrap_or_else(|_| "[]".to_string());
+                format!(":director advice set {}:{}:{} {prompt_hash} {json}", target.0, target.1, target.2)
+            }
             Self::ClearAdvice { target } => format!(":director advice clear {}:{}:{}", target.0, target.1, target.2),
-            Self::RequestAdvice { target: Some(t) } => format!(":director advise {}:{}:{}", t.0, t.1, t.2),
-            Self::RequestAdvice { target: None } => ":director advise".to_string(),
-            Self::AcceptTopAdvice => ":director accept".to_string(),
-            Self::CopyTopAdviceToReply => ":director copy-advice".to_string(),
+            Self::RequestAdvice { target: Some(t) } => format!(":director advice request {}:{}:{}", t.0, t.1, t.2),
+            Self::RequestAdvice { target: None } => ":director advice request".to_string(),
+            Self::AcceptTopAdvice => ":director advice accept".to_string(),
+            Self::CopyTopAdviceToReply => ":director advice copy".to_string(),
         }
     }
 }

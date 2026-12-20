@@ -298,4 +298,72 @@ mod tests {
             Action::ToolRegistry(ToolRegistryOp::Register { ref tool }) if tool.id == "custom-cli"
         ));
     }
+
+    #[test]
+    fn director_op_colon_form_round_trips() {
+        use crate::wm::director::{AdviceAction, RiskClass};
+        let key = ("local".to_string(), "main".to_string(), 2usize);
+        let remote = ("daemon:node2".to_string(), "work".to_string(), 5usize);
+        let proposal = AdviceProposal {
+            id: "p1".to_string(),
+            rank: 1,
+            action: AdviceAction::SendChoice("y".to_string()),
+            payload: "y".to_string(),
+            confidence: 0.9,
+            risk_class: RiskClass::SafeRead,
+            rationale: "safe".to_string(),
+            source: "mcp:advisor".to_string(),
+            created_at_ms: 42,
+        };
+        let ops = vec![
+            DirectorOp::Open,
+            DirectorOp::Close,
+            DirectorOp::Toggle,
+            DirectorOp::Status,
+            DirectorOp::Queue {
+                filter: None,
+                include_snoozed: false,
+            },
+            DirectorOp::Queue {
+                filter: None,
+                include_snoozed: true,
+            },
+            DirectorOp::Queue {
+                filter: Some("session:beta".to_string()),
+                include_snoozed: true,
+            },
+            DirectorOp::Inspect { key: remote.clone() },
+            DirectorOp::Unblock {
+                key: key.clone(),
+                choice: Some("1".to_string()),
+                text: None,
+                force_echo_lock: false,
+            },
+            DirectorOp::Snooze {
+                key: key.clone(),
+                secs: Some(120),
+            },
+            DirectorOp::SetAdvice {
+                target: key.clone(),
+                prompt_hash: 99,
+                proposals: vec![proposal],
+            },
+            DirectorOp::ClearAdvice {
+                target: remote.clone(),
+            },
+            DirectorOp::RequestAdvice { target: None },
+            DirectorOp::RequestAdvice {
+                target: Some(remote),
+            },
+            DirectorOp::AcceptTopAdvice,
+            DirectorOp::CopyTopAdviceToReply,
+        ];
+        for op in ops {
+            let form = op.colon_form();
+            let parsed = parse_colon_command(&form)
+                .unwrap_or_else(|| panic!("not a colon command: {form}"))
+                .unwrap_or_else(|e| panic!("failed to parse '{form}': {e}"));
+            assert_eq!(parsed, Action::Director(op), "round-trip failed for '{form}'");
+        }
+    }
 }

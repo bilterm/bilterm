@@ -84,8 +84,7 @@ fn opt_str(params: &JsonValue, key: &str) -> Result<Option<String>, String> {
     }
 }
 
-#[cfg(test)]
-fn parse_prompt_hash(params: &JsonValue) -> Result<u64, String> {
+pub(super) fn parse_prompt_hash(params: &JsonValue) -> Result<u64, String> {
     match params.get("prompt_hash") {
         Some(JsonValue::Number(n)) => {
             u64::try_from(*n).map_err(|_| "invalid 'prompt_hash' parameter".to_string())
@@ -101,7 +100,7 @@ fn parse_prompt_hash(params: &JsonValue) -> Result<u64, String> {
 
 /// Converts `serde_json::Value` to `JsonValue`, stringifying integers above `i64::MAX`
 /// (e.g. FNV-1a `u64` `prompt_hash` values) because `JsonValue::Number` is signed `i64`.
-fn serde_to_json(v: serde_json::Value) -> JsonValue {
+pub(super) fn serde_to_json(v: serde_json::Value) -> JsonValue {
     match v {
         serde_json::Value::Null => JsonValue::Null,
         serde_json::Value::Bool(b) => JsonValue::Bool(b),
@@ -146,14 +145,6 @@ impl AutomationControlPlane {
         method: &str,
         params: &JsonValue,
     ) -> Result<JsonValue, String> {
-        if method == "director.inspect" {
-            let key = parse_target(params)?;
-            let snap = self.wm.director().snapshots().get(&key).ok_or_else(|| {
-                format!("snapshot not found for {}:{}:{}", key.0, key.1, key.2)
-            })?;
-            let ctx = self.wm.director_recent_context(&key);
-            return Ok(super::rpc_director_advice::inspect_payload(snap, ctx));
-        }
         let action = match method {
             "tool.register" => {
                 let tv = params.get("tool").unwrap_or(params);

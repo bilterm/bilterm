@@ -594,8 +594,8 @@ impl AutomationControlPlane {
                     ("text", "string", "Free-text reply (for unblock)"),
                     ("force_echo_lock", "boolean", "Opt-in !ECHO LOCK override (unblock only; refused on batch_unblock)"),
                     ("secs", "integer", "Snooze duration in seconds"),
-                    ("prompt_hash", "string", "Snapshot prompt_hash (integer or decimal u64 string, for advice)"),
-                    ("proposals", "array", "AdviceProposal list (for advice)"),
+                    ("prompt_hash", "string", "Snapshot prompt_hash (integer or decimal u64 string, for advice/advice_set)"),
+                    ("proposals", "array", "AdviceProposal list (for advice/advice_set; singular 'proposal' object also accepted)"),
                 ],
             ),
             Self::mcp_tool_schema(

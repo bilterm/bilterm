@@ -57,6 +57,19 @@ fn kill_process_group(pgid: Option<u32>) {
 #[cfg(not(unix))]
 fn kill_process_group(_pgid: Option<u32>) {}
 
+struct ProcessGroupGuard {
+    pgid: Option<u32>,
+    leader_reaped: Arc<AtomicBool>,
+}
+
+impl Drop for ProcessGroupGuard {
+    fn drop(&mut self) {
+        if !self.leader_reaped.load(Ordering::Acquire) {
+            kill_process_group(self.pgid);
+        }
+    }
+}
+
 async fn read_capped<R: AsyncRead + Unpin>(reader: Option<R>, limit: usize) -> Result<Vec<u8>, String> {
     let Some(r) = reader else {
         return Ok(Vec::new());
@@ -112,7 +125,12 @@ pub async fn run_advisor_cmd(
     let mut stdin = child.stdin.take();
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
-    let leader_reaped = AtomicBool::new(false);
+    let leader_reaped = Arc::new(AtomicBool::new(false));
+    // Declared after `child` so `Drop` kills `-pgid` before `child` drops on task abort.
+    let _pg_guard = ProcessGroupGuard {
+        pgid,
+        leader_reaped: leader_reaped.clone(),
+    };
 
     let run = async {
         // Drive stdin write concurrently with stdout/stderr reads to prevent pipe-buffer deadlocks.
@@ -140,7 +158,8 @@ pub async fn run_advisor_cmd(
         let out = out_res?;
         let err = err_res?;
         if !status.success() {
-            let snippet: String = String::from_utf8_lossy(&err)
+            let scrubbed = crate::pane::redact::scrub_text(&String::from_utf8_lossy(&err));
+            let snippet: String = scrubbed
                 .chars()
                 .filter(|c| !c.is_control())
                 .take(160)
@@ -158,7 +177,9 @@ pub async fn run_advisor_cmd(
                 kill_process_group(pgid);
                 #[cfg(not(unix))]
                 let _ = child.kill().await;
-                let _ = child.wait().await;
+                if child.wait().await.is_ok() {
+                    leader_reaped.store(true, Ordering::Release);
+                }
             }
             Err(format!("advisor timed out after {}s", timeout.as_secs()))
         }
@@ -182,6 +203,7 @@ impl AdvisorWorker {
         tokio::spawn(async move {
             let mut pending: HashMap<PaneTargetKey, tokio::task::AbortHandle> = HashMap::new();
             while let Some(job) = rx.recv().await {
+                pending.retain(|_, h| !h.is_finished());
                 if job.bundle.password_locked {
                     continue;
                 }
@@ -345,6 +367,63 @@ mod tests {
             let alive = unsafe { libc::kill(pid, 0) } == 0;
             assert!(!alive, "descendant pid {pid} survived PGID SIGKILL");
         }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn kills_process_group_on_task_abort_and_scrubs_stderr() {
+        let dir = tempfile::tempdir().unwrap();
+        let pid_file = dir.path().join("abort_child.pid");
+        let script = format!("sleep 30 & echo $! > '{}' && wait", pid_file.display());
+        let cmd = vec!["sh".to_string(), "-c".to_string(), script];
+        let bundle = test_bundle(false);
+        let task = tokio::spawn(async move {
+            run_advisor_cmd(&cmd, &bundle, Duration::from_secs(30), "cmd:abort").await
+        });
+
+        let wait_deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        let pid = loop {
+            if let Ok(raw) = std::fs::read_to_string(&pid_file)
+                && let Ok(p) = raw.trim().parse::<i32>()
+            {
+                break p;
+            }
+            assert!(
+                tokio::time::Instant::now() < wait_deadline,
+                "timed out waiting for spawned grandchild pid file"
+            );
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        };
+        // SAFETY: signal 0 only probes existence.
+        assert_eq!(unsafe { libc::kill(pid, 0) }, 0, "expected grandchild to be running");
+
+        task.abort();
+        let join_err = task.await.unwrap_err();
+        assert!(join_err.is_cancelled());
+
+        let reap_deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+        loop {
+            // SAFETY: signal 0 only probes existence.
+            if unsafe { libc::kill(pid, 0) } != 0 {
+                break;
+            }
+            assert!(
+                tokio::time::Instant::now() < reap_deadline,
+                "descendant pid {pid} survived task abort"
+            );
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+
+        let err_cmd = vec![
+            "sh".to_string(),
+            "-c".to_string(),
+            "echo API_KEY=hunter2secret123 >&2; exit 2".to_string(),
+        ];
+        let err = run_advisor_cmd(&err_cmd, &test_bundle(false), Duration::from_secs(5), "cmd:err")
+            .await
+            .unwrap_err();
+        assert!(!err.contains("hunter2secret123"), "secret leaked in stderr error: {err}");
+        assert!(err.contains("[redacted]"), "expected redaction in stderr error: {err}");
     }
 
     #[cfg(unix)]

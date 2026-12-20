@@ -553,3 +553,71 @@ fn director_recent_context_ignores_remote_origins() {
     let ctx = wm.director_recent_context(&remote);
     assert_eq!(ctx, advisor::AdviceRecentContext::default());
 }
+
+#[test]
+fn queue_and_inspect_redact_advice_and_echo_lock_and_secret_input_warning_matches() {
+    let mut wm = WindowManager::new_headless(24, 80);
+    let id = wm.active_pane_id();
+    let session = wm.config().history_session.clone();
+    let key = ("local".to_string(), session, id);
+    wm.pane_mut(id)
+        .unwrap()
+        .process_pty_output(b"Do you want to proceed? [y/N]\r\n");
+    wm.refresh_director_snapshots(true);
+    let hash = wm.director().snapshots().get(&key).unwrap().prompt_hash;
+
+    wm.director_apply(DirectorOp::SetAdvice {
+        target: key.clone(),
+        prompt_hash: hash,
+        proposals: vec![AdviceProposal {
+            id: "sec1".into(),
+            rank: 1,
+            action: AdviceAction::SendText("TOKEN=hunter2secret".into()),
+            payload: "TOKEN=hunter2secret".into(),
+            confidence: 0.8,
+            risk_class: RiskClass::SecretInput,
+            rationale: "API_KEY=rationale_secret".into(),
+            source: "PASSWORD=source_secret".into(),
+            created_at_ms: 1,
+        }],
+    })
+    .unwrap();
+
+    for op in [
+        DirectorOp::Queue {
+            filter: None,
+            include_snoozed: false,
+        },
+        DirectorOp::Inspect { key: key.clone() },
+    ] {
+        let out = wm.director_apply(op).unwrap();
+        assert!(!out.contains("hunter2secret"), "{out}");
+        assert!(!out.contains("rationale_secret"), "{out}");
+        assert!(!out.contains("source_secret"), "{out}");
+    }
+    let insp: serde_json::Value =
+        serde_json::from_str(&wm.director_apply(DirectorOp::Inspect { key: key.clone() }).unwrap())
+            .unwrap();
+    assert!(insp["advice_bundle"].is_object(), "{insp}");
+
+    let rev = wm.director_apply(DirectorOp::AcceptTopAdvice).unwrap();
+    assert!(rev.contains("warning: confirm manually (secret input)"), "{rev}");
+    assert_eq!(wm.pane(id).unwrap().last_pty_write(), b"");
+
+    // !ECHO lock redacts queue and sets advice_bundle to null on inspect.
+    {
+        let p = wm.pane_mut(id).unwrap();
+        p.process_pty_output(b"[sudo] password for root: ");
+        p.prompt_mut().running_command = Some("sudo ls".into());
+    }
+    let q = wm
+        .director_apply(DirectorOp::Queue {
+            filter: None,
+            include_snoozed: false,
+        })
+        .unwrap();
+    assert!(q.contains(advisor::REDACTED_ECHO_TAIL), "{q}");
+    let locked_insp: serde_json::Value =
+        serde_json::from_str(&wm.director_apply(DirectorOp::Inspect { key }).unwrap()).unwrap();
+    assert!(locked_insp["advice_bundle"].is_null(), "{locked_insp}");
+}

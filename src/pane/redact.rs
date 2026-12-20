@@ -227,17 +227,32 @@ fn token_shape(text: &str) -> bool {
     pem_private_key(text) || scan_token_prefixes(text.as_bytes())
 }
 
-fn has_pem_marker(line: &str, prefix: &str) -> bool {
-    find_ci(line, prefix)
-        .is_some_and(|p| find_ci(&line[p + prefix.len()..], "private key-----").is_some())
+fn pem_marker_end(line: &str, prefix: &str) -> Option<usize> {
+    let start = find_ci(line, prefix)?;
+    let after_prefix = start + prefix.len();
+    let end = find_ci(&line[after_prefix..], "private key-----")?;
+    Some(after_prefix + end + "private key-----".len())
 }
 
 fn is_pem_private_begin(line: &str) -> bool {
-    has_pem_marker(line, "-----begin ")
+    pem_marker_end(line, "-----begin ").is_some()
 }
 
-fn is_pem_private_end(line: &str) -> bool {
-    has_pem_marker(line, "-----end ")
+/// Scans `line` for alternating BEGIN/END PEM private-key markers, returning
+/// `(saw_pem_marker, next_in_pem)`. Handles `END ... BEGIN` on a single line.
+fn pem_state_after_line(mut in_pem: bool, line: &str) -> (bool, bool) {
+    let mut saw = false;
+    let mut pos = 0;
+    while pos < line.len() {
+        let marker = if in_pem { "-----end " } else { "-----begin " };
+        let Some(end) = pem_marker_end(&line[pos..], marker) else {
+            break;
+        };
+        saw = true;
+        in_pem = !in_pem;
+        pos += end;
+    }
+    (saw, in_pem)
 }
 
 fn pem_private_key(text: &str) -> bool {
@@ -363,22 +378,10 @@ pub fn scrub_lines(lines: &[String]) -> Vec<String> {
     let mut in_pem = false;
     for line in lines {
         tick(line.len());
-        if in_pem {
-            out.push(REDACTED_LINE.to_string());
-            if is_pem_private_end(line) {
-                in_pem = false;
-            }
-            continue;
-        }
-        if is_pem_private_begin(line) {
-            out.push(REDACTED_LINE.to_string());
-            // Keep `in_pem = true` unless an end marker appears on the same line.
-            if !is_pem_private_end(line) {
-                in_pem = true;
-            }
-            continue;
-        }
-        if classify(line) == Some(Exclusion::Secret) {
+        let was_in_pem = in_pem;
+        let (saw_pem, next_in_pem) = pem_state_after_line(in_pem, line);
+        in_pem = next_in_pem;
+        if was_in_pem || saw_pem || classify(line) == Some(Exclusion::Secret) {
             out.push(REDACTED_LINE.to_string());
         } else {
             out.push(line.clone());
@@ -525,5 +528,39 @@ mod scrub_tests {
         assert_eq!(scrub_lines(&lines), vec![REDACTED_LINE, "safe next line"]);
         assert_eq!(scrub_lines(&[]), Vec::<String>::new());
         assert_eq!(scrub_text(""), "");
+    }
+
+    #[test]
+    fn scrubs_end_followed_by_begin_pem_on_single_line() {
+        let lines = vec![
+            "-----BEGIN RSA PRIVATE KEY-----".to_string(),
+            "key1-body".to_string(),
+            "-----END RSA PRIVATE KEY----- -----BEGIN EC PRIVATE KEY-----".to_string(),
+            "key2-secret-body".to_string(),
+            "-----END EC PRIVATE KEY-----".to_string(),
+            "after both keys".to_string(),
+        ];
+        assert_eq!(
+            scrub_lines(&lines),
+            vec![
+                REDACTED_LINE,
+                REDACTED_LINE,
+                REDACTED_LINE,
+                REDACTED_LINE,
+                REDACTED_LINE,
+                "after both keys",
+            ]
+        );
+        let triple = vec![
+            "-----BEGIN PRIVATE KEY-----".to_string(),
+            "-----END PRIVATE KEY-----a-----BEGIN EC PRIVATE KEY-----".to_string(),
+            "still-inside".to_string(),
+            "-----END EC PRIVATE KEY----- -----BEGIN PRIVATE KEY----- -----END PRIVATE KEY-----".to_string(),
+            "clean".to_string(),
+        ];
+        assert_eq!(
+            scrub_lines(&triple),
+            vec![REDACTED_LINE, REDACTED_LINE, REDACTED_LINE, REDACTED_LINE, "clean"]
+        );
     }
 }
