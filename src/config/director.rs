@@ -11,6 +11,8 @@ pub struct DirectorConfig {
     pub snooze_default_secs: u64,
     /// Optional explicit Unix socket paths for multi-daemon federation.
     pub daemon_sockets: Vec<String>,
+    #[serde(flatten)]
+    pub auto: super::director_auto::DirectorAutoConfig,
 }
 
 impl Default for DirectorConfig {
@@ -21,6 +23,7 @@ impl Default for DirectorConfig {
             sweep_interval_ms: 100,
             snooze_default_secs: 300,
             daemon_sockets: Vec::new(),
+            auto: Default::default(),
         }
     }
 }

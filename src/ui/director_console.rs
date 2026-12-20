@@ -8,7 +8,7 @@ use crate::config::BiltermConfig;
 use crate::ui::glyphs::GlyphSet;
 use crate::ui::occlusion::occlude_rect;
 use crate::ui::theme::ThemePalette;
-use crate::wm::director::DaemonHealth;
+use crate::wm::director::{DaemonHealth, DirectorTab};
 use crate::wm::WindowManager;
 
 pub const MIN_AREA: (u16, u16) = (48, 10);
@@ -53,7 +53,7 @@ fn put_line(buf: &mut Buffer, x: u16, y: u16, max_w: u16, text: &str, style: Sty
 pub fn render_director_console(
     wm: &WindowManager,
     workspace_area: Rect,
-    _cfg: &BiltermConfig,
+    cfg: &BiltermConfig,
     palette: &ThemePalette,
     _glyphs: &GlyphSet,
     buf: &mut Buffer,
@@ -116,10 +116,15 @@ pub fn render_director_console(
         .values()
         .filter(|h| matches!(h, DaemonHealth::Unreachable { .. }))
         .count();
+    let auto_badge = crate::ui::director_views::auto_status_badge(
+        cfg.director.auto.auto_approve,
+        wm.director().is_auto_paused() || cfg.director.auto.auto_paused,
+        wm.director().auto_count(),
+    );
     let title = if daemon_warns > 0 {
-        format!(" DIRECTOR CONSOLE ({}) [{} daemon down] ", items.len(), daemon_warns)
+        format!(" DIRECTOR CONSOLE ({}) [{} daemon down] {auto_badge} ", items.len(), daemon_warns)
     } else {
-        format!(" DIRECTOR CONSOLE ({}) ", items.len())
+        format!(" DIRECTOR CONSOLE ({}) {auto_badge} ", items.len())
     };
     put_line(
         buf,
@@ -137,6 +142,26 @@ pub fn render_director_console(
         outer.height.saturating_sub(2),
     );
     let footer_y = inner.bottom() - 1;
+    let tab = wm.director().learning().tab;
+    crate::ui::director_views::render_tab_strip(
+        buf,
+        outer,
+        tab,
+        border,
+        sel_style,
+    );
+    if tab != DirectorTab::Queue {
+        let body = crate::ui::director_views::tab_body_rect(outer);
+        match tab {
+            DirectorTab::Rules => crate::ui::director_views::render_rules_tab(wm, body, palette, buf),
+            _ => crate::ui::director_views::render_history_tab(wm, body, palette, buf),
+        }
+        let help = st.last_message.clone().unwrap_or_else(|| {
+            "Q queue  R rules  H history  P pause/resume auto  Ctrl+C pause  Esc close".to_string()
+        });
+        put_line(buf, inner.x, footer_y, inner.width, &help, border);
+        return;
+    }
     let left_w = split_left_width(inner.width);
     let div_x = inner.x + left_w;
     let right_x = div_x + 1;
@@ -374,5 +399,27 @@ mod tests {
         assert!(snap.contains("[9] [MCP] tool-9"), "selected row 9 must be visible:\n{snap}");
         assert!(snap.contains("[4] [MCP] tool-4"), "window should start at row 4:\n{snap}");
         assert!(!snap.contains("[1] [MCP] tool-1"), "row 1 should be scrolled out:\n{snap}");
+    }
+
+    #[test]
+    fn shows_auto_badge_tab_strip_and_switches_to_rules_and_history_views() {
+        let mut wm = WindowManager::new_headless(30, 120);
+        wm.director_apply(crate::wm::director::op::DirectorOp::Open).unwrap();
+        let area = Rect::new(0, 0, 120, 30);
+        let render = |wm: &WindowManager| {
+            let mut buf = Buffer::empty(area);
+            let cfg = wm.config();
+            render_director_console(wm, area, cfg, &cfg.palette(), &cfg.glyph_set(), &mut buf);
+            crate::ui::buffer_to_snapshot_string(&buf)
+        };
+        let queue = render(&wm);
+        assert!(queue.contains("Auto: OFF"), "{queue}");
+        assert!(queue.contains("Queue") && queue.contains("Rules") && queue.contains("History"), "{queue}");
+        wm.director_mut().learning_mut().tab = DirectorTab::Rules;
+        assert!(render(&wm).contains("RULES"));
+        wm.director_mut().learning_mut().tab = DirectorTab::History;
+        assert!(render(&wm).contains("HISTORY"));
+        wm.director_mut().set_auto_paused(true);
+        assert!(render(&wm).contains("AUTO:PAUSED"));
     }
 }

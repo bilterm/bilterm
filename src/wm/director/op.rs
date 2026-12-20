@@ -16,6 +16,8 @@ pub enum DirectorOp {
     BatchUnblock { keys: Vec<PaneTargetKey>, choice: String },
     Snooze { key: PaneTargetKey, secs: Option<u64> },
     SetAdvice { target: PaneTargetKey, prompt_hash: u64, proposals: Vec<AdviceProposal> },
+    /// Decision learning / auto-orchestration ops (Spec 4, `learning_ops.rs`).
+    Learning(super::learning_ops::LearningOp),
 }
 
 fn advice_eq(a: &AdviceProposal, b: &AdviceProposal) -> bool {
@@ -64,6 +66,7 @@ impl PartialEq for DirectorOp {
                     && p1.len() == p2.len()
                     && p1.iter().zip(p2.iter()).all(|(a, b)| advice_eq(a, b))
             }
+            (Self::Learning(a), Self::Learning(b)) => a == b,
             _ => false,
         }
     }
@@ -87,6 +90,7 @@ impl DirectorOp {
             Self::BatchUnblock { .. } => ":director batch".to_string(),
             Self::Snooze { key, secs } => format!(":director snooze {}:{}:{} {}", key.0, key.1, key.2, secs.unwrap_or(300)),
             Self::SetAdvice { target, .. } => format!(":director advice {}:{}:{}", target.0, target.1, target.2),
+            Self::Learning(op) => op.colon_form(),
         }
     }
 }

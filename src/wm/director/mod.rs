@@ -1,6 +1,10 @@
 //! Director state: cached `BlockerSnapshot`s, `ToolRegistry`, federation health, and console UI state.
 
 pub mod federation;
+pub mod learner;
+pub mod learning_ops;
+pub mod learning_types;
+pub mod policy;
 pub mod op;
 pub mod scanner;
 pub mod types;
@@ -8,6 +12,8 @@ mod apply;
 
 use std::collections::BTreeMap;
 
+pub use learning_ops::{DirectorTab, LearningOp, LearningState};
+pub use learning_types::{AutoBlockReason, DecisionEvent, LearnedRule, PolicyDecision, Precedent};
 pub use scanner::{BlockerScanner, ScanOutcome};
 pub use types::{
     AdviceAction, AdviceProposal, BlockerSnapshot, DaemonHealth, DirectorConsoleState,
@@ -25,6 +31,7 @@ pub struct DirectorState {
     pub(crate) scanner: BlockerScanner,
     pub console: DirectorConsoleState,
     pub(crate) dirty_active: bool,
+    pub(crate) learning: LearningState,
 }
 
 impl DirectorState {
