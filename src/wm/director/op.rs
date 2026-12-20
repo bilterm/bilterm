@@ -16,6 +16,13 @@ pub enum DirectorOp {
     BatchUnblock { keys: Vec<PaneTargetKey>, choice: String },
     Snooze { key: PaneTargetKey, secs: Option<u64> },
     SetAdvice { target: PaneTargetKey, prompt_hash: u64, proposals: Vec<AdviceProposal> },
+    ClearAdvice { target: PaneTargetKey },
+    RequestAdvice {
+        /// `None` targets the currently selected console row (used by keybinding `g`).
+        target: Option<PaneTargetKey>,
+    },
+    AcceptTopAdvice,
+    CopyTopAdviceToReply,
 }
 
 fn advice_eq(a: &AdviceProposal, b: &AdviceProposal) -> bool {
@@ -64,6 +71,10 @@ impl PartialEq for DirectorOp {
                     && p1.len() == p2.len()
                     && p1.iter().zip(p2.iter()).all(|(a, b)| advice_eq(a, b))
             }
+            (Self::ClearAdvice { target: t1 }, Self::ClearAdvice { target: t2 }) => t1 == t2,
+            (Self::RequestAdvice { target: t1 }, Self::RequestAdvice { target: t2 }) => t1 == t2,
+            (Self::AcceptTopAdvice, Self::AcceptTopAdvice)
+            | (Self::CopyTopAdviceToReply, Self::CopyTopAdviceToReply) => true,
             _ => false,
         }
     }
@@ -87,6 +98,11 @@ impl DirectorOp {
             Self::BatchUnblock { .. } => ":director batch".to_string(),
             Self::Snooze { key, secs } => format!(":director snooze {}:{}:{} {}", key.0, key.1, key.2, secs.unwrap_or(300)),
             Self::SetAdvice { target, .. } => format!(":director advice {}:{}:{}", target.0, target.1, target.2),
+            Self::ClearAdvice { target } => format!(":director advice clear {}:{}:{}", target.0, target.1, target.2),
+            Self::RequestAdvice { target: Some(t) } => format!(":director advise {}:{}:{}", t.0, t.1, t.2),
+            Self::RequestAdvice { target: None } => ":director advise".to_string(),
+            Self::AcceptTopAdvice => ":director accept".to_string(),
+            Self::CopyTopAdviceToReply => ":director copy-advice".to_string(),
         }
     }
 }

@@ -423,3 +423,133 @@ fn director_ops_and_tool_crud_round_trip() {
     let st = wm.director_apply(DirectorOp::Status).unwrap();
     assert!(st.contains("\"blocked_count\":0"));
 }
+
+#[test]
+fn director_advice_ops_enforce_redaction_stale_hash_and_auto_accept_guards() {
+    let mut wm = WindowManager::new_headless(24, 80);
+    let id = wm.active_pane_id();
+    let session = wm.config().history_session.clone();
+    let key = ("local".to_string(), session, id);
+
+    wm.pane_mut(id)
+        .unwrap()
+        .process_pty_output(b"Do you want to proceed? [y/N]\r\nAPI_KEY=hunter2secret123\r\n");
+    wm.refresh_director_snapshots(true);
+    let hash = wm.director().snapshots().get(&key).unwrap().prompt_hash;
+
+    // Inspect scrubs secret lines.
+    let inspected = wm.director_apply(DirectorOp::Inspect { key: key.clone() }).unwrap();
+    assert!(!inspected.contains("hunter2secret123"));
+
+    // Stale advice is ignored with Ok(false) / status stale_advice_ignored.
+    let prop_safe = AdviceProposal {
+        id: "p1".into(),
+        rank: 1,
+        action: AdviceAction::SendChoice("y".into()),
+        payload: "y".into(),
+        confidence: 0.9,
+        risk_class: RiskClass::SafeRead,
+        rationale: "ok".into(),
+        source: "test".into(),
+        created_at_ms: 1,
+    };
+    let stale_res = wm
+        .director_apply(DirectorOp::SetAdvice {
+            target: key.clone(),
+            prompt_hash: hash.wrapping_add(1),
+            proposals: vec![prop_safe.clone()],
+        })
+        .unwrap();
+    assert!(stale_res.contains("stale_advice_ignored"), "{stale_res}");
+    assert!(wm.director().snapshots().get(&key).unwrap().advice.is_empty());
+
+    // Valid advice attaches, RequestAdvice queues, CopyTopAdviceToReply populates reply bar.
+    let attached_res = wm
+        .director_apply(DirectorOp::SetAdvice {
+            target: key.clone(),
+            prompt_hash: hash,
+            proposals: vec![prop_safe],
+        })
+        .unwrap();
+    assert!(attached_res.contains("advice_attached"), "{attached_res}");
+
+    let req = wm
+        .director_apply(DirectorOp::RequestAdvice { target: None })
+        .unwrap();
+    assert!(req.contains("\"queued\":true"), "{req}");
+    assert_eq!(wm.director_mut().take_advice_requests(), vec![key.clone()]);
+
+    wm.director_apply(DirectorOp::CopyTopAdviceToReply).unwrap();
+    assert!(wm.director().console.reply_open);
+    assert_eq!(wm.director().console.reply_text, "y");
+    wm.clear_director_reply();
+
+    // Safe advice auto-accepts and writes to PTY.
+    let acc = wm.director_apply(DirectorOp::AcceptTopAdvice).unwrap();
+    assert!(acc.contains("\"accepted\""), "{acc}");
+    assert_eq!(wm.pane(id).unwrap().last_pty_write(), b"y\r");
+
+    // Destructive advice requires manual review instead of auto-accepting.
+    let prop_destr = AdviceProposal {
+        id: "p2".into(),
+        rank: 1,
+        action: AdviceAction::SendText("rm -rf /".into()),
+        payload: "rm -rf /".into(),
+        confidence: 0.9,
+        risk_class: RiskClass::Destructive,
+        rationale: "danger".into(),
+        source: "test".into(),
+        created_at_ms: 2,
+    };
+    wm.director_apply(DirectorOp::SetAdvice {
+        target: key.clone(),
+        prompt_hash: hash,
+        proposals: vec![prop_destr],
+    })
+    .unwrap();
+    let rev = wm.director_apply(DirectorOp::AcceptTopAdvice).unwrap();
+    assert!(rev.contains("review_required"), "{rev}");
+    assert!(rev.contains("destructive"), "{rev}");
+    assert!(wm.director().console.reply_open);
+    assert_eq!(wm.director().console.reply_text, "rm -rf /");
+    assert_eq!(wm.pane(id).unwrap().last_pty_write(), b"y\r");
+
+    // ClearAdvice drops proposals.
+    wm.director_apply(DirectorOp::ClearAdvice { target: key.clone() }).unwrap();
+    assert!(wm.director().snapshots().get(&key).unwrap().advice.is_empty());
+
+    // !ECHO lock redacts inspect and skips advice request.
+    {
+        let p = wm.pane_mut(id).unwrap();
+        p.process_pty_output(b"[sudo] password for root: ");
+        p.prompt_mut().running_command = Some("sudo ls".into());
+    }
+    wm.refresh_director_snapshots(true);
+    let locked_insp = wm.director_apply(DirectorOp::Inspect { key: key.clone() }).unwrap();
+    assert!(locked_insp.contains(advisor::REDACTED_ECHO_TAIL), "{locked_insp}");
+    let skipped = wm
+        .director_apply(DirectorOp::RequestAdvice { target: Some(key.clone()) })
+        .unwrap();
+    assert!(skipped.contains("skipped_echo_lock"), "{skipped}");
+    assert!(wm.director_mut().take_advice_requests().is_empty());
+
+    // Eq invariant holds across new DirectorOp variants.
+    let ops = [
+        DirectorOp::ClearAdvice { target: key.clone() },
+        DirectorOp::RequestAdvice { target: Some(key) },
+        DirectorOp::RequestAdvice { target: None },
+        DirectorOp::AcceptTopAdvice,
+        DirectorOp::CopyTopAdviceToReply,
+    ];
+    for op in &ops {
+        assert_eq!(op, &op.clone());
+    }
+}
+
+#[test]
+fn director_recent_context_ignores_remote_origins() {
+    let wm = WindowManager::new_headless(24, 80);
+    let remote = ("daemon:node2".to_string(), "main".to_string(), wm.active_pane_id());
+    let ctx = wm.director_recent_context(&remote);
+    assert_eq!(ctx, advisor::AdviceRecentContext::default());
+}
