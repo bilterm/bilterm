@@ -1,6 +1,6 @@
 ---
 status: IN_PROGRESS
-next: merge #345 then #346; then S6 legibility check and host theme/kind fields
+next: merge #345 then #346; then window title labels in 3D (S6 gap) and host theme/kind fields
 depends: [PR #345, PR #346]
 ---
 
@@ -29,14 +29,14 @@ Milestone 3D explorer (`docs/plans/milestone-3d-explorer.md`): 3X3 viewer (acces
 
 ## 4. Not Done
 
-- S6 legibility check; host still doesn't send theme or window kind/minimized/remote fields.
+- S6 done (Kitty PASS; half-block simulated FAIL, documented degraded). Open: window cards have no title label in 3D. Host still does not send theme or window kind/minimized/remote fields.
 - Mac check #329 and real-terminal check #330.
 - `scripts/ci-local.sh` on #345 alone (the #346 run includes its commits, so likely covered).
 
 ## 5. State That May Have Changed
 
 - `CARGO_TARGET_DIR=/datanapps/cargo-target/bilterm-3x4` (never `/tmp`).
-- This file is edited in the 3x4 worktree and NOT committed. The tracked version was the stale 2026-12-12 restore checkpoint.
+- This file lives on `feat/3x4-live` (replaced the stale 2026-12-12 restore checkpoint). Update it there and push with the branch.
 
 ## 6. Authorizations & Scope
 
@@ -47,4 +47,4 @@ Milestone 3D explorer (`docs/plans/milestone-3d-explorer.md`): 3X3 viewer (acces
 1. Do Mac check #329 and real-terminal check #330 (the only gates left before merge).
 2. Decide the 600 KB bundle budget (keep three.js vs canvas 2D).
 3. Merge #345, retarget #346 to `main`, merge.
-4. S6 legibility check inside a live bilterm pane; add host theme/kind fields.
+4. Add window title labels to the 3D view; add host theme/kind fields.
