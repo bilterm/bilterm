@@ -1,6 +1,6 @@
 ---
 status: IN_PROGRESS
-next: re-run verify/ci-local on the title-label commit; Mac check #329 + real-terminal check #330; merge #345 then #346; host theme/kind fields
+next: Mac check #329 + real-terminal check #330; decide the bundle budget; merge #345 then #346 (not yet authorized); host theme/kind fields
 depends: [PR #345, PR #346]
 ---
 
@@ -22,6 +22,7 @@ Milestone 3D explorer (`docs/plans/milestone-3d-explorer.md`): 3X3 viewer (acces
   - Full verify on a remote Linux host at `b621ce7`: `scripts/verify.sh` PASS 281/281 (213s), run WITHOUT `BILTERM_BROWSER_CDP` (setting it globally breaks 6 `tui_media_gfx` unit tests that expect the mock browser backend; not a branch bug). `t_explorer_live` skipped in that run.
   - `t_explorer_live` with `BILTERM_BROWSER_CDP=1` passes locally (~4 s) and on the remote Linux host (1.73 s). Results commented on #346.
   - `scripts/ci-local.sh` on the remote Linux host at `6154477`: CI-LOCAL PASS (build, windows type-check, verify 281/281, goldens 11, cargo-deny, N-1 hand-over). Commented on #346.
+  - `scripts/ci-local.sh` on the remote Linux host at `972c9e1` (includes title labels `ca10a88`): CI-LOCAL PASS (build 12s, windows 4s, verify 281/281, goldens 11, cargo-deny, N-1 hand-over 6s). Commented on #346.
 
 ## 3. Failed / Blocked
 
@@ -47,4 +48,4 @@ Milestone 3D explorer (`docs/plans/milestone-3d-explorer.md`): 3X3 viewer (acces
 1. Do Mac check #329 and real-terminal check #330 (manual gates before merge, besides the re-run in step 4).
 2. Decide the 600 KB bundle budget (keep three.js vs canvas 2D).
 3. Merge #345, retarget #346 to `main`, merge.
-4. Re-run `scripts/verify.sh` and `scripts/ci-local.sh` on a Linux host for `ca10a88` (the earlier passes predate the title-label commit; live test with `BILTERM_BROWSER_CDP=1` passed after it). Then add host theme/kind fields.
+4. Add host theme/kind fields (verify and ci-local already pass on the title-label commit).
