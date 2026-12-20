@@ -78,6 +78,15 @@ impl HostLinks {
         self.links.values().map(HostLink::snapshot).collect()
     }
 
+    /// Status-line summary `SOS up/total` (links `up` out of all links); `None` with no links.
+    pub fn badge(&self) -> Option<String> {
+        if self.links.is_empty() {
+            return None;
+        }
+        let up = self.links.values().filter(|l| l.is_up()).count();
+        Some(format!("SOS {up}/{}", self.links.len()))
+    }
+
     pub fn len(&self) -> usize {
         self.links.len()
     }

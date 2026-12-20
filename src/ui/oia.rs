@@ -702,10 +702,17 @@ pub fn oia_layout(pane: &CompositePane) -> OiaLayout {
 /// Status-line text for a remote pane: the origin badge (` ⇄[R:host] ssh `, text tag always present),
 /// else the legacy ` 🌐 SSH:<target> ` form; `None` for local panes.
 fn oia_remote(pane: &CompositePane) -> Option<String> {
-    match (pane.origin_badge(), pane.remote_target()) {
-        (Some(b), _) => Some(format!(" {b} ")),
-        (None, Some(t)) => Some(format!(" 🌐 SSH:{t} ")),
+    let origin = match (pane.origin_badge(), pane.remote_target()) {
+        (Some(b), _) => Some(b.to_string()),
+        (None, Some(t)) => Some(format!("🌐 SSH:{t}")),
         _ => None,
+    };
+    // One segment keeps the badge hit-test rects below consistent with what is drawn.
+    match (origin, pane.sos_badge()) {
+        (Some(o), Some(s)) => Some(format!(" {o} · {s} ")),
+        (Some(o), None) => Some(format!(" {o} ")),
+        (None, Some(s)) => Some(format!(" {s} ")),
+        (None, None) => None,
     }
 }
 

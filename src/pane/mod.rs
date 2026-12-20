@@ -195,6 +195,8 @@ pub struct CompositePane {
     stt_badge: Option<String>,
     /// Remote-origin status text (`⇄[R:host] ssh`), pushed by `WindowManager::sync_origin_badges`.
     origin_badge: Option<String>,
+    /// Host-link summary (`SOS 2/3`: links up/total), pushed by `WindowManager::sync_origin_badges`.
+    sos_badge: Option<String>,
     mouse_select_sticky: bool,
     toast_expires_at: Option<u64>,
     last_tick_ms: u64,
@@ -270,6 +272,7 @@ impl CompositePane {
             pending_media_records: Vec::new(),
             stt_badge: None,
             origin_badge: None,
+            sos_badge: None,
             mouse_select_sticky: false,
             toast_expires_at: None,
             last_tick_ms: 0,
