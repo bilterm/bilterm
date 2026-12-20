@@ -11,11 +11,83 @@
 use super::json::JsonValue;
 use super::rpc::{AutomationControlPlane, SnapshotPolicy};
 use crate::action::Action;
+use crate::wm::registry::FindOptions;
 use crate::wm::session_find::{FindAct, FindQuery, SessionFindOp};
 
-const FILTERS: &[&str] = &["pid", "pgid", "sid", "pane", "limit", "pty", "cwd", "cmd", "name", "user", "env", "title", "text", "session"];
+const FILTERS: &[&str] = &[
+    "pid",
+    "pgid",
+    "sid",
+    "pane",
+    "limit",
+    "pty",
+    "cwd",
+    "cmd",
+    "name",
+    "user",
+    "env",
+    "title",
+    "text",
+    "session",
+    "tool",
+    "state",
+    "hist",
+    "daemon",
+    "include_parked",
+    "include_daemons",
+    "include_all_history",
+];
 
-/// Builds a query from RPC params (numbers or strings accepted for numeric filters).
+const REGISTRY_FILTER_KEYS: &[&str] = &["tool", "state", "session", "cwd", "cmd", "hist", "daemon"];
+
+fn opt_bool(params: &JsonValue, key: &str) -> Result<bool, String> {
+    match params.get(key) {
+        None | Some(JsonValue::Null) => Ok(true),
+        Some(JsonValue::Bool(b)) => Ok(*b),
+        Some(_) => Err(format!("invalid '{key}' parameter")),
+    }
+}
+
+/// Builds [`FindOptions`] from `include_parked`, `include_daemons`, and `include_all_history`
+/// (all default to `true` when absent or `null`).
+pub fn find_options_from_params(params: &JsonValue) -> Result<FindOptions, String> {
+    Ok(FindOptions {
+        include_parked: opt_bool(params, "include_parked")?,
+        include_daemons: opt_bool(params, "include_daemons")?,
+        include_all_history: opt_bool(params, "include_all_history")?,
+    })
+}
+
+/// Folds structured filter params (`tool`, `state`, `session`, `cwd`, `cmd`, `hist`, `daemon`)
+/// into `key:value` prefixes prepended to `query`.
+pub fn fold_registry_query(params: &JsonValue) -> Result<String, String> {
+    let mut parts = Vec::new();
+    for key in REGISTRY_FILTER_KEYS {
+        let raw = match params.get(key) {
+            None | Some(JsonValue::Null) => continue,
+            Some(JsonValue::String(s)) => s.trim(),
+            Some(_) => return Err(format!("invalid '{key}' parameter")),
+        };
+        if raw.is_empty() {
+            continue;
+        }
+        if raw.chars().any(char::is_whitespace) {
+            parts.push(format!("{key}:\"{raw}\""));
+        } else {
+            parts.push(format!("{key}:{raw}"));
+        }
+    }
+    let query = match params.get("query") {
+        None | Some(JsonValue::Null) => "",
+        Some(v) => v.as_str().ok_or_else(|| "invalid 'query' parameter".to_string())?,
+    };
+    if !query.is_empty() {
+        parts.push(query.to_string());
+    }
+    Ok(parts.join(" "))
+}
+
+/// Builds a query from RPC params (numbers, booleans, or strings accepted).
 pub fn query_from_params(params: &JsonValue) -> Result<FindQuery, String> {
     let mut q = FindQuery::default();
     for key in FILTERS {
@@ -23,6 +95,7 @@ pub fn query_from_params(params: &JsonValue) -> Result<FindQuery, String> {
             None | Some(JsonValue::Null) => continue,
             Some(JsonValue::String(s)) => s.clone(),
             Some(JsonValue::Number(n)) => n.to_string(),
+            Some(JsonValue::Bool(b)) => b.to_string(),
             Some(_) => return Err(format!("invalid '{key}' parameter")),
         };
         q.set(key, &raw)?;
@@ -72,5 +145,38 @@ impl AutomationControlPlane {
             Some(e) => Err(e.to_string()),
             None => Ok(value),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_haystack_options_and_folds_structured_filters() {
+        let p = JsonValue::parse(
+            r#"{"query":"billing","tool":"grok-build","state":"blocked","hist":"auth api","include_parked":false}"#,
+        )
+        .unwrap();
+        let opts = find_options_from_params(&p).unwrap();
+        assert!(!opts.include_parked && opts.include_daemons && opts.include_all_history);
+        let q = fold_registry_query(&p).unwrap();
+        assert!(
+            q.contains("tool:grok-build")
+                && q.contains("state:blocked")
+                && q.contains(r#"hist:"auth api""#)
+                && q.ends_with("billing")
+        );
+
+        let sf = query_from_params(&p).unwrap();
+        assert_eq!(sf.tool.as_deref(), Some("grok-build"));
+        assert_eq!(sf.state.as_deref(), Some("blocked"));
+        assert!(!sf.include_parked);
+
+        let bad_bool = JsonValue::parse(r#"{"include_parked":"yes"}"#).unwrap();
+        assert!(find_options_from_params(&bad_bool).is_err());
+
+        let bad_filter = JsonValue::parse(r#"{"tool":123}"#).unwrap();
+        assert!(fold_registry_query(&bad_filter).is_err());
     }
 }
