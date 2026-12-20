@@ -549,6 +549,8 @@ impl AutomationControlPlane {
             ]));
         }
         JsonValue::obj([
+            // Which host answered: lets an aggregated or relayed status say where it came from (SOS phase 2).
+            ("host", self.wm.host_name().map_or(JsonValue::Null, |n| JsonValue::String(n.to_string()))),
             ("layout_mode", JsonValue::String(layout_str.to_string())),
             ("agent_mail_enabled", JsonValue::Bool(self.wm.is_agent_messaging_enabled())),
             (

@@ -251,6 +251,11 @@ impl WindowManager {
                 other_meta(),
             ));
         }
+        rows.extend(self.host_link_rows().into_iter().map(|mut r| {
+            let child = matches!(r.kind, DrawerRowKind::RemotePane { .. });
+            r.navigator = Some(NavigatorRowMeta { depth: u8::from(child), ..other_meta() });
+            r
+        }));
         rows
     }
 }

@@ -211,6 +211,16 @@ fn format_liquid_drawer_card(row: &DrawerRow, is_sel: bool, pane_count: usize) -
             let bot = format!(" {bar}   {cont}   {} {}  ·  Drop-Down", row.spinner, row.sparkline);
             (top, bot)
         }
+        DrawerRowKind::HostLink(_) => {
+            let top = format!(" {bar} {} {}  {}", row.spinner, row.title, row.cmd_badge);
+            let bot = format!(" {bar}   {}", row.transport_badges.join(" · "));
+            (top, bot)
+        }
+        DrawerRowKind::RemotePane { host, .. } => {
+            let top = format!(" {bar}   {tree}{}", row.title);
+            let bot = format!(" {bar}   {cont}   {}", if row.activity.is_empty() { format!("on {host}") } else { format!("{} · on {host}", row.activity) });
+            (top, bot)
+        }
         DrawerRowKind::FleetNode(_) => {
             let top = format!(" {bar}   {tree}{}  {}", row.title, row.cmd_badge);
             let bot = format!(" {bar}   {cont}   {}", row.transport_badges.join(" · "));
@@ -610,6 +620,12 @@ pub fn render_workspace_drawer(
                 }
                 DrawerRowKind::FleetNode(n) => {
                     ribbon.push_str(&format!("{marker}@{n} {}", row.cmd_badge));
+                }
+                DrawerRowKind::HostLink(n) => {
+                    ribbon.push_str(&format!("{marker}⇄ @{n} {}", row.cmd_badge));
+                }
+                DrawerRowKind::RemotePane { host, .. } => {
+                    ribbon.push_str(&format!("{marker}{} @{host}", row.title));
                 }
             }
         }

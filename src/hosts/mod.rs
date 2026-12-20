@@ -108,3 +108,56 @@ pub fn validate_method(m: &str) -> Result<(), String> {
     }
     Ok(())
 }
+
+/// Most remote panes one host row lists in the drawer.
+pub const MAX_DRAWER_PANES: usize = 32;
+
+/// One pane of a linked host, from its cached `workspace.status`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemotePane {
+    pub id: i64,
+    pub title: String,
+    /// Agent or foreground-program label (`claude`, `vim`), empty when none.
+    pub label: String,
+    pub active: bool,
+}
+
+/// Panes listed in a remote `workspace.status` (first [`MAX_DRAWER_PANES`]); unreadable input gives none.
+pub fn remote_panes(status_json: &str) -> Vec<RemotePane> {
+    use crate::api::json::JsonValue;
+    let Some(v) = JsonValue::parse(status_json) else { return Vec::new() };
+    let active = v.get("active_pane_id").and_then(JsonValue::as_i64);
+    let Some(JsonValue::Array(panes)) = v.get("panes") else { return Vec::new() };
+    panes
+        .iter()
+        .filter_map(|p| {
+            let id = p.get("id").and_then(JsonValue::as_i64)?;
+            let text = |k: &str| p.get(k).and_then(JsonValue::as_str).unwrap_or_default().to_string();
+            let label = p.get("activity").and_then(|a| a.get("label")).and_then(JsonValue::as_str).map(str::to_string).unwrap_or_else(|| text("agent_name"));
+            Some(RemotePane { id, title: text("title"), label, active: active == Some(id) })
+        })
+        .take(MAX_DRAWER_PANES)
+        .collect()
+}
+
+#[cfg(test)]
+mod drawer_tests {
+    use super::*;
+
+    #[test]
+    fn remote_panes_reads_the_cached_status() {
+        let j = r#"{"active_pane_id":2,"panes":[{"id":1,"title":"zsh","agent_name":null},{"id":2,"title":"work","agent_name":"claude-2"}]}"#;
+        let p = remote_panes(j);
+        assert_eq!(p.len(), 2);
+        assert_eq!((p[0].id, p[0].title.as_str(), p[0].active), (1, "zsh", false));
+        assert_eq!((p[1].label.as_str(), p[1].active), ("claude-2", true));
+    }
+
+    #[test]
+    fn remote_panes_tolerates_junk_and_caps() {
+        assert!(remote_panes("not json").is_empty());
+        assert!(remote_panes("{}").is_empty());
+        let many = format!("{{\"panes\":[{}]}}", (0..100).map(|i| format!("{{\"id\":{i}}}")).collect::<Vec<_>>().join(","));
+        assert_eq!(remote_panes(&many).len(), MAX_DRAWER_PANES);
+    }
+}
