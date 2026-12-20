@@ -151,6 +151,7 @@ impl Overlay {
             | Modal::Find { .. }
             | Modal::SessionList { .. }
             | Modal::TmuxManager { .. }
+            | Modal::DirectorConsole
             | Modal::PromptPopup
             | Modal::QuitConfirm(_) => Self::Modal,
         })

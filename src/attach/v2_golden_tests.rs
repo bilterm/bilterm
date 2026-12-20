@@ -39,7 +39,7 @@ fn client_cases() -> Vec<(&'static str, ClientMsg)> {
             },
         ),
         (ENV, ClientMsg::Env { vars: vec![("DISPLAY".into(), ":0".into()), ("XDG_RUNTIME_DIR".into(), "/run/user/1000".into())] }),
-        (ATTACH_SCREEN, ClientMsg::Attach { session: SCREEN_SESSION.into(), role: Role::Rw, cols: 80, rows: 24, pane_filter: None }),
+        (ATTACH_SCREEN, ClientMsg::Attach { session: SCREEN_SESSION.into(), role: Role::Rw, cols: 80, rows: 24, pane_filter: None, scope: None, window: None }),
     ]
 }
 

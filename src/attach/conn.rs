@@ -514,7 +514,7 @@ fn handle(
 ) -> Step {
     match msg {
         ClientMsg::Hello { .. } => soft_step(ErrorCode::BadRequest, "already greeted"),
-        ClientMsg::Attach { session, role, cols, rows, pane_filter } => {
+        ClientMsg::Attach { session, role, cols, rows, pane_filter, scope, window } => {
             if slot.registry().lock().is_attached(slot.id()) {
                 return soft_step(ErrorCode::BadRequest, "already attached");
             }
@@ -525,25 +525,69 @@ fn handle(
             if screen && !limits.compose {
                 return soft_step(ErrorCode::BadRequest, "compose capability not negotiated");
             }
-            let joined = match &host.hub {
-                Some(h) => match h.join(slot.id(), role, cols, rows) {
-                    Ok(j) => Some(j),
-                    Err(_) => {
-                        return soft_step(ErrorCode::BadRequest, "cannot register terminal size");
+            let wants_scope = super::scope::attach_requests_scope(
+                &session,
+                pane_filter.as_deref(),
+                scope.as_ref(),
+                window.as_deref(),
+                &host.name,
+            );
+            let resolved = if let Some(h) = &host.hub {
+                let cat = h.catalog();
+                match super::scope::resolve_attach_scope(
+                    &session,
+                    pane_filter.as_deref(),
+                    scope.as_ref(),
+                    window.as_deref(),
+                    &host.name,
+                    &cat,
+                ) {
+                    Ok(r) => r,
+                    Err(e) => {
+                        out.push(&HostMsg::Error { code: ErrorCode::BadRequest, message: e.to_string() });
+                        return Step::End(ConnEnd::Refused);
                     }
-                },
+                }
+            } else if wants_scope {
+                out.push(&HostMsg::Error {
+                    code: ErrorCode::BadRequest,
+                    message: "scoped attach requires live session catalog".into(),
+                });
+                return Step::End(ConnEnd::Refused);
+            } else {
+                None
+            };
+            let joined = match &host.hub {
+                Some(h) => {
+                    let res = match &resolved {
+                        Some(sc) => h.join_scoped(slot.id(), sc.clone(), screen, cols, rows),
+                        None => h.join(slot.id(), role, cols, rows),
+                    };
+                    match res {
+                        Ok(j) => Some(j),
+                        Err(_) => return soft_step(ErrorCode::BadRequest, "cannot register terminal size"),
+                    }
+                }
                 None => None,
             };
-            slot.registry().lock().set_attached(slot.id(), session, role, cols, rows);
+            let reg_session = match (&resolved, screen) {
+                (Some(sc), false) => format!("{}{}", super::scope::SCOPE_SESSION_PREFIX, sc.session),
+                _ => session,
+            };
+            slot.registry().lock().set_attached(slot.id(), reg_session, role, cols, rows);
             match joined {
                 Some(j) => Step::Attached(Box::new(Streaming {
                     conn: {
-                        let c = ConnStream::new(
-                            if screen { ClientSession::new_screen(role).with_client(slot.id()) } else { ClientSession::new(role, pane_filter.as_deref()) },
-                            j.guard,
-                        );
-                        let c = if screen && limits.surfaces { c.with_surfaces() } else { c };
-                        if screen && limits.gui_pixels { c.with_gui_pixels(slot.id()) } else { c }
+                        let filter_vec = resolved.as_ref().and_then(|s| s.pane_filter_vec());
+                        let cs = if screen {
+                            ClientSession::new_screen(role).with_client(slot.id())
+                        } else {
+                            ClientSession::new(role, filter_vec.as_deref().or(pane_filter.as_deref()))
+                        };
+                        let c = ConnStream::new(cs, j.guard);
+                        // Scoped v2 clients receive their dedicated composed screen only (no host-wide pixel sidebands).
+                        let c = if screen && resolved.is_none() && limits.surfaces { c.with_surfaces() } else { c };
+                        if screen && resolved.is_none() && limits.gui_pixels { c.with_gui_pixels(slot.id()) } else { c }
                     },
                     frames: j.frames,
                     replies: j.replies,
@@ -653,5 +697,299 @@ pub(super) fn enqueue(sink: &RequestSink, req: HostRequest) -> Step {
         Ok(()) => Step::Continue,
         Err(tokio::sync::mpsc::error::TrySendError::Full(_)) => soft_step(ErrorCode::RateLimited, "host busy"),
         Err(tokio::sync::mpsc::error::TrySendError::Closed(_)) => Step::End(ConnEnd::HostShutdown),
+    }
+}
+
+#[cfg(test)]
+mod scoped_tests {
+    use super::*;
+    use crate::attach::msg::ClientKind;
+    use crate::attach::registry::SharedRegistry;
+    use crate::attach::scope::{AttachScope, ScopeCatalog, SessionCatalog, SCOPE_SESSION_PREFIX};
+    use std::collections::BTreeMap;
+    use tokio::io::{duplex, DuplexStream};
+
+    struct Peer {
+        stream: DuplexStream,
+        fr: FrameReader,
+        q: VecDeque<Frame>,
+    }
+
+    impl Peer {
+        async fn send(&mut self, msg: &ClientMsg) {
+            self.stream.write_all(&msg.encode().unwrap()).await.unwrap();
+        }
+        async fn recv(&mut self) -> Option<HostMsg> {
+            let mut b = [0u8; 4096];
+            loop {
+                if let Some(f) = self.q.pop_front() {
+                    return Some(HostMsg::decode(&f).unwrap());
+                }
+                let n = timeout(Duration::from_secs(2), self.stream.read(&mut b)).await.ok()?.ok()?;
+                if n == 0 {
+                    return None;
+                }
+                self.q.extend(self.fr.push_all(&b[..n]).unwrap());
+            }
+        }
+    }
+
+    fn test_catalog() -> ScopeCatalog {
+        let mut sessions = BTreeMap::new();
+        sessions.insert(
+            "active".into(),
+            SessionCatalog { name: "active".into(), active: true, panes: vec![1, 2], window_order: vec![1, 2] },
+        );
+        sessions.insert(
+            "ops".into(),
+            SessionCatalog { name: "ops".into(), active: false, panes: vec![10, 20], window_order: vec![20, 10] },
+        );
+        ScopeCatalog { active_session: "active".into(), sessions }
+    }
+
+    fn fast_cfg() -> ConnConfig {
+        ConnConfig {
+            handshake_timeout: Duration::from_millis(500),
+            idle_timeout: Duration::from_secs(5),
+            write_timeout: Duration::from_millis(500),
+            ..ConnConfig::default()
+        }
+    }
+
+    async fn connect(host: Arc<HostInfo>, reg: &SharedRegistry, caps: &[&str]) -> (Peer, watch::Sender<bool>, tokio::task::JoinHandle<ConnEnd>) {
+        let (a, b) = duplex(1 << 16);
+        let (tx, rx) = watch::channel(false);
+        let slot = reg.reserve().unwrap();
+        let task = tokio::spawn(serve_connection(b, slot, host, rx, fast_cfg()));
+        let mut peer = Peer { stream: a, fr: FrameReader::new(Direction::HostToClient), q: VecDeque::new() };
+        peer.send(&ClientMsg::Hello {
+            proto_min: 1,
+            proto_max: 2,
+            client_kind: ClientKind::Tui,
+            client_name: "c".into(),
+            caps: caps.iter().map(|c| (*c).to_string()).collect(),
+        })
+        .await;
+        assert!(matches!(peer.recv().await.unwrap(), HostMsg::HelloOk { .. }));
+        (peer, tx, task)
+    }
+
+    #[tokio::test]
+    async fn scoped_attach_rejects_invalid_targets_with_refused() {
+        let hub = Arc::new(AttachHub::new());
+        hub.set_catalog(test_catalog());
+        let hinfo = Arc::new(HostInfo { name: "h".into(), pid: 7, version: "t".into(), caps: vec![], requests: None, hub: Some(hub), compose: None });
+        let reg = SharedRegistry::new(4);
+
+        let cases = vec![
+            (
+                ClientMsg::Attach {
+                    session: "h".into(),
+                    role: Role::Rw,
+                    cols: 80,
+                    rows: 24,
+                    pane_filter: None,
+                    scope: Some(AttachScope::Session("does-not-exist".into())),
+                    window: None,
+                },
+                "does-not-exist",
+            ),
+            (
+                ClientMsg::Attach {
+                    session: "h".into(),
+                    role: Role::Rw,
+                    cols: 80,
+                    rows: 24,
+                    pane_filter: None,
+                    scope: None,
+                    window: Some("w9:ops".into()),
+                },
+                "w9:ops",
+            ),
+            (
+                ClientMsg::Attach {
+                    session: "h".into(),
+                    role: Role::Rw,
+                    cols: 80,
+                    rows: 24,
+                    pane_filter: Some(vec![10]),
+                    scope: Some(AttachScope::Session("ops".into())),
+                    window: None,
+                },
+                "--window",
+            ),
+            (
+                ClientMsg::Attach {
+                    session: "h".into(),
+                    role: Role::Rw,
+                    cols: 80,
+                    rows: 24,
+                    pane_filter: None,
+                    scope: Some(AttachScope::Panes { session: Some("ops".into()), panes: vec![99] }),
+                    window: None,
+                },
+                "99",
+            ),
+            (
+                ClientMsg::Attach {
+                    session: "@scope:../evil".into(),
+                    role: Role::Rw,
+                    cols: 80,
+                    rows: 24,
+                    pane_filter: None,
+                    scope: None,
+                    window: None,
+                },
+                "../evil",
+            ),
+            (
+                ClientMsg::Attach {
+                    session: "h".into(),
+                    role: Role::Rw,
+                    cols: 80,
+                    rows: 24,
+                    pane_filter: Some(vec![]),
+                    scope: None,
+                    window: None,
+                },
+                "empty",
+            ),
+            (
+                ClientMsg::Attach { session: "h".into(), role: Role::Rw, cols: 80, rows: 24, pane_filter: None, scope: Some(AttachScope::Session("../evil".into())), window: None },
+                "../evil",
+            ),
+            (
+                ClientMsg::Attach { session: "h".into(), role: Role::Rw, cols: 80, rows: 24, pane_filter: None, scope: Some(AttachScope::Panes { session: Some("ops".into()), panes: vec![] }), window: None },
+                "empty",
+            ),
+            (
+                ClientMsg::Attach { session: "h".into(), role: Role::Rw, cols: 80, rows: 24, pane_filter: None, scope: None, window: Some("not-a-window".into()) },
+                "not-a-window",
+            ),
+        ];
+
+        for (msg, expected_sub) in cases {
+            let (mut peer, _sd, task) = connect(hinfo.clone(), &reg, &[]).await;
+            peer.send(&msg).await;
+            match peer.recv().await.unwrap() {
+                HostMsg::Error { code: ErrorCode::BadRequest, message } => {
+                    assert!(message.contains(expected_sub), "expected '{expected_sub}' in '{message}'");
+                }
+                other => panic!("expected BadRequest error, got {other:?}"),
+            }
+            assert_eq!(task.await.unwrap(), ConnEnd::Refused);
+            assert_eq!(reg.lock().len(), 0);
+        }
+
+        // Over-length `scope` session fails wire bounds (`ClientMsg::validate`) with `LimitExceeded`.
+        let (mut peer, _sd, task) = connect(hinfo.clone(), &reg, &[]).await;
+        let too_long = "x".repeat(super::super::limits::MAX_HELLO_STRING_BYTES + 1);
+        peer.send(&ClientMsg::Attach {
+            session: "h".into(),
+            role: Role::Rw,
+            cols: 80,
+            rows: 24,
+            pane_filter: None,
+            scope: Some(AttachScope::Session(too_long)),
+            window: None,
+        })
+        .await;
+        match peer.recv().await.unwrap() {
+            HostMsg::Error { code: ErrorCode::LimitExceeded, message } => {
+                assert!(message.contains("scope session"), "expected 'scope session' in '{message}'");
+            }
+            other => panic!("expected LimitExceeded error, got {other:?}"),
+        }
+        assert_eq!(reg.to_json()["clients"][0]["state"], "ready");
+        peer.send(&ClientMsg::Detach {}).await;
+        assert_eq!(task.await.unwrap(), ConnEnd::Detached);
+        assert_eq!(reg.lock().len(), 0);
+
+        // Without a live hub/catalog, any scoped attach is refused immediately.
+        let no_hub = Arc::new(HostInfo { name: "h".into(), pid: 7, version: "t".into(), caps: vec![], requests: None, hub: None, compose: None });
+        let (mut peer, _sd, task) = connect(no_hub, &reg, &[]).await;
+        peer.send(&ClientMsg::Attach {
+            session: "h".into(),
+            role: Role::Rw,
+            cols: 80,
+            rows: 24,
+            pane_filter: None,
+            scope: Some(AttachScope::Session("ops".into())),
+            window: None,
+        })
+        .await;
+        assert!(matches!(peer.recv().await.unwrap(), HostMsg::Error { code: ErrorCode::BadRequest, .. }));
+        assert_eq!(task.await.unwrap(), ConnEnd::Refused);
+        assert_eq!(reg.lock().len(), 0);
+    }
+
+    #[tokio::test]
+    async fn scoped_attach_joins_hub_isolated_and_blocks_image_upload() {
+        let hub = Arc::new(AttachHub::new());
+        hub.set_catalog(test_catalog());
+        let _full = hub.join(99, Role::Rw, 140, 40).unwrap();
+        let (ctx, _crx) = tokio::sync::mpsc::channel(8);
+        let hinfo = Arc::new(HostInfo {
+            name: "h".into(),
+            pid: 7,
+            version: "t".into(),
+            caps: vec![],
+            requests: None,
+            hub: Some(hub.clone()),
+            compose: Some(ctx),
+        });
+        let reg = SharedRegistry::new(4);
+
+        // Raw scoped attach records `@scope:<session>` and preserves main applied_size.
+        let (mut raw_peer, _raw_sd, raw_task) = connect(hinfo.clone(), &reg, &[]).await;
+        raw_peer
+            .send(&ClientMsg::Attach {
+                session: "h".into(),
+                role: Role::Rw,
+                cols: 80,
+                rows: 24,
+                pane_filter: None,
+                scope: None,
+                window: Some("w1:ops".into()),
+            })
+            .await;
+        raw_peer.send(&ClientMsg::Ping { n: 1 }).await;
+        assert_eq!(raw_peer.recv().await.unwrap(), HostMsg::Pong { n: 1 });
+        assert_eq!(reg.to_json()["clients"][0]["session"], format!("{SCOPE_SESSION_PREFIX}ops"));
+        assert_eq!(hub.applied_size(), Some((140, 40)));
+        assert_eq!(hub.scoped_clients(false).len(), 1);
+        assert_eq!(hub.scoped_clients(false)[0].scope.pane_filter_vec(), Some(vec![20]));
+
+        // Composed scoped attach disables image paste.
+        let (mut scr_peer, _scr_sd, scr_task) = connect(hinfo, &reg, &[CAP_COMPOSE, CAP_SURFACES, CAP_IMAGE_UPLOAD, CAP_GUI_PIXELS]).await;
+        scr_peer
+            .send(&ClientMsg::Attach {
+                session: SCREEN_SESSION.into(),
+                role: Role::Rw,
+                cols: 60,
+                rows: 20,
+                pane_filter: None,
+                scope: Some(AttachScope::Session("ops".into())),
+                window: None,
+            })
+            .await;
+        scr_peer.send(&ClientMsg::Ping { n: 2 }).await;
+        assert_eq!(scr_peer.recv().await.unwrap(), HostMsg::Pong { n: 2 });
+        assert_eq!(hub.applied_size(), Some((140, 40)));
+        assert_eq!(hub.scoped_clients(true).len(), 1);
+        scr_peer
+            .send(&ClientMsg::ImageChunk { id: 1, seq: 0, total: Some(1), last: true, data_b64: "AQ==".into() })
+            .await;
+        match scr_peer.recv().await.unwrap() {
+            HostMsg::Error { code: ErrorCode::BadRequest, message } => {
+                assert!(message.contains("image paste is disabled in scoped attach"), "{message}");
+            }
+            other => panic!("expected BadRequest error, got {other:?}"),
+        }
+
+        raw_peer.send(&ClientMsg::Detach {}).await;
+        scr_peer.send(&ClientMsg::Detach {}).await;
+        assert_eq!(raw_task.await.unwrap(), ConnEnd::Detached);
+        assert_eq!(scr_task.await.unwrap(), ConnEnd::Detached);
     }
 }

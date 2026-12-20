@@ -46,6 +46,7 @@ pub(crate) const EXTRA: &[(&str, &str, &str)] = &[
     (":compose", "", "Popup prompt editor for long prompts (`:compose`, Ctrl+X End or Ctrl+Alt+Space): `:compose send` pastes the draft into the pane it was opened from, `submit` also presses Enter, `history|recall <n>|forget <n>|clear-history` reuse sent prompts."),
     (":scratch", "", "Open or focus the scratchpad editor window (`:scratch [name]`, Ctrl+X _ or Ctrl+Alt+E): autosaved privately, restored after restart."),
     (":artifact", "", "Open or focus a shared artifact editor window (`:artifact [name]`): synced live with ContextBus (`artifact:<name>`), interactive Markdown checklists, and broadcast/preview."),
+    (":explorer", "", "Every session with its windows, parked sessions included (`:explorer list`), or switch session and focus a window in one step (`:explorer focus <session> [<window id>]`), or open the explorer page (`:explorer open [--external]`); `explorer.graph` / `explorer.focus` / `explorer.open` RPC, `bilterm_window_manage` MCP actions `explorer` / `explorer_focus` / `explorer_open`."),
     (":board", "", "Open or focus the interactive Shared Artifact Studio webpage in a side pane (`:board [name]`): live Board, Markdown, HTML/JS sandbox, and agent broadcast."),
     (":editor", "", "Editor window verbs: `:editor save|saveas|wrap|render|check|broadcast|preview|find|findprev|undo|redo|goto|revert|insert|text|status|close` (same as `editor.*` RPC and `bilterm_editor` MCP)."),
     (":restore", "", "Paced session restore (`:restore status|now [pane]|all|pause|resume`; `session.restore.*` RPC): agents, ssh and watchers relaunch gradually, other typed commands are parked pre-typed in the prompt until you press Enter or run `:restore now` / `:restore all`. See `[restore]` in config."),
@@ -158,6 +159,7 @@ pub(crate) const EXTRA: &[(&str, &str, &str)] = &[
     (":say", "", "Speak text with the offline retro formant synthesizer (:say [--voice robot|tron|votrax|sam|dectalk] [--speed X] [--pitch HZ] [--wav NAME] <text> | stop | status | voices)."),
     (":speak", ":say", "Alias of :say."),
     (":tts", ":say", "Alias of :say."),
+    (":unblock", ":director", "Alias of :director (open or manage the Director Console blocker queue)."),
 ];
 
 /// Reason for the `:finder` rows (Phase 50.1 exception E1): they drive the open Find modal.
@@ -466,6 +468,13 @@ pub(crate) const PALETTE_EXCLUSIONS: &[(&str, &str)] = &[
     (":copy auto", "reachable-via-picker"),
     (":copy auto on", "reachable-via-picker"),
     (":copy auto off", "reachable-via-picker"),
+    (":tool register", "free-text"),
+    (":tool unregister", "entity-id"),
+    (":tool bind", "entity-id"),
+    (":tool unbind", "entity-id"),
+    (":director inspect", "entity-id"),
+    (":director unblock", "entity-id"),
+    (":director snooze", "entity-id"),
 ];
 
 fn head(s: &str) -> &str {

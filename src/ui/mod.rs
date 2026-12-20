@@ -34,6 +34,7 @@ pub mod file_browser;
 pub mod find_ui;
 pub mod session_list_ui;
 pub mod tmux_manager_ui;
+pub mod director_console;
 pub mod fonts_window_ui;
 mod prompt_popup_ui;
 pub mod gui_font;
@@ -931,6 +932,7 @@ impl Widget for WorkspaceWidget<'_> {
         {
             tmux_manager_ui::render_tmux_manager(self.wm, workspace_area, cfg, &palette, &glyphs, buf);
         }
+        director_console::render_director_console(self.wm, workspace_area, cfg, &palette, &glyphs, buf);
 
         prompt_popup_ui::render_prompt_popup(self.wm, workspace_area, cfg, &palette, &glyphs, buf);
 

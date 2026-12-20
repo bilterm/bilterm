@@ -38,6 +38,9 @@ pub fn parse_colon_command(input: &str) -> Option<Result<ColonCommand, String>> 
     if let Some(res) = super::parse_daemon::parse_daemon_colon_command(head, &parts) {
         return Some(res);
     }
+    if head == "dispatch" {
+        return Some(super::parse_dispatch::parse(&parts[1..], rest));
+    }
     if let Some(res) = crate::wm::prompt_popup::PromptPopupOp::parse(head, &parts) {
         return Some(res.map(ColonCommand::PromptPopup));
     }
@@ -48,6 +51,9 @@ pub fn parse_colon_command(input: &str) -> Option<Result<ColonCommand, String>> 
         return Some(res);
     }
     if let Some(res) = super::parse_web::parse_web_command(head, &parts) {
+        return Some(res);
+    }
+    if let Some(res) = super::parse_explorer::parse_explorer_command(head, &parts) {
         return Some(res);
     }
     if let Some(res) = crate::wm::url_open::parse_url_colon(head, &parts[1..]) {
@@ -68,6 +74,9 @@ pub fn parse_colon_command(input: &str) -> Option<Result<ColonCommand, String>> 
         return Some(res);
     }
     if let Some(res) = super::parse_media::parse_media_colon_command(head, &parts, rest) {
+        return Some(res);
+    }
+    if let Some(res) = super::parse_director::parse_director_colon(head, &parts, rest) {
         return Some(res);
     }
     if let Some(res) = parse_visual_colon_command(head, &parts) {

@@ -71,7 +71,7 @@ async fn start(role: Option<Role>, sink: Option<RequestSink>, cfg: ConnConfig) -
     t.send(&ClientMsg::Hello { proto_min: 1, proto_max: 1, client_kind: ClientKind::Tui, client_name: "c".into(), caps: vec![] }).await;
     assert!(matches!(t.recv().await, HostMsg::HelloOk { .. }));
     if let Some(role) = role {
-        t.send(&ClientMsg::Attach { session: "main".into(), role, cols: 80, rows: 24, pane_filter: None }).await;
+        t.send(&ClientMsg::Attach { session: "main".into(), role, cols: 80, rows: 24, pane_filter: None, scope: None, window: None }).await;
     }
     t
 }

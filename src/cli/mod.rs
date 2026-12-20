@@ -8,6 +8,9 @@
 
 pub mod agent_cmd;
 mod coords_cmd;
+mod director_cmd;
+mod dispatch_cmd;
+pub mod dispatch_watch;
 mod editor_cmd;
 mod find_cmd;
 mod sem_cmd;
@@ -21,11 +24,17 @@ use std::path::Path;
 use crate::api::JsonValue;
 
 /// Subcommand words owned by this module.
-pub const CLI_COMMANDS: &[&str] = &["agent", "pane", "window", "workspace", "coords", "editor", "find", "sem", "repaint", "tmux"];
+pub const CLI_COMMANDS: &[&str] = &["agent", "pane", "window", "workspace", "coords", "dispatch", "editor", "find", "sem", "repaint", "tmux", "tool", "director"];
 
 /// True when `first` is one of [`CLI_COMMANDS`].
 pub fn is_cli_command(first: Option<&str>) -> bool {
     first.is_some_and(|f| CLI_COMMANDS.contains(&f))
+}
+
+/// True when `args` invokes the local `bilterm dispatch watch ...` loop.
+pub fn is_dispatch_watch(args: &[String]) -> bool {
+    args.first().map(String::as_str) == Some("dispatch")
+        && args.get(1).map(String::as_str) == Some("watch")
 }
 
 /// Environment the CLI inherits from the pane it runs in.
@@ -65,8 +74,8 @@ pub(crate) struct Parsed {
     pub flags: BTreeMap<String, Option<String>>,
 }
 
-const VALUE_FLAGS: &[&str] = &["timeout-ms", "until", "answer", "direction", "max-bytes", "name", "op", "turn", "lines", "pane", "style", "pid", "pgid", "sid", "pty", "cwd", "cmd", "user", "env", "title", "text", "session", "limit", "act", "send", "remote", "source", "since", "states", "from"];
-const BOOL_FLAGS: &[&str] = &["force", "enter", "allow-echo-lock", "blank", "print", "clear", "all", "detach", "redact", "switch"];
+const VALUE_FLAGS: &[&str] = &["timeout-ms", "until", "answer", "direction", "max-bytes", "name", "op", "turn", "lines", "pane", "style", "pid", "pgid", "sid", "pty", "cwd", "cmd", "user", "env", "title", "text", "session", "limit", "act", "send", "remote", "source", "since", "states", "from", "choice", "job-id", "kind", "placement", "agent", "prompt", "dir", "poll-ms"];
+const BOOL_FLAGS: &[&str] = &["force", "enter", "allow-echo-lock", "blank", "print", "clear", "all", "detach", "redact", "switch", "signal", "focus", "once"];
 
 pub(crate) fn split_args(args: &[String]) -> Result<Parsed, String> {
     let mut pos = Vec::new();
@@ -140,6 +149,7 @@ Usage:
   bilterm agent watchdog
   bilterm agent guide [SELECTOR|all] [--print]   (no SELECTOR: return the agent guide; SELECTOR/all: inject it; `bilterm agents-md` prints it without a daemon)
   bilterm pane list
+  bilterm pane spawn --job-id <id> [--kind build|agent] [--cwd DIR] [--session S] [--placement P] [--cmd CMD | --agent A --prompt P] [--title T] [--remote R] [--focus]
   bilterm pane read [SELECTOR]
   bilterm pane split [h|v] [SELECTOR]
   bilterm pane focus <SELECTOR>
@@ -163,6 +173,9 @@ Usage:
   bilterm repaint   (force a full repaint of the host screen; same as `bilterm ctl ui.repaint`)
   bilterm coords resolve <COORD>   (e.g. d0:w1:main:y2)
   bilterm coords format [--pane N] [--style verbose|compact|daemon|off]
+  bilterm tool register <JSON> | unregister <ID> | list | bind <TOOL_ID> [--pane N] | unbind [--pane N] | status
+  bilterm director queue [FILTER...] [--all] | inspect <KEY> | unblock <KEY> [CHOICE] [--text TEXT] [--allow-echo-lock] | batch-unblock <KEY...> [--choice C] | snooze <KEY> [SECS] | advice <KEY> <HASH> <JSON>
+  bilterm dispatch run <file|-> | spawn --job-id <id> [--kind build|agent] [--cwd DIR] [--session S] [--placement P] [--cmd CMD | --agent A --prompt P] | list | status <id> | cancel <id> [--signal] | watch (--dir PATH | --cmd CMD) [--poll-ms N] [--once]
   bilterm find [--pid N --pgid N --sid N --pty P --cwd D --cmd C --name N --user U --env K[=V] --title T --text T --session S --pane N --limit N] [--act locate|focus|send|beep|flash|select] [--send TEXT [--enter]] [--clear]
 
 SELECTOR: w<N>:p<M> | p<M> | <id> | @claude | @agy | @idle | @working | @blocked | @done | @errored | @focused
@@ -190,10 +203,13 @@ pub fn parse(args: &[String], env: &CliEnv) -> Result<RpcCall, String> {
         "tray" => parse_tray(&p, env),
         "workspace" => parse_workspace(&p),
         "coords" => coords_cmd::parse_coords(&p, env),
+        "dispatch" => dispatch_cmd::parse_dispatch(&p, env),
         "editor" => editor_cmd::parse_editor(&p, env),
         "find" => find_cmd::parse_find(&p, env),
         "sem" => sem_cmd::parse_sem(&p, env),
         "tmux" => tmux_cmd::parse_tmux(&p, env),
+        "tool" => director_cmd::parse_tool(&p, env),
+        "director" => director_cmd::parse_director(&p, env),
         "repaint" | "redraw" => Ok(call("ui.repaint", base_params(env, vec![]))),
         other => Err(format!("unknown command '{other}'\n{}", usage())),
     }
@@ -204,6 +220,7 @@ fn parse_pane(p: &Parsed, env: &CliEnv) -> Result<RpcCall, String> {
     let sel = |i: usize| rest.get(i).map(|s| ("selector", str_val(s)));
     match sub.as_str() {
         "list" | "ls" => Ok(call("pane.list", base_params(env, vec![]))),
+        "spawn" => dispatch_cmd::parse_spawn_call(p, env),
         "read" => Ok(call("pane.read", base_params(env, sel(0).into_iter().collect()))),
         "split" => {
             let (dir, selector) = match rest.first().map(String::as_str) {

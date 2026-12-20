@@ -1,4 +1,6 @@
 pub mod agents;
+pub mod tools;
+pub mod director;
 pub mod browser;
 pub use browser::BrowserConfig;
 pub mod quick_terminal;
@@ -157,6 +159,12 @@ pub struct BiltermConfig {
     /// Also holds `[agents.watchdog]` (Phase 70, HUD-03).
     #[serde(default, skip_serializing_if = "agents::AgentsSection::is_empty")]
     pub agents: agents::AgentsSection,
+    /// Optional tool registry overrides (`[tools.<name>]`).
+    #[serde(default, skip_serializing_if = "tools::ToolsSection::is_empty")]
+    pub tools: tools::ToolsSection,
+    /// Director console and scanner settings (`[director]`).
+    #[serde(default)]
+    pub director: director::DirectorConfig,
     /// Agent traffic window settings (`[agents_window]`, e.g. `edge_fade_secs`).
     pub agents_window: agents::AgentsWindowConfig,
     /// Terminal traffic monitor settings (`[traffic]`, Phase 64).
@@ -301,6 +309,8 @@ impl Default for BiltermConfig {
             triggers: Vec::new(),
             remotes: BTreeMap::new(),
             agents: agents::AgentsSection::default(),
+            tools: tools::ToolsSection::default(),
+            director: director::DirectorConfig::default(),
             agents_window: agents::AgentsWindowConfig::default(),
             traffic: traffic::TrafficConfig::default(),
             clipboard: clipboard::ClipboardConfig::default(),

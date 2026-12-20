@@ -123,7 +123,7 @@ impl Rig {
         }
         p.caps = caps;
         p.send(&ClientMsg::ClientInfo { info: info(surface, px) }).await;
-        p.send(&ClientMsg::Attach { session: SCREEN_SESSION.into(), role: Role::Rw, cols: 48, rows: 16, pane_filter: None }).await;
+        p.send(&ClientMsg::Attach { session: SCREEN_SESSION.into(), role: Role::Rw, cols: 48, rows: 16, pane_filter: None, scope: None, window: None }).await;
         tokio::time::sleep(Duration::from_millis(30)).await;
         p
     }

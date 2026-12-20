@@ -184,6 +184,7 @@ pub const DEFAULT_LEADER_BINDINGS: &[(KeyCode, Action)] = &[
     (KeyCode::Insert, Action::RestoreAll),
     // Popup prompt editor (`Ctrl+X End`): every printable key is taken.
     (KeyCode::End, Action::PromptPopup(PromptPopupOp::Toggle)),
+    (KeyCode::Home, Action::Director(crate::wm::director::op::DirectorOp::Toggle)),
 ];
 
 /// Multi-key daemon supervisor sub-chord bindings (`Ctrl+X D <key>`, `DAEM-05..08`).

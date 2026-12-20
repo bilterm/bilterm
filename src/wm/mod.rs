@@ -14,6 +14,8 @@ pub mod pane_names;
 pub mod agent_ancestry;
 pub mod agent_ident;
 pub mod agent_registry;
+pub mod tool_registry;
+pub mod director;
 mod agent_report;
 pub mod agent_resume;
 pub mod agent_scrape;
@@ -111,6 +113,7 @@ pub mod session_empty;
 pub mod session_end;
 pub mod session_list;
 pub mod session_manager;
+pub mod explorer_graph;
 pub mod session_map;
 pub mod session_pack_layout;
 pub mod session_tree;
@@ -142,6 +145,7 @@ pub mod window_style;
 pub mod z_stack;
 pub mod tabbed;
 pub mod tray;
+pub mod dispatch;
 
 pub use window_manage::{
     BulkWindowOp, InlineRenameState, SelectSpec, SessionManageOp, TopologyUndoEntry,
@@ -240,6 +244,7 @@ pub enum Modal {
     PromptPopup,
     /// "Are you sure?" before quitting or detaching (`confirm_quit`).
     QuitConfirm(QuitConfirm),
+    DirectorConsole,
 }
 
 /// Workspace focus target without `PaneId 0` sentinel collision (`ARCH-R02.4`).
@@ -336,6 +341,7 @@ pub struct WindowManager {
     pub(crate) agents_list: agents_list::AgentsListState,
     /// Mission Control HUD, turn replay and watchdog state (`HUD-01..03`, Phase 70).
     agents_hud: agents_hud::AgentsHudState,
+    director: director::DirectorState,
     /// Keyboard owner at the last settle (`keyboard_focus::settle_keyboard_owner`).
     keyboard_owner_seen: keyboard_focus::KeyboardOwner,
     /// Session find state (`:find --pid ...`): last matches, selection, flashes.
@@ -378,6 +384,7 @@ pub struct WindowManager {
     /// Per-pane prompt queues (`BEYOND-03`, Phase 68).
     prompt_queue: prompt_queue::PromptQueue,
     swarm_surface: swarm_surface::SwarmSurface,
+    dispatch: dispatch::DispatchRegistry,
     /// Persistent control links to other machines' bilterms (`:hosts`, SOS phase 1).
     host_links: crate::hosts::HostLinks,
     agents_demo: agents_demo::AgentsDemoState,
@@ -410,6 +417,8 @@ pub struct WindowManager {
     pub(crate) daemon_state: crate::daemon::DaemonServerState,
     /// Shared web surface handle (`WEB-FE-01..04`, Phase 60); clones share state with the HTTP/WS server.
     pub(crate) web_surface: crate::api::web_surface::WebSurfaceState,
+    /// Credentials and listener state of the 3D explorer server (3X2).
+    pub(crate) explorer: crate::api::ExplorerState,
     /// URL of the pending non-blocking "Open in system browser?" offer (`:web external` accepts it).
     pub(crate) pending_external_url: Option<String>,
     /// Clickable-URL opens, the URL menu and the thin-client open queue (`URL-01`).
@@ -516,6 +525,7 @@ impl WindowManager {
             agents_window: agents_window::AgentsWindowState::default(),
             agents_list: agents_list::AgentsListState::default(),
             agents_hud: agents_hud::AgentsHudState::default(),
+            director: director::DirectorState::default(),
             keyboard_owner_seen: keyboard_focus::KeyboardOwner::Pane,
             session_find: session_find::SessionFindState::default(),
             session_map: session_map::SessionMapState::default(),
@@ -540,6 +550,7 @@ impl WindowManager {
             context_bus: context_bus::ContextBus::new(),
             prompt_queue: prompt_queue::PromptQueue::new(),
             swarm_surface: swarm_surface::SwarmSurface::default(),
+            dispatch: dispatch::DispatchRegistry::new(),
             host_links: crate::hosts::HostLinks::new(),
             agents_demo: agents_demo::AgentsDemoState::default(),
             wm_mouse_drag: None,
@@ -556,6 +567,7 @@ impl WindowManager {
             gui_surface: false,
             daemon_state: crate::daemon::DaemonServerState::new(),
             web_surface: crate::api::web_surface::WebSurfaceState::new(),
+            explorer: crate::api::ExplorerState::default(),
             pending_external_url: None,
             url_open: url_open::UrlOpenState::default(),
             mcp_console: crate::mcp_console::McpConsoleState::new(),
@@ -584,7 +596,7 @@ impl WindowManager {
         // before and after so rows rebuilt during or right after it are fresh (WR-05).
         self.drawer.invalidate_saved_sessions();
         self.freeze_session_order();
-        let quit = execute_wm_colon_command(self, action);
+        let quit = if let Action::Dispatch(op) = action { self.apply_dispatch_action(op) } else { execute_wm_colon_command(self, action) };
         self.sync_pane_names();
         self.drawer.invalidate_saved_sessions();
         self.settle_keyboard_owner();
@@ -664,6 +676,9 @@ impl WindowManager {
     pub fn modal(&self) -> &Modal { &self.modal }
     pub fn modal_mut(&mut self) -> &mut Modal { &mut self.modal }
     pub fn close_modal(&mut self) {
+        if matches!(self.modal, Modal::DirectorConsole) {
+            self.clear_director_reply();
+        }
         self.modal = Modal::None;
         self.window_manage.session_list_cache = None;
     }
@@ -844,7 +859,7 @@ impl WindowManager {
         self.tray_forget(target_id);
         self.float_layer_forget(target_id);
         let _ = self.split_tree.remove_leaf(target_id);
-        self.panes.remove(&target_id);
+        let removed_pane = self.panes.remove(&target_id);
         self.window_manage.window_order.retain(|&i| i != target_id);
         self.pane_chrome.remove(&target_id);
         self.z_stack.remove(target_id);
@@ -863,10 +878,15 @@ impl WindowManager {
                 ed.preview_server = None;
             }
         }
+        // A closed window ends the explorer tokens it was opened with (ids repeat per session,
+        // so this can only over-revoke: the page is reopened with `:explorer open`).
+        self.explorer.revoke_pane(target_id);
         self.fleet.remove_pane_references(target_id);
         self.agent_mail.remove_pane(target_id);
         self.pane_mail.remove(target_id);
         self.prompt_queue.remove_pane(target_id);
+        self.director_on_pane_removed(target_id);
+        self.finalize_dispatch_for_removed_pane(target_id, removed_pane.as_ref());
         self.reflow_default_viewport();
         self.rebalance_scrollback(Instant::now());
         self.maybe_autosave_layout();
@@ -950,6 +970,7 @@ impl WindowManager {
         if self.tick_agent_ui(Instant::now()) {
             changed = true;
         }
+        self.tick_dispatch_completions();
         changed |= self.tick_media_canvases(tm_ms);
         changed |= self.editor_tick();
         changed |= self.prompt_popup_tick();

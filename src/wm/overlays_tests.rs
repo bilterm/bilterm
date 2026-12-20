@@ -33,6 +33,7 @@ const fn renderers(overlay: Overlay) -> &'static [&'static str] {
             "render_prompt_popup",
             "render_tmux_manager",
             "render_exit_guard_modal",
+            "render_director_console",
         ],
         Overlay::WhichKey => &["render_which_key"],
         Overlay::McpConsole => &["render_mcp_console_overlay"],

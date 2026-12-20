@@ -26,6 +26,7 @@ pub mod encode;
 pub mod find_modal;
 pub mod session_list_modal;
 pub mod tmux_manager_keys;
+pub mod director_console;
 pub mod daemon_window;
 pub mod fonts_window;
 pub mod fonts_window_keys;
@@ -654,6 +655,7 @@ pub fn handle_wm_paste_event(wm: &mut WindowManager, pasted_text: &str) -> Resul
             prompt_popup::paste(wm, pasted_text);
             return Ok(AppAction::Handled);
         }
+        crate::wm::Modal::DirectorConsole => { director_console::handle_director_console_paste(wm, pasted_text); return Ok(AppAction::Handled); }
         _ => {}
     }
     if wm.active_pane().prompt().fuzzy_search.active {

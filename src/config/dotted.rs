@@ -30,6 +30,8 @@ pub struct ApiConfig {
     pub allow_clipboard_image: bool,
     /// Allows `quick.cd` and `:quake cd ...` over the API (default `false`); reads remain allowed.
     pub allow_quick_terminal_write: bool,
+    /// Allows `on_done.hook` shell execution on dispatched jobs (default `false`). Never API-writable.
+    pub allow_dispatch_hooks: bool,
 }
 
 fn to_value(cfg: &BiltermConfig) -> Result<toml::Value, String> {

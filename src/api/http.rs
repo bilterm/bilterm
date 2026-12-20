@@ -60,7 +60,7 @@ pub const MAX_HTTP_BODY_BYTES: usize = 1024 * 1024;
 pub const MAX_HTTP_HEAD_BYTES: usize = 16 * 1024;
 const MAX_HEADERS: usize = 64;
 const MAX_CONNECTIONS: usize = 64;
-const READ_TIMEOUT: Duration = Duration::from_secs(10);
+pub(super) const READ_TIMEOUT: Duration = Duration::from_secs(10);
 const SSE_POLL_INTERVAL: Duration = Duration::from_millis(250);
 const SSE_KEEPALIVE_EVERY: u32 = 60; // polls (~15 s)
 
@@ -197,15 +197,15 @@ fn next_label(kind: &str) -> String {
     format!("{kind}#{}", SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1)
 }
 
-struct Request {
-    method: String,
-    path: String,
-    headers: Vec<(String, String)>,
-    body: Vec<u8>,
+pub(super) struct Request {
+    pub(super) method: String,
+    pub(super) path: String,
+    pub(super) headers: Vec<(String, String)>,
+    pub(super) body: Vec<u8>,
 }
 
 impl Request {
-    fn header(&self, name: &str) -> Option<&str> {
+    pub(super) fn header(&self, name: &str) -> Option<&str> {
         self.headers
             .iter()
             .find(|(k, _)| k == name)
@@ -213,7 +213,7 @@ impl Request {
     }
 }
 
-struct HttpError(u16, &'static str);
+pub(super) struct HttpError(pub(super) u16, pub(super) &'static str);
 
 fn reason(code: u16) -> &'static str {
     match code {
@@ -226,13 +226,15 @@ fn reason(code: u16) -> &'static str {
         405 => "Method Not Allowed",
         408 => "Request Timeout",
         413 => "Payload Too Large",
+        415 => "Unsupported Media Type",
+        429 => "Too Many Requests",
         431 => "Request Header Fields Too Large",
         503 => "Service Unavailable",
         _ => "Error",
     }
 }
 
-async fn write_response<W: AsyncWriteExt + Unpin>(
+pub(super) async fn write_response<W: AsyncWriteExt + Unpin>(
     w: &mut W,
     code: u16,
     extra: &str,
@@ -243,15 +245,15 @@ async fn write_response<W: AsyncWriteExt + Unpin>(
 }
 
 /// Response metadata for [`write_typed`].
-struct Reply<'a> {
-    code: u16,
-    content_type: &'a str,
-    cache_control: &'a str,
-    extra: &'a str,
-    head_only: bool,
+pub(super) struct Reply<'a> {
+    pub(super) code: u16,
+    pub(super) content_type: &'a str,
+    pub(super) cache_control: &'a str,
+    pub(super) extra: &'a str,
+    pub(super) head_only: bool,
 }
 
-async fn write_typed<W: AsyncWriteExt + Unpin>(w: &mut W, r: &Reply<'_>, body: &[u8]) -> std::io::Result<()> {
+pub(super) async fn write_typed<W: AsyncWriteExt + Unpin>(w: &mut W, r: &Reply<'_>, body: &[u8]) -> std::io::Result<()> {
     let head = format!(
         "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: {}\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n{}\r\n",
         r.code,
@@ -268,11 +270,11 @@ async fn write_typed<W: AsyncWriteExt + Unpin>(w: &mut W, r: &Reply<'_>, body: &
     w.flush().await
 }
 
-fn err_body(msg: &str) -> String {
+pub(super) fn err_body(msg: &str) -> String {
     JsonValue::obj([("error", JsonValue::String(msg.to_string()))]).to_json_string()
 }
 
-async fn read_request<S: AsyncReadExt + Unpin>(
+pub(super) async fn read_request<S: AsyncReadExt + Unpin>(
     s: &mut S,
 ) -> std::result::Result<Request, HttpError> {
     let mut buf: Vec<u8> = Vec::with_capacity(1024);
@@ -387,7 +389,7 @@ fn is_loopback_host(h: &str) -> bool {
 
 /// DNS-rebinding / cross-origin defence: Host must be loopback; any Origin must be same-origin
 /// or exactly the configured `--cors-origin`.
-fn check_origin(req: &Request, cors_origin: Option<&str>) -> std::result::Result<(), HttpError> {
+pub(super) fn check_origin(req: &Request, cors_origin: Option<&str>) -> std::result::Result<(), HttpError> {
     let host = req
         .header("host")
         .ok_or(HttpError(403, "missing Host header"))?;
@@ -418,7 +420,7 @@ fn check_auth(req: &Request, token: &str) -> std::result::Result<(), HttpError> 
     }
 }
 
-async fn rpc_call(tx: &mpsc::Sender<RpcRequest>, line: String) -> Option<String> {
+pub(super) async fn rpc_call(tx: &mpsc::Sender<RpcRequest>, line: String) -> Option<String> {
     let (r_tx, r_rx) = oneshot::channel();
     tx.send(RpcRequest::local(line, r_tx)).await.ok()?;
     r_rx.await.ok()

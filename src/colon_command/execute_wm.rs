@@ -1015,6 +1015,14 @@ pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bo
         ColonCommand::AgentsHud(op) => super::execute_agents_hud::execute_hud(wm, &op),
         ColonCommand::AgentsReplay(op) => super::execute_agents_hud::execute_replay(wm, &op),
         ColonCommand::AgentsWatchdog(_) => super::execute_agents_hud::execute_watchdog(wm),
+        ColonCommand::ToolRegistry(op) => {
+            super::execute_director::execute_tool_registry(wm, op);
+            false
+        }
+        ColonCommand::Director(op) => {
+            super::execute_director::execute_director(wm, op);
+            false
+        }
         ColonCommand::SessionMap(op) => {
             if let Some(msg) = wm.apply_session_map_op(&op) {
                 wm.active_pane_mut().set_status_message(Some(msg));
@@ -1126,6 +1134,7 @@ pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bo
         }
         ColonCommand::Browser(op) => super::execute_media::execute_browser_command(wm, op),
         ColonCommand::Video(op) => super::execute_media::execute_video_command(wm, op),
+        ColonCommand::Explorer(ref op) => super::execute_explorer::execute_explorer_action(wm, op),
         ColonCommand::Web(ref op) => super::execute_web::execute_web_action(wm, op),
         ColonCommand::WebOpenExternal { ref url } => super::execute_web::execute_web_open_external(wm, url.as_deref()),
         ColonCommand::OpenUrl { ref url, ref browser } => wm.execute_open_url(url.as_deref(), browser.as_deref()),

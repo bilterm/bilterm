@@ -246,10 +246,21 @@ pub(super) fn handle_modal_mouse_event(
     {
         return Some(a);
     }
+    if matches!(wm.modal(), crate::wm::Modal::DirectorConsole)
+        && let Some(a) = crate::input::director_console::handle_director_console_mouse(wm, mouse, modal_outer)
+    {
+        return Some(a);
+    }
     match mouse.kind {
         MouseEventKind::Down(MouseButton::Left) => {
             if mouse.row == modal_outer.y {
-                match detect_title_bar_badge_click(wm, modal_outer, mouse.column) {
+                let badge = if matches!(wm.modal(), crate::wm::Modal::DirectorConsole) {
+                    // DirectorConsole renders a plain double-line header without window badges.
+                    None
+                } else {
+                    detect_title_bar_badge_click(wm, modal_outer, mouse.column)
+                };
+                match badge {
                     Some(0 | 2) => wm.close_modal(),
                     Some(1) => wm.toggle_maximize_modal(),
                     _ => wm.set_wm_mouse_drag(Some(WmMouseDrag::MoveModal {

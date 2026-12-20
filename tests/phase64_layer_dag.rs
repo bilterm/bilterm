@@ -123,6 +123,7 @@ pub const HOOK_MANIFEST: &[(&str, &str, &str, HookStatus)] = &[
 pub const BOUNDARY_EXEMPT: &[(&str, &str)] = &[
     ("src/api/server.rs", "client fns belong to the separate `bilterm ctl` process (server side is in HOOK_MANIFEST)"),
     ("src/api/tests.rs", "test code"),
+    ("src/api/explorer_http.rs", "explorer page assets and scoped JSON-RPC (explorer.graph/focus) only: no terminal bytes; parsing and writing reuse the `http.rs` helpers"),
     ("src/secure_fs.rs", "file I/O, not terminal traffic"),
     ("src/remote_cli.rs", "`bilterm remote check`: one-shot ssh probe from a plain CLI process (version line or ssh error), each stream capped, not terminal traffic"),
     ("src/pane/history_store.rs", "file I/O, not terminal traffic"),
@@ -158,6 +159,8 @@ pub const BOUNDARY_EXEMPT: &[(&str, &str)] = &[
     ("src/dos/launch/tests.rs", "D2a #[ignore] smoke test reads QEMU curses output from a test-owned PTY; no production I/O"),
     ("src/dos/backend/qmp.rs", "D1b QMP control socket to the emulator (loopback/0700 unix socket); JSON commands only, guest screen is read via pmemsave files, not terminal traffic"),
     ("src/editor/preview.rs", "loopback-only Artifact Studio and HTML preview HTTP server; local browser UI traffic, not terminal traffic"),
+    ("src/wm/director/federation.rs", "multi-daemon control RPC federation socket (0700 Unix JSON-RPC); no terminal traffic"),
+    ("src/wm/dispatch/notify.rs", "loopback-only on_done.webhook HTTP POSTs and status file/hook notifications, not terminal traffic"),
 ];
 
 /// Taps implemented by a wrapper or accessor type rather than an adjacent call.

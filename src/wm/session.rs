@@ -250,6 +250,7 @@ impl WindowManager {
         self.quick_terminal.pane.set_scroll_mode_from_config(scroll_mode);
         self.notify_theme_changed();
         self.sync_history_config();
+        let _ = self.director_sync_config();
         self.rebalance_scrollback(Instant::now());
     }
 

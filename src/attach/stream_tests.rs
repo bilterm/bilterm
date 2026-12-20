@@ -103,7 +103,7 @@ async fn attach(rig: &Rig, pipe: usize, role: Role, cols: u16, rows: u16) -> (Pe
     p.send(&ClientMsg::Hello { proto_min: 1, proto_max: 1, client_kind: ClientKind::Tui, client_name: "t".into(), caps: vec![] })
         .await;
     assert!(matches!(p.recv().await, Some(HostMsg::HelloOk { .. })));
-    p.send(&ClientMsg::Attach { session: "main".into(), role, cols, rows, pane_filter: None }).await;
+    p.send(&ClientMsg::Attach { session: "main".into(), role, cols, rows, pane_filter: None, scope: None, window: None }).await;
     tokio::time::sleep(Duration::from_millis(30)).await; // let the connection join the hub
     (p, t)
 }
