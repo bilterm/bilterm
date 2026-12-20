@@ -110,6 +110,7 @@ mod editor_pane;
 pub mod session_empty;
 pub mod session_end;
 pub mod session_manager;
+pub mod explorer_graph;
 pub mod session_map;
 pub mod session_pack_layout;
 pub mod session_tree;
@@ -409,6 +410,8 @@ pub struct WindowManager {
     pub(crate) daemon_state: crate::daemon::DaemonServerState,
     /// Shared web surface handle (`WEB-FE-01..04`, Phase 60); clones share state with the HTTP/WS server.
     pub(crate) web_surface: crate::api::web_surface::WebSurfaceState,
+    /// Credentials and listener state of the 3D explorer server (3X2).
+    pub(crate) explorer: crate::api::ExplorerState,
     /// URL of the pending non-blocking "Open in system browser?" offer (`:web external` accepts it).
     pub(crate) pending_external_url: Option<String>,
     /// Clickable-URL opens, the URL menu and the thin-client open queue (`URL-01`).
@@ -556,6 +559,7 @@ impl WindowManager {
             gui_surface: false,
             daemon_state: crate::daemon::DaemonServerState::new(),
             web_surface: crate::api::web_surface::WebSurfaceState::new(),
+            explorer: crate::api::ExplorerState::default(),
             pending_external_url: None,
             url_open: url_open::UrlOpenState::default(),
             mcp_console: crate::mcp_console::McpConsoleState::new(),
@@ -860,6 +864,9 @@ impl WindowManager {
                 ed.preview_server = None;
             }
         }
+        // A closed window ends the explorer tokens it was opened with (ids repeat per session,
+        // so this can only over-revoke: the page is reopened with `:explorer open`).
+        self.explorer.revoke_pane(target_id);
         self.fleet.remove_pane_references(target_id);
         self.agent_mail.remove_pane(target_id);
         self.pane_mail.remove(target_id);

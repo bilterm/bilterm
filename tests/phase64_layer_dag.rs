@@ -123,6 +123,7 @@ pub const HOOK_MANIFEST: &[(&str, &str, &str, HookStatus)] = &[
 pub const BOUNDARY_EXEMPT: &[(&str, &str)] = &[
     ("src/api/server.rs", "client fns belong to the separate `bilterm ctl` process (server side is in HOOK_MANIFEST)"),
     ("src/api/tests.rs", "test code"),
+    ("src/api/explorer_http.rs", "explorer page assets and scoped JSON-RPC (explorer.graph/focus) only: no terminal bytes; parsing and writing reuse the `http.rs` helpers"),
     ("src/secure_fs.rs", "file I/O, not terminal traffic"),
     ("src/remote_cli.rs", "`bilterm remote check`: one-shot ssh probe from a plain CLI process (version line or ssh error), each stream capped, not terminal traffic"),
     ("src/pane/history_store.rs", "file I/O, not terminal traffic"),

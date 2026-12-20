@@ -271,6 +271,11 @@ impl WindowManager {
     }
 
     /// Attaches the HTTP/WS server's shared web surface handle (status then reflects that server).
+    /// The explorer server state (3X2).
+    pub fn explorer_state(&self) -> &crate::api::ExplorerState {
+        &self.explorer
+    }
+
     pub fn set_web_surface(&mut self, surface: crate::api::web_surface::WebSurfaceState) {
         self.web_surface = surface;
     }

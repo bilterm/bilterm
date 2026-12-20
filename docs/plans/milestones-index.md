@@ -9,6 +9,7 @@ Status: PLAN. Date: 2026-12-05. Verification host terms: "Linux" = remote Linux 
 |---|---|---|---|
 | Visualizer | [milestone-agent-group-visualizer.md](milestone-agent-group-visualizer.md) | AV | AV0..AV6 |
 | Browser window | [milestone-browser-window.md](milestone-browser-window.md) | BW | BW1..BW5 |
+| 3D explorer | [milestone-3d-explorer.md](milestone-3d-explorer.md) | 3X | 3X0..3X5 (PLAN, not scheduled; needs BW1, soft BW2) |
 | Quick terminal | [milestone-session-quick-terminal.md](milestone-session-quick-terminal.md) | QT | QT1..QT4 |
 | Minimize tray | [milestone-minimize-tray.md](milestone-minimize-tray.md) | TR | TR1..TR4 |
 | DnD research | [research-drag-window-to-session.md](research-drag-window-to-session.md) | DW | DW1..DW3 (DW3 deferred) |
@@ -31,6 +32,7 @@ QT1 -> QT2          TR1 -> TR2
 QT1 -> QT4          TR1 -> TR3 <- QT1, BW4
 QT1 + TR1 -> QT3    TR1 -> TR4 <- DW2
 BW1 -> BW2 -> BW3 -> BW4 -> BW5
+BW1 -> 3X1 -> 3X2 -> 3X3 -> 3X4 -> 3X5 (3X0 spike first; 3X5 thin-client claim after BW2)
 DW1 -> DW2 (-> DW3 deferred)
 AV3 after DW1 (shared drop-target code)
 ```
