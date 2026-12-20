@@ -99,6 +99,15 @@ impl AutomationControlPlane {
                             self.attach_reply(client, ErrorCode::BadRequest, "action is not permitted in scoped attach".into());
                             continue;
                         }
+                        if sc.is_pane_scoped() {
+                            tracing::debug!(client, session = %sc.session, "pane-scoped attach action rejected");
+                            self.attach_reply(
+                                client,
+                                ErrorCode::BadRequest,
+                                "actions are not supported for pane-scoped clients".into(),
+                            );
+                            continue;
+                        }
                         if sc.session != self.wm.config().history_session {
                             tracing::debug!(client, session = %sc.session, "parked scoped attach action rejected");
                             self.attach_reply(
@@ -233,5 +242,28 @@ mod tests {
         assert!(matches!(joined.replies.try_recv(), Ok(HostMsg::Error { code: ErrorCode::ReadOnly, .. })));
         assert_eq!(plane.wm.config().history_session, "front");
         assert_eq!(plane.wm.active_pane_id(), front_active);
+    }
+
+    #[test]
+    fn active_session_pane_scoped_actions_are_rejected_without_mutating_focus() {
+        let mut plane = AutomationControlPlane::new_headless(24, 80);
+        let active_session = plane.wm.config().history_session.clone();
+        let p2 = plane.wm.split_focused(SplitDirection::Vertical).unwrap();
+        let _ = plane.wm.apply(Action::FocusPane(1));
+        assert_eq!(plane.wm.active_pane_id(), 1);
+        let hub = Arc::new(AttachHub::new());
+        let (tx, rx) = tokio::sync::mpsc::channel(8);
+        plane.set_attach_hub(hub.clone());
+        plane.set_attach_requests(rx);
+        let scope = ResolvedScope { session: active_session, pane_filter: Some(BTreeSet::from([p2])) };
+        let mut joined = hub.join_scoped(46, scope, false, 80, 24).unwrap();
+        for action in [Action::CopyModeToggle, Action::Clear, Action::FocusPane(p2)] {
+            tx.try_send(HostRequest::Act { client: 46, action }).unwrap();
+        }
+        plane.drain_attach_requests();
+        for _ in 0..3 {
+            assert!(matches!(joined.replies.try_recv(), Ok(HostMsg::Error { code: ErrorCode::BadRequest, .. })));
+        }
+        assert_eq!(plane.wm.active_pane_id(), 1);
     }
 }
