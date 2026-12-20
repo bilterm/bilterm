@@ -35,7 +35,7 @@ fn hello(min: u16, max: u16) -> Vec<u8> {
 }
 
 fn attach_msg() -> Vec<u8> {
-    ClientMsg::Attach { session: "main".into(), role: Role::Rw, cols: 80, rows: 24, pane_filter: None }.encode().unwrap()
+    ClientMsg::Attach { session: "main".into(), role: Role::Rw, cols: 80, rows: 24, pane_filter: None, scope: None, window: None }.encode().unwrap()
 }
 
 async fn read_host<R: AsyncReadExt + Unpin>(r: &mut R, fr: &mut FrameReader, q: &mut VecDeque<Frame>) -> Option<HostMsg> {

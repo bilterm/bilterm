@@ -151,7 +151,7 @@ fn proxy_relays_the_v2_handshake_and_exits_cleanly_leaving_the_host_running() {
     let HostMsg::HelloOk { proto, caps, host_pid, .. } = next_msg("HelloOk") else { panic!("expected HelloOk") };
     assert!(proto >= 2 && caps.iter().any(|c| c == "compose"), "v2 compose host (proto {proto}, caps {caps:?})");
     send(&mut stdin, &ClientMsg::ClientInfo { info: bilterm::thin::term::client_info() });
-    send(&mut stdin, &ClientMsg::Attach { session: "@screen".into(), role: Role::Rw, cols: 80, rows: 24, pane_filter: None });
+    send(&mut stdin, &ClientMsg::Attach { session: "@screen".into(), role: Role::Rw, cols: 80, rows: 24, pane_filter: None, scope: None, window: None });
     // A screen frame arrives through the relay.
     loop {
         match next_msg("a screen frame") {

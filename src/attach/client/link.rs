@@ -11,6 +11,7 @@ use crate::attach::compose::{ClientInfo, CAP_COMPOSE, SCREEN_SESSION};
 use crate::attach::frame::{Direction, Frame, FrameError, FrameReader, ATTACH_PROTO_V1, ATTACH_PROTO_VERSION};
 use crate::attach::limits::HANDSHAKE_TIMEOUT;
 use crate::attach::msg::{ClientKind, ClientMsg, ErrorCode, HostMsg, MsgError, Role};
+use crate::attach::scope::{AttachScope, SCOPE_SESSION_PREFIX};
 
 const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 const READ_CHUNK: usize = 16 * 1024;
@@ -73,6 +74,9 @@ pub struct ComposeOpts {
     pub env: Vec<(String, String)>,
     /// Further capabilities to offer beside `compose` (`surfaces`, `image_upload`).
     pub extra_caps: Vec<String>,
+    pub scope: Option<AttachScope>,
+    pub window: Option<String>,
+    pub read_only: bool,
 }
 
 pub struct Link<S> {
@@ -88,6 +92,18 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Link<S> {
         Self::connect_with(stream, role, cols, rows, None).await
     }
 
+    /// As [`Self::connect`], requesting a scoped v1 session/pane/window view.
+    pub async fn connect_scoped(
+        stream: S,
+        role: Role,
+        cols: u16,
+        rows: u16,
+        scope: Option<&AttachScope>,
+        window: Option<&str>,
+    ) -> Result<Self, LinkError> {
+        Self::connect_inner(stream, role, cols, rows, None, scope, window, HANDSHAKE_TIMEOUT).await
+    }
+
     /// As [`Self::connect`]; with `compose` the link speaks protocol 2 and attaches to `@screen`.
     pub async fn connect_with(stream: S, role: Role, cols: u16, rows: u16, compose: Option<&ComposeOpts>) -> Result<Self, LinkError> {
         Self::connect_with_timeout(stream, role, cols, rows, compose, HANDSHAKE_TIMEOUT).await
@@ -96,20 +112,42 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Link<S> {
     /// As [`Self::connect_with`] with an explicit handshake deadline: a stream relayed over `ssh`
     /// (thin client `--remote`) carries connection setup and authentication inside the handshake.
     pub async fn connect_with_timeout(stream: S, role: Role, cols: u16, rows: u16, compose: Option<&ComposeOpts>, limit: Duration) -> Result<Self, LinkError> {
+        Self::connect_inner(stream, role, cols, rows, compose, None, None, limit).await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn connect_inner(
+        stream: S,
+        role: Role,
+        cols: u16,
+        rows: u16,
+        compose: Option<&ComposeOpts>,
+        scope: Option<&AttachScope>,
+        window: Option<&str>,
+        limit: Duration,
+    ) -> Result<Self, LinkError> {
         let mut raw = Self {
             stream,
             reader: FrameReader::new(Direction::HostToClient),
             ready: VecDeque::new(),
             info: HostInfo { proto: 0, host_name: String::new(), host_pid: 0, host_version: String::new(), client_id: 0, caps: Vec::new() },
         };
-        match timeout(limit, raw.handshake(role, cols, rows, compose)).await {
+        match timeout(limit, raw.handshake(role, cols, rows, compose, scope, window)).await {
             Ok(Ok(())) => Ok(raw),
             Ok(Err(e)) => Err(e),
             Err(_) => Err(LinkError::Handshake("timed out".into())),
         }
     }
 
-    async fn handshake(&mut self, role: Role, cols: u16, rows: u16, compose: Option<&ComposeOpts>) -> Result<(), LinkError> {
+    async fn handshake(
+        &mut self,
+        role: Role,
+        cols: u16,
+        rows: u16,
+        compose: Option<&ComposeOpts>,
+        scope: Option<&AttachScope>,
+        window: Option<&str>,
+    ) -> Result<(), LinkError> {
         // `bilterm attach` is a v1 client; the thin client asks for v2 and the `compose` capability.
         let (proto_max, client_name, caps) = match compose {
             Some(c) => (ATTACH_PROTO_VERSION, c.client_name.clone(), std::iter::once(CAP_COMPOSE.to_string()).chain(c.extra_caps.iter().cloned()).collect()),
@@ -127,8 +165,25 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Link<S> {
             other => return Err(LinkError::Handshake(format!("unexpected {:?}", other.msg_type()))),
         }
         let Some(c) = compose else {
-            let session = self.info.host_name.clone();
-            return self.send(&ClientMsg::Attach { session, role, cols, rows, pane_filter: None }).await;
+            let mut session = self.info.host_name.clone();
+            if let Some(s) = scope {
+                match s {
+                    AttachScope::Full => {}
+                    AttachScope::Session(name) | AttachScope::Panes { session: Some(name), .. } => {
+                        session = format!("{SCOPE_SESSION_PREFIX}{name}");
+                    }
+                    AttachScope::Panes { session: None, .. } => {}
+                }
+            }
+            return self.send(&ClientMsg::Attach {
+                session,
+                role,
+                cols,
+                rows,
+                pane_filter: None,
+                scope: scope.cloned(),
+                window: window.map(str::to_string),
+            }).await;
         };
         if self.info.proto < 2 || !self.info.caps.iter().any(|x| x == CAP_COMPOSE) {
             return Err(LinkError::HostTooOld { proto: self.info.proto, version: self.info.host_version.clone() });
@@ -142,7 +197,16 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Link<S> {
         if !c.env.is_empty() {
             self.send(&ClientMsg::Env { vars: c.env.clone() }).await?;
         }
-        self.send(&ClientMsg::Attach { session: SCREEN_SESSION.to_string(), role, cols, rows, pane_filter: None }).await
+        let role = if c.read_only { Role::Ro } else { role };
+        self.send(&ClientMsg::Attach {
+            session: SCREEN_SESSION.to_string(),
+            role,
+            cols,
+            rows,
+            pane_filter: None,
+            scope: c.scope.clone(),
+            window: c.window.clone(),
+        }).await
     }
 
     /// Sends one message (bounded by a write timeout). Not cancel-safe: do not use in `select!`.
@@ -187,6 +251,20 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Link<S> {
 #[cfg(unix)]
 pub async fn connect_unix(path: &std::path::Path, role: Role, cols: u16, rows: u16) -> Result<Link<tokio::net::UnixStream>, LinkError> {
     connect_unix_with(path, role, cols, rows, None).await
+}
+
+/// [`connect_unix`] with an optional scoped session/pane/window view.
+#[cfg(unix)]
+pub async fn connect_unix_scoped(
+    path: &std::path::Path,
+    role: Role,
+    cols: u16,
+    rows: u16,
+    scope: Option<&AttachScope>,
+    window: Option<&str>,
+) -> Result<Link<tokio::net::UnixStream>, LinkError> {
+    let stream = connect_unix_stream(path).await?;
+    Link::connect_scoped(stream, role, cols, rows, scope, window).await
 }
 
 /// [`connect_unix`] with an optional v2 composed-screen handshake.
@@ -320,6 +398,9 @@ mod tests {
             },
             env: vec![("DISPLAY".into(), ":0".into())],
             extra_caps: vec![],
+            scope: None,
+            window: None,
+            read_only: false,
         }
     }
 
@@ -374,6 +455,121 @@ mod tests {
                 Err(LinkError::HostTooOld { version, .. }) => assert_eq!(version, "t"),
                 other => panic!("{:?}", other.err()),
             }
+        }
+    }
+
+    #[tokio::test]
+    async fn v1_and_v2_handshake_forward_scope_and_window() {
+        use crate::attach::scope::AttachScope;
+        let (a, mut b) = tokio::io::duplex(8192);
+        let host = tokio::spawn(async move {
+            let mut r = FrameReader::new(Direction::ClientToHost);
+            let mut buf = [0u8; 4096];
+            let mut got = Vec::new();
+            loop {
+                let n = b.read(&mut buf).await.unwrap();
+                got.extend(r.push_all(&buf[..n]).unwrap());
+                if got.len() == 1 {
+                    b.write_all(&v2_hello_ok(2, &["compose"]).encode().unwrap()).await.unwrap();
+                }
+                if got.len() == 4 {
+                    return got;
+                }
+            }
+        });
+        let mut opts = compose_opts();
+        opts.scope = Some(AttachScope::Panes { session: Some("parked-s".into()), panes: vec![2] });
+        let _ = Link::connect_with(a, Role::Rw, 100, 30, Some(&opts)).await.unwrap();
+        let frames = host.await.unwrap();
+        match ClientMsg::decode(&frames[3]).unwrap() {
+            ClientMsg::Attach { session, scope, window, .. } => {
+                assert_eq!(session, "@screen");
+                assert_eq!(scope, Some(AttachScope::Panes { session: Some("parked-s".into()), panes: vec![2] }));
+                assert_eq!(window, None);
+            }
+            m => panic!("{m:?}"),
+        }
+
+        let (a, mut b) = tokio::io::duplex(8192);
+        let host = tokio::spawn(async move {
+            let mut r = FrameReader::new(Direction::ClientToHost);
+            let mut buf = [0u8; 4096];
+            let mut got = Vec::new();
+            loop {
+                let n = b.read(&mut buf).await.unwrap();
+                got.extend(r.push_all(&buf[..n]).unwrap());
+                if got.len() == 1 {
+                    b.write_all(&hello_ok().encode().unwrap()).await.unwrap();
+                }
+                if got.len() == 2 {
+                    return got;
+                }
+            }
+        });
+        let sc = AttachScope::Panes { session: Some("ops".into()), panes: vec![2, 5] };
+        let _ = Link::connect_scoped(a, Role::Ro, 80, 24, Some(&sc), None).await.unwrap();
+        let frames = host.await.unwrap();
+        match ClientMsg::decode(&frames[1]).unwrap() {
+            ClientMsg::Attach { session, role, pane_filter, scope, window, .. } => {
+                assert_eq!(session, "@scope:ops");
+                assert_eq!(role, Role::Ro);
+                assert_eq!(pane_filter, None);
+                assert_eq!(scope, Some(sc.clone()));
+                assert_eq!(window, None);
+
+                let mut sessions = std::collections::BTreeMap::new();
+                sessions.insert(
+                    "ops".into(),
+                    crate::attach::scope::SessionCatalog {
+                        name: "ops".into(),
+                        active: false,
+                        panes: vec![2, 5, 9],
+                        window_order: vec![2, 5, 9],
+                    },
+                );
+                let cat = crate::attach::scope::ScopeCatalog { active_session: "ops".into(), sessions };
+                let resolved = crate::attach::scope::resolve_attach_scope(
+                    &session,
+                    pane_filter.as_deref(),
+                    scope.as_ref(),
+                    window.as_deref(),
+                    "h",
+                    &cat,
+                )
+                .unwrap()
+                .unwrap();
+                assert_eq!(resolved.session, "ops");
+                assert_eq!(resolved.pane_filter_vec(), Some(vec![2, 5]));
+            }
+            m => panic!("{m:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn v2_compose_opts_read_only_sends_role_ro() {
+        let (a, mut b) = tokio::io::duplex(8192);
+        let host = tokio::spawn(async move {
+            let mut r = FrameReader::new(Direction::ClientToHost);
+            let mut buf = [0u8; 4096];
+            let mut got = Vec::new();
+            loop {
+                let n = b.read(&mut buf).await.unwrap();
+                got.extend(r.push_all(&buf[..n]).unwrap());
+                if got.len() == 1 {
+                    b.write_all(&v2_hello_ok(2, &["compose"]).encode().unwrap()).await.unwrap();
+                }
+                if got.len() == 4 {
+                    return got;
+                }
+            }
+        });
+        let mut opts = compose_opts();
+        opts.read_only = true;
+        let _ = Link::connect_with(a, Role::Rw, 100, 30, Some(&opts)).await.unwrap();
+        let frames = host.await.unwrap();
+        match ClientMsg::decode(&frames[3]).unwrap() {
+            ClientMsg::Attach { role, .. } => assert_eq!(role, Role::Ro),
+            m => panic!("{m:?}"),
         }
     }
 }
