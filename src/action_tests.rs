@@ -570,6 +570,23 @@ fn every_action_is_reachable_from_keymap_colon_or_rpc() {
         Action::AgentsWatchdog(crate::wm::agents_hud_cmd::WatchdogOp::Status),
         Action::ToolRegistry(crate::wm::tool_registry::op::ToolRegistryOp::List),
         Action::Director(crate::wm::director::op::DirectorOp::Toggle),
+        Action::Director(crate::wm::director::op::DirectorOp::Learning(crate::wm::director::LearningOp::PolicyShow)),
+        Action::Director(crate::wm::director::op::DirectorOp::Learning(crate::wm::director::LearningOp::AutoPause)),
+        Action::Director(crate::wm::director::op::DirectorOp::Learning(crate::wm::director::LearningOp::AutoResume)),
+        Action::Director(crate::wm::director::op::DirectorOp::Learning(crate::wm::director::LearningOp::AutoEvaluate)),
+        Action::Director(crate::wm::director::op::DirectorOp::Learning(crate::wm::director::LearningOp::RulesList)),
+        Action::Director(crate::wm::director::op::DirectorOp::Learning(crate::wm::director::LearningOp::RulesCandidates)),
+        Action::Director(crate::wm::director::op::DirectorOp::Learning(crate::wm::director::LearningOp::History {
+            auto_only: true,
+            limit: 20,
+        })),
+        Action::Director(crate::wm::director::op::DirectorOp::Learning(crate::wm::director::LearningOp::RuleApprove {
+            rule_id: "rule-demo".to_string(),
+            decision: crate::config::director_auto::RuleDecision::Allow,
+        })),
+        Action::Director(crate::wm::director::op::DirectorOp::Learning(crate::wm::director::LearningOp::RuleReject {
+            rule_id: "rule-demo".to_string(),
+        })),
         Action::ScriptStudio(crate::wm::script_studio::ScriptStudioOp::Toggle),
         Action::Find(FindOp::Open {
             kind: FindKind::Agent,
