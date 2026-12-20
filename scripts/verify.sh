@@ -76,7 +76,7 @@ USE_XVFB=false
 tier_name=""
 
 all_stages() {
-  echo clippy; echo unit; echo dos; echo bridge
+  echo clippy; echo unit; echo dos; echo bridge; echo explorer-bundle
   local f; for f in tests/*.rs; do echo "t:$(basename "$f" .rs)"; done
 }
 quick_stages() { echo clippy; echo unit; }
@@ -207,6 +207,7 @@ cmd_for() {
     dos)    echo "cargo clippy -q --features dos --lib --bins -- -D warnings && cargo test -q --features dos --lib dos:: --no-fail-fast" ;;
     bridge) echo "cargo clippy -q --features chat-bridge --lib --bins --test cb1_chat_bridge -- -D warnings && cargo test -q --features chat-bridge --lib bridge:: --no-fail-fast && cargo test -q --features chat-bridge --test cb1_chat_bridge --no-fail-fast" ;;
     semgrep|cargo-audit|cargo-deny) echo "bash scripts/sec-tool.sh $1" ;;
+    explorer-bundle) echo "bash scripts/explorer-bundle.sh" ;;
     t:*)    echo "cargo test -q --test ${1#t:} --no-fail-fast$extra" ;;
     *)      return 1 ;;
   esac
@@ -508,7 +509,7 @@ fi
 # Nothing may be skipped silently: list `#[ignore]`d tests (with the stage they belong to) and
 # every runtime `SKIPPED <test>: <reason>` line (tests/common `skip()`) from this run's logs.
 {
-  for d in "$OUT"/t_* "$OUT"/unit "$OUT"/semgrep "$OUT"/cargo-audit "$OUT"/cargo-deny; do
+  for d in "$OUT"/t_* "$OUT"/unit "$OUT"/semgrep "$OUT"/cargo-audit "$OUT"/cargo-deny "$OUT"/explorer-bundle; do
     [ -f "$d/log" ] || continue
     ign=$(awk '/^test result:/ { for (i = 1; i < NF; i++) if ($(i + 1) ~ /^ignored/) n += $i } END { print n + 0 }' "$d/log")
     [ "$ign" -gt 0 ] && printf 'IGNORED\t%s\t%s test(s) marked #[ignore] (reasons: cargo test --test %s -- --ignored --list)\n' "$(basename "$d")" "$ign" "$(basename "$d" | sed 's/^t_//')"
