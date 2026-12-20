@@ -63,11 +63,14 @@ pub struct BrowserCanvasState {
     notice: Option<String>,
     pane_id: Option<PaneId>,
     viewport_px: (u16, u16),
+    /// Authority this window may not leave (explorer windows, see `origin_lock`).
+    locked_origin: Option<String>,
 }
 
 impl BrowserCanvasState {
     pub fn new(mut engine: Box<dyn BrowserEngine>) -> Self {
         let cached_frame = engine.latest_frame();
+        let locked_origin = super::origin_lock::explorer_lock_for(engine.current_url());
         let viewport_px = cached_frame.as_ref().map_or((800, 600), |f| (f.width_px, f.height_px));
         Self {
             engine,
@@ -79,6 +82,7 @@ impl BrowserCanvasState {
             notice: None,
             pane_id: None,
             viewport_px,
+            locked_origin,
         }
     }
 
@@ -118,6 +122,22 @@ impl BrowserCanvasState {
             .map_err(|e| browser_error(std::io::ErrorKind::InvalidInput, format!("blocked URL: {e}")))
     }
 
+    /// The explorer lock: an explorer window refuses every URL outside its own origin.
+    fn check_lock(&self, url: &str) -> Result<String> {
+        match &self.locked_origin {
+            Some(lock) if !super::origin_lock::same_locked_origin(lock, url) => Err(browser_error(
+                std::io::ErrorKind::PermissionDenied,
+                "this window is locked to the explorer; open other pages in another browser window",
+            )),
+            _ => Ok(url.to_string()),
+        }
+    }
+
+    /// `true` for an explorer window (it cannot navigate away).
+    pub fn is_locked(&self) -> bool {
+        self.locked_origin.is_some()
+    }
+
     /// Checks `url` against the URL policy without navigating.
     pub fn check_url(url: &str) -> Result<String> {
         if is_synthetic_url(url.trim()) {
@@ -133,7 +153,7 @@ impl BrowserCanvasState {
     }
 
     pub fn navigate(&mut self, url: &str) -> Result<()> {
-        let result = self.admit(url).and_then(|u| self.engine.navigate(&u));
+        let result = self.admit(url).and_then(|u| self.check_lock(&u)).and_then(|u| self.engine.navigate(&u));
         self.cached_frame = self.engine.latest_frame().or(self.cached_frame.take());
         self.track(result)
     }

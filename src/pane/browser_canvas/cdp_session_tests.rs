@@ -54,7 +54,7 @@ impl Write for MemWriter {
 }
 
 fn boot(url: &str) -> Boot {
-    Boot { url: url.to_string(), viewport: Viewport::from_frame_px(800, 460, 1.0), allow_file: false }
+    Boot { url: url.to_string(), viewport: Viewport::from_frame_px(800, 460, 1.0), allow_file: false, lock: crate::pane::browser_canvas::origin_lock::explorer_lock_for(url) }
 }
 
 fn reply(protocol: &mut Protocol, id: u64, result: Value) {
@@ -446,4 +446,33 @@ fn navigation_before_the_handshake_replaces_the_boot_url() {
     assert_eq!(engine.current_url(), "https://second.example/");
     chrome.handshake();
     assert_eq!(chrome.expect("Page.navigate")["params"]["url"], "https://second.example/");
+}
+
+#[test]
+fn explorer_window_main_frame_cannot_leave_its_origin() {
+    let (shared, mut p) = attached("http://127.0.0.1:4242/explorer/?n=abc");
+    methods(&shared);
+    // staying on the origin, and the browser's own blank and error pages, are fine
+    event(&mut p, "Page.frameNavigated", json!({ "frame": { "id": "T", "url": "http://127.0.0.1:4242/explorer/" } }));
+    event(&mut p, "Page.frameNavigated", json!({ "frame": { "id": "T", "url": "chrome-error://chromewebdata/" } }));
+    assert!(shared.page().nav_error.is_none());
+    assert!(!methods(&shared).contains(&"Page.navigate"));
+    // anywhere else is sent to about:blank
+    for foreign in ["https://evil.example/", "http://127.0.0.1:9999/", "http://127.0.0.1:4242@evil.example/"] {
+        event(&mut p, "Page.frameNavigated", json!({ "frame": { "id": "T", "url": foreign } }));
+        let q = shared.queue.drain_for_test();
+        assert!(q.iter().any(|(_, c)| c.method == "Page.navigate"), "{foreign}: no bounce to about:blank");
+        let page = shared.page();
+        assert_eq!(page.url, "about:blank", "{foreign}");
+        assert!(page.nav_error.as_deref().unwrap_or("").contains("locked"), "{foreign}");
+    }
+}
+
+#[test]
+fn ordinary_windows_are_not_locked() {
+    let (shared, mut p) = attached("https://a.example/");
+    methods(&shared);
+    event(&mut p, "Page.frameNavigated", json!({ "frame": { "id": "T", "url": "https://b.example/" } }));
+    assert_eq!(shared.page().url, "https://b.example/");
+    assert!(shared.page().nav_error.is_none());
 }

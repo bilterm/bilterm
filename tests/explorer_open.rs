@@ -131,3 +131,36 @@ async fn colon_open_and_external_use_the_same_path() {
     let r = cp.dispatch_method("explorer.open", &JsonValue::obj([("external", JsonValue::String("yes".into()))]));
     assert!(r.is_err(), "external must be a boolean");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_explorer_window_refuses_to_navigate_away_and_other_windows_do_not() {
+    let _g = ENV_LOCK.lock().await;
+    let dir = tempfile::tempdir().unwrap();
+    isolate(dir.path());
+    let mut cp = AutomationControlPlane::new_headless(24, 80);
+    attach(&cp);
+    cp.dispatch_method("explorer.open", &none()).unwrap();
+    let (pane, port, _) = page_url(&cp);
+    let before = cp.wm.pane(pane).unwrap().browser_canvas().unwrap().current_url().to_string();
+    assert!(cp.wm.pane(pane).unwrap().browser_canvas().unwrap().is_locked());
+
+    // RPC, colon and the nav bar's own path all go through BrowserCanvasState::navigate
+    for url in ["https://example.com/", "http://127.0.0.1:1/", &format!("http://127.0.0.1:{port}@evil.example/"), "http://localhost:80/"] {
+        let params = JsonValue::obj([("action", JsonValue::String("open".into())), ("pane_id", JsonValue::Number(pane as i64)), ("url", JsonValue::String(url.into()))]);
+        let _ = cp.dispatch_method("browser.control", &params);
+        let now = cp.wm.pane(pane).unwrap().browser_canvas().unwrap().current_url().to_string();
+        assert_eq!(now, before, "{url} moved the explorer window");
+        let direct = cp.wm.pane_mut(pane).unwrap().browser_canvas_mut().unwrap().navigate(url);
+        assert!(direct.is_err(), "{url} was accepted");
+    }
+    // staying on the origin is allowed
+    let same = format!("http://127.0.0.1:{port}/explorer/");
+    cp.wm.pane_mut(pane).unwrap().browser_canvas_mut().unwrap().navigate(&same).unwrap();
+
+    // an ordinary browser window is not locked
+    cp.wm.focus_and_raise(1);
+    let r = cp.dispatch_method("browser.window", &JsonValue::obj([("url", JsonValue::String("https://example.com/".into()))])).unwrap();
+    let other = r.get("pane_id").and_then(JsonValue::as_usize).unwrap();
+    assert!(!cp.wm.pane(other).unwrap().browser_canvas().unwrap().is_locked());
+    cp.wm.pane_mut(other).unwrap().browser_canvas_mut().unwrap().navigate("https://example.org/").unwrap();
+}
