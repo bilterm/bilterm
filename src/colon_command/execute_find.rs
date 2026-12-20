@@ -54,6 +54,15 @@ fn row_json(row: &FindRow) -> JsonValue {
         ("metadata_only", JsonValue::Bool(row.metadata_only)),
         ("pane", row.pane.map_or(JsonValue::Null, |n| num(n as u64))),
         ("session", JsonValue::String(row.session.clone())),
+        ("tool_id", opt_str(&row.tool_id)),
+        (
+            "agent_state",
+            row.agent_state.map_or(JsonValue::Null, |s| JsonValue::String(s.as_str().to_string())),
+        ),
+        ("blocker_kind", opt_str(&row.blocker_kind)),
+        ("why", opt_str(&row.match_why)),
+        ("snippet", opt_str(&row.snippet)),
+        ("daemon", opt_str(&row.daemon_name)),
     ];
     match &row.data {
         RowData::Agent(a) => {
@@ -106,12 +115,21 @@ pub fn find_results_json(results: &FindResults) -> JsonValue {
     ])
 }
 
-/// `Find <kind> "<query>": <n> results[, <m> masked] (<n_live> live, <n_saved> saved, <n_log> log)`.
+/// `Find <kind> "<query>": <n> results[, <m> masked] (<n_live> live, <n_saved> saved, <n_log> log[, <p> parked][, <d> daemon])`.
 pub fn find_status_message(results: &FindResults) -> String {
     let count = |origin: Origin| results.rows.iter().filter(|r| r.source.origin == origin).count();
     let masked = if results.masked > 0 { format!(", {} masked", results.masked) } else { String::new() };
+    let mut extra = String::new();
+    let parked = count(Origin::LiveParked);
+    let daemon = count(Origin::Daemon);
+    if parked > 0 {
+        extra.push_str(&format!(", {parked} parked"));
+    }
+    if daemon > 0 {
+        extra.push_str(&format!(", {daemon} daemon"));
+    }
     format!(
-        "Find {} \"{}\": {} results{masked} ({} live, {} saved, {} log)",
+        "Find {} \"{}\": {} results{masked} ({} live, {} saved, {} log{extra})",
         results.kind.as_str(),
         results.query,
         results.total,
@@ -307,7 +325,7 @@ fn activate(wm: &mut WindowManager) {
                 close(wm);
                 status(wm, format!("Already in session {} ({tag})", safe(&s.name)));
             }
-            Origin::SavedSession => {
+            Origin::LiveParked | Origin::SavedSession => {
                 switch_session(wm, &s.name, &tag);
             }
             Origin::HistoryLog => {

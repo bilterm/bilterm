@@ -315,7 +315,7 @@ fn ssh_tmux_end_to_end() {
 #[test]
 fn bounds_hold() {
     let mut e = env();
-    for i in 0..5000 {
+    for i in 0..(CMD_RING_CAP + 500) {
         e.submit(1, &format!("echo n{i}"));
         if i % 50 == 49 {
             e.plane.wm.poll_all_ptys();
@@ -335,7 +335,7 @@ fn bounds_hold() {
         let j = e.rpc(method, r#"{"limit":100000}"#);
         assert!(rows(&j).len() <= FIND_RESULTS_CAP);
     }
-    let total = e.plane.wm.run_find(FindKind::History, "echo", 200);
+    let total = e.plane.wm.run_find(FindKind::History, "echo", FIND_RESULTS_CAP);
     assert_eq!(total.rows.len(), FIND_RESULTS_CAP);
     assert!(total.truncated);
 

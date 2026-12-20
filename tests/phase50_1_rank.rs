@@ -89,7 +89,7 @@ fn limit_truncates_and_reports_total() {
     assert_eq!((out.rows.len(), out.total, out.truncated), (50, 500, true));
     assert_eq!(search(rows.clone(), "cargo", 0).rows.len(), 1);
     assert_eq!(search(rows, "cargo", 10_000).rows.len(), FIND_RESULTS_CAP);
-    assert_eq!(FIND_RESULTS_CAP, 200);
+    assert_eq!(FIND_RESULTS_CAP, 500);
 }
 
 #[test]
@@ -147,6 +147,6 @@ fn pathological_inputs_do_not_panic() {
 
     let rows: Vec<FindRow> = (0..10_000).map(|i| row(&format!("r{i}"), "cargo run", Origin::Live, i)).collect();
     let out = search(rows, "cargo", 10_000);
-    assert!(out.rows.len() <= 200);
+    assert!(out.rows.len() <= FIND_RESULTS_CAP);
     assert_eq!(out.total, 10_000);
 }
