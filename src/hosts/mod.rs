@@ -49,6 +49,22 @@ impl HostLinks {
         Ok(())
     }
 
+    /// Starts every `[hosts] autoconnect` entry that has no link yet. Returns one warning per entry that
+    /// was skipped or failed; a bad entry never stops the others. Needs a tokio runtime.
+    pub fn autoconnect(&mut self, cfg: &crate::config::hosts::HostsConfig, remotes: &BTreeMap<String, crate::remote::RemoteHostProfile>) -> Vec<String> {
+        let (names, mut warnings) = cfg.plan();
+        for name in names {
+            if self.links.contains_key(name) {
+                continue;
+            }
+            let (dest, opts) = crate::thin::transport::resolve_profile(name, remotes);
+            if let Err(e) = self.connect(name, &dest, opts, LinkConfig::default()) {
+                warnings.push(format!("{name}: {e}"));
+            }
+        }
+        warnings
+    }
+
     /// Stops and forgets `name`; `false` when there is no such link.
     pub fn disconnect(&mut self, name: &str) -> bool {
         self.links.remove(name).is_some()

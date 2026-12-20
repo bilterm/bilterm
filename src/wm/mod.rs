@@ -660,6 +660,11 @@ impl WindowManager {
     pub fn config(&self) -> &BiltermConfig { &self.config }
     pub fn host_links(&self) -> &crate::hosts::HostLinks { &self.host_links }
     pub fn host_links_mut(&mut self) -> &mut crate::hosts::HostLinks { &mut self.host_links }
+    /// Starts the `[hosts] autoconnect` links (session host start-up; needs a tokio runtime).
+    pub fn start_autoconnect_links(&mut self) -> Vec<String> {
+        let (hosts, remotes) = (self.config.hosts.clone(), self.config.remotes.clone());
+        self.host_links.autoconnect(&hosts, &remotes)
+    }
     pub fn config_mut(&mut self) -> &mut BiltermConfig { &mut self.config }
     pub fn modal(&self) -> &Modal { &self.modal }
     pub fn modal_mut(&mut self) -> &mut Modal { &mut self.modal }
