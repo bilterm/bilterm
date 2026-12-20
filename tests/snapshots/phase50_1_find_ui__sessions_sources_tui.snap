@@ -1,5 +1,6 @@
 ---
 source: tests/phase50_1_find_ui.rs
+assertion_line: 422
 expression: "text(&buffer(&wm, 100, 30))"
 ---
 ┌⠿ #1 ─ PANE #1 (Z:1/2) ───────────────[_][□][X]─┐╔⠿ #2 ═ ● ACTIVE ═ PANE #2 (Z:2/2) ════[_][□][X]═╗
@@ -11,10 +12,10 @@ expression: "text(&buffer(&wm, 100, 30))"
 │ ╔  FIND  ════════════════════════════════════════════════════════════════════════════[_][□][X]═╗ ║
 │ ║[Agents] [Sessions] [History] [Dirs]                                                 4 results║ ║
 │ ║Find session > _                                                                       [clear]║ ║
-│ ║▎ work  2 panes (also saved:work)                                                       [live]║ ║
-│ ║  build-box  #3 ssh prod                                                                [live]║ ║
-│ ║  editor  #3 tmux label-only                                                            [live]║ ║
-│ ║  old  2 panes                                                                     [saved:old]║ ║
+│ ║▎ work  2 panes (also saved:work)                                                     [ACTIVE]║ ║
+│ ║  build-box  #3 ssh prod work                                                         [ACTIVE]║ ║
+│ ║  editor  #3 tmux label-only work                                                     [ACTIVE]║ ║
+│ ║  old  2 panes                                                                         [SAVED]║ ║
 │ ║                                                                                              ║ ║
 │ ║                                                                                              ║ ║
 │ ║                                                                                              ║ ║

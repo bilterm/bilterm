@@ -7,6 +7,7 @@
 //! descending, then `order` descending, then `id` ascending.
 
 use std::cmp::Reverse;
+use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use nucleo_matcher::pattern::{CaseMatching, Normalization, Pattern};
@@ -15,7 +16,7 @@ use nucleo_matcher::{Config, Matcher, Utf32Str};
 use super::types::{FIND_QUERY_CAP, FIND_RESULTS_CAP, FindRow};
 use crate::wm::semantic::Concepts;
 use crate::wm::semantic::concepts_file;
-use crate::wm::semantic::distance::near;
+use crate::wm::semantic::distance::{max_edits, near};
 use crate::wm::semantic::normalize::{split_tokens, stem, truncate_bytes};
 use crate::wm::semantic::phonetic::sem_key;
 
@@ -27,6 +28,9 @@ const MAX_SEMANTIC_TOKENS: usize = 128;
 const MAX_SEMANTIC_QUERY_TOKENS: usize = 16;
 /// Minimum query token length for phonetic fallback matching.
 const MIN_PHONETIC_LEN: usize = 4;
+
+type PreparedQueryToken = (String, String, String, usize, Vec<usize>);
+type SemTokenCache = HashMap<String, (String, String, Vec<usize>)>;
 
 /// A ranked, truncated candidate list.
 #[derive(Clone, Debug)]
@@ -61,9 +65,26 @@ fn search_inner(rows: Vec<FindRow>, query: &str, limit: usize, use_semantic: boo
     let terms_lc = pq.terms.trim().to_lowercase();
     let mut matcher = Matcher::new(Config::DEFAULT);
     let pattern = Pattern::parse(&terms_lc, CaseMatching::Ignore, Normalization::Smart);
+    let mut buf = Vec::new();
     let mut concepts = None;
+    let q_prepared: Option<Vec<PreparedQueryToken>> =
+        use_semantic.then(|| {
+            let table = concepts.get_or_insert_with(concepts_file::current);
+            split_tokens(truncate_bytes(&terms_lc, FIND_QUERY_CAP))
+                .into_iter()
+                .take(MAX_SEMANTIC_QUERY_TOKENS)
+                .map(|raw| {
+                    let len = raw.chars().count();
+                    let st = stem(&raw);
+                    let key = if len >= MIN_PHONETIC_LEN { sem_key(&raw) } else { String::new() };
+                    let groups = table.groups_of(&raw, &st);
+                    (raw, st, key, len, groups)
+                })
+                .collect()
+        });
 
     let mut scored: Vec<FindRow> = Vec::with_capacity(rows.len());
+    let mut sem_cache: SemTokenCache = HashMap::new();
     for mut row in rows {
         row.matched.clear();
         let Some(filter_why) = super::filter::matches_filters(&row, &pq) else {
@@ -75,14 +96,15 @@ fn search_inner(rows: Vec<FindRow>, query: &str, limit: usize, use_semantic: boo
             if !filter_why.is_empty() {
                 row.match_why = Some(filter_why);
             }
-        } else if let Some(score) = score_row(&pattern, &mut matcher, &row.haystack, &terms_lc) {
+        } else if let Some(score) = score_row(&pattern, &mut matcher, &mut buf, &row.haystack, &terms_lc) {
             row.score = score;
             if !filter_why.is_empty() {
                 row.match_why = Some(filter_why);
             }
-        } else if use_semantic {
+        } else if let Some(qp) = q_prepared.as_deref() {
             let table = concepts.get_or_insert_with(concepts_file::current);
-            let Some((bonus, sem_why)) = semantic_bonus_with(&row.haystack, &terms_lc, table)
+            let Some((bonus, sem_why)) =
+                semantic_bonus_prepared(&row.haystack, qp, table, &mut sem_cache)
             else {
                 continue;
             };
@@ -117,27 +139,36 @@ fn search_inner(rows: Vec<FindRow>, query: &str, limit: usize, use_semantic: boo
 
 /// Fallback semantic score using stem/synonym (400), phonetic (300), or edit distance (200).
 pub fn semantic_bonus(haystack: &str, terms_lc: &str) -> Option<(u32, String)> {
-    semantic_bonus_with(haystack, terms_lc, &concepts_file::current())
+    let table = concepts_file::current();
+    let qp: Vec<PreparedQueryToken> =
+        split_tokens(truncate_bytes(terms_lc, FIND_QUERY_CAP))
+            .into_iter()
+            .take(MAX_SEMANTIC_QUERY_TOKENS)
+            .map(|raw| {
+                let len = raw.chars().count();
+                let st = stem(&raw);
+                let key = if len >= MIN_PHONETIC_LEN { sem_key(&raw) } else { String::new() };
+                let groups = table.groups_of(&raw, &st);
+                (raw, st, key, len, groups)
+            })
+            .collect();
+    let mut sem_cache = HashMap::new();
+    semantic_bonus_prepared(haystack, &qp, &table, &mut sem_cache)
 }
 
-fn semantic_bonus_with(
+fn semantic_bonus_prepared(
     haystack: &str,
-    terms_lc: &str,
+    q_toks: &[PreparedQueryToken],
     concepts: &Concepts,
+    sem_cache: &mut SemTokenCache,
 ) -> Option<(u32, String)> {
-    let q_toks: Vec<String> = split_tokens(truncate_bytes(terms_lc, FIND_QUERY_CAP))
-        .into_iter()
-        .take(MAX_SEMANTIC_QUERY_TOKENS)
-        .collect();
     if q_toks.is_empty() {
         return None;
     }
-    let hay_toks: Vec<(String, String, String)> =
-        split_tokens(truncate_bytes(haystack, MAX_SEMANTIC_HAY_BYTES))
-            .into_iter()
-            .take(MAX_SEMANTIC_TOKENS)
-            .map(|raw| (stem(&raw), sem_key(&raw), raw))
-            .collect();
+    let hay_toks: Vec<String> = split_tokens(truncate_bytes(haystack, MAX_SEMANTIC_HAY_BYTES))
+        .into_iter()
+        .take(MAX_SEMANTIC_TOKENS)
+        .collect();
     if hay_toks.is_empty() {
         return None;
     }
@@ -151,18 +182,36 @@ fn semantic_bonus_with(
             best = Some((score, why));
         }
     };
-    for q in &q_toks {
-        let q_stem = stem(q);
-        let q_key = sem_key(q);
-        let q_len = q.chars().count();
-        for (t_stem, t_key, t_raw) in &hay_toks {
-            if *t_stem == q_stem {
+    let need_phonetic = q_toks.iter().any(|(_, _, key, _, _)| !key.is_empty());
+    let need_concepts = q_toks.iter().any(|(_, _, _, _, g)| !g.is_empty());
+    for t_raw in &hay_toks {
+        let t_len = if t_raw.is_ascii() { t_raw.len() } else { t_raw.chars().count() };
+        let (t_stem, t_key, t_groups) = if let Some(hit) = sem_cache.get(t_raw) {
+            hit
+        } else {
+            let st = stem(t_raw);
+            let key = if need_phonetic && t_len >= MIN_PHONETIC_LEN {
+                sem_key(t_raw)
+            } else {
+                String::new()
+            };
+            let groups = if need_concepts {
+                concepts.groups_of(t_raw, &st)
+            } else {
+                Vec::new()
+            };
+            sem_cache.entry(t_raw.clone()).or_insert((st, key, groups))
+        };
+        for (q, q_stem, q_key, q_len, q_groups) in q_toks {
+            if t_stem == q_stem {
                 offer(400, format!("stem {q}~{t_raw}"));
-            } else if concepts.related((q, &q_stem), (t_raw, t_stem)) {
+            } else if !q_groups.is_empty() && t_groups.iter().any(|g| q_groups.contains(g)) {
                 offer(400, format!("synonym {q}~{t_raw}"));
-            } else if q_len >= MIN_PHONETIC_LEN && !q_key.is_empty() && *t_key == q_key {
+            } else if !q_key.is_empty() && !t_key.is_empty() && t_key == q_key {
                 offer(300, format!("phonetic {q}~{t_raw}"));
-            } else if near(q, t_raw).is_some() {
+            } else if q_len.abs_diff(t_len) <= max_edits((*q_len).min(t_len))
+                && near(q, t_raw).is_some()
+            {
                 offer(200, format!("edit {q}~{t_raw}"));
             }
         }
@@ -170,10 +219,16 @@ fn semantic_bonus_with(
     best
 }
 
-fn score_row(pattern: &Pattern, matcher: &mut Matcher, haystack: &str, q_lower: &str) -> Option<u32> {
+fn score_row(
+    pattern: &Pattern,
+    matcher: &mut Matcher,
+    buf: &mut Vec<char>,
+    haystack: &str,
+    q_lower: &str,
+) -> Option<u32> {
     catch_unwind(AssertUnwindSafe(|| {
-        let mut buf = Vec::new();
-        pattern.score(Utf32Str::new(haystack, &mut buf), matcher)
+        buf.clear();
+        pattern.score(Utf32Str::new(haystack, buf), matcher)
     }))
     .ok()
     .flatten()
@@ -203,6 +258,21 @@ pub fn name_bonus(haystack: &str, q_lower: &str) -> u32 {
 
 /// Palette fallback: substring scores 100, subsequence scores 10.
 fn fallback_score(haystack: &str, needle_lower: &str) -> Option<u32> {
+    if haystack.is_ascii() && needle_lower.is_ascii() {
+        let h = haystack.as_bytes();
+        let n = needle_lower.as_bytes();
+        if n.is_empty()
+            || h.windows(n.len())
+                .any(|w| w.iter().zip(n).all(|(&hc, &nc)| hc.to_ascii_lowercase() == nc))
+        {
+            return Some(100);
+        }
+        let mut hi = h.iter();
+        return n
+            .iter()
+            .all(|&nc| hi.any(|&hc| hc.to_ascii_lowercase() == nc))
+            .then_some(10);
+    }
     let hay_lower = haystack.to_lowercase();
     if hay_lower.contains(needle_lower) {
         return Some(100);

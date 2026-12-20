@@ -237,11 +237,12 @@ fn sources_ordered_live_saved_log_and_identical_across_surfaces() {
     let counts = format!("({} live, {} saved, {} log)", count("live"), count("saved-session"), count("history-log"));
     assert!(status(&e.plane.wm).contains(&counts), "{} lacks {counts}", status(&e.plane.wm));
 
-    // UI: every row's tag in the list and its source line in the footer.
+    // UI: every row's origin badge in the list and its source line in the footer.
     for (i, r) in results.rows.iter().enumerate() {
         e.colon(&format!(":finder select {i}"));
         let ui = frame(&e.plane.wm);
-        assert!(ui.contains(&format!("[{}]", r.source.label())), "row {i} tag [{}]:\n{ui}", r.source.label());
+        let badge = bilterm::ui::find_ui::origin_badge(r.source.origin, r.daemon_name.as_deref());
+        assert!(ui.contains(&badge), "row {i} badge {badge}:\n{ui}");
         let (kind, name, path) = &want[i];
         let line = if path == "-" { format!("source: {kind} {name}") } else { format!("source: {kind} {name} {path}") };
         assert!(ui.contains(&line), "row {i} source line `{line}`:\n{ui}");

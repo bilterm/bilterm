@@ -1,5 +1,6 @@
 ---
 source: tests/phase50_1_find_ui.rs
+assertion_line: 436
 expression: "text(&buffer(&wm, 100, 30))"
 ---
 ┌⠿ #1 ─ PANE #1 (Z:1/2) ───────────────[_][□][X]─┐╔⠿ #2 ═ ● ACTIVE ═ PANE #2 (Z:2/2) ════[_][□][X]═╗
@@ -11,9 +12,9 @@ expression: "text(&buffer(&wm, 100, 30))"
 │ ╔  FIND  ════════════════════════════════════════════════════════════════════════════[_][□][X]═╗ ║
 │ ║[Agents] [Sessions] [History] [Dirs]                                                 3 results║ ║
 │ ║Find history > _                                                                       [clear]║ ║
-│ ║  cargo test  #2 local exit 0                                                           [live]║ ║
-│ ║▎ git push origin main  #2 local exit 1                                             [log:work]║ ║
-│ ║  ls -la  #2 local                                                                  [log:work]║ ║
+│ ║  cargo test  #2 local exit 0 work                                                    [ACTIVE]║ ║
+│ ║▎ git push origin main  #2 local exit 1 work                                            [HIST]║ ║
+│ ║  ls -la  #2 local work                                                                 [HIST]║ ║
 │ ║                                                                                              ║ ║
 │ ║                                                                                              ║ ║
 │ ║                                                                                              ║ ║

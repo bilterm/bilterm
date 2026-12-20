@@ -357,6 +357,7 @@ pub(crate) const PALETTE_EXCLUSIONS: &[(&str, &str)] = &[
     (":finder select", FINDER_REASON),
     (":finder enter", FINDER_REASON),
     (":finder prefill", FINDER_REASON),
+    (":finder unblock", FINDER_REASON),
     (":finder close", FINDER_REASON),
     (":commands dismiss", "reachable-via-picker"),
     (":commands blur", "reachable-via-picker"),
