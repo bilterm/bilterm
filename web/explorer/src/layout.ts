@@ -2,7 +2,7 @@
 // are cards on their platform. Slots are remembered between calls, so inserting or removing a node
 // never moves any other node: a new node takes the lowest free slot, a removed node frees its slot.
 import type { Graph } from "./model.ts";
-import { sessionKey, windowKey } from "./model.ts";
+import { sessionKey, windowKey, windowLabel } from "./model.ts";
 
 export const CELL = 16; // world units between platform centres
 export const COLS = 4; // window columns per tier
@@ -22,6 +22,8 @@ export interface Box {
   kind: "session" | "window";
   session: string;
   window?: number;
+  /** Window title (windows only), drawn as the 3D label of the current window. */
+  title?: string;
   x: number;
   y: number;
   z: number;
@@ -95,7 +97,7 @@ export function layout(g: Graph, prev: Slots, flat = false): LayoutResult {
       const x = ox - PLATFORM / 2 + PAD + pitch * (col + 0.5);
       const z0 = oz - PLATFORM / 2 + PAD + pitch * (row + 0.5);
       boxes.push({
-        key: windowKey(s.name, w.id), kind: "window", session: s.name, window: w.id,
+        key: windowKey(s.name, w.id), kind: "window", session: s.name, window: w.id, title: windowLabel(w),
         x: flat ? x + tier * 0.4 : x, y: flat ? 0.75 : 0.25 + 1.4 + tier * 2.2, z: flat ? z0 + tier * 0.4 : z0,
         sx: pitch * 0.82, sy: 1.1, sz: 0.35,
       });
