@@ -227,9 +227,21 @@ fn token_shape(text: &str) -> bool {
     pem_private_key(text) || scan_token_prefixes(text.as_bytes())
 }
 
+fn has_pem_marker(line: &str, prefix: &str) -> bool {
+    find_ci(line, prefix)
+        .is_some_and(|p| find_ci(&line[p + prefix.len()..], "private key-----").is_some())
+}
+
+fn is_pem_private_begin(line: &str) -> bool {
+    has_pem_marker(line, "-----begin ")
+}
+
+fn is_pem_private_end(line: &str) -> bool {
+    has_pem_marker(line, "-----end ")
+}
+
 fn pem_private_key(text: &str) -> bool {
-    const BEGIN: &str = "-----begin ";
-    find_ci(text, BEGIN).is_some_and(|p| find_ci(&text[p + BEGIN.len()..], "private key-----").is_some())
+    is_pem_private_begin(text)
 }
 
 fn is_word_us(b: u8) -> bool {
@@ -341,6 +353,54 @@ fn tool_specific(words: &[&str]) -> bool {
     false
 }
 
+/// Replacement text substituted for secret-bearing lines before leaving Bilterm.
+pub const REDACTED_LINE: &str = "[redacted]";
+
+/// Scrubs secret-bearing lines and multiline PEM private key blocks (fail-closed if truncated).
+/// Single-pass and linear in total input bytes; no regex crate.
+pub fn scrub_lines(lines: &[String]) -> Vec<String> {
+    let mut out = Vec::with_capacity(lines.len());
+    let mut in_pem = false;
+    for line in lines {
+        tick(line.len());
+        if in_pem {
+            out.push(REDACTED_LINE.to_string());
+            if is_pem_private_end(line) {
+                in_pem = false;
+            }
+            continue;
+        }
+        if is_pem_private_begin(line) {
+            out.push(REDACTED_LINE.to_string());
+            // Keep `in_pem = true` unless an end marker appears on the same line.
+            if !is_pem_private_end(line) {
+                in_pem = true;
+            }
+            continue;
+        }
+        if classify(line) == Some(Exclusion::Secret) {
+            out.push(REDACTED_LINE.to_string());
+        } else {
+            out.push(line.clone());
+        }
+    }
+    out
+}
+
+/// Scrubs a single or multi-line string using [`scrub_lines`].
+pub fn scrub_text(text: &str) -> String {
+    if !text.contains('\n') {
+        tick(text.len());
+        return if is_pem_private_begin(text) || classify(text) == Some(Exclusion::Secret) {
+            REDACTED_LINE.to_string()
+        } else {
+            text.to_string()
+        };
+    }
+    let lines: Vec<String> = text.lines().map(ToString::to_string).collect();
+    scrub_lines(&lines).join("\n")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -397,5 +457,73 @@ mod linear_tests {
         let mysql = format!("mysql {}", "-p ".repeat(small / 3));
         let mysql_big = format!("mysql {}", "-p ".repeat(large / 3));
         assert!(steps_for(&mysql_big) <= 20 * steps_for(&mysql));
+    }
+}
+
+#[cfg(test)]
+mod scrub_tests {
+    use super::*;
+
+    #[test]
+    fn scrubs_single_line_secrets_and_preserves_benign_rows() {
+        let lines = vec![
+            "Allow tool write to src/main.rs?".to_string(),
+            "export API_KEY=hunter2-super-secret".to_string(),
+            "curl -H 'Authorization: Bearer sk-abcdefghijklmnopqrstuvwxyz'".to_string(),
+            "AWS_ID=AKIAIOSFODNN7EXAMPLE".to_string(),
+            "postgres://admin:s3cr3t@db.internal/app".to_string(),
+            "1. Allow once".to_string(),
+        ];
+        let scrubbed = scrub_lines(&lines);
+        assert_eq!(scrubbed[0], "Allow tool write to src/main.rs?");
+        assert_eq!(scrubbed[1], REDACTED_LINE);
+        assert_eq!(scrubbed[2], REDACTED_LINE);
+        assert_eq!(scrubbed[3], REDACTED_LINE);
+        assert_eq!(scrubbed[4], REDACTED_LINE);
+        assert_eq!(scrubbed[5], "1. Allow once");
+    }
+
+    #[test]
+    fn scrubs_multiline_pem_private_key_blocks_including_truncated_tail() {
+        let lines = vec![
+            "header line".to_string(),
+            "-----BEGIN OPENSSH PRIVATE KEY-----".to_string(),
+            "b3BlbnNzaC1rZXktdjEAAAAABG5vbmU=".to_string(),
+            "-----END OPENSSH PRIVATE KEY-----".to_string(),
+            "after key".to_string(),
+            "-----BEGIN RSA PRIVATE KEY-----".to_string(),
+            "MIIEowIBAAKCAQEAtruncated".to_string(),
+        ];
+        let scrubbed = scrub_lines(&lines);
+        assert_eq!(
+            scrubbed,
+            vec![
+                "header line",
+                REDACTED_LINE,
+                REDACTED_LINE,
+                REDACTED_LINE,
+                "after key",
+                REDACTED_LINE,
+                REDACTED_LINE,
+            ]
+        );
+    }
+
+    #[test]
+    fn scrub_text_handles_multiline_strings() {
+        let raw = "cmd\nTOKEN=supersecret12345\ndone";
+        assert_eq!(scrub_text(raw), format!("cmd\n{REDACTED_LINE}\ndone"));
+        assert_eq!(scrub_text("git status"), "git status");
+    }
+
+    #[test]
+    fn scrubs_same_line_pem_and_empty_inputs_without_leaking_state() {
+        let lines = vec![
+            "-----begin rsa private key-----inline-----end rsa private key-----".to_string(),
+            "safe next line".to_string(),
+        ];
+        assert_eq!(scrub_lines(&lines), vec![REDACTED_LINE, "safe next line"]);
+        assert_eq!(scrub_lines(&[]), Vec::<String>::new());
+        assert_eq!(scrub_text(""), "");
     }
 }
