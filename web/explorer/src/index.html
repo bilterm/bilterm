@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>bilterm explorer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="explorer.css">
+</head>
+<body>
+<header>
+  <h1>Sessions and windows</h1>
+  <label class="flt">Filter <input id="filter" type="search" autocomplete="off" aria-controls="tree"></label>
+  <button id="help-open" type="button">Help (?)</button>
+  <span id="status" role="status">Connecting…</span>
+</header>
+<div id="live" class="sr" role="status" aria-live="polite"></div>
+<main>
+  <section id="side" aria-label="Sessions and windows">
+    <div id="tree" role="tree" aria-label="Sessions and windows"></div>
+    <p id="empty" hidden>No sessions yet.</p>
+  </section>
+  <section id="stage" aria-label="3D map (the tree is the full interface)">
+    <canvas id="scene" aria-hidden="true"></canvas>
+    <p id="note3d"></p>
+  </section>
+</main>
+<div id="help" role="dialog" aria-modal="true" aria-labelledby="help-title" hidden>
+  <h2 id="help-title">Keyboard</h2>
+  <ul id="help-list"></ul>
+  <button id="help-close" type="button">Close</button>
+</div>
+<script src="explorer.js"></script>
+</body>
+</html>

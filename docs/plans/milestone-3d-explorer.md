@@ -413,3 +413,7 @@ through pixels and RPC. Pixel assertions use thresholds, never exact hashes (Swi
 - Why headless Chromium found no WebGL on a host that has GPUs (likely no display/GPU process path; not diagnosed); macOS and Windows WebGL behaviour.
 - Tree-shaken three.js size; troika-three-text; Babylon accessibility features; any 3D label-legibility study.
 - WCAG 1.4.1/1.4.3/1.4.11/2.1.1/4.1.2 are cited from knowledge of the spec, not re-fetched today.
+
+## 12. 3X3 status (2026-12-19)
+
+Built in `web/explorer` (TypeScript strict; `layout.ts`, `model.ts`, `tree.ts`, `a11y.ts`, `api.ts`, `theme.ts`, `scene.ts`, `main.ts`), 22 `node:test` tests (layout determinism and stability under insert/remove, tree keyboard and ARIA, API token handling, no-WebGL detection). Output is committed to `src/api/explorer_assets/` (the directory the Rust build already embeds; no separate `web/explorer/dist`). Bundle: about 572 KB minified, 120 KB brotli. **Budget assumption, owner decision S5 still pending:** `web/explorer/build.mjs` enforces 600 KB minified / 160 KB brotli, i.e. keeps three.js; dropping three.js instead means rewriting `scene.ts` on canvas 2D. Smoke-tested in headless Chrome against a mock server with and without `--enable-unsafe-swiftshader` (tree renders, canvas renders, click calls `explorer.focus` with the bearer token, nonce removed from the URL, no console or CSP errors). Not yet done: running it inside a live bilterm browser pane (3X4), S6 legibility, host-sent `theme`, window `kind/minimized/remote` fields (3X1 gap).

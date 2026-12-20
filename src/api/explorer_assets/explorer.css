@@ -1,7 +1,26 @@
-:root { color-scheme: dark light; }
-body { font: 16px/1.4 system-ui, sans-serif; margin: 1rem 1.5rem; }
-h1 { font-size: 1.2rem; }
-ul { list-style: none; padding-left: 1.2rem; }
-button { font: inherit; padding: 0.15rem 0.5rem; margin: 0.1rem 0; cursor: pointer; }
-button:focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }
-.cur { font-weight: 700; }
+:root { color-scheme: dark light; --fg: CanvasText; --bg: Canvas; --line: GrayText; --cur: Highlight; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font: 15px/1.4 system-ui, sans-serif; color: var(--fg); background: var(--bg); display: flex; flex-direction: column; }
+header { display: flex; gap: 1rem; align-items: center; padding: .4rem .8rem; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+h1 { font-size: 1.05rem; margin: 0; }
+#status { margin-left: auto; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+main { flex: 1; display: grid; grid-template-columns: minmax(16rem, 26rem) 1fr; min-height: 0; }
+#side { overflow: auto; border-right: 1px solid var(--line); padding: .4rem; }
+#stage { position: relative; min-width: 0; }
+#stage.no3d { display: none; }
+main:has(#stage.no3d) { grid-template-columns: 1fr; }
+canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+#note3d { position: absolute; margin: .5rem; }
+.row { padding: .2rem .5rem; border-radius: 4px; cursor: pointer; white-space: pre; border: 2px solid transparent; }
+.row.l2 { margin-left: 1.5rem; }
+.row.parked { opacity: .75; font-style: italic; }
+.row.cur { font-weight: 700; border-color: var(--cur); }
+.row:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid var(--cur); outline-offset: 2px; }
+.twisty { font: inherit; background: none; border: 0; color: inherit; padding: 0 .3rem 0 0; cursor: pointer; }
+#help { position: fixed; inset: 20% 25%; padding: 1rem 1.5rem; background: var(--bg); border: 2px solid var(--fg); border-radius: 6px; overflow: auto; }
+#help[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+@media (forced-colors: active) { .row.cur { border-color: Highlight; } }
+@media (max-width: 40rem) { main { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } #side { border-right: 0; border-bottom: 1px solid var(--line); max-height: 45vh; } }
