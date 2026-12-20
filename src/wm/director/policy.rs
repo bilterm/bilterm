@@ -214,7 +214,7 @@ impl AutoPolicyEngine {
                 detail: "rule_match requires an AdviceProposal".to_string(),
             };
         };
-        if matches!(adv.risk_class, RiskClass::Destructive | RiskClass::SecretInput) {
+        if matches!(adv.risk_class, RiskClass::Destructive | RiskClass::SecretInput | RiskClass::Unknown) {
             return PolicyDecision::Escalate {
                 reason: AutoBlockReason::DisallowedRiskClass,
                 detail: format!("advice risk_class {:?} is blocked from auto-unblock", adv.risk_class),
@@ -439,12 +439,14 @@ mod tests {
             PolicyDecision::Escalate { reason: AutoBlockReason::DisallowedRiskClass, .. }
         ));
 
-        let mut unk_risk = safe_advice(AdviceAction::SendChoice("1".to_string()), "1", 0.99);
-        unk_risk.risk_class = RiskClass::SecretInput;
-        assert!(matches!(
-            engine.evaluate(&snap, Some("/srv/app"), Some(&unk_risk), snap.prompt_hash, true, std::slice::from_ref(&rule), &cfg),
-            PolicyDecision::Escalate { reason: AutoBlockReason::DisallowedRiskClass, .. }
-        ));
+        for risk in [RiskClass::SecretInput, RiskClass::Unknown, RiskClass::parse("weird")] {
+            let mut blocked = safe_advice(AdviceAction::SendChoice("1".to_string()), "1", 0.99);
+            blocked.risk_class = risk;
+            assert!(matches!(
+                engine.evaluate(&snap, Some("/srv/app"), Some(&blocked), snap.prompt_hash, true, std::slice::from_ref(&rule), &cfg),
+                PolicyDecision::Escalate { reason: AutoBlockReason::DisallowedRiskClass, .. }
+            ));
+        }
 
         let low_conf = safe_advice(AdviceAction::SendChoice("1".to_string()), "1", 0.70);
         assert!(matches!(
