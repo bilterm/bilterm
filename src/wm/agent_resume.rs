@@ -83,7 +83,10 @@ const ADAPTERS: &[Adapter] = &[
 ];
 
 fn adapter(agent: &str) -> Option<&'static Adapter> {
-    ADAPTERS.iter().find(|a| a.id == agent)
+    ADAPTERS.iter().find(|a| a.id == agent).or_else(|| {
+        let canonical = crate::wm::agent_registry::by_program(agent)?.id;
+        ADAPTERS.iter().find(|a| a.id == canonical)
+    })
 }
 
 /// Agents this module can resume.

@@ -362,7 +362,9 @@ impl WindowManager {
             }
             let msg = match self.restore_run.sched.state_of(key).unwrap_or(state) {
                 JobState::Parked => {
+                    let mut in_terminal_mode = false;
                     let pretype = self.panes.get_mut(&e.pane).is_some_and(|p| {
+                        in_terminal_mode = p.prompt().manual_raw_override;
                         let empty = p.prompt().text().trim().is_empty();
                         if empty {
                             p.prompt_mut().set_text(&e.command);
@@ -374,7 +376,11 @@ impl WindowManager {
                         self.restore_run.pretyped.insert(key);
                     }
                     let why = e.note.as_deref().map_or(String::new(), |n| format!(" ({n})"));
-                    format!("⏸ parked: {}{why}  [Enter] run  :restore now  :restore all", e.command)
+                    if in_terminal_mode {
+                        format!("⏸ parked (terminal mode): {}{why}  :restore now {}  :restore all", e.command, e.pane)
+                    } else {
+                        format!("⏸ parked: {}{why}  [Enter] run  :restore now  :restore all", e.command)
+                    }
                 }
                 _ => format!("⏳ restore queued: {}", e.command),
             };

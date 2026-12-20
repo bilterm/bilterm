@@ -20,9 +20,30 @@ const ARG_CAP: usize = 512;
 /// Largest `/proc/<pid>/stat` read.
 #[cfg(target_os = "linux")]
 const STAT_CAP: usize = 4096;
+/// Largest `/proc/<pid>/cmdline` read.
+#[cfg(target_os = "linux")]
+const CMDLINE_CAP: u64 = (MAX_ARGS * ARG_CAP) as u64;
+/// Maximum numeric PID directories examined when scanning a foreground process group.
+#[cfg(target_os = "linux")]
+const MAX_PROC_SCAN: usize = 4096;
+/// Maximum total `/proc` directory entries walked before stopping.
+#[cfg(target_os = "linux")]
+const MAX_PROC_DIR_ENTRIES: usize = 8192;
+/// Maximum non-leader members collected for one foreground process group.
+#[cfg(target_os = "linux")]
+const MAX_PGRP_MEMBERS: usize = 32;
 /// Largest `KERN_PROCARGS2` buffer parsed (argv sits at the front; the environment follows).
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 const PROCARGS_CAP: usize = 256 * 1024;
+
+/// Additional process belonging to the foreground process group (Linux `/proc` scan).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FgMember {
+    pub pid: u32,
+    pub start: Option<u64>,
+    pub names: Vec<String>,
+    pub args: Vec<String>,
+}
 
 /// Probe result for one pane.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -41,6 +62,8 @@ pub struct Foreground {
     pub shell: bool,
     /// First arguments of the foreground program, each capped; empty while the shell is in front.
     pub args: Vec<String>,
+    /// Other members of the foreground process group (Linux only), bounded and sorted by pid.
+    pub members: Vec<FgMember>,
 }
 
 /// Interpreters whose script argument names the real program.
@@ -80,12 +103,21 @@ fn cap_arg(arg: &str) -> String {
     arg[..end].to_string()
 }
 
+/// `(pgrp, starttime)` (fields 5 and 22) of a `/proc/<pid>/stat` line. The command name in
+/// field 2 may contain spaces and parentheses, so fields are counted after the last `)`.
+pub fn parse_stat_pgrp_start(stat: &str) -> Option<(u32, u64)> {
+    let rest = stat.get(stat.rfind(')')? + 1..)?;
+    let mut fields = rest.split_whitespace();
+    // After `)`: state is field 3 (index 0), ppid field 4 (1), pgrp field 5 (2), starttime field 22 (19).
+    let pgrp = fields.nth(2)?.parse().ok()?;
+    let start = fields.nth(16)?.parse().ok()?;
+    Some((pgrp, start))
+}
+
 /// `starttime` (field 22, clock ticks since boot) of a `/proc/<pid>/stat` line. The command name
 /// in field 2 may contain spaces and parentheses, so fields are counted after the last `)`.
 pub fn parse_stat_starttime(stat: &str) -> Option<u64> {
-    let rest = stat.get(stat.rfind(')')? + 1..)?;
-    // After `)`: state is field 3, so starttime (field 22) is the 20th token.
-    rest.split_whitespace().nth(19)?.parse().ok()
+    parse_stat_pgrp_start(stat).map(|(_, start)| start)
 }
 
 /// Wall-clock start (Unix milliseconds) of a [`Foreground::start`] value.
@@ -110,11 +142,75 @@ pub fn start_unix_ms(_start: u64) -> Option<u64> {
 }
 
 #[cfg(target_os = "linux")]
-fn process_start(pid: u32) -> Option<u64> {
+fn read_stat_in(proc_root: &std::path::Path, pid: u32) -> Option<String> {
     use std::io::Read;
     let mut buf = String::new();
-    std::fs::File::open(format!("/proc/{pid}/stat")).ok()?.take(STAT_CAP as u64).read_to_string(&mut buf).ok()?;
-    parse_stat_starttime(&buf)
+    std::fs::File::open(proc_root.join(pid.to_string()).join("stat"))
+        .ok()?
+        .take(STAT_CAP as u64)
+        .read_to_string(&mut buf)
+        .ok()?;
+    Some(buf)
+}
+
+#[cfg(target_os = "linux")]
+fn process_start(pid: u32) -> Option<u64> {
+    parse_stat_starttime(&read_stat_in(std::path::Path::new("/proc"), pid)?)
+}
+
+#[cfg(target_os = "linux")]
+fn comm_and_args_in(proc_root: &std::path::Path, pid: u32) -> Option<(String, Vec<String>)> {
+    use std::io::Read;
+    let dir = proc_root.join(pid.to_string());
+    let mut comm = String::new();
+    std::fs::File::open(dir.join("comm")).ok()?.take(256).read_to_string(&mut comm).ok()?;
+    let mut raw = Vec::new();
+    if let Ok(f) = std::fs::File::open(dir.join("cmdline")) {
+        let _ = f.take(CMDLINE_CAP).read_to_end(&mut raw);
+    }
+    let args = raw.split(|b| *b == 0).take(MAX_ARGS).map(|a| cap_arg(&String::from_utf8_lossy(a))).collect();
+    Some((comm.trim().to_string(), args))
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn scan_pgrp_members(proc_root: &std::path::Path, pgrp: u32, exclude_pid: u32) -> Vec<FgMember> {
+    let Ok(rd) = std::fs::read_dir(proc_root) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut pids_seen = 0usize;
+    for (dir_seen, entry) in rd.enumerate() {
+        if dir_seen >= MAX_PROC_DIR_ENTRIES || pids_seen >= MAX_PROC_SCAN || out.len() >= MAX_PGRP_MEMBERS {
+            break;
+        }
+        let Ok(entry) = entry else { continue };
+        let Some(pid) = entry.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else {
+            continue;
+        };
+        pids_seen += 1;
+        if pid == exclude_pid {
+            continue;
+        }
+        let Some(stat) = read_stat_in(proc_root, pid) else { continue };
+        let Some((member_pgrp, start)) = parse_stat_pgrp_start(&stat) else { continue };
+        if member_pgrp != pgrp {
+            continue;
+        }
+        let Some((comm, args)) = comm_and_args_in(proc_root, pid) else { continue };
+        out.push(FgMember { pid, start: Some(start), names: names_from(&comm, &args), args });
+    }
+    out.sort_by_key(|m| m.pid);
+    out
+}
+
+#[cfg(target_os = "linux")]
+fn pgrp_members(pgrp: u32, exclude_pid: u32) -> Vec<FgMember> {
+    scan_pgrp_members(std::path::Path::new("/proc"), pgrp, exclude_pid)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn pgrp_members(_pgrp: u32, _exclude_pid: u32) -> Vec<FgMember> {
+    Vec::new()
 }
 
 /// Start time of `pid` in microseconds since the epoch (`proc_pidinfo(PROC_PIDTBSDINFO)`).
@@ -158,10 +254,7 @@ pub fn parse_procargs2(buf: &[u8]) -> Option<Vec<String>> {
 
 #[cfg(target_os = "linux")]
 pub(crate) fn comm_and_args(pid: u32) -> Option<(String, Vec<String>)> {
-    let comm = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?;
-    let raw = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
-    let args = raw.split(|b| *b == 0).take(MAX_ARGS).map(|a| cap_arg(&String::from_utf8_lossy(a))).collect();
-    Some((comm.trim().to_string(), args))
+    comm_and_args_in(std::path::Path::new("/proc"), pid)
 }
 
 #[cfg(target_os = "macos")]
@@ -212,9 +305,20 @@ pub fn probe_foreground(pane: &CompositePane) -> Foreground {
         let process = process_label(&comm, &args);
         let (pid, start) = (Some(pg), process_start(pg));
         if pane.child_pid() == Some(pg) {
-            return Foreground { names: Vec::new(), process, pid, start, shell: true, args: Vec::new() };
+            return Foreground { names: Vec::new(), process, pid, start, shell: true, args: Vec::new(), members: Vec::new() };
         }
-        Foreground { names: names_from(&comm, &args), process, pid, start, shell: false, args }
+        let mut names = names_from(&comm, &args);
+        let members = pgrp_members(pg, pg);
+        if !names.iter().any(|n| crate::wm::agent_registry::by_program(n).is_some()) {
+            for m in &members {
+                for n in &m.names {
+                    if crate::wm::agent_registry::by_program(n).is_some() && !names.contains(n) {
+                        names.push(n.clone());
+                    }
+                }
+            }
+        }
+        Foreground { names, process, pid, start, shell: false, args, members }
     }
     #[cfg(not(unix))]
     {
@@ -289,6 +393,33 @@ mod tests {
         assert_eq!(parse_stat_starttime("42 (x) S 1 2"), None);
         assert_eq!(parse_stat_starttime("garbage"), None);
         assert_eq!(parse_stat_starttime(""), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn scan_pgrp_members_finds_children_and_skips_other_groups() {
+        let root = tempfile::tempdir().unwrap();
+        let write_proc = |pid: u32, pgrp: u32, start: u64, comm: &str, args: &[&str]| {
+            let d = root.path().join(pid.to_string());
+            std::fs::create_dir_all(&d).unwrap();
+            let stat = format!("{pid} ({comm}) S 1 {pgrp} {pgrp} 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 {start} 0 0 0");
+            std::fs::write(d.join("stat"), stat).unwrap();
+            std::fs::write(d.join("comm"), format!("{comm}\n")).unwrap();
+            let mut cmd = Vec::new();
+            for a in args {
+                cmd.extend_from_slice(a.as_bytes());
+                cmd.push(0);
+            }
+            std::fs::write(d.join("cmdline"), cmd).unwrap();
+        };
+        write_proc(100, 100, 500, "bash", &["bash", "/usr/local/bin/cc"]);
+        write_proc(105, 100, 520, "claude", &["claude", "--model", "opus"]);
+        write_proc(200, 200, 530, "claude", &["claude"]);
+        let members = scan_pgrp_members(root.path(), 100, 100);
+        assert_eq!(members.len(), 1);
+        assert_eq!(members[0].pid, 105);
+        assert_eq!(members[0].start, Some(520));
+        assert_eq!(members[0].names, s(&["claude", "claude", "--model"]));
     }
 
     #[cfg(target_os = "linux")]

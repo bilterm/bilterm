@@ -116,7 +116,11 @@ impl WindowManager {
                 taken.extend(saved.session_id.clone());
                 continue;
             }
-            let started = fgs.get(&id).filter(|f| !f.shell).and_then(|f| f.start).and_then(start_unix_ms);
+            let started = fgs
+                .get(&id)
+                .filter(|f| !f.shell)
+                .and_then(|f| saved.fg_pid_start.or(f.start))
+                .and_then(start_unix_ms);
             if let Some(started_ms) = started
                 && agent_scrape::supports(&saved.agent)
             {

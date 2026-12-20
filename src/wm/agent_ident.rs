@@ -104,9 +104,14 @@ pub fn parse_grok_active(text: &str, pid: u32, fg_start: Option<u64>) -> Option<
     found
 }
 
+fn canonical_agent(agent: &str) -> &str {
+    crate::wm::agent_registry::by_program(agent).map_or(agent, |s| s.id)
+}
+
 /// The id named by a resume flag in `args`. agy: `--conversation`, `-r`; the rest: `--resume`.
 /// Both `--flag id` and `--flag=id` forms. The last valid occurrence wins.
 pub fn id_from_argv(agent: &str, args: &[String]) -> Option<String> {
+    let agent = canonical_agent(agent);
     if agent == "codex" {
         return codex_resume_id(args);
     }
@@ -148,26 +153,74 @@ fn read_capped(path: &Path) -> Option<String> {
     (buf.len() as u64 <= FILE_CAP).then(|| String::from_utf8_lossy(&buf).into_owned())
 }
 
-/// Identifies the conversation of `agent` running as the foreground process `fg`, with agent
-/// state under `home`. Pidfile first, then argv. `None` when nothing trustworthy is found.
-///
-/// The process start in the pidfile must equal [`Foreground::start`]. A file that records no
-/// start is ignored (a reused pid would otherwise look like the same process).
-pub fn identify(agent: &str, fg: &Foreground, home: &Path) -> Option<Ident> {
-    if fg.shell {
-        return None;
-    }
-    let pid = fg.pid?;
-    let start = fg.start;
-    let pidfile = match agent {
+fn pidfile_id(agent: &str, pid: u32, start: Option<u64>, home: &Path) -> Option<String> {
+    match agent {
         "claude" => read_capped(&home.join(".claude").join("sessions").join(format!("{pid}.json"))).and_then(|t| parse_claude_pidfile(&t, pid, start)),
         "grok" => read_capped(&home.join(".grok").join("active_sessions.json")).and_then(|t| parse_grok_active(&t, pid, start)),
         _ => None,
-    };
-    if let Some(session_id) = pidfile {
-        return Some(Ident { session_id, source: IdSource::Pidfile });
     }
-    id_from_argv(agent, &fg.args).map(|session_id| Ident { session_id, source: IdSource::Argv })
+}
+
+/// Returns the single unambiguous `(session_id, start)` from `candidates`, or `None` when empty
+/// or when two different session ids match.
+fn unique_match(candidates: impl Iterator<Item = (String, Option<u64>)>) -> Option<(String, Option<u64>)> {
+    let mut found: Option<(String, Option<u64>)> = None;
+    for (id, start) in candidates {
+        if let Some((prev, _)) = &found
+            && prev != &id
+        {
+            return None;
+        }
+        found = Some((id, start));
+    }
+    found
+}
+
+fn identify_with_start(agent: &str, fg: &Foreground, home: &Path) -> Option<(Ident, Option<u64>)> {
+    if fg.shell {
+        return None;
+    }
+    let agent = canonical_agent(agent);
+    let pid = fg.pid?;
+    let start = fg.start;
+    if let Some(session_id) = pidfile_id(agent, pid, start, home) {
+        return Some((Ident { session_id, source: IdSource::Pidfile }, start));
+    }
+    if let Some((session_id, m_start)) = unique_match(fg.members.iter().filter_map(|m| pidfile_id(agent, m.pid, m.start, home).map(|id| (id, m.start)))) {
+        return Some((Ident { session_id, source: IdSource::Pidfile }, m_start));
+    }
+    if let Some(session_id) = id_from_argv(agent, &fg.args) {
+        return Some((Ident { session_id, source: IdSource::Argv }, start));
+    }
+    let member_argv = fg.members.iter().filter(|m| m.names.iter().any(|n| canonical_agent(n) == agent)).filter_map(|m| id_from_argv(agent, &m.args).map(|id| (id, m.start)));
+    unique_match(member_argv).map(|(session_id, m_start)| (Ident { session_id, source: IdSource::Argv }, m_start))
+}
+
+fn unique_agent_member_start(agent: &str, fg: &Foreground) -> Option<u64> {
+    if crate::wm::agent_registry::by_program(&fg.process).is_some_and(|s| s.id == canonical_agent(agent)) {
+        return None;
+    }
+    let agent = canonical_agent(agent);
+    let mut found = None;
+    for m in &fg.members {
+        if m.names.iter().any(|n| crate::wm::agent_registry::by_program(n).is_some_and(|s| s.id == agent)) {
+            if found.is_some() {
+                return None;
+            }
+            found = m.start;
+        }
+    }
+    found
+}
+
+/// Identifies the conversation of `agent` running as the foreground process `fg`, with agent
+/// state under `home`. Pidfile first (group leader, then unambiguous process-group member), then
+/// argv (leader, then matching member). `None` when nothing trustworthy is found.
+///
+/// The process start in the pidfile must equal the matched process's `start`. A file that records
+/// no start is ignored (a reused pid would otherwise look like the same process).
+pub fn identify(agent: &str, fg: &Foreground, home: &Path) -> Option<Ident> {
+    identify_with_start(agent, fg, home).map(|(ident, _)| ident)
 }
 
 /// Builds the identity stored in the checkpoint for a pane running `agent`: a fresh
@@ -175,8 +228,12 @@ pub fn identify(agent: &str, fg: &Foreground, home: &Path) -> Option<Ident> {
 /// the foreground process changed (a restarted agent is another conversation) and nothing fresh
 /// names it; while the shell is momentarily in front the previous one is kept.
 pub fn capture(agent: &str, fg: &Foreground, typed: Option<&str>, prev: Option<&SavedAgent>, home: &Path, now_unix: u64) -> SavedAgent {
-    let fresh = identify(agent, fg, home);
-    let same_proc = fg.shell || prev.is_none_or(|p| p.fg_pid_start.is_none() || fg.start.is_none() || p.fg_pid_start == fg.start);
+    let (fresh, fresh_start) = match identify_with_start(agent, fg, home) {
+        Some((ident, start)) => (Some(ident), start),
+        None => (None, None),
+    };
+    let proc_start = fresh_start.or_else(|| unique_agent_member_start(agent, fg)).or(fg.start);
+    let same_proc = fg.shell || prev.is_none_or(|p| p.fg_pid_start.is_none() || proc_start.is_none() || p.fg_pid_start == proc_start);
     let old = prev
         .filter(|p| p.agent == agent && same_proc)
         .and_then(|p| p.session_id.clone().filter(|id| valid_id(id)).map(|session_id| Ident { session_id, source: p.id_source }));
@@ -186,7 +243,7 @@ pub fn capture(agent: &str, fg: &Foreground, typed: Option<&str>, prev: Option<&
         session_id: best.as_ref().map(|i| i.session_id.clone()),
         id_source: best.map_or(IdSource::None, |i| i.source),
         resume_flags: typed.map(|t| crate::wm::agent_resume::resume_flags(agent, t)).unwrap_or_default(),
-        fg_pid_start: if fg.shell { prev.and_then(|p| p.fg_pid_start) } else { fg.start },
+        fg_pid_start: if fg.shell { prev.and_then(|p| p.fg_pid_start) } else { proc_start },
         observed_at: now_unix,
     }
 }

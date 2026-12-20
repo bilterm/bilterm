@@ -47,7 +47,14 @@ impl VtParser {
             self.total_lines_scrolled = self.total_lines_scrolled.saturating_add(newline_count);
             self.append_primary_stream_log(&sanitized);
             self.csi_count_clamp.reset();
+            let used_before = if self.scrollback_capacity > 0 {
+                self.scrollback_used_rows()
+            } else {
+                0
+            };
+            let may_scroll = sanitized.contains(&b'\n') || sanitized.len() >= usize::from(self.cols);
             self.parser.process(&sanitized);
+            self.record_scrollback_after_feed(false, used_before, may_scroll);
             return;
         }
         let mut fed = 0;
@@ -73,6 +80,11 @@ impl VtParser {
         let normalized = map_scosc_scorc_to_decsc_decrc(normalized);
         // vt100-ctt does not clamp ICH / IL / SD counts; bound them to the grid first.
         let (grid_rows, grid_cols) = self.parser.screen().size();
+        let used_before = if !was_alt && self.scrollback_capacity > 0 {
+            self.scrollback_used_rows()
+        } else {
+            0
+        };
         let normalized = self.csi_count_clamp.filter(&normalized, grid_rows.max(grid_cols));
         // CBT / CHT / HPA / HPR / VPR / REP are lowered to sequences the engine implements.
         let normalized = match super::cursor_shim::process_with_cursor_shims(&mut self.parser, &normalized) {
@@ -82,6 +94,8 @@ impl VtParser {
                 normalized
             }
         };
+        let may_scroll = newline_count > 0 || normalized.len() >= usize::from(grid_cols);
+        self.record_scrollback_after_feed(was_alt, used_before, may_scroll);
         if !was_alt && !self.is_alternate_screen() {
             self.append_primary_stream_log(&normalized);
         }
@@ -262,6 +276,9 @@ impl VtParser {
     fn scan_csi_sequence(&mut self, csi_rest: &str) {
         if matches!(csi_rest, "2J" | "3J") {
             self.line_size_attrs.clear();
+            if csi_rest == "3J" && !self.is_alternate_screen() {
+                self.clear_scrollback_tail();
+            }
             return;
         }
         if let Some(rest) = csi_rest.strip_prefix('?') {

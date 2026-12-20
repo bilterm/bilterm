@@ -471,15 +471,24 @@ impl WindowManager {
         agent_name: Option<String>,
         agent_name_auto: bool,
     ) -> SavedPaneState {
-        let (rows, _cols) = p.vt().size();
-        let mut scrollback_lines = Vec::new();
-        for r in 0..if p.window_kind() != crate::pane::WindowKind::Terminal { 0 } else { rows } {
-            let line = p.vt().row_text(r);
-            let trimmed = line.trim_end();
-            if !trimmed.is_empty() {
-                scrollback_lines.push(trimmed.to_string());
-            }
-        }
+        let scrollback_lines = if p.window_kind() != crate::pane::WindowKind::Terminal {
+            Vec::new()
+        } else {
+            p.vt()
+                .capture_history_and_screen(crate::wm::host_journal::MAX_TAIL_LINES)
+                .into_iter()
+                .map(|line| {
+                    if matches!(
+                        crate::pane::redact::classify(&line),
+                        Some(crate::pane::redact::Exclusion::Secret)
+                    ) {
+                        "[redacted]".to_string()
+                    } else {
+                        line
+                    }
+                })
+                .collect()
+        };
         let mut saved = SavedPaneState {
             id: p.id(),
             title: p.title().to_string(),

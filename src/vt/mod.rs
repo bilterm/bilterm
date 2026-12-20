@@ -25,6 +25,7 @@ pub use tektronix::{
     encode_tek_10bit_point, encode_tek_12bit_point,
 };
 
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -157,11 +158,16 @@ pub struct VtParser {
     /// `false` once `primary_stream_log` has been truncated or invalidated by a rebuild, after
     /// which column changes reflow via [`VtParser::rebuild`] instead of replaying the log.
     primary_log_complete: bool,
+    /// Bounded ring of scrolled-off primary-screen lines so `&self` snapshots capture real scrollback.
+    scrollback_tail: VecDeque<String>,
     derived: derived::DerivedSlot,
 }
 
 /// Smallest grid dimension handed to `vt100-ctt` (1-row grids panic on soft-wrap).
 pub const MIN_GRID_DIM: u16 = 2;
+/// Maximum scrolled-off primary-screen lines retained for `&self` snapshot capture.
+pub const MAX_SCROLLBACK_TAIL_LINES: usize = 512;
+const MAX_SCROLLBACK_TAIL_LINE_BYTES: usize = 1024;
 /// Most `OSC 8` hyperlinks retained per terminal; the oldest are dropped first.
 pub const MAX_OSC8_LINKS: usize = 1024;
 /// Most `OSC 9` / `OSC 777` notifications retained per terminal; the oldest are dropped first.
@@ -239,6 +245,7 @@ impl VtParser {
             pending_canvas_osc: Vec::new(),
             primary_stream_log: Vec::new(),
             primary_log_complete: true,
+            scrollback_tail: VecDeque::new(),
             derived: derived::DerivedSlot::default(),
         }
     }
@@ -344,6 +351,7 @@ impl VtParser {
                     vt100_ctt::Parser::new(clamped_rows, clamped_cols, self.scrollback_capacity);
                 replayed.process(&self.primary_stream_log);
                 self.parser = replayed;
+                self.sync_scrollback_tail();
             } else if reflow && !self.primary_log_complete {
                 self.rebuild(clamped_rows, clamped_cols, self.scrollback_capacity);
             } else {
@@ -567,6 +575,11 @@ impl VtParser {
         self.generation = self.generation.wrapping_add(1);
         self.primary_log_complete &= self.primary_stream_log.is_empty();
         self.primary_stream_log.clear();
+        if max_history == 0 {
+            self.scrollback_tail.clear();
+        } else {
+            self.sync_scrollback_tail();
+        }
         self.selected_block_index = None;
         let retained = self.scrollback_used_rows();
         let oldest = self.total_lines_scrolled.saturating_sub(retained);
@@ -931,6 +944,119 @@ impl VtParser {
         self.parser.screen_mut().set_scrollback(0);
         self.selected_block_index = None;
     }
+
+    /// Captures up to `max_lines` of newest non-empty lines: scrolled-off primary history
+    /// followed by the live visible screen (or last visible alternate screen when active).
+    pub fn capture_history_and_screen(&self, max_lines: usize) -> Vec<String> {
+        if max_lines == 0 {
+            return Vec::new();
+        }
+        let mut out: Vec<String> = self.scrollback_tail.iter().cloned().collect();
+        let (rows, _cols) = self.size();
+        let start_row = if self.is_alternate_screen() {
+            0
+        } else {
+            self.scrollback_offset().min(usize::from(rows)) as u16
+        };
+        for r in start_row..rows {
+            let line = self.row_text(r);
+            let trimmed = line.trim_end();
+            if !trimmed.is_empty() {
+                out.push(truncate_utf8(trimmed, MAX_SCROLLBACK_TAIL_LINE_BYTES).to_string());
+            }
+        }
+        let skip = out.len().saturating_sub(max_lines);
+        if skip > 0 {
+            out.drain(..skip);
+        }
+        out
+    }
+
+    pub(super) fn clear_scrollback_tail(&mut self) {
+        self.scrollback_tail.clear();
+    }
+
+    pub(super) fn record_scrollback_after_feed(&mut self, was_alt: bool, used_before: usize, may_scroll: bool) {
+        if was_alt || self.is_alternate_screen() || self.scrollback_capacity == 0 {
+            return;
+        }
+        let used_after = self.scrollback_used_rows();
+        if used_after == 0 {
+            if !self.scrollback_tail.is_empty() {
+                self.scrollback_tail.clear();
+            }
+            return;
+        }
+        if used_after > used_before {
+            let delta = (used_after - used_before).min(MAX_SCROLLBACK_TAIL_LINES);
+            self.append_newest_scrollback_rows(delta);
+        } else if used_after == self.scrollback_capacity && may_scroll {
+            self.sync_scrollback_tail();
+        }
+    }
+
+    fn sync_scrollback_tail(&mut self) {
+        self.scrollback_tail.clear();
+        if self.scrollback_capacity == 0 {
+            return;
+        }
+        let used = self.scrollback_used_rows();
+        let take = used.min(MAX_SCROLLBACK_TAIL_LINES);
+        if take > 0 {
+            self.append_newest_scrollback_rows(take);
+        }
+    }
+
+    fn append_newest_scrollback_rows(&mut self, count: usize) {
+        let (rows, cols) = self.parser.screen().size();
+        let rows_usize = usize::from(rows.max(1));
+        let screen = self.parser.screen_mut();
+        let saved_offset = screen.scrollback();
+        let mut remaining = count;
+        while remaining > 0 {
+            screen.set_scrollback(remaining);
+            let take = rows_usize.min(remaining);
+            for r in 0..take {
+                let line = screen_row_text(screen, r as u16, cols);
+                if !line.is_empty() {
+                    if self.scrollback_tail.len() >= MAX_SCROLLBACK_TAIL_LINES {
+                        self.scrollback_tail.pop_front();
+                    }
+                    self.scrollback_tail
+                        .push_back(truncate_utf8(&line, MAX_SCROLLBACK_TAIL_LINE_BYTES).to_string());
+                }
+            }
+            remaining -= take;
+        }
+        screen.set_scrollback(saved_offset);
+    }
+}
+
+fn truncate_utf8(s: &str, max_bytes: usize) -> &str {
+    if s.len() <= max_bytes {
+        return s;
+    }
+    let mut end = max_bytes;
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
+fn screen_row_text(screen: &vt100_ctt::Screen, row: u16, cols: u16) -> String {
+    let mut line = String::with_capacity(usize::from(cols));
+    for c in 0..cols {
+        if let Some(cell) = screen.cell(row, c) {
+            if cell.is_wide_continuation() {
+                continue;
+            }
+            let contents = cell.contents();
+            line.push_str(if contents.is_empty() { " " } else { contents });
+        } else {
+            line.push(' ');
+        }
+    }
+    line.trim_end().to_string()
 }
 
 fn vt_color_to_cell_color(color: vt100_ctt::Color) -> CellColor {
