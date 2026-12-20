@@ -1,6 +1,6 @@
 ---
 status: IN_PROGRESS
-next: merge #345 then #346; then window title labels in 3D (S6 gap) and host theme/kind fields
+next: re-run verify/ci-local on the title-label commit; Mac check #329 + real-terminal check #330; merge #345 then #346; host theme/kind fields
 depends: [PR #345, PR #346]
 ---
 
@@ -29,7 +29,7 @@ Milestone 3D explorer (`docs/plans/milestone-3d-explorer.md`): 3X3 viewer (acces
 
 ## 4. Not Done
 
-- S6 done (Kitty PASS; half-block simulated FAIL, documented degraded). Open: window cards have no title label in 3D. Host still does not send theme or window kind/minimized/remote fields.
+- S6 done (Kitty PASS; half-block simulated FAIL, documented degraded). Window title label for the CURRENT window is now drawn in 3D (`ca10a88`); other windows are intentionally unlabelled (cards ~2.1 units wide, labels would overlap), the tree lists all. Host still does not send theme or window kind/minimized/remote fields.
 - Mac check #329 and real-terminal check #330.
 - `scripts/ci-local.sh` on #345 alone (the #346 run includes its commits, so likely covered).
 
@@ -44,7 +44,7 @@ Milestone 3D explorer (`docs/plans/milestone-3d-explorer.md`): 3X3 viewer (acces
 
 ## 7. Next Steps
 
-1. Do Mac check #329 and real-terminal check #330 (the only gates left before merge).
+1. Do Mac check #329 and real-terminal check #330 (manual gates before merge, besides the re-run in step 4).
 2. Decide the 600 KB bundle budget (keep three.js vs canvas 2D).
 3. Merge #345, retarget #346 to `main`, merge.
-4. Add window title labels to the 3D view; add host theme/kind fields.
+4. Re-run `scripts/verify.sh` and `scripts/ci-local.sh` on a Linux host for `ca10a88` (the earlier passes predate the title-label commit; live test with `BILTERM_BROWSER_CDP=1` passed after it). Then add host theme/kind fields.
