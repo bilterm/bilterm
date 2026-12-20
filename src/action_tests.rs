@@ -561,6 +561,17 @@ fn every_action_is_reachable_from_keymap_colon_or_rpc() {
         Action::AgentsWatchdog(crate::wm::agents_hud_cmd::WatchdogOp::Status),
         Action::ToolRegistry(crate::wm::tool_registry::op::ToolRegistryOp::List),
         Action::Director(crate::wm::director::op::DirectorOp::Toggle),
+        Action::Director(crate::wm::director::op::DirectorOp::SetAdvice {
+            target: ("local".into(), "main".into(), 1),
+            prompt_hash: 1,
+            proposals: Vec::new(),
+        }),
+        Action::Director(crate::wm::director::op::DirectorOp::ClearAdvice {
+            target: ("local".into(), "main".into(), 1),
+        }),
+        Action::Director(crate::wm::director::op::DirectorOp::RequestAdvice { target: None }),
+        Action::Director(crate::wm::director::op::DirectorOp::AcceptTopAdvice),
+        Action::Director(crate::wm::director::op::DirectorOp::CopyTopAdviceToReply),
         Action::ScriptStudio(crate::wm::script_studio::ScriptStudioOp::Toggle),
         Action::Find(FindOp::Open {
             kind: FindKind::Agent,

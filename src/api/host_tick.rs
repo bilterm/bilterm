@@ -90,6 +90,19 @@ impl AutomationControlPlane {
         #[cfg(not(unix))]
         let transferred = false;
         let housekeeping = self.wm.ui_housekeeping_tick(Instant::now());
+        if self.advisor_worker.is_none()
+            && !self.wm.config().director.advisor_cmd.is_empty()
+            && self.wm.config().director.validate().is_ok()
+            && tokio::runtime::Handle::try_current().is_ok()
+        {
+            self.advisor_worker = crate::wm::director::advisor_worker::AdvisorWorker::spawn(
+                &self.wm.config().director,
+            );
+        }
+        if let Some(worker) = self.advisor_worker.as_mut() {
+            crate::wm::director::advisor_worker::pump_advisor_requests(&mut self.wm, worker);
+            crate::wm::director::advisor_worker::drain_advisor_outcomes(&mut self.wm, worker);
+        }
         let changed = self.wm.poll_all_ptys() | drained | resized | transferred | housekeeping;
         let composed = self.compose_publish();
         self.attach_publish();
@@ -156,6 +169,7 @@ impl AutomationControlPlane {
         if let Some(p) = self.host_persist.take() {
             remove_host_state(&p.path);
         }
+        self.advisor_worker = None;
     }
 
     /// `daemon.host_state`: read-only report of a host's persisted state, lowered through

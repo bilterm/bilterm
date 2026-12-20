@@ -193,7 +193,7 @@ pub fn top_proposal(snapshot: &BlockerSnapshot) -> Option<&AdviceProposal> {
 pub fn can_auto_accept(snapshot: &BlockerSnapshot, proposal: &AdviceProposal) -> bool {
     !snapshot.password_locked
         && !snapshot.read_only
-        && proposal.risk_class != RiskClass::Destructive
+        && !matches!(proposal.risk_class, RiskClass::Destructive | RiskClass::SecretInput)
         && !matches!(proposal.action, AdviceAction::EscalateHuman)
 }
 
@@ -331,6 +331,9 @@ mod tests {
         let destr = safe_proposal(1, RiskClass::Destructive, AdviceAction::SendText("rm -rf /".into()), "rm -rf /");
         assert!(!can_auto_accept(&snap, &destr));
 
+        let secret = safe_proposal(1, RiskClass::SecretInput, AdviceAction::SendText("token".into()), "token");
+        assert!(!can_auto_accept(&snap, &secret));
+
         let esc = safe_proposal(1, RiskClass::SafeRead, AdviceAction::EscalateHuman, "");
         assert!(!can_auto_accept(&snap, &esc));
 
@@ -350,10 +353,10 @@ mod tests {
         state.upsert_snapshot(snap.clone());
 
         let prop = safe_proposal(1, RiskClass::SafeRead, AdviceAction::SendChoice("1".into()), "1");
-        assert_eq!(state.set_advice(&key, 999, vec![prop.clone()]).unwrap(), false);
+        assert!(!state.set_advice(&key, 999, vec![prop.clone()]).unwrap());
         assert!(state.snapshots().get(&key).unwrap().advice.is_empty());
 
-        assert_eq!(state.set_advice(&key, 100, vec![prop.clone()]).unwrap(), true);
+        assert!(state.set_advice(&key, 100, vec![prop.clone()]).unwrap());
         assert_eq!(state.snapshots().get(&key).unwrap().advice.len(), 1);
 
         // Same prompt_hash preserves attached advice.
