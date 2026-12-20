@@ -24,6 +24,7 @@ mod drawer_drag;
 pub mod drawer_navigator;
 pub mod encode;
 pub mod find_modal;
+pub mod session_list_modal;
 pub mod tmux_manager_keys;
 pub mod daemon_window;
 pub mod fonts_window;
@@ -640,7 +641,8 @@ pub fn handle_wm_paste_event(wm: &mut WindowManager, pasted_text: &str) -> Resul
     };
     match wm.modal_mut() {
         crate::wm::Modal::Palette { query, selected }
-        | crate::wm::Modal::Find { query, selected, .. } => {
+        | crate::wm::Modal::Find { query, selected, .. }
+        | crate::wm::Modal::SessionList { query, selected } => {
             let clean = clean_single_line();
             if !clean.is_empty() {
                 query.push_str(&clean);

@@ -512,6 +512,7 @@ pub(super) fn handle_active_modal_overlay_key(
             Ok(Some(AppAction::Handled))
         }
         Modal::Find { .. } => crate::input::find_modal::handle_find_modal_key(wm, key),
+        Modal::SessionList { .. } => crate::input::session_list_modal::handle_session_list_key(wm, key),
         Modal::TmuxManager { .. } => crate::input::tmux_manager_keys::handle_tmux_manager_key(wm, key),
         Modal::Menubar { .. } => crate::input::menu_keys::handle_menubar_key(wm, key),
         Modal::PromptPopup => crate::input::prompt_popup::handle_key(wm, key),

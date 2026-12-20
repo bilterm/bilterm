@@ -149,6 +149,7 @@ impl Overlay {
             | Modal::Palette { .. }
             | Modal::ExitGuard(_)
             | Modal::Find { .. }
+            | Modal::SessionList { .. }
             | Modal::TmuxManager { .. }
             | Modal::PromptPopup
             | Modal::QuitConfirm(_) => Self::Modal,
