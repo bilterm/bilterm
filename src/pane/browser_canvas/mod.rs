@@ -18,6 +18,7 @@ pub mod geometry;
 mod pane_hooks;
 pub mod state;
 pub mod url_policy;
+pub mod origin_lock;
 
 pub use cdp::CdpBrowserBackend;
 pub use chrome_ui::{BrowserNavHit, hit_test_browser_nav_bar, render_browser_nav_bar, render_browser_status_overlay};

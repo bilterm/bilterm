@@ -170,10 +170,25 @@ fn assert_action_reachable(action: &Action) {
         Action::AgentInterrupt { .. } => Some(":agent interrupt"),
         Action::Send(_) => Some(":send \\em"),
         Action::Swarm(_) => Some(":swarm status"),
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::List) => Some(":dispatch list"),
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::Status { .. }) => {
+            Some(":dispatch status build-1")
+        }
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::Cancel { .. }) => {
+            Some(":dispatch cancel build-1")
+        }
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::Spawn(_)) => {
+            Some(r#":dispatch spawn {"job_id":"b1","kind":"build","command":"cargo test -q"}"#)
+        }
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::Batch(_)) => {
+            Some(r#":dispatch batch {"version":1,"jobs":[{"job_id":"b1","kind":"build"}]}"#)
+        }
         Action::Hosts(_) => Some(":hosts list"),
         Action::AgentsHud(_) => Some(":agents hud toggle"),
         Action::AgentsReplay(_) => Some(":agent replay show"),
         Action::AgentsWatchdog(_) => Some(":agents watchdog"),
+        Action::ToolRegistry(_) => Some(":tool list"),
+        Action::Director(_) => Some(":director"),
         Action::ScriptStudio(_) => Some(":script toggle"),
         Action::Find(_) => Some(":find agent"),
         Action::SessionFind(_) => Some(":find --pid 1"),
@@ -230,6 +245,7 @@ fn assert_action_reachable(action: &Action) {
         Action::UrlMenu(_) => Some(":url-menu close"),
         Action::Web(WebOp::SetPort(_)) => Some(":web port 9000"),
         Action::Web(WebOp::Stop) => Some(":web stop"),
+        Action::Explorer(_) => Some(":explorer list"),
         Action::WindowMode(_) => Some(":wmode"),
         Action::MenuOpen { .. } => Some(":menu open"),
         Action::Keys(_) => Some(":keys check"),
@@ -520,10 +536,31 @@ fn every_action_is_reachable_from_keymap_colon_or_rpc() {
         Action::AgentGate(crate::wm::context_queue_ops::AgentGateOp::Approve),
         Action::AgentGuide(crate::wm::agent_guide::AgentGuideOp::Inject(crate::wm::agent_guide::GuideTarget::Focused)),
         Action::Swarm(crate::wm::swarm_surface::SwarmOp::Status),
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::List),
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::Status {
+            job_id: "build-1".to_string(),
+        }),
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::Cancel {
+            job_id: "build-1".to_string(),
+            signal_only: false,
+        }),
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::Spawn(Box::new(
+            crate::wm::dispatch::DispatchJobSpec::default_build("b1"),
+        ))),
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::Batch(
+            crate::wm::dispatch::DispatchBatchSpec {
+                version: crate::wm::dispatch::DISPATCH_SPEC_VERSION,
+                batch_id: None,
+                best_effort: false,
+                jobs: vec![crate::wm::dispatch::DispatchJobSpec::default_build("b1")],
+            },
+        )),
         Action::Hosts(crate::hosts::HostsOp::List),
         Action::AgentsHud(crate::wm::agents_hud_cmd::HudOp::Toggle),
         Action::AgentsReplay(crate::wm::agents_hud_cmd::ReplayOp::Open(1)),
         Action::AgentsWatchdog(crate::wm::agents_hud_cmd::WatchdogOp::Status),
+        Action::ToolRegistry(crate::wm::tool_registry::op::ToolRegistryOp::List),
+        Action::Director(crate::wm::director::op::DirectorOp::Toggle),
         Action::ScriptStudio(crate::wm::script_studio::ScriptStudioOp::Toggle),
         Action::Find(FindOp::Open {
             kind: FindKind::Agent,
@@ -612,6 +649,9 @@ fn every_action_is_reachable_from_keymap_colon_or_rpc() {
         Action::UrlMenu(crate::wm::url_open::UrlMenuOp::Close),
         Action::Web(WebOp::SetPort(9000)),
         Action::Web(WebOp::Stop),
+        Action::Explorer(crate::action::ExplorerOp::List),
+        Action::Explorer(crate::action::ExplorerOp::Open { external: true }),
+        Action::Explorer(crate::action::ExplorerOp::Focus { session: "s".to_string(), window: Some(2) }),
         Action::Editor(crate::editor::EditorOp::Scratch { name: None }),
         Action::PromptPopup(crate::wm::prompt_popup::PromptPopupOp::Toggle),
         Action::DosRun { name: None, image: None, drive_c: None, backend: None },

@@ -504,6 +504,7 @@ async fn serve_loop<A: RpcAcceptor>(
 ) -> Result<()> {
     let (req_tx, mut req_rx) = tokio::sync::mpsc::channel::<RpcRequest>(64);
     let meter = plane.wm.traffic_meter();
+    plane.wm.explorer_state().attach_runtime(req_tx.clone(), tokio::runtime::Handle::current());
     let mut conn_seq = 0u64;
     if let Some(mut h) = http {
         h.web.bind_plane(&mut plane);

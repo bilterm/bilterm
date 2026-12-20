@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "batch_id": "build-and-agent",
+  "best_effort": false,
+  "jobs": [
+    {
+      "job_id": "build-check",
+      "kind": "build",
+      "placement": "split_v",
+      "title": "Build & Test",
+      "command": "cargo test -q"
+    },
+    {
+      "job_id": "agent-review",
+      "kind": "agent",
+      "placement": "split_h",
+      "title": "Agent Review",
+      "agent": "claude",
+      "prompt": "Inspect the latest build output and summarize any failures."
+    }
+  ]
+}

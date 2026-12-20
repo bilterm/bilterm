@@ -175,7 +175,7 @@ impl CdpBrowserBackend {
         R: std::io::Read + Send + 'static,
         W: std::io::Write + Send + 'static,
     {
-        let shared = Shared::new(Boot { url: url.to_string(), viewport, allow_file });
+        let shared = Shared::new(Boot { url: url.to_string(), viewport, allow_file, lock: super::origin_lock::explorer_lock_for(url) });
         spawn_session(reader, writer, Arc::clone(&shared))?;
         let page = shared.page();
         Ok(Self {
