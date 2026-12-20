@@ -3,6 +3,7 @@
 pub mod federation;
 pub mod learner;
 pub mod learning_types;
+pub mod policy;
 pub mod op;
 pub mod scanner;
 pub mod types;
