@@ -230,6 +230,11 @@ fn global_pause_halts_auto_unblock_and_colon_matches_rpc() {
 
     // Resume is human-only: the colon form works, the API refuses.
     assert!(plane.dispatch_method("director.auto.resume", &empty()).is_err());
+    for cmd in [":director auto resume", ":director rules approve r1 allow", ":director rules reject r1"] {
+        let params = JsonValue::parse(&format!(r#"{{"command":"{cmd}"}}"#)).unwrap();
+        let err = format!("{:?}", plane.dispatch_method("wm.command", &params).unwrap_err());
+        assert!(err.contains("cannot be done over the API"), "{cmd}: {err}");
+    }
     let resume = parse_colon_command(":director auto resume").unwrap().unwrap();
     plane.wm.apply(resume).unwrap();
     let (v2, ev2) = plane.wm.director_mut().evaluate_auto_unblock(&key, None, hash, true, &cfg);
