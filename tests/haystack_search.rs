@@ -103,7 +103,8 @@ fn finds_needle_across_80_sessions_under_50ms_and_redacts_secrets() {
     let warm = wm.run_find_with_options(FindKind::History, "billing-service", 500, FindOptions::default());
     let elapsed = started.elapsed();
     let (cached_sessions, disk_reads) = wm.registry_history_index_stats();
-    assert_eq!(cached_sessions, 79);
+    // All 80 sessions (including active sess-00) stay cached; active is skipped at query time.
+    assert_eq!(cached_sessions, 80);
     assert_eq!(disk_reads, 0, "warm search must not re-read unchanged logs");
     assert!(!warm.rows.is_empty());
     assert!(elapsed.as_millis() < 50, "warm 80-session search took {}ms (>= 50ms)", elapsed.as_millis());
@@ -152,10 +153,157 @@ fn structured_filters_and_secret_non_oracle_hold() {
 
 #[test]
 fn uni_r01_surfaces_expose_haystack_controls() {
+    use bilterm::api::AutomationControlPlane;
+    use bilterm::cli::{CliEnv, parse as cli_parse};
+    use bilterm::colon_command::parse_colon_command;
+    use bilterm::wm::semantic::{SemFilter, SemOp, SemOptions};
+
     let mut wm = WindowManager::new_headless(24, 80);
     wm.apply(Action::Find(FindOp::Open { kind: FindKind::Session, query: String::new() })).unwrap();
     wm.apply(Action::Find(FindOp::JumpDirector)).unwrap();
-    let p = JsonValue::parse(r#"{"query":"x","tool":"grok-build","include_parked":false}"#).unwrap();
-    assert!(!bilterm::api::rpc_find::find_options_from_params(&p).unwrap().include_parked);
-    assert!(bilterm::api::rpc_find::query_from_params(&p).unwrap().tool.as_deref() == Some("grok-build"));
+
+    // CLI (exercises cli::split_args with space- and equals-separated --include-* flags).
+    let argv = |xs: &[&str]| xs.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
+    let cli_find = cli_parse(
+        &argv(&[
+            "find",
+            "--tool",
+            "grok-build",
+            "--state",
+            "blocked",
+            "--hist",
+            "auth api",
+            "--daemon",
+            "edge",
+            "--include-parked",
+            "false",
+            "--include-daemons=false",
+            "--no-all-history",
+        ]),
+        &CliEnv::default(),
+    )
+    .unwrap();
+    assert_eq!(cli_find.method, "find.locate");
+    assert_eq!(cli_find.params.get("tool").and_then(JsonValue::as_str), Some("grok-build"));
+    assert_eq!(cli_find.params.get("include_parked").and_then(JsonValue::as_bool), Some(false));
+    assert_eq!(cli_find.params.get("include_daemons").and_then(JsonValue::as_bool), Some(false));
+    assert_eq!(cli_find.params.get("include_all_history").and_then(JsonValue::as_bool), Some(false));
+
+    let cli_sem = cli_parse(
+        &argv(&[
+            "sem",
+            "resolve",
+            "@auth",
+            "--tool",
+            "agy",
+            "--include-parked",
+            "false",
+            "--include-all-history=false",
+            "--no-daemons",
+        ]),
+        &CliEnv::default(),
+    )
+    .unwrap();
+    assert_eq!(cli_sem.method, "sem.resolve");
+    assert_eq!(cli_sem.params.get("phrase").and_then(JsonValue::as_str), Some("auth"));
+    assert_eq!(cli_sem.params.get("include_parked").and_then(JsonValue::as_bool), Some(false));
+    assert_eq!(cli_sem.params.get("include_daemons").and_then(JsonValue::as_bool), Some(false));
+    assert_eq!(cli_sem.params.get("include_all_history").and_then(JsonValue::as_bool), Some(false));
+
+    // Colon command (:sem ...) round-trips SemOp::ResolveExt::colon_form().
+    let expected = SemOp::ResolveExt {
+        mode: "resolve".to_string(),
+        phrase: "auth".to_string(),
+        opts: Box::new(SemOptions {
+            include_parked: false,
+            include_daemons: false,
+            include_all_history: false,
+            filter: SemFilter {
+                tool: Some("grok-build".into()),
+                state: Some("blocked".into()),
+                session: Some("sess-57".into()),
+                cwd: Some("/srv".into()),
+                cmd: Some("cargo test".into()),
+                hist: Some("auth api".into()),
+                daemon: Some("edge".into()),
+            },
+        }),
+    };
+    let colon_text = expected.colon_form();
+    let parsed_colon = parse_colon_command(&colon_text).unwrap().unwrap();
+    assert_eq!(parsed_colon, Action::Semantic(expected));
+    assert_eq!(parse_colon_command(&parsed_colon.colon_form_or_summary()).unwrap().unwrap(), parsed_colon);
+
+    // RPC dispatch (including long structured filters that would overflow a 128-char folded string).
+    let mut plane = AutomationControlPlane::new_headless(24, 80);
+    let active_id = plane.wm.active_pane_id();
+    let active_sess = plane.wm.config().history_session.clone();
+    plane.wm.pane_mut(active_id).unwrap().set_title("auth-rpc-target");
+    plane
+        .wm
+        .director_mut()
+        .tools_mut()
+        .bind_pinned_in(&active_sess, active_id, "grok-build", "test".into(), Default::default())
+        .unwrap();
+    let long_cwd = format!("/{}", "a".repeat(80));
+    let rpc_find_params = JsonValue::parse(&format!(
+        r#"{{"query":"auth-rpc-target","tool":"grok-build","session":"{active_sess}","cwd":"{long_cwd}","include_parked":false,"include_daemons":false}}"#
+    ))
+    .unwrap();
+    let rpc_find = plane.dispatch_method("find.sessions", &rpc_find_params).unwrap();
+    assert_eq!(rpc_find.get("total").and_then(JsonValue::as_i64), Some(0));
+    assert_eq!(rpc_find.get("query").and_then(JsonValue::as_str), Some("auth-rpc-target"));
+
+    let rpc_sem_params = JsonValue::parse(
+        r#"{"phrase":"@auth","mode":"resolve","tool":"grok-build","include_parked":false,"include_daemons":false}"#,
+    )
+    .unwrap();
+    let rpc_sem = plane.dispatch_method("sem.resolve", &rpc_sem_params).unwrap();
+    assert_eq!(rpc_sem.get("outcome").and_then(JsonValue::as_str), Some("unique"));
+
+    let rpc_loc_params = JsonValue::parse(
+        r#"{"tool":"grok-build","include_parked":false,"include_daemons":false}"#,
+    )
+    .unwrap();
+    let rpc_loc = plane.dispatch_method("find.locate", &rpc_loc_params).unwrap();
+    assert_eq!(rpc_loc.get("total").and_then(JsonValue::as_i64), Some(1));
+
+    // MCP tools/call for bilterm_find, bilterm_session_find, and bilterm_sem_resolve.
+    let call_mcp = |plane: &mut AutomationControlPlane, name: &str, args: &str| -> JsonValue {
+        let line = format!(
+            r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"{name}","arguments":{args}}}}}"#
+        );
+        let resp = JsonValue::parse(&plane.handle_mcp_line(&line).expect("mcp response")).unwrap();
+        let text = resp
+            .get("result")
+            .and_then(|r| r.get("content"))
+            .and_then(JsonValue::as_array)
+            .and_then(|a| a.first())
+            .and_then(|c| c.get("text"))
+            .and_then(JsonValue::as_str)
+            .unwrap_or_else(|| panic!("unexpected mcp response: {resp:?}"))
+            .to_string();
+        JsonValue::parse(&text).unwrap_or_else(|| panic!("mcp text not json: {text}"))
+    };
+
+    let mcp_find = call_mcp(
+        &mut plane,
+        "bilterm_find",
+        r#"{"kind":"sessions","query":"auth-rpc-target","tool":"grok-build","include_parked":false,"include_daemons":false}"#,
+    );
+    assert_eq!(mcp_find.get("total").and_then(JsonValue::as_i64), Some(1));
+
+    let mcp_sfind = call_mcp(
+        &mut plane,
+        "bilterm_session_find",
+        r#"{"action":"locate","tool":"grok-build","include_parked":false,"include_daemons":false}"#,
+    );
+    assert_eq!(mcp_sfind.get("total").and_then(JsonValue::as_i64), Some(1));
+
+    let mcp_sem = call_mcp(
+        &mut plane,
+        "bilterm_sem_resolve",
+        r#"{"phrase":"@auth","mode":"resolve","tool":"grok-build","include_parked":false,"include_daemons":false}"#,
+    );
+    assert_eq!(mcp_sem.get("outcome").and_then(JsonValue::as_str), Some("unique"));
 }

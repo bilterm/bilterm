@@ -647,13 +647,15 @@ impl AutomationControlPlane {
     /// `find.agents|sessions|history`: read-only registry search (FND-R04). Same JSON as the
     /// `:find` data; no modal, no focus change, no command data (same exposure class as `pane.read`).
     fn find_rpc(&mut self, kind: FindKind, params: &JsonValue) -> std::result::Result<JsonValue, String> {
-        let query = super::rpc_find::fold_registry_query(params)?;
+        let (extra_filter, query) = super::rpc_find::registry_filter_from_params(params)?;
         let opts = super::rpc_find::find_options_from_params(params)?;
         let limit = match params.get("limit") {
             None | Some(JsonValue::Null) => FIND_DEFAULT_LIMIT,
             Some(v) => v.as_usize().ok_or_else(|| "invalid 'limit' parameter".to_string())?,
         };
-        let results = self.wm.run_find_with_options(kind, &cap_query(&query), limit, opts);
+        let results =
+            self.wm
+                .run_find_with_filter(kind, &cap_query(&query), &extra_filter, limit, opts);
         Ok(find_results_json(&results))
     }
 

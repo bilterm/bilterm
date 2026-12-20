@@ -12,6 +12,7 @@ use super::json::JsonValue;
 use super::rpc::{AutomationControlPlane, SnapshotPolicy};
 use crate::action::Action;
 use crate::wm::registry::FindOptions;
+use crate::wm::registry::filter::ParsedQuery;
 use crate::wm::session_find::{FindAct, FindQuery, SessionFindOp};
 
 const FILTERS: &[&str] = &[
@@ -58,10 +59,25 @@ pub fn find_options_from_params(params: &JsonValue) -> Result<FindOptions, Strin
     })
 }
 
-/// Folds structured filter params (`tool`, `state`, `session`, `cwd`, `cmd`, `hist`, `daemon`)
-/// into `key:value` prefixes prepended to `query`.
-pub fn fold_registry_query(params: &JsonValue) -> Result<String, String> {
-    let mut parts = Vec::new();
+const INCLUDE_KEYS: &[&str] = &["include_parked", "include_daemons", "include_all_history"];
+
+fn escape_quoted(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len() + 2);
+    out.push('"');
+    for c in raw.chars() {
+        if c == '"' || c == '\\' {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push('"');
+    out
+}
+
+/// Parses structured RPC filter params directly into [`ParsedQuery`] plus the separate free-text
+/// `query` string so structured fields are never truncated by `cap_query`.
+pub fn registry_filter_from_params(params: &JsonValue) -> Result<(ParsedQuery, String), String> {
+    let mut pq = ParsedQuery::default();
     for key in REGISTRY_FILTER_KEYS {
         let raw = match params.get(key) {
             None | Some(JsonValue::Null) => continue,
@@ -71,26 +87,63 @@ pub fn fold_registry_query(params: &JsonValue) -> Result<String, String> {
         if raw.is_empty() {
             continue;
         }
-        if raw.chars().any(char::is_whitespace) {
-            parts.push(format!("{key}:\"{raw}\""));
+        let val = Some(raw.to_string());
+        match *key {
+            "tool" => pq.tool = val,
+            "state" => pq.state = val,
+            "session" => pq.session = val,
+            "cwd" => pq.cwd = val,
+            "cmd" => pq.cmd = val,
+            "hist" => pq.hist = val,
+            "daemon" => pq.daemon = val,
+            _ => {}
+        }
+    }
+    let query = match params.get("query") {
+        None | Some(JsonValue::Null) => String::new(),
+        Some(v) => v.as_str().ok_or_else(|| "invalid 'query' parameter".to_string())?.to_string(),
+    };
+    Ok((pq, query))
+}
+
+/// Folds structured filter params (`tool`, `state`, `session`, `cwd`, `cmd`, `hist`, `daemon`)
+/// into `key:value` prefixes prepended to `query`.
+pub fn fold_registry_query(params: &JsonValue) -> Result<String, String> {
+    let (pq, query) = registry_filter_from_params(params)?;
+    let mut parts = Vec::new();
+    for (key, val) in [
+        ("tool", pq.tool.as_deref()),
+        ("state", pq.state.as_deref()),
+        ("session", pq.session.as_deref()),
+        ("cwd", pq.cwd.as_deref()),
+        ("cmd", pq.cmd.as_deref()),
+        ("hist", pq.hist.as_deref()),
+        ("daemon", pq.daemon.as_deref()),
+    ] {
+        let Some(raw) = val else { continue };
+        if raw.chars().any(|c| c.is_whitespace() || c == '"' || c == '\\') {
+            parts.push(format!("{key}:{}", escape_quoted(raw)));
         } else {
             parts.push(format!("{key}:{raw}"));
         }
     }
-    let query = match params.get("query") {
-        None | Some(JsonValue::Null) => "",
-        Some(v) => v.as_str().ok_or_else(|| "invalid 'query' parameter".to_string())?,
-    };
     if !query.is_empty() {
-        parts.push(query.to_string());
+        parts.push(query);
     }
     Ok(parts.join(" "))
 }
 
-/// Builds a query from RPC params (numbers, booleans, or strings accepted).
+/// Builds a query from RPC params (numbers or strings accepted; `include_*` require booleans).
 pub fn query_from_params(params: &JsonValue) -> Result<FindQuery, String> {
     let mut q = FindQuery::default();
     for key in FILTERS {
+        if INCLUDE_KEYS.contains(key) {
+            if params.get(key).is_some_and(|v| !matches!(v, JsonValue::Null)) {
+                let b = opt_bool(params, key)?;
+                q.set(key, if b { "true" } else { "false" })?;
+            }
+            continue;
+        }
         let raw = match params.get(key) {
             None | Some(JsonValue::Null) => continue,
             Some(JsonValue::String(s)) => s.clone(),
@@ -175,8 +228,20 @@ mod tests {
 
         let bad_bool = JsonValue::parse(r#"{"include_parked":"yes"}"#).unwrap();
         assert!(find_options_from_params(&bad_bool).is_err());
+        assert!(query_from_params(&bad_bool).is_err());
+        let num_bool = JsonValue::parse(r#"{"include_daemons":1}"#).unwrap();
+        assert!(query_from_params(&num_bool).is_err());
 
         let bad_filter = JsonValue::parse(r#"{"tool":123}"#).unwrap();
         assert!(fold_registry_query(&bad_filter).is_err());
+
+        let quoted = JsonValue::parse(r#"{"hist":"say \"hi\"","query":"billing"}"#).unwrap();
+        let (pq, qstr) = registry_filter_from_params(&quoted).unwrap();
+        assert_eq!(pq.hist.as_deref(), Some(r#"say "hi""#));
+        assert_eq!(qstr, "billing");
+        let folded = fold_registry_query(&quoted).unwrap();
+        let reparsed = crate::wm::registry::filter::parse_query(&folded);
+        assert_eq!(reparsed.hist.as_deref(), Some(r#"say "hi""#));
+        assert_eq!(reparsed.terms, "billing");
     }
 }

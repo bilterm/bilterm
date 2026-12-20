@@ -14,6 +14,7 @@ use crate::vt::sanitize_display;
 use crate::wm::WindowManager;
 use crate::wm::coordinates::{CoordDisplayStyle, TargetCoord};
 use crate::wm::director::DirectorState;
+use crate::wm::registry::history_index::open_regular_nofollow;
 use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
@@ -216,7 +217,7 @@ fn match_attrs(f: &PaneFacts, session: &str, q: &FindQuery) -> Option<Vec<&'stat
     Some(hit)
 }
 
-/// Case-insensitive occurrences of `needle_lc` in the pane's screen and scrollback (bounded).
+/// Case-insensitive occurrences of `needle_lc` in non-secret rows of the pane's screen and scrollback (bounded).
 pub fn count_text(pane: &mut CompositePane, needle_lc: &str) -> usize {
     if needle_lc.is_empty() || pane.is_injection_password_locked() {
         return 0;
@@ -224,7 +225,9 @@ pub fn count_text(pane: &mut CompositePane, needle_lc: &str) -> usize {
     let total = pane.vt_mut().total_available_rows().min(TEXT_ROW_CAP);
     let mut hits = 0;
     for row in 0..total {
-        if let Some(text) = pane.vt_mut().abs_row_text(row) {
+        if let Some(text) = pane.vt_mut().abs_row_text(row)
+            && classify(&text).is_none()
+        {
             hits += text.to_lowercase().matches(needle_lc).count();
         }
     }
@@ -255,18 +258,22 @@ pub fn scan_session_history_match(base: &Path, session: &str, needle_lc: &str) -
         return None;
     }
     let path = session_history_path(base, session);
-    let meta = fs::symlink_metadata(&path).ok()?;
-    if meta.file_type().is_symlink() || !meta.is_file() {
+    let parent_meta = fs::symlink_metadata(path.parent()?).ok()?;
+    if parent_meta.file_type().is_symlink() || !parent_meta.file_type().is_dir() {
         return None;
     }
-    let mut file = fs::File::open(&path).ok()?;
+    let meta = fs::symlink_metadata(&path).ok()?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return None;
+    }
+    let mut file = open_regular_nofollow(&path)?;
     let len = file.metadata().ok()?.len();
     let mut buf = Vec::new();
     let trimmed_head = len > HIST_TAIL_BYTES as u64;
     if trimmed_head {
         file.seek(SeekFrom::Start(len - HIST_TAIL_BYTES as u64)).ok()?;
     }
-    file.read_to_end(&mut buf).ok()?;
+    file.take(HIST_TAIL_BYTES as u64).read_to_end(&mut buf).ok()?;
     let text = String::from_utf8_lossy(&buf);
     let slice = if trimmed_head {
         text.split_once('\n').map_or("", |(_, rest)| rest)
@@ -317,6 +324,9 @@ struct Candidate {
 fn push_candidate(out: &mut Outcome, limit: usize, mut cand: Candidate, hist: &mut HistFilter<'_>) {
     let mut why = None;
     if hist.needle_lc.is_some() {
+        if cand.facts.origin.starts_with("daemon:") {
+            return;
+        }
         let Some(cmd) = hist.match_session(&cand.session) else { return };
         cand.matched.push("hist");
         why = Some(format!("hist match in {}", cand.session));
@@ -604,15 +614,17 @@ mod tests {
     }
 
     #[test]
-    fn first_text_snippet_skips_secrets() {
+    fn first_text_snippet_and_count_text_skip_secrets() {
         let mut pane = CompositePane::new_headless(1, 24, 80);
         pane.vt_mut().process(b"export API_TOKEN=secret-needle\r\nordinary needle row\r\n");
         let s = first_text_snippet(&mut pane, "needle").unwrap();
         assert_eq!(s, "ordinary needle row");
+        assert_eq!(count_text(&mut pane, "needle"), 1);
 
         let mut secret_only = CompositePane::new_headless(2, 24, 80);
         secret_only.vt_mut().process(b"export API_TOKEN=secret-needle\r\n");
         assert!(first_text_snippet(&mut secret_only, "needle").is_none());
+        assert_eq!(count_text(&mut secret_only, "secret-needle"), 0);
     }
 
     #[test]
@@ -641,6 +653,16 @@ mod tests {
             fs::create_dir_all(&link_dir).unwrap();
             std::os::unix::fs::symlink(sess_dir.join("history.log"), link_dir.join("history.log")).unwrap();
             assert!(scan_session_history_match(tmp.path(), "sym-sess", "cargo").is_none());
+
+            let outside_dir = tmp.path().join("outside-sess");
+            fs::create_dir_all(&outside_dir).unwrap();
+            fs::write(
+                outside_dir.join("history.log"),
+                "[2026-12-20T00:00:04Z | session=sym-dir | run=r1 | pane=1] cargo outside-escape\n",
+            )
+            .unwrap();
+            std::os::unix::fs::symlink(&outside_dir, tmp.path().join("sessions").join("sym-dir")).unwrap();
+            assert!(scan_session_history_match(tmp.path(), "sym-dir", "outside-escape").is_none());
         }
     }
 
@@ -766,5 +788,19 @@ mod tests {
             q.include_daemons = false;
         }));
         assert_eq!(no_daemons.total, 0);
+
+        // Local --hist must never attribute onto daemon rows sharing a session name.
+        let remote_hist_dir = tmp.path().join("sessions").join("remote-build");
+        fs::create_dir_all(&remote_hist_dir).unwrap();
+        fs::write(
+            remote_hist_dir.join("history.log"),
+            "[2026-12-20T01:05:00Z | session=remote-build | run=r1 | pane=1] echo local-only-hist\n",
+        )
+        .unwrap();
+        let daemon_hist = wm.session_find_run(&q(|q| {
+            q.daemon = Some("lab".into());
+            q.hist = Some("local-only-hist".into());
+        }));
+        assert_eq!(daemon_hist.total, 0);
     }
 }

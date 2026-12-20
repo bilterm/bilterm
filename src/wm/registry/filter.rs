@@ -25,15 +25,47 @@ impl ParsedQuery {
             || self.hist.is_some()
             || self.daemon.is_some()
     }
+    /// Overrides structured fields with any `Some` value from `extra` while preserving `self.terms`.
+    pub fn merge_structured(&mut self, extra: &ParsedQuery) {
+        if extra.tool.is_some() {
+            self.tool = extra.tool.clone();
+        }
+        if extra.state.is_some() {
+            self.state = extra.state.clone();
+        }
+        if extra.session.is_some() {
+            self.session = extra.session.clone();
+        }
+        if extra.cwd.is_some() {
+            self.cwd = extra.cwd.clone();
+        }
+        if extra.cmd.is_some() {
+            self.cmd = extra.cmd.clone();
+        }
+        if extra.hist.is_some() {
+            self.hist = extra.hist.clone();
+        }
+        if extra.daemon.is_some() {
+            self.daemon = extra.daemon.clone();
+        }
+    }
 }
 
-/// Tokenizes `raw` respecting double-quoted values (`hist:"auth api"`).
+/// Tokenizes `raw` respecting double-quoted values (`hist:"auth api"`) and `\"` / `\\` escapes.
 fn split_words(raw: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();
     let mut in_quote = false;
-    for c in raw.chars() {
+    let mut chars = raw.chars();
+    while let Some(c) = chars.next() {
         match c {
+            '\\' if in_quote => {
+                if let Some(next) = chars.next() {
+                    cur.push(next);
+                } else {
+                    cur.push('\\');
+                }
+            }
             '"' => in_quote = !in_quote,
             c if c.is_whitespace() && !in_quote => {
                 if !cur.is_empty() {
@@ -242,5 +274,13 @@ mod tests {
             Some("hist match in auth-api")
         );
         assert!(matches_filters(&plain, &parse_query("hist:missing")).is_none());
+    }
+
+    #[test]
+    fn split_words_handles_escaped_quotes_and_backslashes() {
+        let pq = parse_query(r#"hist:"say \"hi\" \\ test" tool:grok billing"#);
+        assert_eq!(pq.hist.as_deref(), Some(r#"say "hi" \ test"#));
+        assert_eq!(pq.tool.as_deref(), Some("grok"));
+        assert_eq!(pq.terms, "billing");
     }
 }

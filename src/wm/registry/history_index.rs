@@ -66,7 +66,7 @@ fn transport_from_str(raw: Option<&str>) -> Transport {
     }
 }
 
-fn open_regular_nofollow(path: &Path) -> Option<fs::File> {
+pub(crate) fn open_regular_nofollow(path: &Path) -> Option<fs::File> {
     let mut opts = fs::OpenOptions::new();
     opts.read(true);
     #[cfg(unix)]
@@ -158,7 +158,48 @@ impl CrossSessionHistoryIndex {
         self.last_disk_reads
     }
 
-    fn refresh(&mut self, base: &Path, skip_session: Option<&str>) {
+    fn refresh_one(&mut self, base: &Path, name: &str) {
+        if base.as_os_str().is_empty() || validate_safe_name(name).is_err() {
+            self.sessions.remove(name);
+            return;
+        }
+        let dir_path = base.join("sessions").join(name);
+        // symlink_metadata never follows symlinks into outside directories.
+        let Ok(dir_meta) = fs::symlink_metadata(&dir_path) else {
+            self.sessions.remove(name);
+            return;
+        };
+        if !dir_meta.file_type().is_dir() {
+            self.sessions.remove(name);
+            return;
+        }
+        let log_path = session_history_path(base, name);
+        let Ok(meta) = fs::symlink_metadata(&log_path) else {
+            self.sessions.remove(name);
+            return;
+        };
+        if !meta.file_type().is_file() {
+            self.sessions.remove(name);
+            return;
+        }
+        let mtime = meta.modified().ok();
+        let byte_len = meta.len();
+        let hit = self
+            .sessions
+            .get(name)
+            .is_some_and(|c| c.mtime == mtime && c.byte_len == byte_len);
+        if hit {
+            return;
+        }
+        self.last_disk_reads += 1;
+        if let Some(cache) = load_session_cache(&log_path, mtime, byte_len) {
+            self.sessions.insert(name.to_string(), cache);
+        } else {
+            self.sessions.remove(name);
+        }
+    }
+
+    fn refresh(&mut self, base: &Path) {
         self.last_disk_reads = 0;
         if base.as_os_str().is_empty() {
             self.sessions.clear();
@@ -173,9 +214,6 @@ impl CrossSessionHistoryIndex {
             let Some(name) = entry.file_name().to_str().map(str::to_string) else {
                 continue;
             };
-            if skip_session.is_some_and(|s| s == name) {
-                continue;
-            }
             if validate_safe_name(&name).is_err() {
                 continue;
             }
@@ -194,30 +232,7 @@ impl CrossSessionHistoryIndex {
         self.sessions.retain(|k, _| live_names.contains(k.as_str()));
 
         for name in &names {
-            let log_path = session_history_path(base, name);
-            let Ok(meta) = fs::symlink_metadata(&log_path) else {
-                self.sessions.remove(name);
-                continue;
-            };
-            if !meta.file_type().is_file() {
-                self.sessions.remove(name);
-                continue;
-            }
-            let mtime = meta.modified().ok();
-            let byte_len = meta.len();
-            let hit = self
-                .sessions
-                .get(name)
-                .is_some_and(|c| c.mtime == mtime && c.byte_len == byte_len);
-            if hit {
-                continue;
-            }
-            self.last_disk_reads += 1;
-            if let Some(cache) = load_session_cache(&log_path, mtime, byte_len) {
-                self.sessions.insert(name.clone(), cache);
-            } else {
-                self.sessions.remove(name);
-            }
+            self.refresh_one(base, name);
         }
     }
 
@@ -228,11 +243,14 @@ impl CrossSessionHistoryIndex {
         skip_session: Option<&str>,
         masked: &mut usize,
     ) -> Vec<FindRow> {
-        self.refresh(base, skip_session);
+        self.refresh(base);
         let mut keys: Vec<&String> = self.sessions.keys().collect();
         keys.sort();
         let mut rows = Vec::new();
         for name in keys {
+            if skip_session.is_some_and(|s| s == name.as_str()) {
+                continue;
+            }
             let cache = &self.sessions[name];
             *masked = masked.saturating_add(cache.masked);
             for entry in cache.entries.iter().rev() {
@@ -283,18 +301,31 @@ impl CrossSessionHistoryIndex {
         rows
     }
 
-    /// Maps each session whose redacted `history.log` contains `needle_lc` to its newest matching command.
-    pub fn matching_sessions(
+    /// Maps each session (or only `only_session`, without evicting other cached sessions) whose
+    /// redacted `history.log` contains `needle_lc` to its newest matching command.
+    pub fn matching_sessions_scoped(
         &mut self,
         base: &Path,
         needle_lc: &str,
+        only_session: Option<&str>,
         masked: &mut usize,
     ) -> HashMap<String, String> {
         let mut out = HashMap::new();
         if needle_lc.is_empty() {
             return out;
         }
-        self.refresh(base, None);
+        if let Some(sess) = only_session {
+            self.last_disk_reads = 0;
+            self.refresh_one(base, sess);
+            if let Some(cache) = self.sessions.get(sess) {
+                *masked = masked.saturating_add(cache.masked);
+                if let Some(hit) = cache.entries.iter().rev().find(|e| e.command_lc.contains(needle_lc)) {
+                    out.insert(sess.to_string(), hit.command.clone());
+                }
+            }
+            return out;
+        }
+        self.refresh(base);
         for (name, cache) in &self.sessions {
             *masked = masked.saturating_add(cache.masked);
             if let Some(hit) = cache.entries.iter().rev().find(|e| e.command_lc.contains(needle_lc)) {
@@ -302,6 +333,16 @@ impl CrossSessionHistoryIndex {
             }
         }
         out
+    }
+
+    /// Maps each session whose redacted `history.log` contains `needle_lc` to its newest matching command.
+    pub fn matching_sessions(
+        &mut self,
+        base: &Path,
+        needle_lc: &str,
+        masked: &mut usize,
+    ) -> HashMap<String, String> {
+        self.matching_sessions_scoped(base, needle_lc, None, masked)
     }
 }
 
@@ -336,12 +377,48 @@ mod tests {
         assert_eq!(first.len(), 1);
         assert_eq!(first[0].session, "beta");
         assert_eq!(first[0].source.origin, Origin::HistoryLog);
-        assert_eq!(idx.last_disk_reads(), 1);
-        assert_eq!(masked, 0);
+        assert_eq!(idx.last_disk_reads(), 2, "initial refresh caches alpha and beta without evicting skipped");
 
         let second = idx.candidates(tmp.path(), Some("alpha"), &mut masked);
         assert_eq!(second.len(), 1);
         assert_eq!(idx.last_disk_reads(), 0, "unchanged log must hit mtime cache");
+
+        // Alternating matching_sessions and skipped candidates must not thrash alpha.
+        let hits = idx.matching_sessions(tmp.path(), "cargo", &mut masked);
+        assert!(hits.contains_key("alpha"));
+        assert_eq!(idx.last_disk_reads(), 0);
+        let third = idx.candidates(tmp.path(), Some("alpha"), &mut masked);
+        assert_eq!(third.len(), 1);
+        assert_eq!(idx.last_disk_reads(), 0);
+
+        // Scoped single-session lookup must not evict beta.
+        let scoped = idx.matching_sessions_scoped(tmp.path(), "cargo", Some("alpha"), &mut masked);
+        assert_eq!(scoped.len(), 1);
+        assert!(scoped.contains_key("alpha"));
+        assert_eq!(idx.cached_session_count(), 2);
+        assert_eq!(idx.last_disk_reads(), 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn scoped_lookup_rejects_symlinked_parent_session_dir() {
+        let tmp = TempDir::new().unwrap();
+        let target_dir = tmp.path().join("outside-sess");
+        fs::create_dir_all(&target_dir).unwrap();
+        fs::write(
+            target_dir.join("history.log"),
+            "[2026-12-19T10:00:00Z | session=symdir | run=r1 | pane=1] echo secret_escape\n",
+        )
+        .unwrap();
+        fs::create_dir_all(tmp.path().join("sessions")).unwrap();
+        std::os::unix::fs::symlink(&target_dir, tmp.path().join("sessions").join("symdir")).unwrap();
+
+        let mut idx = CrossSessionHistoryIndex::new();
+        let mut masked = 0;
+        assert!(
+            idx.matching_sessions_scoped(tmp.path(), "secret_escape", Some("symdir"), &mut masked)
+                .is_empty()
+        );
     }
 
     #[test]

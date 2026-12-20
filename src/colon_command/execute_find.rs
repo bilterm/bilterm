@@ -308,14 +308,34 @@ fn is_blocked_local(row: &FindRow) -> bool {
             || matches!(&row.data, RowData::Agent(a) if a.state == AgentState::Blocked))
 }
 
+fn quote_arg(raw: &str) -> String {
+    if !raw.is_empty()
+        && !raw
+            .chars()
+            .any(|c| c.is_whitespace() || c == '"' || c == '\\')
+    {
+        return raw.to_string();
+    }
+    let mut out = String::with_capacity(raw.len() + 2);
+    out.push('"');
+    for c in raw.chars() {
+        if c == '"' || c == '\\' {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push('"');
+    out
+}
+
 fn daemon_attach_redirect(wm: &mut WindowManager, row: &FindRow, fallback_session: &str) {
     let daemon = row.daemon_name.as_deref().unwrap_or(row.source.name.as_str());
     let session = if row.session.is_empty() { fallback_session } else { row.session.as_str() };
     let pane = row.pane.unwrap_or(0);
     let attach_cmd = format!(
         "bilterm attach {} --session {} --pane {}",
-        safe(daemon),
-        safe(session),
+        quote_arg(&safe(daemon)),
+        quote_arg(&safe(session)),
         pane
     );
     let data = JsonValue::obj([("attach_cmd", JsonValue::String(attach_cmd.clone()))]).to_json_string();
@@ -344,16 +364,26 @@ fn jump_director(wm: &mut WindowManager) {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_millis() as u64);
         let filter = wm.director().console.filter.clone();
-        let idx = wm
+        let matches_target = |s: &&crate::wm::director::BlockerSnapshot| {
+            s.origin == origin
+                && s.session == session
+                && pane.is_none_or(|p| s.pane_id == p)
+        };
+        if let Some(idx) = wm
             .director()
             .queue_sorted(&filter, now_ms, false)
             .iter()
-            .position(|s| {
-                s.origin == origin
-                    && s.session == session
-                    && pane.is_none_or(|p| s.pane_id == p)
-            });
-        if let Some(idx) = idx {
+            .position(matches_target)
+        {
+            wm.director_mut().console.selected = idx;
+        } else if !filter.is_empty()
+            && let Some(idx) = wm
+                .director()
+                .queue_sorted("", now_ms, false)
+                .iter()
+                .position(matches_target)
+        {
+            wm.director_mut().console.filter.clear();
             wm.director_mut().console.selected = idx;
         }
     }

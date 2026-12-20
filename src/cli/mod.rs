@@ -74,8 +74,8 @@ pub(crate) struct Parsed {
     pub flags: BTreeMap<String, Option<String>>,
 }
 
-const VALUE_FLAGS: &[&str] = &["timeout-ms", "until", "answer", "direction", "max-bytes", "name", "op", "turn", "lines", "pane", "style", "pid", "pgid", "sid", "pty", "cwd", "cmd", "user", "env", "title", "text", "session", "limit", "act", "send", "remote", "source", "since", "states", "from", "choice", "job-id", "kind", "placement", "agent", "prompt", "dir", "poll-ms", "tool", "state", "hist", "daemon"];
-const BOOL_FLAGS: &[&str] = &["force", "enter", "allow-echo-lock", "blank", "print", "clear", "all", "detach", "redact", "switch", "signal", "focus", "once", "no-parked", "no-daemons", "no-all-history", "include-parked", "include-daemons", "include-all-history"];
+const VALUE_FLAGS: &[&str] = &["timeout-ms", "until", "answer", "direction", "max-bytes", "name", "op", "turn", "lines", "pane", "style", "pid", "pgid", "sid", "pty", "cwd", "cmd", "user", "env", "title", "text", "session", "limit", "act", "send", "remote", "source", "since", "states", "from", "choice", "job-id", "kind", "placement", "agent", "prompt", "dir", "poll-ms", "tool", "state", "hist", "daemon", "include-parked", "include-daemons", "include-all-history"];
+const BOOL_FLAGS: &[&str] = &["force", "enter", "allow-echo-lock", "blank", "print", "clear", "all", "detach", "redact", "switch", "signal", "focus", "once", "no-parked", "no-daemons", "no-all-history"];
 
 pub(crate) fn split_args(args: &[String]) -> Result<Parsed, String> {
     let mut pos = Vec::new();
@@ -169,14 +169,14 @@ Usage:
   bilterm workspace rename <NAME>
   bilterm editor open [PATH] | scratch [NAME] | save [--force] | saveas <PATH> [--force] | wrap [on|off] | find|findprev <TEXT> | undo | redo | goto <LINE> | revert | insert <TEXT> | text | status | close [--force]
   bilterm sem alias <NAME|clear> [--pane SELECTOR]   (per-pane alias for @phrase)
-  bilterm sem resolve|explain|go <PHRASE> [--json]   (semantic address, e.g. @build; reply is JSON; put -- before a phrase word that starts with --)
+  bilterm sem resolve|explain|go <PHRASE> [--json] [--tool ID] [--state ST] [--session S] [--cwd D] [--cmd C] [--hist Q] [--daemon NAME] [--no-parked] [--no-daemons] [--no-all-history] [--include-parked BOOL] [--include-daemons BOOL] [--include-all-history BOOL]   (semantic address, e.g. @build; reply is JSON; put -- before a phrase word that starts with --)
   bilterm repaint   (force a full repaint of the host screen; same as `bilterm ctl ui.repaint`)
   bilterm coords resolve <COORD>   (e.g. d0:w1:main:y2)
   bilterm coords format [--pane N] [--style verbose|compact|daemon|off]
   bilterm tool register <JSON> | unregister <ID> | list | bind <TOOL_ID> [--pane N] | unbind [--pane N] | status
   bilterm director queue [FILTER...] [--all] | inspect <KEY> | unblock <KEY> [CHOICE] [--text TEXT] [--allow-echo-lock] | batch-unblock <KEY...> [--choice C] | snooze <KEY> [SECS] | advice <KEY> <HASH> <JSON>
   bilterm dispatch run <file|-> | spawn --job-id <id> [--kind build|agent] [--cwd DIR] [--session S] [--placement P] [--cmd CMD | --agent A --prompt P] | list | status <id> | cancel <id> [--signal] | watch (--dir PATH | --cmd CMD) [--poll-ms N] [--once]
-  bilterm find [--pid N --pgid N --sid N --pty P --cwd D --cmd C --name N --user U --env K[=V] --title T --text T --session S --pane N --limit N] [--act locate|focus|send|beep|flash|select] [--send TEXT [--enter]] [--clear]
+  bilterm find [--pid N --pgid N --sid N --pty P --cwd D --cmd C --name N --user U --env K[=V] --title T --text T --session S --pane N --tool ID --state ST --hist Q --daemon NAME --no-parked --no-daemons --no-all-history --include-parked BOOL --include-daemons BOOL --include-all-history BOOL --limit N] [--act locate|focus|send|beep|flash|select] [--send TEXT [--enter]] [--clear]
 
 SELECTOR: w<N>:p<M> | p<M> | <id> | @claude | @agy | @idle | @working | @blocked | @done | @errored | @focused
 Options: --daemon-name NAME   talk to the named daemon (see `bilterm daemon list`); may come before or after the subcommand
@@ -472,5 +472,52 @@ mod prefer_main_tests {
         let env = CliEnv { socket: Some("/run/x/explicit.sock".into()), ..CliEnv::default() };
         assert_eq!(resolve_endpoint_prefer_main(&env, Some(rt), Some(rt)).as_deref(), Some("unix:/run/x/explicit.sock"), "BILTERM_SOCKET always wins");
         drop(lock);
+    }
+
+    #[test]
+    fn split_args_consumes_include_flag_values_space_and_equals() {
+        let argv = |xs: &[&str]| xs.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
+        let p = split_args(&argv(&[
+            "--include-parked",
+            "false",
+            "--include-daemons=false",
+            "--include-all-history",
+            "true",
+            "--no-parked",
+            "@auth",
+        ]))
+        .unwrap();
+        assert_eq!(p.pos, vec!["@auth".to_string()]);
+        assert_eq!(p.flag("include-parked"), Some("false"));
+        assert_eq!(p.flag("include-daemons"), Some("false"));
+        assert_eq!(p.flag("include-all-history"), Some("true"));
+        assert!(p.has("no-parked"));
+
+        assert!(split_args(&argv(&["--include-parked"])).is_err());
+
+        let sem_call = parse(
+            &argv(&["sem", "resolve", "@auth", "--include-parked", "false", "--tool", "agy"]),
+            &CliEnv::default(),
+        )
+        .unwrap();
+        assert_eq!(sem_call.method, "sem.resolve");
+        assert_eq!(sem_call.params.get("phrase").and_then(JsonValue::as_str), Some("auth"));
+        assert_eq!(sem_call.params.get("include_parked").and_then(JsonValue::as_bool), Some(false));
+        assert_eq!(sem_call.params.get("tool").and_then(JsonValue::as_str), Some("agy"));
+
+        let find_call = parse(
+            &argv(&["find", "--include-parked", "false", "--include-daemons=false", "--hist", "auth api"]),
+            &CliEnv::default(),
+        )
+        .unwrap();
+        assert_eq!(find_call.method, "find.locate");
+        assert_eq!(find_call.params.get("include_parked").and_then(JsonValue::as_bool), Some(false));
+        assert_eq!(find_call.params.get("include_daemons").and_then(JsonValue::as_bool), Some(false));
+        assert_eq!(find_call.params.get("hist").and_then(JsonValue::as_str), Some("auth api"));
+
+        let u = usage();
+        for needle in ["--tool", "--state", "--hist", "--daemon", "--no-parked", "--no-daemons", "--no-all-history", "--include-parked"] {
+            assert!(u.contains(needle), "usage missing {needle}");
+        }
     }
 }

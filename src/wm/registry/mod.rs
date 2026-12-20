@@ -169,6 +169,39 @@ impl WindowManager {
         self.rank_cached(kind, query, limit)
     }
 
+    /// Fresh search merging structured RPC filters directly into [`filter::ParsedQuery`] without
+    /// concatenating them into a single capped query string.
+    pub fn run_find_with_filter(
+        &mut self,
+        kind: FindKind,
+        query: &str,
+        extra: &filter::ParsedQuery,
+        limit: usize,
+        opts: FindOptions,
+    ) -> FindResults {
+        self.invalidate_find_cache();
+        self.gather_find(kind, opts);
+        self.rank_cached_with_filter(kind, query, Some(extra), limit)
+    }
+
+    /// Queries the persistent mtime-cached cross-session history index (active session only when
+    /// `include_all_history` is `false`).
+    pub(in crate::wm) fn history_matching_sessions(
+        &mut self,
+        needle_lc: &str,
+        include_all_history: bool,
+        masked: &mut usize,
+    ) -> HashMap<String, String> {
+        let base =
+            crate::pane::history_store::default_history_dir(self.config.history_dir.as_deref());
+        let active =
+            crate::pane::history_store::sanitize_session_name(&self.config.history_session);
+        let only = (!include_all_history).then_some(active.as_str());
+        self.registry
+            .history_index
+            .matching_sessions_scoped(&base, needle_lc, only, masked)
+    }
+
     /// Ranks the cached candidates of `kind`, gathering once (lazily) when it has none. Used for
     /// every keystroke and kind switch.
     pub fn rerank_find(&mut self, kind: FindKind, query: &str, limit: usize) -> FindResults {
@@ -203,7 +236,11 @@ impl WindowManager {
             rows.extend(capture::candidates(self));
         }
         if matches!(kind, FindKind::Session | FindKind::History) {
-            rows.extend(saved::candidates(self, kind, &mut cache));
+            rows.extend(
+                saved::candidates(self, kind, &mut cache)
+                    .into_iter()
+                    .filter(|r| opts.include_daemons || r.source.origin != Origin::Daemon),
+            );
         }
         let mut hist_masked = 0usize;
         if kind == FindKind::History && opts.include_all_history {
@@ -231,31 +268,43 @@ impl WindowManager {
     }
 
     fn rank_cached(&mut self, kind: FindKind, query: &str, limit: usize) -> FindResults {
+        self.rank_cached_with_filter(kind, query, None, limit)
+    }
+
+    fn rank_cached_with_filter(
+        &mut self,
+        kind: FindKind,
+        query: &str,
+        extra: Option<&filter::ParsedQuery>,
+        limit: usize,
+    ) -> FindResults {
         let query: String = query.chars().take(FIND_QUERY_CAP).collect();
-        let pq = filter::parse_query(&query);
+        let mut pq = filter::parse_query(&query);
+        if let Some(extra) = extra {
+            pq.merge_structured(extra);
+        }
         let opts = self.registry.cached_opts[kind.index()];
         let mut rows = self.registry.cached[kind.index()].clone().unwrap_or_default();
         let mut hist_masked = 0usize;
         if let Some(ref hist) = pq.hist
-            && opts.include_all_history
             && matches!(kind, FindKind::Session | FindKind::Agent)
         {
-            let base = crate::pane::history_store::default_history_dir(
-                self.config.history_dir.as_deref(),
-            );
             let needle_lc = hist.to_lowercase();
-            let hits = self
-                .registry
-                .history_index
-                .matching_sessions(&base, &needle_lc, &mut hist_masked);
+            let hits = self.history_matching_sessions(
+                &needle_lc,
+                opts.include_all_history,
+                &mut hist_masked,
+            );
             for row in &mut rows {
-                if let Some(cmd) = hits.get(&row.session) {
+                if row.source.origin != Origin::Daemon
+                    && let Some(cmd) = hits.get(&row.session)
+                {
                     row.match_why = Some(format!("hist match in {}", row.session));
                     row.snippet = Some(cmd.clone());
                 }
             }
         }
-        let ranked = rank::search_filtered(rows, &query, limit.clamp(1, FIND_RESULTS_CAP));
+        let ranked = rank::search_with_parsed(rows, &pq, limit.clamp(1, FIND_RESULTS_CAP), true);
         FindResults {
             kind,
             query,
@@ -381,38 +430,49 @@ mod tests {
              [2026-12-19T10:00:01Z | session=auth-api | run=r1 | pane=1] export API_TOKEN=secret999\n",
         )
         .unwrap();
+        let other_dir = tmp.path().join("sessions").join("other-sess");
+        std::fs::create_dir_all(&other_dir).unwrap();
+        std::fs::write(
+            other_dir.join("history.log"),
+            "[2026-12-19T10:00:02Z | session=other-sess | run=r2 | pane=2] deploy canary-other\n",
+        )
+        .unwrap();
 
         let mut wm = WindowManager::new_headless(24, 80);
         wm.config.history_dir = Some(tmp.path().to_string_lossy().into_owned());
         wm.config.history_session = "auth-api".to_string();
 
-        let hit = wm.run_find_with_options(
-            FindKind::Session,
-            r#"hist:"auth.internal/health""#,
-            20,
-            FindOptions::default(),
-        );
-        assert!(hit.total >= 1);
-        assert!(hit.masked >= 1);
-        assert!(hit.rows.iter().all(|r| r.session == "auth-api"));
-        assert!(
-            hit.rows
-                .iter()
-                .all(|r| r.match_why.as_deref() == Some("hist match in auth-api"))
-        );
-        assert!(
-            hit.rows
-                .iter()
-                .all(|r| r.snippet.as_deref() == Some("curl https://auth.internal/health"))
-        );
-
-        let off = wm.run_find_with_options(
+        // Active session history still matches when include_all_history is false.
+        let active_scoped = wm.run_find_with_options(
             FindKind::Session,
             r#"hist:"auth.internal/health""#,
             20,
             FindOptions { include_all_history: false, ..FindOptions::default() },
         );
-        assert_eq!(off.total, 0);
+        assert!(active_scoped.total >= 1);
+        assert!(active_scoped.masked >= 1);
+        assert!(active_scoped.rows.iter().all(|r| r.session == "auth-api"));
+        assert!(
+            active_scoped
+                .rows
+                .iter()
+                .all(|r| r.match_why.as_deref() == Some("hist match in auth-api"))
+        );
+        assert!(
+            active_scoped
+                .rows
+                .iter()
+                .all(|r| r.snippet.as_deref() == Some("curl https://auth.internal/health"))
+        );
+
+        // Non-active session history is excluded when include_all_history is false, included when true.
+        let other_off = wm.run_find_with_options(
+            FindKind::Session,
+            "hist:canary-other",
+            20,
+            FindOptions { include_all_history: false, ..FindOptions::default() },
+        );
+        assert_eq!(other_off.total, 0);
 
         let secret = wm.run_find_with_options(
             FindKind::Session,
@@ -421,5 +481,43 @@ mod tests {
             FindOptions::default(),
         );
         assert_eq!(secret.total, 0);
+
+        // Local hist: must never attribute onto daemon rows sharing the same session name.
+        let snap = crate::wm::director::BlockerSnapshot {
+            origin: "daemon:lab".to_string(),
+            session: "auth-api".to_string(),
+            pane_id: 99,
+            pane_key: "daemon:lab:auth-api:99".to_string(),
+            coords: "D1:(W0,auth-api,Y99,P99)".to_string(),
+            tool_id: Some("grok".to_string()),
+            binding_kind: "auto".to_string(),
+            state: "blocked".to_string(),
+            blocker_kind: crate::wm::director::BlockerKind::ToolApproval,
+            password_locked: false,
+            read_only: false,
+            prompt_tail: Vec::new(),
+            prompt_hash: 1,
+            parsed_choices: Vec::new(),
+            blocked_since_ms: 10,
+            snoozed_until_ms: None,
+            advice: Vec::new(),
+        };
+        wm.director_mut().snapshots.insert(snap.target_key(), snap);
+        let with_daemon = wm.run_find_with_options(
+            FindKind::Session,
+            r#"hist:"auth.internal/health""#,
+            20,
+            FindOptions::default(),
+        );
+        assert!(with_daemon.rows.iter().all(|r| r.source.origin != Origin::Daemon));
+
+        // include_daemons: false strips all Origin::Daemon rows even from saved::candidates.
+        let no_daemons = wm.run_find_with_options(
+            FindKind::Session,
+            "",
+            50,
+            FindOptions { include_daemons: false, ..FindOptions::default() },
+        );
+        assert!(no_daemons.rows.iter().all(|r| r.source.origin != Origin::Daemon));
     }
 }

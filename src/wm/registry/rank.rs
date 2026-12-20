@@ -59,9 +59,20 @@ pub fn search_filtered(rows: Vec<FindRow>, query: &str, limit: usize) -> Ranked 
 }
 
 fn search_inner(rows: Vec<FindRow>, query: &str, limit: usize, use_semantic: bool) -> Ranked {
-    let limit = limit.clamp(1, FIND_RESULTS_CAP);
     let q: String = query.trim().chars().take(FIND_QUERY_CAP).collect();
     let pq = super::filter::parse_query(&q);
+    search_with_parsed(rows, &pq, limit, use_semantic)
+}
+
+/// Applies a pre-parsed [`super::filter::ParsedQuery`] (preserving structured filter values without
+/// concatenating them into a single capped string) and ranks `pq.terms`.
+pub fn search_with_parsed(
+    rows: Vec<FindRow>,
+    pq: &super::filter::ParsedQuery,
+    limit: usize,
+    use_semantic: bool,
+) -> Ranked {
+    let limit = limit.clamp(1, FIND_RESULTS_CAP);
     let terms_lc = pq.terms.trim().to_lowercase();
     let mut matcher = Matcher::new(Config::DEFAULT);
     let pattern = Pattern::parse(&terms_lc, CaseMatching::Ignore, Normalization::Smart);
@@ -87,7 +98,7 @@ fn search_inner(rows: Vec<FindRow>, query: &str, limit: usize, use_semantic: boo
     let mut sem_cache: SemTokenCache = HashMap::new();
     for mut row in rows {
         row.matched.clear();
-        let Some(filter_why) = super::filter::matches_filters(&row, &pq) else {
+        let Some(filter_why) = super::filter::matches_filters(&row, pq) else {
             continue;
         };
         row.match_why = None;

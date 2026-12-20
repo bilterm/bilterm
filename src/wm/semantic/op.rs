@@ -79,9 +79,18 @@ fn push_flag(out: &mut String, flag: &str, value: &str) {
     out.push(' ');
     out.push_str(flag);
     out.push(' ');
-    if value.chars().any(char::is_whitespace) {
+    if value.is_empty()
+        || value
+            .chars()
+            .any(|c| c.is_whitespace() || c == '"' || c == '\\')
+    {
         out.push('"');
-        out.push_str(value);
+        for c in value.chars() {
+            if c == '"' || c == '\\' {
+                out.push('\\');
+            }
+            out.push(c);
+        }
         out.push('"');
     } else {
         out.push_str(value);

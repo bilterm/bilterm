@@ -3,24 +3,15 @@
 //! Output for API callers goes through `set_command_data` (same envelope as session find).
 
 use std::collections::{BTreeMap, HashSet};
-use std::fs;
-use std::io::{Read, Seek, SeekFrom};
-use std::path::Path;
 
 use super::collect::SemTargetMeta;
 use super::normalize::query_tokens;
 use super::op::{SemFilter, SemOp, SemOptions};
 use super::{CONCEPTS_VERSION, Facts, Hit, MAX_RESULTS, Outcome, Tier, resolve};
 use crate::api::JsonValue;
-use crate::pane::history_store::{default_history_dir, parse_history_record, session_history_path};
-use crate::pane::redact::classify;
-use crate::secure_fs::validate_safe_name;
 use crate::vt::sanitize_display;
 use crate::wm::WindowManager;
 use crate::wm::coordinates::CoordDisplayStyle;
-
-const HISTORY_SCAN_BYTES_CAP: u64 = 2 * 1024 * 1024;
-const MAX_HISTORY_SESSIONS_SCAN: usize = 512;
 
 fn tier_name(t: Tier) -> &'static str {
     match t {
@@ -108,71 +99,11 @@ pub fn matches_sem_filter(
     }
     if let Some(hist) = filter.hist.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
         let _ = hist;
-        if !hist_sessions.contains(&f.session) {
+        if f.origin.starts_with("daemon:") || !hist_sessions.contains(&f.session) {
             return false;
         }
     }
     true
-}
-
-fn open_regular_nofollow(path: &Path) -> Option<fs::File> {
-    let mut opts = fs::OpenOptions::new();
-    opts.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(libc::O_NOFOLLOW);
-    }
-    let file = opts.open(path).ok()?;
-    file.metadata().ok()?.file_type().is_file().then_some(file)
-}
-
-fn session_history_contains(log_path: &Path, needle_lc: &str) -> bool {
-    let Ok(meta) = fs::symlink_metadata(log_path) else {
-        return false;
-    };
-    if !meta.file_type().is_file() {
-        return false;
-    }
-    let Some(mut file) = open_regular_nofollow(log_path) else {
-        return false;
-    };
-    let byte_len = meta.len();
-    let mut bytes = Vec::new();
-    if byte_len > HISTORY_SCAN_BYTES_CAP {
-        if file
-            .seek(SeekFrom::Start(byte_len - HISTORY_SCAN_BYTES_CAP))
-            .is_err()
-        {
-            return false;
-        }
-        if file
-            .take(HISTORY_SCAN_BYTES_CAP)
-            .read_to_end(&mut bytes)
-            .is_err()
-        {
-            return false;
-        }
-        let lossy = String::from_utf8_lossy(&bytes);
-        let body = lossy.split_once('\n').map_or("", |(_, rest)| rest);
-        return body_matches_history(body, needle_lc);
-    }
-    if file
-        .take(HISTORY_SCAN_BYTES_CAP)
-        .read_to_end(&mut bytes)
-        .is_err()
-    {
-        return false;
-    }
-    let body = String::from_utf8_lossy(&bytes);
-    body_matches_history(&body, needle_lc)
-}
-
-fn body_matches_history(body: &str, needle_lc: &str) -> bool {
-    body.lines()
-        .filter_map(parse_history_record)
-        .filter(|rec| classify(&rec.entry.command).is_none())
-        .any(|rec| rec.entry.command.to_lowercase().contains(needle_lc))
 }
 
 /// Top 3 candidates as `#id title` for the status line.
@@ -222,47 +153,15 @@ fn filter_only_outcome(facts: &[Facts]) -> Outcome {
 }
 
 impl WindowManager {
-    fn matching_hist_sessions(&self, phrase: &str, include_all_history: bool) -> HashSet<String> {
-        let mut out = HashSet::new();
+    fn matching_hist_sessions(&mut self, phrase: &str, include_all_history: bool) -> HashSet<String> {
         let needle_lc = phrase.trim().to_lowercase();
         if needle_lc.is_empty() {
-            return out;
+            return HashSet::new();
         }
-        let base = default_history_dir(self.config.history_dir.as_deref());
-        if base.as_os_str().is_empty() {
-            return out;
-        }
-        let mut names = Vec::new();
-        if include_all_history {
-            if let Ok(entries) = fs::read_dir(base.join("sessions")) {
-                for entry in entries.flatten().take(MAX_HISTORY_SESSIONS_SCAN * 4) {
-                    let Some(name) = entry.file_name().to_str().map(str::to_string) else {
-                        continue;
-                    };
-                    if validate_safe_name(&name).is_err() {
-                        continue;
-                    }
-                    let Ok(dir_meta) = fs::symlink_metadata(entry.path()) else {
-                        continue;
-                    };
-                    if !dir_meta.file_type().is_dir() {
-                        continue;
-                    }
-                    names.push(name);
-                }
-            }
-            names.sort();
-            names.truncate(MAX_HISTORY_SESSIONS_SCAN);
-        } else if validate_safe_name(&self.config.history_session).is_ok() {
-            names.push(self.config.history_session.clone());
-        }
-        for name in names {
-            let log_path = session_history_path(&base, &name);
-            if session_history_contains(&log_path, &needle_lc) {
-                out.insert(name);
-            }
-        }
-        out
+        let mut masked = 0usize;
+        self.history_matching_sessions(&needle_lc, include_all_history, &mut masked)
+            .into_keys()
+            .collect()
     }
 
     fn sem_row(
@@ -471,6 +370,7 @@ mod tests {
     use crate::pane::CompositePane;
     use crate::wm::director::{BlockerKind, BlockerSnapshot};
     use crate::wm::window_manage::BackgroundSessionState;
+    use std::fs;
     use tempfile::TempDir;
 
     #[test]
@@ -492,16 +392,21 @@ mod tests {
         let mut hist = HashSet::new();
         hist.insert("auth-api".to_string());
 
-        let full = SemFilter {
+        let full_no_hist = SemFilter {
             tool: Some("grok".into()),
             state: Some("blocked".into()),
             session: Some("auth".into()),
             cwd: Some("srv/auth".into()),
             cmd: Some("cargo test".into()),
-            hist: Some("migrate".into()),
+            hist: None,
             daemon: Some("lab".into()),
         };
-        assert!(matches_sem_filter(&f, &full, &hist));
+        assert!(matches_sem_filter(&f, &full_no_hist, &hist));
+        let full = SemFilter { hist: Some("migrate".into()), ..full_no_hist };
+        assert!(!matches_sem_filter(&f, &full, &hist), "daemon origin must not match local hist");
+        let mut local_full_f = f.clone();
+        local_full_f.origin = "live".into();
+        assert!(matches_sem_filter(&local_full_f, &full, &hist));
         assert!(!matches_sem_filter(
             &f,
             &SemFilter { tool: Some("pi".into()), ..Default::default() },
@@ -513,9 +418,22 @@ mod tests {
             &hist
         ));
         assert!(!matches_sem_filter(
-            &f,
+            &local_full_f,
             &SemFilter { hist: Some("migrate".into()), ..Default::default() },
             &HashSet::new()
+        ));
+        // Local history must not match daemon origins even if session name matches.
+        assert!(!matches_sem_filter(
+            &f,
+            &SemFilter { hist: Some("migrate".into()), ..Default::default() },
+            &hist
+        ));
+        let mut local_f = f.clone();
+        local_f.origin = "live".into();
+        assert!(matches_sem_filter(
+            &local_f,
+            &SemFilter { hist: Some("migrate".into()), ..Default::default() },
+            &hist
         ));
     }
 
@@ -620,5 +538,24 @@ mod tests {
         });
         let secret_v = JsonValue::parse(&wm.take_command_data().unwrap()).unwrap();
         assert_eq!(secret_v.get("outcome").and_then(JsonValue::as_str), Some("none"));
+
+        // Second lookup reuses CrossSessionHistoryIndex mtime cache (0 disk reads).
+        let (_, reads_after_second) = wm.registry_history_index_stats();
+        assert_eq!(reads_after_second, 0);
+
+        #[cfg(unix)]
+        {
+            let outside_dir = tmp.path().join("outside-active");
+            fs::create_dir_all(&outside_dir).unwrap();
+            fs::write(
+                outside_dir.join("history.log"),
+                "[2026-12-19T10:00:02Z | session=sym-active | run=r1 | pane=1] echo escaped_needle\n",
+            )
+            .unwrap();
+            std::os::unix::fs::symlink(&outside_dir, tmp.path().join("sessions").join("sym-active")).unwrap();
+            wm.config.history_session = "sym-active".to_string();
+            let hits = wm.matching_hist_sessions("escaped_needle", false);
+            assert!(hits.is_empty(), "symlinked active session dir must be rejected");
+        }
     }
 }

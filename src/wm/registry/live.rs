@@ -7,7 +7,7 @@
 use super::remote::transport_of;
 use super::types::{
     AgentRow, CMD_CAP, DirRow, FindKind, FindRow, NAME_CAP, PANES_PER_SESSION_CAP, PaneRow, Registry,
-    ResultSource, RowData, SessionRow, Transport, TransportInfo,
+    ResultSource, RowData, SAVED_SESSIONS_CAP, SessionRow, Transport, TransportInfo,
 };
 use crate::pane::CompositePane;
 use crate::pane::PaneId;
@@ -103,12 +103,6 @@ fn enrich_from_director(
         row.agent_state = Some(parse_agent_state(&snap.state));
         let blocker = clean(&snap.blocker_kind.as_key());
         row.blocker_kind = Some(blocker.clone());
-        if let Some(ref tool) = row.tool_id
-            && !tool.is_empty()
-        {
-            row.haystack.push(' ');
-            row.haystack.push_str(tool);
-        }
         let state_word = clean(&snap.state);
         if !state_word.is_empty() {
             row.haystack.push(' ');
@@ -118,6 +112,12 @@ fn enrich_from_director(
             row.haystack.push(' ');
             row.haystack.push_str(&blocker);
         }
+    }
+    if let Some(ref tool) = row.tool_id
+        && !tool.is_empty()
+    {
+        row.haystack.push(' ');
+        row.haystack.push_str(tool);
     }
 }
 
@@ -254,6 +254,7 @@ fn agent_row(wm: &WindowManager, session: &str, st: AgentStatus) -> Option<FindR
         profile.as_deref().unwrap_or(""),
     ]
     .join(" ");
+    row.agent_state = Some(st.state);
     row.data = RowData::Agent(AgentRow {
         pane: st.pane_id,
         name,
@@ -340,7 +341,7 @@ fn pane_row(wm: &WindowManager, session: &str, id: PaneId, pane: &CompositePane)
 
 fn parked_session_rows(wm: &WindowManager) -> Vec<FindRow> {
     let mut rows = Vec::new();
-    for (bg_name, bg) in &wm.window_manage.background_sessions {
+    for (bg_name, bg) in wm.window_manage.background_sessions.iter().take(SAVED_SESSIONS_CAP) {
         let name = clean(bg_name);
         let mut srow = FindRow::empty(FindKind::Session);
         srow.source = ResultSource::live_parked(&name);
@@ -422,7 +423,7 @@ fn parked_pane_row(
 
 fn parked_agent_rows(wm: &WindowManager) -> Vec<FindRow> {
     let mut rows = Vec::new();
-    for (bg_name, bg) in &wm.window_manage.background_sessions {
+    for (bg_name, bg) in wm.window_manage.background_sessions.iter().take(SAVED_SESSIONS_CAP) {
         let session = clean(bg_name);
         for (&id, pane) in bg.panes.iter().take(PANES_PER_SESSION_CAP) {
             let binding = wm.director().tools().binding_in(bg_name, id);
@@ -452,6 +453,7 @@ fn parked_agent_rows(wm: &WindowManager) -> Vec<FindRow> {
                 name.as_str(),
             ]
             .join(" ");
+            row.agent_state = Some(state);
             row.data = RowData::Agent(AgentRow {
                 pane: id,
                 name,
@@ -701,5 +703,24 @@ mod tests {
         let no_daemon = candidates_with_options(&wm, FindKind::Session, true, false);
         assert!(!no_daemon.iter().any(|r| r.source.origin == Origin::Daemon));
         assert!(candidates_with_options(&wm, FindKind::History, true, true).is_empty());
+    }
+
+    #[test]
+    fn agent_row_falls_back_to_agent_status_and_bound_tool_enters_haystack_without_snapshot() {
+        let mut wm = WindowManager::new_headless(24, 80);
+        let active_session = wm.config.history_session.clone();
+        let active_id = wm.active_pane_id();
+        wm.report_agent_state(active_id, Some(AgentState::Blocked));
+        wm.update_agent_states(std::time::Instant::now());
+        wm.director_mut()
+            .tools_mut()
+            .bind_pinned_in(&active_session, active_id, "opencode", "test".into(), Default::default())
+            .unwrap();
+
+        let agents = candidates_with_options(&wm, FindKind::Agent, false, false);
+        let row = agents.iter().find(|r| r.pane == Some(active_id)).expect("agent row");
+        assert_eq!(row.agent_state, Some(AgentState::Blocked));
+        assert_eq!(row.tool_id.as_deref(), Some("opencode"));
+        assert!(row.haystack.contains("opencode"));
     }
 }

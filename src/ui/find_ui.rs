@@ -54,7 +54,7 @@ pub const CLEAR_LABEL: &str = "[clear]";
 /// Footer chips, left to right: jump, kind, prefill, close.
 pub const FOOTER_LABELS: [&str; 4] = ["[Enter jump]", "[Tab kind]", "[^Y prefill]", "[Esc close]"];
 /// Right-aligned unblock action chip drawn on the source line for blocked hits.
-pub const UNBLOCK_LABEL: &str = "[u unblock]";
+pub const UNBLOCK_LABEL: &str = "[Alt+U unblock]";
 
 /// Origin badge rendered right-aligned on each Find result row.
 pub fn origin_badge(origin: Origin, daemon_name: Option<&str>) -> String {
