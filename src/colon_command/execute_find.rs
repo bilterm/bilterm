@@ -9,6 +9,8 @@ use crate::api::JsonValue;
 use crate::pane::PaneId;
 use crate::vt::sanitize_display;
 use crate::wm::WindowManager;
+use crate::wm::agent_state::AgentState;
+use crate::wm::director::op::DirectorOp;
 use crate::wm::find_cmd::{FindOp, cap_query};
 use crate::wm::registry::{
     CMD_CAP, FIND_DEFAULT_LIMIT, FIND_QUERY_CAP, FindResults, FindRow, NAME_CAP, Origin, ResultSource, RowData,
@@ -156,6 +158,7 @@ pub fn execute_find_command(wm: &mut WindowManager, op: FindOp) -> bool {
         FindOp::Close => close(wm),
         FindOp::Activate => activate(wm),
         FindOp::Prefill => prefill(wm),
+        FindOp::JumpDirector => jump_director(wm),
         op => edit_modal(wm, op),
     }
     false
@@ -209,7 +212,11 @@ fn edit_modal(wm: &mut WindowManager, op: FindOp) {
             *selected = n.min(rows.saturating_sub(1));
             false
         }
-        FindOp::Open { .. } | FindOp::Close | FindOp::Activate | FindOp::Prefill => false,
+        FindOp::Open { .. }
+        | FindOp::Close
+        | FindOp::Activate
+        | FindOp::Prefill
+        | FindOp::JumpDirector => false,
     };
     if !rerank {
         return;
@@ -295,6 +302,63 @@ fn no_selection(wm: &mut WindowManager) {
     status(wm, "Find: no result selected".to_string());
 }
 
+fn is_blocked_local(row: &FindRow) -> bool {
+    matches!(row.source.origin, Origin::Live | Origin::LiveParked)
+        && (row.agent_state == Some(AgentState::Blocked)
+            || matches!(&row.data, RowData::Agent(a) if a.state == AgentState::Blocked))
+}
+
+fn daemon_attach_redirect(wm: &mut WindowManager, row: &FindRow, fallback_session: &str) {
+    let daemon = row.daemon_name.as_deref().unwrap_or(row.source.name.as_str());
+    let session = if row.session.is_empty() { fallback_session } else { row.session.as_str() };
+    let pane = row.pane.unwrap_or(0);
+    let attach_cmd = format!(
+        "bilterm attach {} --session {} --pane {}",
+        safe(daemon),
+        safe(session),
+        pane
+    );
+    let data = JsonValue::obj([("attach_cmd", JsonValue::String(attach_cmd.clone()))]).to_json_string();
+    wm.set_command_data(data);
+    close(wm);
+    status(wm, format!("Daemon attach: {attach_cmd}"));
+}
+
+fn jump_director(wm: &mut WindowManager) {
+    let target = selected_row(wm).map(|row| {
+        let origin = match row.source.origin {
+            Origin::Daemon => {
+                let name = row.daemon_name.as_deref().unwrap_or(row.source.name.as_str());
+                format!("daemon:{name}")
+            }
+            Origin::Live | Origin::LiveParked | Origin::SavedSession | Origin::HistoryLog => {
+                "local".to_string()
+            }
+        };
+        (origin, row.session, row.pane)
+    });
+    close(wm);
+    let _ = wm.director_apply(DirectorOp::Open);
+    if let Some((origin, session, pane)) = target {
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as u64);
+        let filter = wm.director().console.filter.clone();
+        let idx = wm
+            .director()
+            .queue_sorted(&filter, now_ms, false)
+            .iter()
+            .position(|s| {
+                s.origin == origin
+                    && s.session == session
+                    && pane.is_none_or(|p| s.pane_id == p)
+            });
+        if let Some(idx) = idx {
+            wm.director_mut().console.selected = idx;
+        }
+    }
+}
+
 /// Enter: jump to the selected agent, pane, session or command (FND-R02).
 fn activate(wm: &mut WindowManager) {
     if !wm.is_find_visible() {
@@ -305,35 +369,53 @@ fn activate(wm: &mut WindowManager) {
     };
     let tag = safe(&row.source.label());
     let live = row.source.origin == Origin::Live;
+    let blocked_note = if is_blocked_local(&row) { " [Alt+U opens Director Console]" } else { "" };
     match &row.data {
+        RowData::Agent(_) | RowData::Pane(_) if row.source.origin == Origin::Daemon => {
+            daemon_attach_redirect(wm, &row, &row.session);
+        }
         RowData::Agent(_) | RowData::Pane(_) if live => {
             let Some(id) = row.pane else { return };
-            if jump_to_pane(wm, id, &tag) && row.metadata_only {
-                status(wm, format!("#{id} is a label-only remote row: no remote tmux is attached ({tag})"));
+            if jump_to_pane(wm, id, &tag) {
+                if row.metadata_only {
+                    status(
+                        wm,
+                        format!("#{id} is a label-only remote row: no remote tmux is attached ({tag}){blocked_note}"),
+                    );
+                } else if !blocked_note.is_empty() {
+                    status(wm, format!("Jumped to #{id} ({tag}){blocked_note}"));
+                }
             }
         }
         RowData::Agent(_) | RowData::Pane(_) => {
-            if switch_session(wm, &row.session, &tag)
-                && let Some(id) = row.pane
-                && wm.pane(id).is_some()
-            {
-                wm.focus_and_raise(id);
+            if switch_session(wm, &row.session, &tag) {
+                let prev = wm.active_pane().status_message().unwrap_or_default().to_string();
+                if let Some(id) = row.pane
+                    && wm.pane(id).is_some()
+                {
+                    wm.focus_and_raise(id);
+                }
+                if !blocked_note.is_empty() {
+                    status(wm, format!("{prev}{blocked_note}"));
+                }
             }
         }
         RowData::Session(s) => match row.source.origin {
             Origin::Live => {
                 close(wm);
-                status(wm, format!("Already in session {} ({tag})", safe(&s.name)));
+                status(wm, format!("Already in session {} ({tag}){blocked_note}", safe(&s.name)));
             }
             Origin::LiveParked | Origin::SavedSession => {
-                switch_session(wm, &s.name, &tag);
+                if switch_session(wm, &s.name, &tag) && !blocked_note.is_empty() {
+                    let prev = wm.active_pane().status_message().unwrap_or_default().to_string();
+                    status(wm, format!("{prev}{blocked_note}"));
+                }
             }
             Origin::HistoryLog => {
                 status(wm, format!("session {} has history only (no saved layout)", safe(&s.name)));
             }
             Origin::Daemon => {
-                close(wm);
-                status(wm, format!("Daemon session {} ({tag})", safe(&s.name)));
+                daemon_attach_redirect(wm, &row, &s.name);
             }
         },
         RowData::History(h) => {

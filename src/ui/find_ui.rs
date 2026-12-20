@@ -15,8 +15,9 @@ use crate::ui::glyphs::GlyphSet;
 use crate::ui::occlusion::occlude_rect;
 use crate::ui::theme::ThemePalette;
 use crate::ui::visual_style::{apply_frosted_glass_surface, render_liquid_ambient_halo};
+use crate::wm::agent_state::AgentState;
 use crate::wm::find_cmd::FindKind;
-use crate::wm::registry::types::{FindResults, FindRow, RowData, Transport};
+use crate::wm::registry::types::{FindResults, FindRow, Origin, RowData, Transport};
 use crate::wm::{WindowManager, inset_window_frame};
 
 /// Window title (the frame draws it between the borders).
@@ -52,6 +53,29 @@ pub const TAB_LABELS: [&str; 4] = ["[Agents]", "[Sessions]", "[History]", "[Dirs
 pub const CLEAR_LABEL: &str = "[clear]";
 /// Footer chips, left to right: jump, kind, prefill, close.
 pub const FOOTER_LABELS: [&str; 4] = ["[Enter jump]", "[Tab kind]", "[^Y prefill]", "[Esc close]"];
+/// Right-aligned unblock action chip drawn on the source line for blocked hits.
+pub const UNBLOCK_LABEL: &str = "[u unblock]";
+
+/// Origin badge rendered right-aligned on each Find result row.
+pub fn origin_badge(origin: Origin, daemon_name: Option<&str>) -> String {
+    match origin {
+        Origin::Live => "[ACTIVE]".to_string(),
+        Origin::LiveParked => "[PARKED]".to_string(),
+        Origin::Daemon => format!("[DAEMON:{}]", clean(daemon_name.unwrap_or("?"))),
+        Origin::SavedSession => "[SAVED]".to_string(),
+        Origin::HistoryLog => "[HIST]".to_string(),
+    }
+}
+
+/// Right-aligned rect for [`UNBLOCK_LABEL`] on `source_line` when wide enough.
+pub fn unblock_chip_rect(source_line: Rect) -> Rect {
+    let w = UNBLOCK_LABEL.len() as u16;
+    if source_line.height == 1 && source_line.width > 24 && source_line.width >= w {
+        Rect::new(source_line.x + source_line.width - w, source_line.y, w, 1)
+    } else {
+        Rect::new(source_line.x + source_line.width, source_line.y, 0, 0)
+    }
+}
 
 /// Geometry of the Find window's inner area; the single source for render and hit-testing.
 ///
@@ -364,6 +388,28 @@ fn row_detail(row: &FindRow) -> String {
             }
         }
     }
+    if let Some(tool) = row.tool_id.as_deref().filter(|s| !s.is_empty()) {
+        parts.push(clean(tool));
+    }
+    if let Some(state) = row.agent_state
+        && !matches!(row.data, RowData::Agent(_))
+    {
+        parts.push(state.as_str().to_string());
+    }
+    if !row.session.is_empty() && !matches!(row.data, RowData::Session(_)) {
+        parts.push(clean(&row.session));
+    }
+    let cwd = match &row.data {
+        RowData::Pane(p) => p.cwd.as_deref(),
+        RowData::History(h) => h.cwd.as_deref(),
+        RowData::Agent(_) | RowData::Session(_) | RowData::Dir(_) => None,
+    };
+    if let Some(cwd) = cwd.filter(|s| !s.is_empty()) {
+        parts.push(clean(cwd));
+    }
+    if let Some(reason) = row.match_why.as_deref().or(row.snippet.as_deref()).filter(|s| !s.is_empty()) {
+        parts.push(clean(reason));
+    }
     if let Some(also) = row.also_in.first() {
         parts.push(format!("(also {})", also.label()));
     }
@@ -371,14 +417,15 @@ fn row_detail(row: &FindRow) -> String {
 }
 
 /// Draws one result row into the one-line `rect`: marker, label with matches emphasised, dimmer
-/// detail, and the right-aligned source tag (never truncated before the label, D-U3).
+/// detail, and the right-aligned origin badge (never truncated before the label, D-U3).
 fn draw_row(buf: &mut Buffer, rect: Rect, row: &FindRow, selected: bool, st: &FindStyles) {
     let base = if selected { st.selected } else { st.base };
     buf.set_style(rect, base);
     let end = rect_end(rect);
     put(buf, rect.x, rect.y, end, st.marker(selected), if selected { st.selected } else { st.accent });
     let width = usize::from(rect.width);
-    let tag = truncate(&format!("[{}]", clean(&row.source.label())), width.saturating_sub(4).max(1), st.ellipsis());
+    let badge = origin_badge(row.source.origin, row.daemon_name.as_deref());
+    let tag = truncate(&badge, width.saturating_sub(4).max(1), st.ellipsis());
     let tag_w = UnicodeWidthStr::width(tag.as_str());
     let body_w = width.saturating_sub(2 + tag_w + 1);
     let label_t = truncate(&clean(&row.label), body_w, st.ellipsis());
@@ -502,12 +549,21 @@ fn render_footer(buf: &mut Buffer, layout: &FindLayout, results: &FindResults, s
     }
     // The footer chips can fill a narrow row; the masked count then rides on the source line.
     let mut reserve = 0usize;
-    if let Some(m) = masked.as_deref().filter(|_| !masked_placed)
-        && put_right(buf, r, r.x, m, st.dim)
-    {
-        reserve = UnicodeWidthStr::width(m) + 1;
+    let selected_row = results.rows.get(sel);
+    if selected_row.is_some_and(|row| row.agent_state == Some(AgentState::Blocked)) {
+        let chip = unblock_chip_rect(r);
+        if !is_empty(chip) {
+            put(buf, chip.x, chip.y, rect_end(chip), UNBLOCK_LABEL, st.chip);
+            reserve = usize::from(chip.width).saturating_add(1);
+        }
     }
-    if let Some(row) = results.rows.get(sel) {
+    if let Some(m) = masked.as_deref().filter(|_| !masked_placed) {
+        let avail = Rect::new(r.x, r.y, r.width.saturating_sub(reserve as u16), r.height);
+        if put_right(buf, avail, avail.x, m, st.dim) {
+            reserve = reserve.saturating_add(UnicodeWidthStr::width(m) + 1);
+        }
+    }
+    if let Some(row) = selected_row {
         let mut text = format!("source: {} {}", row.source.origin.as_str(), clean(&row.source.name));
         if let Some(path) = row.source.path.as_deref() {
             text.push(' ');
@@ -579,5 +635,18 @@ mod tests {
         assert_eq!(l.tab_chips[1].x, 1 + 8 + 1);
         assert!(l.footer_chips.iter().all(|c| c.width > 0));
         assert!(l.footer_chips[0].x < l.footer_chips[3].x);
+    }
+
+    #[test]
+    fn origin_badges_and_unblock_chip_stay_inside_source_line() {
+        assert_eq!(origin_badge(Origin::Live, None), "[ACTIVE]");
+        assert_eq!(origin_badge(Origin::LiveParked, None), "[PARKED]");
+        assert_eq!(origin_badge(Origin::Daemon, Some("lab")), "[DAEMON:lab]");
+        assert_eq!(origin_badge(Origin::SavedSession, None), "[SAVED]");
+        assert_eq!(origin_badge(Origin::HistoryLog, None), "[HIST]");
+        let line = Rect::new(1, 15, 98, 1);
+        let chip = unblock_chip_rect(line);
+        assert_eq!(chip.intersection(line), chip);
+        assert_eq!(chip.x + chip.width, line.x + line.width);
     }
 }

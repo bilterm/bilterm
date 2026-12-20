@@ -100,6 +100,8 @@ pub enum FindOp {
     Activate,
     /// Put the selected result on the prompt.
     Prefill,
+    /// Open Director Console focused on the selected row's target.
+    JumpDirector,
     /// Close the window.
     Close,
 }
@@ -160,5 +162,10 @@ mod tests {
         wm.open_find(FindKind::History, &"x".repeat(10_000));
         let (kind, q, sel) = wm.find_modal_state().unwrap();
         assert_eq!((kind, q.chars().count(), sel), (FindKind::History, QUERY_CAP, 0));
+    }
+
+    #[test]
+    fn jump_director_variant_exists() {
+        assert_eq!(FindOp::JumpDirector, FindOp::JumpDirector);
     }
 }
