@@ -21,7 +21,7 @@ Milestone 3D explorer (`docs/plans/milestone-3d-explorer.md`): 3X3 viewer (acces
   - `tests/explorer_live.rs` (opt-in, `BILTERM_BROWSER_CDP=1`): handshake, graph request, WebGL card drawn, click sends `explorer.focus`, focus moves to terminal. Passes locally in ~4 s.
   - Full verify on a remote Linux host at `b621ce7`: `scripts/verify.sh` PASS 281/281 (213s), run WITHOUT `BILTERM_BROWSER_CDP` (setting it globally breaks 6 `tui_media_gfx` unit tests that expect the mock browser backend; not a branch bug). `t_explorer_live` skipped in that run.
   - `t_explorer_live` with `BILTERM_BROWSER_CDP=1` passes locally (~4 s) and on the remote Linux host (1.73 s). Results commented on #346.
-  - Not run: `scripts/ci-local.sh` (cargo-deny, goldens, N-1 hand-over).
+  - `scripts/ci-local.sh` on the remote Linux host at `6154477`: CI-LOCAL PASS (build, windows type-check, verify 281/281, goldens 11, cargo-deny, N-1 hand-over). Commented on #346.
 
 ## 3. Failed / Blocked
 
@@ -31,7 +31,7 @@ Milestone 3D explorer (`docs/plans/milestone-3d-explorer.md`): 3X3 viewer (acces
 
 - S6 legibility check; host still doesn't send theme or window kind/minimized/remote fields.
 - Mac check #329 and real-terminal check #330.
-- `scripts/ci-local.sh` merge gate on both PRs.
+- `scripts/ci-local.sh` on #345 alone (the #346 run includes its commits, so likely covered).
 
 ## 5. State That May Have Changed
 
@@ -44,7 +44,7 @@ Milestone 3D explorer (`docs/plans/milestone-3d-explorer.md`): 3X3 viewer (acces
 
 ## 7. Next Steps
 
-1. Run `scripts/ci-local.sh` (merge gate) on a Linux host for `feat/3x4-live`; fix anything it finds.
+1. Do Mac check #329 and real-terminal check #330 (the only gates left before merge).
 2. Decide the 600 KB bundle budget (keep three.js vs canvas 2D).
 3. Merge #345, retarget #346 to `main`, merge.
 4. S6 legibility check inside a live bilterm pane; add host theme/kind fields.
