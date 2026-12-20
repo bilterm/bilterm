@@ -209,6 +209,8 @@ pub struct Boot {
     pub url: String,
     pub viewport: Viewport,
     pub allow_file: bool,
+    /// Explorer windows: the authority the main frame may not leave.
+    pub lock: Option<String>,
 }
 
 /// State shared between the engine (UI thread) and the session threads.
@@ -438,6 +440,19 @@ impl Protocol {
                     return;
                 }
                 self.main_frame = Some(frame_id);
+                if let Some(lock) = self.shared.boot().lock {
+                    use super::origin_lock::{is_neutral_page, same_locked_origin};
+                    if !is_neutral_page(&url) && !same_locked_origin(&lock, &url) {
+                        // Defence in depth: the nav bar and the RPC already refuse, and the page's
+                        // own CSP forbids navigation; if the main frame lands elsewhere anyway, leave it.
+                        self.send(proto::navigate("about:blank"));
+                        self.shared.update_page(|p| {
+                            p.url = "about:blank".to_string();
+                            p.nav_error = Some("this window is locked to the explorer".to_string());
+                        });
+                        return;
+                    }
+                }
                 self.shared.update_page(|p| {
                     p.url = url;
                     p.nav_error = None;
