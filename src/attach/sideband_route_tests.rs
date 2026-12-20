@@ -97,7 +97,7 @@ impl Rig {
         let HostMsg::HelloOk { caps, .. } = HostMsg::decode(&f).unwrap() else { panic!("no HelloOk") };
         p.caps = caps;
         if proto_max >= 2 {
-            p.send(&ClientMsg::Attach { session: SCREEN_SESSION.into(), role, cols: 80, rows: 24, pane_filter: None }).await;
+            p.send(&ClientMsg::Attach { session: SCREEN_SESSION.into(), role, cols: 80, rows: 24, pane_filter: None, scope: None, window: None }).await;
         }
         tokio::time::sleep(Duration::from_millis(30)).await;
         p

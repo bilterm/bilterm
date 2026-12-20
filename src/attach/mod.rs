@@ -23,6 +23,7 @@ pub mod limits;
 pub mod listener;
 pub mod msg;
 pub mod registry;
+pub mod scope;
 pub mod view;
 pub mod screen_grid;
 pub mod session;

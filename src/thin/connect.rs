@@ -64,19 +64,25 @@ impl Connector {
         matches!(self.kind, Kind::Remote { .. })
     }
 
+    /// Role requested from the attach host based on [`ComposeOpts::read_only`].
+    pub fn role_for(opts: &ComposeOpts) -> Role {
+        if opts.read_only { Role::Ro } else { Role::Rw }
+    }
+
     /// Opens one link (`first`: the launch's initial connect, made before raw mode, so `ssh` may prompt).
     pub async fn connect(&self, cols: u16, rows: u16, opts: &ComposeOpts, first: bool) -> Result<ThinLink, LinkError> {
+        let role = Self::role_for(opts);
         match &self.kind {
             Kind::Local { sock, .. } | Kind::Socket(sock) => {
                 let s: BoxStream = Box::new(connect_unix_stream(sock).await?);
-                Link::connect_with_timeout(s, Role::Rw, cols, rows, Some(opts), HANDSHAKE_TIMEOUT).await
+                Link::connect_with_timeout(s, role, cols, rows, Some(opts), HANDSHAKE_TIMEOUT).await
             }
             Kind::Remote { dest, template, opts: ropts, tail } => {
                 let argv = remote_argv(dest, template.as_deref(), !first, ropts).map_err(|e| LinkError::Io(io::Error::new(io::ErrorKind::InvalidInput, e)))?;
                 let (stream, t) = spawn_relay(&argv).map_err(LinkError::Io)?;
                 *tail.lock().unwrap_or_else(|e| e.into_inner()) = Some(t);
                 let limit = if first { REMOTE_FIRST_HANDSHAKE } else { REMOTE_HANDSHAKE };
-                Link::connect_with_timeout(Box::new(stream) as BoxStream, Role::Rw, cols, rows, Some(opts), limit).await
+                Link::connect_with_timeout(Box::new(stream) as BoxStream, role, cols, rows, Some(opts), limit).await
             }
         }
     }
@@ -160,5 +166,21 @@ mod tests {
         assert!(Connector::for_transport(&Transport::Local, RemoteOpts::default()).is_none());
         let l = Connector::local("/nonexistent-rt".into(), "main".into(), "/x".into());
         assert_eq!(l.reconnect_text("x"), "host unavailable (x); reconnecting... Ctrl-C to quit");
+    }
+
+    #[test]
+    fn connector_role_for_respects_read_only() {
+        let mut opts = ComposeOpts {
+            client_name: "bilterm-thin".into(),
+            info: crate::thin::term::client_info(),
+            env: vec![],
+            extra_caps: vec![],
+            scope: None,
+            window: None,
+            read_only: false,
+        };
+        assert_eq!(Connector::role_for(&opts), Role::Rw);
+        opts.read_only = true;
+        assert_eq!(Connector::role_for(&opts), Role::Ro);
     }
 }

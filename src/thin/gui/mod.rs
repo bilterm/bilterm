@@ -112,6 +112,9 @@ pub async fn run(args: &[String]) -> i32 {
         info: gui_client_info((cfg.cell_width_px.max(8), cfg.cell_height_px.max(16))),
         env: super::term::current_env(),
         extra_caps: gui_caps(),
+        scope: None,
+        window: None,
+        read_only: false,
     };
     let Some((connector, link, ())) = super::connect_local(100, 32, &opts, || Ok(())).await else { return EXIT_IO };
     let link = match link {

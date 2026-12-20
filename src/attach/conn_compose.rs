@@ -83,6 +83,9 @@ pub(super) fn handle(slot: &ClientSlot, host: &HostInfo, limits: &mut Limits, ms
             if let Err(step) = require_rw(slot) {
                 return step;
             }
+            if host.hub.as_ref().is_some_and(|h| h.scope_of(client).is_some()) {
+                return soft_step(ErrorCode::BadRequest, "image paste is disabled in scoped attach");
+            }
             if !limits.upload_bucket.try_take(data_b64.len() / 4 * 3, now) {
                 limits.upload.cancel();
                 return soft_step(ErrorCode::RateLimited, "image upload rate limit exceeded");

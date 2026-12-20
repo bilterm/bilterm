@@ -57,6 +57,54 @@ pub fn validate_dest(dest: &str) -> Result<(), String> {
     crate::remote::validate_destination(dest).map_err(|e| e.to_string().trim_start_matches("Configuration error: ").to_string())
 }
 
+/// Scoped attach flags parsed from thin-client arguments (`--session`, `--window`, `--pane`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ScopeArgs {
+    pub scope: Option<crate::attach::scope::AttachScope>,
+    pub window: Option<String>,
+}
+
+/// Validates `--session`, `--window`, and `--pane` values and resolves conflicts into [`ScopeArgs`].
+pub(crate) fn assemble_scope(
+    session: Option<String>,
+    window: Option<String>,
+    pane: Option<String>,
+) -> Result<ScopeArgs, String> {
+    use crate::attach::scope::{parse_pane_list, parse_window_coord, AttachScope, ScopeError};
+    if let Some(ref s) = session {
+        if s.starts_with('-') {
+            return Err(format!("invalid session name '{s}'"));
+        }
+        crate::secure_fs::validate_safe_name(s)
+            .map_err(|e| format!("invalid session name '{s}': {e}"))?;
+    }
+    if window.is_some() && pane.is_some() {
+        return Err(ScopeError::ConflictingSelectors.to_string());
+    }
+    if let Some(w) = window {
+        let parsed = parse_window_coord(&w).map_err(|e| e.to_string())?;
+        if let (Some(ws), Some(ss)) = (parsed.session.as_deref(), session.as_deref())
+            && ws != ss
+        {
+            return Err(ScopeError::ConflictingSelectors.to_string());
+        }
+        return Ok(ScopeArgs { scope: session.map(AttachScope::Session), window: Some(w) });
+    }
+    if let Some(p) = pane {
+        let panes = parse_pane_list(&p)?;
+        return Ok(ScopeArgs { scope: Some(AttachScope::Panes { session, panes }), window: None });
+    }
+    Ok(ScopeArgs { scope: session.map(AttachScope::Session), window: None })
+}
+
+/// Parses `--session`, `--window`, and `--pane` (supporting `--flag=value`) from thin-client args.
+pub fn parse_scope_args(args: &[String]) -> Result<ScopeArgs, String> {
+    let session = flag_value(args, "--session")?;
+    let window = flag_value(args, "--window")?;
+    let pane = flag_value(args, "--pane")?;
+    assemble_scope(session, window, pane)
+}
+
 /// Parses `--remote DEST` / `--socket PATH` (mutually exclusive) from the launch arguments.
 pub fn parse(args: &[String]) -> Result<Transport, String> {
     let remote = flag_value(args, "--remote")?;
@@ -249,5 +297,25 @@ mod tests {
         }
         let o = RemoteOpts { bilterm_path: Some("x;y".into()), ..Default::default() };
         assert!(remote_argv("h", None, false, &o).is_err());
+    }
+
+    #[test]
+    fn scope_args_parse_and_reject_conflicts() {
+        use crate::attach::scope::AttachScope;
+        assert_eq!(parse_scope_args(&v(&["--thin"])).unwrap(), ScopeArgs::default());
+        assert_eq!(
+            parse_scope_args(&v(&["--remote", "box", "--session", "ops"])).unwrap().scope,
+            Some(AttachScope::Session("ops".into()))
+        );
+        assert_eq!(
+            parse_scope_args(&v(&["--remote=box", "--session=ops", "--pane=2,4"])).unwrap().scope,
+            Some(AttachScope::Panes { session: Some("ops".into()), panes: vec![2, 4] })
+        );
+        assert_eq!(
+            parse_scope_args(&v(&["--thin", "--window", "w1:ops"])).unwrap().window.as_deref(),
+            Some("w1:ops")
+        );
+        assert!(parse_scope_args(&v(&["--thin", "--pane", "2", "--window", "w1:ops"])).is_err());
+        assert!(parse_scope_args(&v(&["--thin", "--session", "../bad"])).is_err());
     }
 }

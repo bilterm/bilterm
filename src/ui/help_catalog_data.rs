@@ -180,7 +180,7 @@ pub const HELP_LINES: &[(&str, &str)] = &[
     (":session shell [<prog> [args]]", "Inspect or set the shell program & arguments saved for the focused pane"),
     (":session cwd [<path>]", "Inspect or set the working directory saved for the focused pane"),
     (":session relaunch / :session info", "Relaunch saved pane commands or inspect all panes' shell/CWD/command"),
-    (":session list / :session tree", "List saved sessions or open SessionTree pop-up/push window"),
+    (":session list / :session tree", "Open selectable session list popup or SessionTree pop-up/push window"),
     (":session branch <parent>/<child>", "Branch a new child session under <parent>"),
     (":session graft <src> <dst>", "Re-parent session <src> under <dst>"),
     (":session detach-subtree <node>", "Promote <node> subtree to a top-level root session"),
