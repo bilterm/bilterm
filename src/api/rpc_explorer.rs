@@ -57,6 +57,23 @@ impl AutomationControlPlane {
         ]))
     }
 
+    /// `explorer.open {external?}`: opens the explorer page (a browser window, or the system
+    /// browser with `external`). Starts the loopback server on first use.
+    pub(super) fn rpc_explorer_open(&mut self, params: &JsonValue) -> Result<JsonValue, String> {
+        let external = match params.get("external") {
+            None | Some(JsonValue::Null) => false,
+            Some(JsonValue::Bool(b)) => *b,
+            Some(_) => return Err("'external' must be a boolean".to_string()),
+        };
+        let message = self.wm.explorer_open(external)?;
+        Ok(JsonValue::obj([
+            ("status", JsonValue::String("opened".to_string())),
+            ("external", JsonValue::Bool(external)),
+            ("port", self.wm.explorer_state().port().map_or(JsonValue::Null, |p| JsonValue::Number(i64::from(p)))),
+            ("message", JsonValue::String(message)),
+        ]))
+    }
+
     /// `explorer.focus {session, window?}`: the same call `:explorer focus` makes.
     pub(super) fn rpc_explorer_focus(&mut self, params: &JsonValue) -> Result<JsonValue, String> {
         let session = params

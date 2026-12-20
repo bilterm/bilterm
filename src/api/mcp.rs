@@ -122,7 +122,7 @@ impl AutomationControlPlane {
                         if tool_name == "bilterm_agent_mail" {
                             Err("missing or invalid 'action' parameter: send, broadcast, inbox, ack, list, name or wait".to_string())
                         } else if tool_name == "bilterm_window_manage" {
-                            Err("missing or invalid 'action' parameter: list, move, reorder, place, session_move, session_reorder, rename, rename_session, select, bulk, undo, quick_toggle, quick_size, quick_state, minimize, restore, tray_close, tray_move, tray_list, shade, explorer or explorer_focus".to_string())
+                            Err("missing or invalid 'action' parameter: list, move, reorder, place, session_move, session_reorder, rename, rename_session, select, bulk, undo, quick_toggle, quick_size, quick_state, minimize, restore, tray_close, tray_move, tray_list, shade, explorer, explorer_open or explorer_focus".to_string())
                         } else if tool_name == "bilterm_daemon" {
                             Err("missing or invalid 'action' parameter: list, status, start, new, stop, switch, host_state, attach_clients, attach_kick, session_transfer, restart".to_string())
                         } else if tool_name == "bilterm_dos" {
@@ -324,9 +324,10 @@ impl AutomationControlPlane {
             ),
             Self::mcp_tool_schema(
                 "bilterm_window_manage",
-                "Manage Bilterm windows and sessions: move, rename, select, bulk operations (close, move, rename-prefix, tile, pin), undo, and the minimize tray (minimize, restore, tray_close, tray_move, tray_list, shade), and read every session with its windows (explorer) or focus one window across sessions (explorer_focus).",
+                "Manage Bilterm windows and sessions: move, rename, select, bulk operations (close, move, rename-prefix, tile, pin), undo, and the minimize tray (minimize, restore, tray_close, tray_move, tray_list, shade), and read every session with its windows (explorer) open the explorer page (explorer_open), or focus one window across sessions (explorer_focus).",
                 &[
-                    ("action", "string", "Operation: list | move | reorder | place | session_move | session_reorder | rename | rename_session | select | bulk | undo | quick_toggle | quick_size | quick_state | minimize | restore | tray_close | tray_move | tray_list | shade | explorer | explorer_focus (required)"),
+                    ("action", "string", "Operation: list | move | reorder | place | session_move | session_reorder | rename | rename_session | select | bulk | undo | quick_toggle | quick_size | quick_state | minimize | restore | tray_close | tray_move | tray_list | shade | explorer | explorer_open | explorer_focus (required)"),
+                    ("external", "boolean", "explorer_open: hand the page to the system browser instead of a window"),
                     ("session", "string", "explorer_focus: session to switch to (required)"),
                     ("window", "integer", "explorer_focus: window id inside that session (optional)"),
                     ("since", "string", "explorer: epoch from a previous call; unchanged graph answers {unchanged:true}"),
@@ -880,6 +881,7 @@ impl AutomationControlPlane {
             "shade" => Some("window.shade"),
             "explorer" => Some("explorer.graph"),
             "explorer_focus" => Some("explorer.focus"),
+            "explorer_open" => Some("explorer.open"),
             _ => None,
         }
     }

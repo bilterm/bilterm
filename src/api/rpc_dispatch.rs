@@ -551,6 +551,7 @@ impl AutomationControlPlane {
             "pane.mail_ack" => self.rpc_pane_mail_ack(params),
             "explorer.graph" => self.rpc_explorer_graph(params),
             "explorer.focus" => self.rpc_explorer_focus(params),
+            "explorer.open" => self.rpc_explorer_open(params),
             "workspace.list" => self.rpc_workspace_list(),
             "workspace.select" => self.rpc_workspace_select(params),
             "workspace.new" => self.rpc_workspace_new(params),

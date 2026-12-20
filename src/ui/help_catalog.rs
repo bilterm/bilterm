@@ -80,6 +80,7 @@ pub const PALETTE_CATALOG: &[(&str, &str, &str)] = &[
     (":dos reset", "—", "Rebuild the persistent C: image from the base: [--name N] [--full] --yes"),
     (":dos snapshot", "—", "Snapshot the C: image: [list | rm] [--name N] [--tag T]"),
     (":dos restore --tag <T>", "—", "Restore a C: snapshot: --tag T [--name N] --yes"),
+    (":explorer open [--external]", "—", "Open the session and window explorer page in a browser window (or the system browser)"),
     (":explorer list", "—", "List every session with its windows, parked sessions included"),
     (":explorer focus <session> [<window>]", "—", "Switch to a session and focus one of its windows in one step"),
     (":web open", "—", "Open the Web UI in the default browser"),
