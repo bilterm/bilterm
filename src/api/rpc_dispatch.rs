@@ -17,7 +17,7 @@ use crate::wm::traffic::{TrafficEndpoint, TrafficKind};
 
 /// Methods that deliver bytes to a pane's shell/PTY: refused on a daemon without `--host-ptys`.
 const PTY_REQUIRED_METHODS: &[&str] =
-    &["pane.exec", "pane.spawn", "pane.send_keys", "pane.send", "find.send", "agent.prompt", "agent.approve", "agent.interrupt", "swarm.run", "swarm.spawn", "quick.cd", "dispatch.batch", "director.unblock", "director.batch_unblock"];
+    &["pane.exec", "pane.spawn", "pane.send_keys", "pane.send", "find.send", "agent.prompt", "agent.approve", "agent.interrupt", "swarm.run", "swarm.spawn", "quick.cd", "dispatch.batch", "director.unblock", "director.batch_unblock", "director.auto.eval"];
 
 impl AutomationControlPlane {
     /// Dispatches a JSON-RPC 2.0 control plane method against the workspace.
@@ -640,6 +640,7 @@ impl AutomationControlPlane {
             "video.control" => self.rpc_video_control(params),
             "video.state" => self.rpc_video_state(params),
             "tool.register" | "tool.unregister" | "tool.list" | "tool.bind" | "tool.unbind" | "tool.status" | "director.queue" | "director.inspect" | "director.unblock" | "director.batch_unblock" | "director.snooze" | "director.advice.set" => self.rpc_tool_or_director(method, params),
+            "director.policy" | "director.auto.pause" | "director.auto.resume" | "director.auto.eval" | "director.history" | "director.rules" | "director.rules.approve" | "director.rules.reject" => self.rpc_director_learning(method, params),
             _ => Err(format!("Method not found: {method}")),
         }
     }

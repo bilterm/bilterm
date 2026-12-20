@@ -85,6 +85,9 @@ pub(super) fn parse_director(p: &Parsed, env: &CliEnv) -> Result<RpcCall, String
         .split_first()
         .map(|(s, r)| (s.as_str(), r))
         .unwrap_or(("queue", &[]));
+    if let Some(res) = super::director_learning_cmd::parse(p, env) {
+        return res;
+    }
     match sub {
         "queue" | "list" | "ls" => {
             let mut e = Vec::new();
