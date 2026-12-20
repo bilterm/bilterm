@@ -16,6 +16,7 @@ mod rpc_pane_mail;
 mod rpc_remote_status;
 pub mod agents_hud_json;
 pub mod client_view;
+pub mod explorer_http;
 pub mod http;
 pub mod http_web;
 pub mod instance_registry;
@@ -70,6 +71,7 @@ pub mod ws_codec;
 #[cfg(test)]
 mod tests;
 
+pub use explorer_http::{ExplorerState, serve_explorer, serve_explorer_standalone, bind_explorer_listener, EXPLORER_CSP, SCOPED_METHODS};
 pub use http::*;
 pub use json::*;
 pub use mcp::*;
