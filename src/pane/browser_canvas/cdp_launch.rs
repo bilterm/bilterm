@@ -94,8 +94,11 @@ fn dup_high(fd: RawFd) -> io::Result<OwnedFd> {
 
 /// Chrome arguments. The page URL is never passed on argv: navigation goes through CDP after
 /// validation. The sandbox stays on (no `--no-sandbox`).
-pub fn chrome_args(profile_dir: &Path, width_px: u32, height_px: u32) -> Vec<String> {
-    vec![
+///
+/// `software_webgl` adds [`SWIFTSHADER_FLAG`] and is set for the explorer window only (3X4,
+/// owner decision 3): no other page ever gets software WebGL.
+pub fn chrome_args(profile_dir: &Path, width_px: u32, height_px: u32, software_webgl: bool) -> Vec<String> {
+    let mut args = vec![
         "--headless=new".to_string(),
         "--remote-debugging-pipe".to_string(),
         format!("--user-data-dir={}", profile_dir.to_string_lossy()),
@@ -114,14 +117,22 @@ pub fn chrome_args(profile_dir: &Path, width_px: u32, height_px: u32) -> Vec<Str
         "--disable-breakpad".to_string(),
         "--disable-default-apps".to_string(),
         "--password-store=basic".to_string(),
-        "about:blank".to_string(),
-    ]
+    ];
+    if software_webgl {
+        args.push(SWIFTSHADER_FLAG.to_string());
+    }
+    args.push("about:blank".to_string());
+    args
 }
 
+/// Lets headless Chrome without a GPU create a WebGL context through SwiftShader. Chromium has
+/// announced changes to this flag; `tests/explorer_live.rs` fails visibly if a Chromium update breaks it.
+pub const SWIFTSHADER_FLAG: &str = "--enable-unsafe-swiftshader";
+
 /// Launches `bin` with a new profile under `root`. Profile creation failure aborts the launch.
-pub fn launch(bin: &Path, root: &Path, pane_id: PaneId, width_px: u32, height_px: u32) -> io::Result<(ChromeProcess, ChromePipes)> {
+pub fn launch(bin: &Path, root: &Path, pane_id: PaneId, width_px: u32, height_px: u32, software_webgl: bool) -> io::Result<(ChromeProcess, ChromePipes)> {
     let profile_dir = create_profile_dir(root, pane_id)?;
-    let result = spawn_chrome(bin, &profile_dir, width_px, height_px);
+    let result = spawn_chrome(bin, &profile_dir, width_px, height_px, software_webgl);
     if result.is_err() {
         let _ = std::fs::remove_dir_all(&profile_dir);
     }
@@ -130,7 +141,7 @@ pub fn launch(bin: &Path, root: &Path, pane_id: PaneId, width_px: u32, height_px
     Ok((ChromeProcess { child: Some(child), pgid, profile_dir }, pipes))
 }
 
-fn spawn_chrome(bin: &Path, profile_dir: &Path, width_px: u32, height_px: u32) -> io::Result<(Child, ChromePipes)> {
+fn spawn_chrome(bin: &Path, profile_dir: &Path, width_px: u32, height_px: u32, software_webgl: bool) -> io::Result<(Child, ChromePipes)> {
     // commands: we write, Chrome reads on fd 3. events: Chrome writes on fd 4, we read.
     let (cmd_read, cmd_write) = io::pipe()?;
     let (evt_read, evt_write) = io::pipe()?;
@@ -140,7 +151,7 @@ fn spawn_chrome(bin: &Path, profile_dir: &Path, width_px: u32, height_px: u32) -
 
     let stderr = crate::secure_fs::create_private_file(&profile_dir.join(STDERR_LOG)).map_or_else(|_| Stdio::null(), Stdio::from);
     let mut cmd = Command::new(bin);
-    cmd.args(chrome_args(profile_dir, width_px, height_px))
+    cmd.args(chrome_args(profile_dir, width_px, height_px, software_webgl))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(stderr)
@@ -289,7 +300,7 @@ mod tests {
     fn profile_creation_failure_aborts_the_launch() {
         let missing = Path::new("/nonexistent-bilterm-browser-root");
         assert!(create_profile_dir(missing, 1).is_err());
-        assert!(launch(Path::new("/bin/true"), missing, 1, 800, 600).is_err());
+        assert!(launch(Path::new("/bin/true"), missing, 1, 800, 600, false).is_err());
     }
 
     #[test]
@@ -308,12 +319,22 @@ mod tests {
 
     #[test]
     fn args_keep_the_sandbox_and_never_carry_a_page_url() {
-        let args = chrome_args(Path::new("/run/x/profile"), 800, 460);
+        let args = chrome_args(Path::new("/run/x/profile"), 800, 460, false);
         assert!(args.iter().any(|a| a == "--remote-debugging-pipe"));
         assert!(args.iter().any(|a| a == "--headless=new"));
         assert!(!args.iter().any(|a| a.contains("no-sandbox") || a.contains("remote-debugging-port")));
         assert_eq!(args.last().map(String::as_str), Some("about:blank"));
         assert!(args.iter().any(|a| a == "--force-dark-mode"), "pages must not default to a light background");
+    }
+
+    #[test]
+    fn software_webgl_is_opt_in_and_keeps_the_url_last() {
+        let off = chrome_args(Path::new("/p"), 800, 460, false);
+        assert!(!off.iter().any(|a| a == SWIFTSHADER_FLAG), "no page gets software WebGL by default");
+        let on = chrome_args(Path::new("/p"), 800, 460, true);
+        assert_eq!(on.iter().filter(|a| *a == SWIFTSHADER_FLAG).count(), 1);
+        assert_eq!(on.last().map(String::as_str), Some("about:blank"));
+        assert!(!on.iter().any(|a| a.contains("no-sandbox")));
     }
 
     #[test]
@@ -324,7 +345,7 @@ mod tests {
         std::fs::write(&script, "#!/bin/sh\nread line <&3\nprintf '%s!' \"$line\" >&4\nsleep 60\n").unwrap();
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
-        let (proc_, mut pipes) = launch(&script, tmp.path(), 3, 800, 600).unwrap();
+        let (proc_, mut pipes) = launch(&script, tmp.path(), 3, 800, 600, false).unwrap();
         use std::io::{Read, Write};
         pipes.commands.write_all(b"ping\n").unwrap();
         let mut got = [0u8; 5];

@@ -162,7 +162,7 @@ export function createScene(canvas: HTMLCanvasElement, h: SceneHandlers, pal: Pa
       x0 = Math.min(x0, b.x - b.sx / 2); x1 = Math.max(x1, b.x + b.sx / 2);
       z0 = Math.min(z0, b.z - b.sz / 2); z1 = Math.max(z1, b.z + b.sz / 2);
     }
-    cam = { ...cam, tx: (x0 + x1) / 2, tz: (z0 + z1) / 2, dist: Math.max(34, Math.max(x1 - x0, z1 - z0) * 2.1) };
+    cam = { ...cam, tx: (x0 + x1) / 2, tz: (z0 + z1) / 2, dist: Math.max(34, (Math.max(x1 - x0, z1 - z0) * 2.1) / Math.min(1, camera.aspect)) };
   };
 
   const size = () => {
