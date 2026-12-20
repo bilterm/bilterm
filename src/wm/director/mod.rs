@@ -1,6 +1,7 @@
 //! Director state: cached `BlockerSnapshot`s, `ToolRegistry`, federation health, and console UI state.
 
 pub mod advisor;
+pub mod advisor_worker;
 pub mod federation;
 pub mod op;
 pub mod scanner;
