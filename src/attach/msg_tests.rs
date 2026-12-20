@@ -202,7 +202,7 @@ fn attach_scope_round_trips_and_omits_when_none() {
         scope: Some(AttachScope::Session("../evil".into())),
         window: None,
     };
-    assert!(unsafe_scope.validate().is_err());
+    assert!(unsafe_scope.validate().is_ok(), "semantic checks run in resolve_attach_scope");
     let empty_panes = ClientMsg::Attach {
         session: "h".into(),
         role: Role::Rw,
@@ -212,5 +212,45 @@ fn attach_scope_round_trips_and_omits_when_none() {
         scope: Some(AttachScope::Panes { session: None, panes: vec![] }),
         window: None,
     };
-    assert!(empty_panes.validate().is_err());
+    assert!(empty_panes.validate().is_ok(), "semantic checks run in resolve_attach_scope");
+    let bad_window = ClientMsg::Attach {
+        session: "h".into(),
+        role: Role::Rw,
+        cols: 80,
+        rows: 24,
+        pane_filter: None,
+        scope: None,
+        window: Some("not-a-window".into()),
+    };
+    assert!(bad_window.validate().is_ok(), "semantic checks run in resolve_attach_scope");
+    let long_scope = ClientMsg::Attach {
+        session: "h".into(),
+        role: Role::Rw,
+        cols: 80,
+        rows: 24,
+        pane_filter: None,
+        scope: Some(AttachScope::Session("x".repeat(MAX_HELLO_STRING_BYTES + 1))),
+        window: None,
+    };
+    assert!(matches!(long_scope.validate(), Err(MsgError::Invalid("scope session"))));
+    let many_panes = ClientMsg::Attach {
+        session: "h".into(),
+        role: Role::Rw,
+        cols: 80,
+        rows: 24,
+        pane_filter: None,
+        scope: Some(AttachScope::Panes { session: None, panes: vec![1; MAX_PANE_FILTER + 1] }),
+        window: None,
+    };
+    assert!(matches!(many_panes.validate(), Err(MsgError::Invalid("scope panes"))));
+    let long_window = ClientMsg::Attach {
+        session: "h".into(),
+        role: Role::Rw,
+        cols: 80,
+        rows: 24,
+        pane_filter: None,
+        scope: None,
+        window: Some("w".repeat(MAX_HELLO_STRING_BYTES + 1)),
+    };
+    assert!(matches!(long_window.validate(), Err(MsgError::Invalid("window"))));
 }

@@ -854,6 +854,18 @@ mod scoped_tests {
                 },
                 "empty",
             ),
+            (
+                ClientMsg::Attach { session: "h".into(), role: Role::Rw, cols: 80, rows: 24, pane_filter: None, scope: Some(AttachScope::Session("../evil".into())), window: None },
+                "../evil",
+            ),
+            (
+                ClientMsg::Attach { session: "h".into(), role: Role::Rw, cols: 80, rows: 24, pane_filter: None, scope: Some(AttachScope::Panes { session: Some("ops".into()), panes: vec![] }), window: None },
+                "empty",
+            ),
+            (
+                ClientMsg::Attach { session: "h".into(), role: Role::Rw, cols: 80, rows: 24, pane_filter: None, scope: None, window: Some("not-a-window".into()) },
+                "not-a-window",
+            ),
         ];
 
         for (msg, expected_sub) in cases {
@@ -869,15 +881,16 @@ mod scoped_tests {
             assert_eq!(reg.lock().len(), 0);
         }
 
-        // Unsafe explicit `scope` session fails wire validation (`ClientMsg::validate`) with `LimitExceeded`.
+        // Over-length `scope` session fails wire bounds (`ClientMsg::validate`) with `LimitExceeded`.
         let (mut peer, _sd, task) = connect(hinfo.clone(), &reg, &[]).await;
+        let too_long = "x".repeat(super::super::limits::MAX_HELLO_STRING_BYTES + 1);
         peer.send(&ClientMsg::Attach {
             session: "h".into(),
             role: Role::Rw,
             cols: 80,
             rows: 24,
             pane_filter: None,
-            scope: Some(AttachScope::Session("../evil".into())),
+            scope: Some(AttachScope::Session(too_long)),
             window: None,
         })
         .await;

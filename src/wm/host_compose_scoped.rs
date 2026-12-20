@@ -66,7 +66,80 @@ fn compute_scoped_float_rects(src: &ScopedSource<'_>, area: Rect) -> Vec<(PaneId
         .collect()
 }
 
+fn scoped_visible_ids(src: &ScopedSource<'_>, scope: &ResolvedScope) -> Vec<PaneId> {
+    let mut visible: Vec<PaneId> = match src.layout_mode {
+        WorkspaceLayoutMode::Tiled => {
+            let mut ids: Vec<PaneId> = src
+                .split_tree
+                .leaves()
+                .into_iter()
+                .filter(|id| !src.float_layer.contains(*id) && !src.tray.contains(*id))
+                .collect();
+            ids.extend(
+                src.float_layer
+                    .order
+                    .iter()
+                    .copied()
+                    .filter(|id| src.panes.contains_key(id) && !src.tray.contains(*id)),
+            );
+            ids
+        }
+        WorkspaceLayoutMode::Stacked => src.z_stack.order().to_vec(),
+        WorkspaceLayoutMode::Tabbed => {
+            let mut ordered: Vec<PaneId> = src.z_stack.order().to_vec();
+            for &id in src.panes.keys() {
+                if !ordered.contains(&id) {
+                    ordered.push(id);
+                }
+            }
+            ordered
+        }
+    }
+    .into_iter()
+    .filter(|id| scope.allows_pane(*id) && src.panes.contains_key(id))
+    .collect();
+
+    if visible.is_empty()
+        && let Some(first) = src.panes.keys().copied().find(|id| scope.allows_pane(*id))
+    {
+        visible.push(first);
+    }
+    visible
+}
+
+fn pick_scoped_active_pane(src: &ScopedSource<'_>, visible_ids: &[PaneId]) -> Option<PaneId> {
+    src.z_stack
+        .top()
+        .filter(|id| visible_ids.contains(id))
+        .or_else(|| src.z_stack.order().iter().rev().copied().find(|id| visible_ids.contains(id)))
+        .or_else(|| {
+            matches!(src.layout_mode, WorkspaceLayoutMode::Tiled)
+                .then(|| src.float_layer.order.iter().rev().copied().find(|id| visible_ids.contains(id)))
+                .flatten()
+        })
+        .or_else(|| match src.layout_mode {
+            WorkspaceLayoutMode::Stacked | WorkspaceLayoutMode::Tabbed => visible_ids.last().copied(),
+            WorkspaceLayoutMode::Tiled => visible_ids.first().copied(),
+        })
+}
+
 impl HostView<'_> {
+    /// Returns the pane that `compose_scoped` renders/highlights as active for `scope`, without
+    /// rendering or cloning the full `ScopeCatalog`.
+    pub fn scoped_default_pane(&self, scope: &ResolvedScope) -> Option<PaneId> {
+        let src = self.scoped_source(&scope.session)?;
+        let visible_ids = scoped_visible_ids(&src, scope);
+        pick_scoped_active_pane(&src, &visible_ids)
+    }
+
+    /// Returns whether `pane` in active or parked `session` currently enables DECSET 2004
+    /// bracketed paste mode.
+    pub fn pane_is_bracketed_paste_in_session(&self, session: &str, pane: PaneId) -> bool {
+        self.scoped_source(session)
+            .and_then(|s| s.panes.get(&pane))
+            .is_some_and(|p| p.vt().is_bracketed_paste())
+    }
+
     fn scoped_source(&self, session: &str) -> Option<ScopedSource<'_>> {
         if session == self.wm.config.history_session {
             return Some(ScopedSource {
@@ -142,14 +215,8 @@ impl HostView<'_> {
             }
         }
 
-        let active_id = src
-            .z_stack
-            .top()
-            .filter(|id| visible.iter().any(|(v, _)| v == id))
-            .or_else(|| match src.layout_mode {
-                WorkspaceLayoutMode::Stacked | WorkspaceLayoutMode::Tabbed => visible.last().map(|(id, _)| *id),
-                WorkspaceLayoutMode::Tiled => visible.first().map(|(id, _)| *id),
-            });
+        let visible_ids: Vec<PaneId> = visible.iter().map(|(id, _)| *id).collect();
+        let active_id = pick_scoped_active_pane(&src, &visible_ids);
         let mut title = format!("[{}] bilterm", scope.session);
         for (id, rect) in visible {
             let Some(pane) = src.panes.get(&id) else { continue };
@@ -341,5 +408,28 @@ mod tests {
             txt_single.contains("FLOAT_WIDE_END"),
             "single floated pane filter did not expand to full client viewport"
         );
+    }
+
+    #[test]
+    fn compose_scoped_tiled_fallback_prefers_z_order_floated_pane() {
+        let mut wm = WindowManager::new_headless(24, 80);
+        let sess = wm.config().history_session.clone();
+        wm.pane_mut(1).unwrap().process_pty_output(b"\x1b]0;base-one\x07");
+        let p2 = wm.split_focused(SplitDirection::Vertical).unwrap();
+        wm.pane_mut(p2).unwrap().process_pty_output(b"\x1b]0;float-two\x07");
+        let p3 = wm.split_focused(SplitDirection::Vertical).unwrap();
+        wm.pane_mut(p3).unwrap().process_pty_output(b"\x1b]0;top-three\x07");
+        wm.float_window(p2).unwrap();
+        // Put p3 on top of z_stack so z_stack.top() is excluded by scope, while p2 sits above pane 1.
+        wm.focus_and_raise(1);
+        wm.focus_and_raise(p2);
+        wm.focus_and_raise(p3);
+        let expected_p2_title = format!("{} [{sess}] - bilterm", wm.pane(p2).unwrap().title().trim());
+        wm.switch_or_create_session("front").unwrap();
+
+        let scope = ResolvedScope { session: sess, pane_filter: Some(BTreeSet::from([1, p2])) };
+        assert_eq!(wm.host_view().scoped_default_pane(&scope), Some(p2));
+        let f = wm.host_view().compose_scoped(&scope, 80, 24, ComposeSurface::Tui);
+        assert_eq!(f.title, expected_p2_title, "Tiled fallback must follow z-order/floated pane over visible.first()");
     }
 }

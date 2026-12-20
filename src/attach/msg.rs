@@ -228,7 +228,7 @@ impl ClientMsg {
                     super::scope::validate_scope_field(sc).map_err(MsgError::Invalid)?;
                 }
                 if let Some(w) = window {
-                    super::scope::parse_window_coord(w).map_err(|_| MsgError::Invalid("window"))?;
+                    s(w, "window")?;
                 }
                 Ok(())
             }

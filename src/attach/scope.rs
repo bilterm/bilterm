@@ -61,7 +61,12 @@ impl ResolvedScope {
 
     /// Fail-closed policy for `HostRequest::Act` from a scoped client.
     pub fn allows_action(&self, action: &Action) -> bool {
-        let pane_safe = matches!(
+        if self.is_pane_scoped() {
+            return false;
+        }
+        // Session-scoped clients use a strict allowlist of in-session pane/layout/search actions
+        // (excluding host OS clipboard actions: Yank, PasteClipboard, LinksYank).
+        matches!(
             action,
             Action::Scrollback { .. }
                 | Action::ScrollModeSet(_)
@@ -73,51 +78,39 @@ impl ResolvedScope {
                 | Action::DeckPrev
                 | Action::Clear
                 | Action::Repaint
-        ) || matches!(action, Action::FocusPane(id) if self.allows_pane(*id));
-
-        if self.is_pane_scoped() {
-            return pane_safe;
-        }
-        // Session-scoped clients use a strict allowlist of in-session pane/layout/search actions.
-        pane_safe
-            || matches!(
-                action,
-                Action::PromptTop
-                    | Action::PromptBottom
-                    | Action::PromptSplitTop
-                    | Action::PromptSplitBottom
-                    | Action::PromptSplitToggle
-                    | Action::PromptModeSet(_)
-                    | Action::PromptFloat(_)
-                    | Action::PromptHeight(_)
-                    | Action::PromptWidth(_)
-                    | Action::PromptMoveVertical(_)
-                    | Action::PromptResizeHeight(_)
-                    | Action::PromptResizeWidth(_)
-                    | Action::BlockPrev
-                    | Action::BlockNext
-                    | Action::Yank
-                    | Action::PasteClipboard
-                    | Action::RawToggle
-                    | Action::SplitHorizontal
-                    | Action::SplitVertical
-                    | Action::PaneFocusDirection { .. }
-                    | Action::ZoomToggle
-                    | Action::ClosePane
-                    | Action::LayoutMode(_)
-                    | Action::LayoutCycle
-                    | Action::SearchQuery(_)
-                    | Action::SearchPromptPrefill
-                    | Action::SearchNext
-                    | Action::SearchPrev
-                    | Action::SearchOff
-                    | Action::SelectCommand(_)
-                    | Action::LinksYank
-                    | Action::PaneResize { .. }
-                    | Action::PaneMove { .. }
-                    | Action::WindowResetGeometry
-                    | Action::ArrangeGrid
-            )
+                | Action::PromptTop
+                | Action::PromptBottom
+                | Action::PromptSplitTop
+                | Action::PromptSplitBottom
+                | Action::PromptSplitToggle
+                | Action::PromptModeSet(_)
+                | Action::PromptFloat(_)
+                | Action::PromptHeight(_)
+                | Action::PromptWidth(_)
+                | Action::PromptMoveVertical(_)
+                | Action::PromptResizeHeight(_)
+                | Action::PromptResizeWidth(_)
+                | Action::BlockPrev
+                | Action::BlockNext
+                | Action::RawToggle
+                | Action::SplitHorizontal
+                | Action::SplitVertical
+                | Action::PaneFocusDirection { .. }
+                | Action::ZoomToggle
+                | Action::ClosePane
+                | Action::LayoutMode(_)
+                | Action::LayoutCycle
+                | Action::SearchQuery(_)
+                | Action::SearchPromptPrefill
+                | Action::SearchNext
+                | Action::SearchPrev
+                | Action::SearchOff
+                | Action::SelectCommand(_)
+                | Action::PaneResize { .. }
+                | Action::PaneMove { .. }
+                | Action::WindowResetGeometry
+                | Action::ArrangeGrid
+        ) || matches!(action, Action::FocusPane(id) if self.allows_pane(*id))
     }
 }
 
@@ -226,16 +219,21 @@ pub fn parse_pane_list(raw: &str) -> Result<Vec<PaneId>, String> {
     Ok(out)
 }
 
-/// Wire bounds check called by `ClientMsg::validate`.
+/// Wire bounds check called by `ClientMsg::validate` (length and count limits only).
 pub fn validate_scope_field(scope: &AttachScope) -> Result<(), &'static str> {
     match scope {
         AttachScope::Full => Ok(()),
-        AttachScope::Session(s) => check_session_name(s).map_err(|_| "scope session"),
-        AttachScope::Panes { session, panes } => {
-            if let Some(s) = session {
-                check_session_name(s).map_err(|_| "scope session")?;
+        AttachScope::Session(s) => {
+            if s.len() > MAX_HELLO_STRING_BYTES {
+                return Err("scope session");
             }
-            if panes.is_empty() || panes.len() > MAX_PANE_FILTER {
+            Ok(())
+        }
+        AttachScope::Panes { session, panes } => {
+            if session.as_ref().is_some_and(|s| s.len() > MAX_HELLO_STRING_BYTES) {
+                return Err("scope session");
+            }
+            if panes.len() > MAX_PANE_FILTER {
                 return Err("scope panes");
             }
             Ok(())
@@ -497,9 +495,9 @@ mod tests {
     #[test]
     fn action_policy_is_fail_closed_for_scoped_clients() {
         let pane_scope = ResolvedScope { session: "parked-s".into(), pane_filter: Some(BTreeSet::from([20])) };
-        assert!(pane_scope.allows_action(&Action::CopyModeToggle));
-        assert!(pane_scope.allows_action(&Action::ScrollPageAdvance));
-        assert!(pane_scope.allows_action(&Action::FocusPane(20)));
+        assert!(!pane_scope.allows_action(&Action::CopyModeToggle));
+        assert!(!pane_scope.allows_action(&Action::ScrollPageAdvance));
+        assert!(!pane_scope.allows_action(&Action::FocusPane(20)));
         assert!(!pane_scope.allows_action(&Action::FocusPane(10)));
         assert!(!pane_scope.allows_action(&Action::Quit));
         assert!(!pane_scope.allows_action(&Action::QuitEnd));
@@ -512,6 +510,9 @@ mod tests {
         assert!(sess_scope.allows_action(&Action::CopyModeToggle));
         assert!(sess_scope.allows_action(&Action::SplitHorizontal));
         assert!(sess_scope.allows_action(&Action::FocusPane(10)));
+        assert!(!sess_scope.allows_action(&Action::PasteClipboard));
+        assert!(!sess_scope.allows_action(&Action::Yank));
+        assert!(!sess_scope.allows_action(&Action::LinksYank));
         assert!(!sess_scope.allows_action(&Action::ConfigSet("theme".into(), "green".into())));
         assert!(!sess_scope.allows_action(&Action::SessionRestore("other".into())));
         assert!(!sess_scope.allows_action(&Action::RemoteExec { selector: "all".into(), command: "id".into() }));

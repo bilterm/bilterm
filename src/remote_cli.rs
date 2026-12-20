@@ -361,13 +361,21 @@ pub fn run_cli(rest: &[String]) -> i32 {
             }
         },
         Some("attach") => match parse_remote_attach(&rest[1..], explicit.as_deref()) {
-            Ok(thin_args) => match tokio::runtime::Builder::new_current_thread().enable_all().build() {
-                Ok(rt) => rt.block_on(crate::thin::run(&thin_args)),
-                Err(e) => {
-                    eprintln!("bilterm remote: cannot start runtime: {e}");
-                    1
+            Ok(thin_args) => {
+                let guard = crate::error::TerminalRestoreGuard::new();
+                if let Err(e) = guard.install_panic_hook() {
+                    eprintln!("bilterm remote: warning: failed to install panic hook: {e}");
                 }
-            },
+                let code = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+                    Ok(rt) => rt.block_on(crate::thin::run(&thin_args)),
+                    Err(e) => {
+                        eprintln!("bilterm remote: cannot start runtime: {e}");
+                        1
+                    }
+                };
+                drop(guard);
+                code
+            }
             Err(e) => {
                 eprintln!("bilterm remote: {e}");
                 2

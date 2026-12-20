@@ -163,13 +163,15 @@ async fn handshake_rejects_unknown_session_invalid_pane_and_conflicts_without_fa
 
 #[tokio::test(start_paused = true)]
 async fn handshake_soft_rejects_invalid_scope_and_window_wire_fields() {
+    use bilterm::attach::limits::MAX_HELLO_STRING_BYTES;
     let r = rig();
-    let cases = [
+    // Semantic selector errors refuse the connection with BadRequest (no silent fallback).
+    let semantic = [
         (Some(AttachScope::Session("../evil".into())), None),
         (Some(AttachScope::Panes { session: Some(r.parked_session.clone()), panes: vec![] }), None),
         (None, Some("not-a-window".into())),
     ];
-    for (scope, window) in cases {
+    for (scope, window) in semantic {
         let (mut p, task) = r.connect();
         assert_eq!(p.hello("t", 1, vec![]).await, 1);
         p.send(&ClientMsg::Attach {
@@ -182,13 +184,28 @@ async fn handshake_soft_rejects_invalid_scope_and_window_wire_fields() {
             window,
         })
         .await;
-        assert!(matches!(p.recv().await, Some(HostMsg::Error { code: ErrorCode::LimitExceeded, .. })));
-        // Validation errors are soft: connection remains open and answers Ping.
-        p.send(&ClientMsg::Ping { n: 7 }).await;
-        assert!(matches!(p.recv().await, Some(HostMsg::Pong { n: 7 })));
-        p.send(&ClientMsg::Detach {}).await;
-        assert_eq!(task.await.unwrap(), ConnEnd::Detached);
+        assert!(matches!(p.recv().await, Some(HostMsg::Error { code: ErrorCode::BadRequest, .. })));
+        assert_eq!(task.await.unwrap(), ConnEnd::Refused);
     }
+
+    // Length/count wire overflows remain soft LimitExceeded errors and keep the connection open.
+    let (mut p, task) = r.connect();
+    assert_eq!(p.hello("t", 1, vec![]).await, 1);
+    p.send(&ClientMsg::Attach {
+        session: "main".into(),
+        role: Role::Rw,
+        cols: 80,
+        rows: 24,
+        pane_filter: None,
+        scope: None,
+        window: Some("w".repeat(MAX_HELLO_STRING_BYTES + 1)),
+    })
+    .await;
+    assert!(matches!(p.recv().await, Some(HostMsg::Error { code: ErrorCode::LimitExceeded, .. })));
+    p.send(&ClientMsg::Ping { n: 7 }).await;
+    assert!(matches!(p.recv().await, Some(HostMsg::Pong { n: 7 })));
+    p.send(&ClientMsg::Detach {}).await;
+    assert_eq!(task.await.unwrap(), ConnEnd::Detached);
 }
 
 #[tokio::test(start_paused = true)]
