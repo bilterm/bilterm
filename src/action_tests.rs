@@ -187,6 +187,8 @@ fn assert_action_reachable(action: &Action) {
         Action::AgentsHud(_) => Some(":agents hud toggle"),
         Action::AgentsReplay(_) => Some(":agent replay show"),
         Action::AgentsWatchdog(_) => Some(":agents watchdog"),
+        Action::ToolRegistry(_) => Some(":tool list"),
+        Action::Director(_) => Some(":director"),
         Action::ScriptStudio(_) => Some(":script toggle"),
         Action::Find(_) => Some(":find agent"),
         Action::SessionFind(_) => Some(":find --pid 1"),
@@ -557,6 +559,8 @@ fn every_action_is_reachable_from_keymap_colon_or_rpc() {
         Action::AgentsHud(crate::wm::agents_hud_cmd::HudOp::Toggle),
         Action::AgentsReplay(crate::wm::agents_hud_cmd::ReplayOp::Open(1)),
         Action::AgentsWatchdog(crate::wm::agents_hud_cmd::WatchdogOp::Status),
+        Action::ToolRegistry(crate::wm::tool_registry::op::ToolRegistryOp::List),
+        Action::Director(crate::wm::director::op::DirectorOp::Toggle),
         Action::ScriptStudio(crate::wm::script_studio::ScriptStudioOp::Toggle),
         Action::Find(FindOp::Open {
             kind: FindKind::Agent,

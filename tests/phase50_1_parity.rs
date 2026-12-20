@@ -81,7 +81,7 @@ fn state(wm: &WindowManager) -> State {
 
 #[derive(Clone)]
 enum Step {
-    Act(Action),
+    Act(Box<Action>),
     Key(KeyCode, KeyModifiers),
     Mouse(MouseEvent),
     MenuClick(&'static str),
@@ -102,7 +102,7 @@ fn run(wm: &mut WindowManager, steps: &[Step]) {
     for s in steps {
         match s {
             Step::Act(a) => {
-                wm.apply(a.clone()).unwrap();
+                wm.apply((**a).clone()).unwrap();
             }
             Step::Key(c, m) => {
                 handle_wm_key_event(wm, KeyEvent::new(*c, *m)).unwrap();
@@ -179,8 +179,8 @@ fn matrix() -> Vec<Cap> {
     let open_via = |cmd: &'static str, chord_keys: Vec<(KeyCode, KeyModifiers)>| {
         let a = parse(cmd);
         vec![
-            Via { name: "palette", steps: vec![Step::Act(palette_action(cmd))], strict: Some(vec![a.clone()]) },
-            Via { name: "menu item command", steps: vec![Step::Act(menu_action(cmd))], strict: Some(vec![a.clone()]) },
+            Via { name: "palette", steps: vec![Step::Act(Box::new(palette_action(cmd)))], strict: Some(vec![a.clone()]) },
+            Via { name: "menu item command", steps: vec![Step::Act(Box::new(menu_action(cmd)))], strict: Some(vec![a.clone()]) },
             Via { name: "menu click (mouse)", steps: vec![Step::MenuClick(cmd)], strict: None },
             Via { name: "key chord", steps: chord_keys.into_iter().map(|(c, m)| Step::Key(c, m)).collect(), strict: None },
         ]
@@ -364,7 +364,7 @@ fn uni_r01_matrix() {
     for cap in matrix() {
         let colon: Vec<Action> = cap.colon.iter().map(|c| parse(c)).collect();
         let mut want_wm = opened(cap.setup);
-        run(&mut want_wm, &colon.iter().cloned().map(Step::Act).collect::<Vec<_>>());
+        run(&mut want_wm, &colon.iter().cloned().map(|a| Step::Act(Box::new(a))).collect::<Vec<_>>());
         let want = state(&want_wm);
         for via in &cap.via {
             let mut wm = opened(cap.setup);

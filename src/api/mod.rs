@@ -42,6 +42,7 @@ pub mod selector;
 pub mod rpc_clipboard;
 pub mod rpc_quick;
 pub mod rpc_daemon;
+pub mod rpc_director;
 mod rpc_dos;
 mod rpc_restore;
 mod rpc_editor;

@@ -235,6 +235,18 @@ pub const RPC_METHODS: &[&str] = &[
     "keys.profile",
     "keys.window_mode",
     "menu.open",
+    "tool.register",
+    "tool.unregister",
+    "tool.list",
+    "tool.bind",
+    "tool.unbind",
+    "tool.status",
+    "director.queue",
+    "director.inspect",
+    "director.unblock",
+    "director.batch_unblock",
+    "director.snooze",
+    "director.advice.set",
 ];
 
 /// Stateful automation control plane wrapping a `WindowManager` and an event subscription ring buffer.

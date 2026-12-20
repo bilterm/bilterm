@@ -159,6 +159,7 @@ pub(crate) const EXTRA: &[(&str, &str, &str)] = &[
     (":say", "", "Speak text with the offline retro formant synthesizer (:say [--voice robot|tron|votrax|sam|dectalk] [--speed X] [--pitch HZ] [--wav NAME] <text> | stop | status | voices)."),
     (":speak", ":say", "Alias of :say."),
     (":tts", ":say", "Alias of :say."),
+    (":unblock", ":director", "Alias of :director (open or manage the Director Console blocker queue)."),
 ];
 
 /// Reason for the `:finder` rows (Phase 50.1 exception E1): they drive the open Find modal.
@@ -467,6 +468,13 @@ pub(crate) const PALETTE_EXCLUSIONS: &[(&str, &str)] = &[
     (":copy auto", "reachable-via-picker"),
     (":copy auto on", "reachable-via-picker"),
     (":copy auto off", "reachable-via-picker"),
+    (":tool register", "free-text"),
+    (":tool unregister", "entity-id"),
+    (":tool bind", "entity-id"),
+    (":tool unbind", "entity-id"),
+    (":director inspect", "entity-id"),
+    (":director unblock", "entity-id"),
+    (":director snooze", "entity-id"),
 ];
 
 fn head(s: &str) -> &str {

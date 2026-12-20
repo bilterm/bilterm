@@ -27,6 +27,9 @@ impl WindowManager {
                 out.exited = true;
             }
         }
+        if out.changed {
+            self.director.mark_active_dirty();
+        }
         out
     }
 }

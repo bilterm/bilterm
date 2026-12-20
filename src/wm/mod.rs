@@ -14,6 +14,8 @@ pub mod pane_names;
 pub mod agent_ancestry;
 pub mod agent_ident;
 pub mod agent_registry;
+pub mod tool_registry;
+pub mod director;
 mod agent_report;
 pub mod agent_resume;
 pub mod agent_scrape;
@@ -239,6 +241,7 @@ pub enum Modal {
     PromptPopup,
     /// "Are you sure?" before quitting or detaching (`confirm_quit`).
     QuitConfirm(QuitConfirm),
+    DirectorConsole,
 }
 
 /// Workspace focus target without `PaneId 0` sentinel collision (`ARCH-R02.4`).
@@ -335,6 +338,7 @@ pub struct WindowManager {
     pub(crate) agents_list: agents_list::AgentsListState,
     /// Mission Control HUD, turn replay and watchdog state (`HUD-01..03`, Phase 70).
     agents_hud: agents_hud::AgentsHudState,
+    director: director::DirectorState,
     /// Keyboard owner at the last settle (`keyboard_focus::settle_keyboard_owner`).
     keyboard_owner_seen: keyboard_focus::KeyboardOwner,
     /// Session find state (`:find --pid ...`): last matches, selection, flashes.
@@ -518,6 +522,7 @@ impl WindowManager {
             agents_window: agents_window::AgentsWindowState::default(),
             agents_list: agents_list::AgentsListState::default(),
             agents_hud: agents_hud::AgentsHudState::default(),
+            director: director::DirectorState::default(),
             keyboard_owner_seen: keyboard_focus::KeyboardOwner::Pane,
             session_find: session_find::SessionFindState::default(),
             session_map: session_map::SessionMapState::default(),
@@ -667,7 +672,12 @@ impl WindowManager {
     pub fn config_mut(&mut self) -> &mut BiltermConfig { &mut self.config }
     pub fn modal(&self) -> &Modal { &self.modal }
     pub fn modal_mut(&mut self) -> &mut Modal { &mut self.modal }
-    pub fn close_modal(&mut self) { self.modal = Modal::None; }
+    pub fn close_modal(&mut self) {
+        if matches!(self.modal, Modal::DirectorConsole) {
+            self.clear_director_reply();
+        }
+        self.modal = Modal::None;
+    }
     pub fn is_broadcast_input(&self) -> bool {
         self.broadcast_input
     }
@@ -871,6 +881,7 @@ impl WindowManager {
         self.agent_mail.remove_pane(target_id);
         self.pane_mail.remove(target_id);
         self.prompt_queue.remove_pane(target_id);
+        self.director_on_pane_removed(target_id);
         self.finalize_dispatch_for_removed_pane(target_id, removed_pane.as_ref());
         self.reflow_default_viewport();
         self.rebalance_scrollback(Instant::now());
