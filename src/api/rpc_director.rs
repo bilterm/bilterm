@@ -5,7 +5,7 @@ use super::rpc::{AutomationControlPlane, SnapshotPolicy};
 use crate::action::Action;
 use crate::wm::director::op::DirectorOp;
 use crate::wm::director::types::{parse_target_key, validate_origin};
-use crate::wm::director::{AdviceProposal, PaneTargetKey};
+use crate::wm::director::PaneTargetKey;
 use crate::wm::tool_registry::ToolDescriptor;
 use crate::wm::tool_registry::op::ToolRegistryOp;
 
@@ -22,6 +22,8 @@ pub const TOOL_DIRECTOR_METHODS: &[&str] = &[
     "director.batch_unblock",
     "director.snooze",
     "director.advice.set",
+    "director.advice.clear",
+    "director.advice.request",
 ];
 
 fn parse_target(params: &JsonValue) -> Result<PaneTargetKey, String> {
@@ -82,6 +84,7 @@ fn opt_str(params: &JsonValue, key: &str) -> Result<Option<String>, String> {
     }
 }
 
+#[cfg(test)]
 fn parse_prompt_hash(params: &JsonValue) -> Result<u64, String> {
     match params.get("prompt_hash") {
         Some(JsonValue::Number(n)) => {
@@ -143,6 +146,14 @@ impl AutomationControlPlane {
         method: &str,
         params: &JsonValue,
     ) -> Result<JsonValue, String> {
+        if method == "director.inspect" {
+            let key = parse_target(params)?;
+            let snap = self.wm.director().snapshots().get(&key).ok_or_else(|| {
+                format!("snapshot not found for {}:{}:{}", key.0, key.1, key.2)
+            })?;
+            let ctx = self.wm.director_recent_context(&key);
+            return Ok(super::rpc_director_advice::inspect_payload(snap, ctx));
+        }
         let action = match method {
             "tool.register" => {
                 let tv = params.get("tool").unwrap_or(params);
@@ -232,26 +243,6 @@ impl AutomationControlPlane {
                     ),
                 };
                 Action::Director(DirectorOp::Snooze { key, secs })
-            }
-            "director.advice.set" => {
-                let target = parse_target(params)?;
-                let prompt_hash = parse_prompt_hash(params)?;
-                let proposals: Vec<AdviceProposal> = if let Some(arr) = params.get("proposals") {
-                    serde_json::from_str(&arr.to_json_string())
-                        .map_err(|e| format!("invalid advice proposals: {e}"))?
-                } else if let Some(pv) = params.get("proposal") {
-                    vec![
-                        serde_json::from_str(&pv.to_json_string())
-                            .map_err(|e| format!("invalid advice proposal: {e}"))?,
-                    ]
-                } else {
-                    return Err("missing 'proposals' parameter".to_string());
-                };
-                Action::Director(DirectorOp::SetAdvice {
-                    target,
-                    prompt_hash,
-                    proposals,
-                })
             }
             _ => return Err(format!("Method not found: {method}")),
         };

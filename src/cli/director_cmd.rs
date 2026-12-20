@@ -200,6 +200,58 @@ pub(super) fn parse_director(p: &Parsed, env: &CliEnv) -> Result<RpcCall, String
                 poll: None,
             })
         }
+        "advice-set" => {
+            let target = rest
+                .first()
+                .ok_or("director advice-set needs a TARGET (origin:session:pane_id)")?;
+            validate_target_key(target)?;
+            let raw = if p.has("stdin") {
+                let mut s = String::new();
+                std::io::Read::read_to_string(&mut std::io::stdin(), &mut s)
+                    .map_err(|e| format!("failed to read stdin: {e}"))?;
+                s
+            } else if let Some(j) = p.flag("json") {
+                j.to_string()
+            } else {
+                return Err("director advice-set requires --stdin or --json <PAYLOAD>".to_string());
+            };
+            let JsonValue::Object(mut obj) =
+                JsonValue::parse(&raw).ok_or("director advice-set payload must be a JSON object")?
+            else {
+                return Err("director advice-set payload must be a JSON object".to_string());
+            };
+            obj.insert("target".to_string(), str_val(target));
+            if let Some(pane) = env.pane_id {
+                obj.insert("from_pane".to_string(), JsonValue::Number(pane as i64));
+            }
+            Ok(RpcCall {
+                method: "director.advice.set".into(),
+                params: JsonValue::Object(obj),
+                poll: None,
+            })
+        }
+        "advice-clear" => {
+            let target = rest
+                .first()
+                .ok_or("director advice-clear needs a TARGET (origin:session:pane_id)")?;
+            validate_target_key(target)?;
+            Ok(RpcCall {
+                method: "director.advice.clear".into(),
+                params: base_params(env, vec![("target", str_val(target))]),
+                poll: None,
+            })
+        }
+        "advice-request" => {
+            let target = rest
+                .first()
+                .ok_or("director advice-request needs a TARGET (origin:session:pane_id)")?;
+            validate_target_key(target)?;
+            Ok(RpcCall {
+                method: "director.advice.request".into(),
+                params: base_params(env, vec![("target", str_val(target))]),
+                poll: None,
+            })
+        }
         other => Err(format!("unknown director subcommand '{other}'")),
     }
 }
@@ -279,5 +331,44 @@ mod tests {
         assert!(parse(&["director".into(), "inspect".into(), "daemon::main:1".into()], &env).is_err());
         assert!(parse(&["director".into(), "inspect".into(), "local:main:+2".into()], &env).is_err());
         assert!(parse(&["director".into(), "snooze".into(), "local:main:2".into(), "abc".into()], &env).is_err());
+    }
+
+    #[test]
+    fn parses_director_advice_subcommands() {
+        let env = CliEnv::default();
+        let req = parse(
+            &["director".into(), "advice-request".into(), "local:main:4".into()],
+            &env,
+        )
+        .unwrap();
+        assert_eq!(req.method, "director.advice.request");
+        assert_eq!(
+            req.params.get("target").and_then(JsonValue::as_str),
+            Some("local:main:4")
+        );
+
+        let clr = parse(
+            &["director".into(), "advice-clear".into(), "local:main:4".into()],
+            &env,
+        )
+        .unwrap();
+        assert_eq!(clr.method, "director.advice.clear");
+
+        let set = parse(
+            &[
+                "director".into(),
+                "advice-set".into(),
+                "local:main:4".into(),
+                "--json".into(),
+                r#"{"prompt_hash":7,"proposals":[]}"#.into(),
+            ],
+            &env,
+        )
+        .unwrap();
+        assert_eq!(set.method, "director.advice.set");
+        assert_eq!(
+            set.params.get("prompt_hash").and_then(JsonValue::as_usize),
+            Some(7)
+        );
     }
 }

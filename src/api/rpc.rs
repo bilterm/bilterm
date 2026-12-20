@@ -247,6 +247,8 @@ pub const RPC_METHODS: &[&str] = &[
     "director.batch_unblock",
     "director.snooze",
     "director.advice.set",
+    "director.advice.clear",
+    "director.advice.request",
 ];
 
 /// Stateful automation control plane wrapping a `WindowManager` and an event subscription ring buffer.

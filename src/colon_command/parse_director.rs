@@ -1,6 +1,7 @@
 //! Parser for `:tool`, `:director`, and `:unblock` colon commands (Spec 1 §4.2).
 
 use crate::action::Action;
+use crate::wm::director::AdviceProposal;
 use crate::wm::director::op::DirectorOp;
 use crate::wm::director::types::parse_target_key;
 use crate::wm::tool_registry::ToolDescriptor;
@@ -117,7 +118,39 @@ fn parse_director(parts: &[&str]) -> Result<DirectorOp, String> {
                 .transpose()?;
             Ok(DirectorOp::Snooze { key, secs })
         }
+        Some("advice") => parse_director_advice(&parts[2..]),
         Some(other) => Err(format!("unknown :director subcommand '{other}'")),
+    }
+}
+
+fn parse_director_advice(args: &[&str]) -> Result<DirectorOp, String> {
+    match args {
+        ["accept"] => Ok(DirectorOp::AcceptTopAdvice),
+        ["copy"] => Ok(DirectorOp::CopyTopAdviceToReply),
+        ["clear", target] => Ok(DirectorOp::ClearAdvice {
+            target: parse_target_key(target)?,
+        }),
+        ["request"] => Ok(DirectorOp::RequestAdvice { target: None }),
+        ["request", target] => Ok(DirectorOp::RequestAdvice {
+            target: Some(parse_target_key(target)?),
+        }),
+        ["set", target, hash_str, json_rest @ ..] if !json_rest.is_empty() => {
+            let prompt_hash = hash_str
+                .parse::<u64>()
+                .map_err(|_| format!("invalid prompt_hash '{hash_str}'"))?;
+            let joined = json_rest.join(" ");
+            let proposals: Vec<AdviceProposal> = serde_json::from_str(&joined)
+                .map_err(|e| format!("invalid proposals JSON: {e}"))?;
+            Ok(DirectorOp::SetAdvice {
+                target: parse_target_key(target)?,
+                prompt_hash,
+                proposals,
+            })
+        }
+        _ => Err(
+            "usage: :director advice set <target> <hash> <json> | clear <target> | request [target] | accept | copy"
+                .to_string(),
+        ),
     }
 }
 
@@ -228,6 +261,30 @@ mod tests {
         assert!(parse_colon_command(":director unknown").unwrap().is_err());
         assert!(parse_colon_command(":director inspect bad").unwrap().is_err());
         assert!(parse_colon_command(":director snooze local:main:1 abc").unwrap().is_err());
+        assert!(matches!(
+            parse_colon_command(":director advice accept"),
+            Some(Ok(Action::Director(DirectorOp::AcceptTopAdvice)))
+        ));
+        assert!(matches!(
+            parse_colon_command(":director advice copy"),
+            Some(Ok(Action::Director(DirectorOp::CopyTopAdviceToReply)))
+        ));
+        assert!(matches!(
+            parse_colon_command(":director advice clear local:main:2"),
+            Some(Ok(Action::Director(DirectorOp::ClearAdvice { .. })))
+        ));
+        assert!(matches!(
+            parse_colon_command(":director advice request"),
+            Some(Ok(Action::Director(DirectorOp::RequestAdvice { target: None })))
+        ));
+        assert!(matches!(
+            parse_colon_command(":director advice request local:main:2"),
+            Some(Ok(Action::Director(DirectorOp::RequestAdvice { target: Some(_) })))
+        ));
+        assert!(matches!(
+            parse_colon_command(":director advice set local:main:2 7 []"),
+            Some(Ok(Action::Director(DirectorOp::SetAdvice { prompt_hash: 7, .. })))
+        ));
     }
 
     #[test]

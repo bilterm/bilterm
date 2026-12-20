@@ -141,7 +141,7 @@ impl AutomationControlPlane {
                         } else if tool_name == "bilterm_tool_registry" {
                             Err("invalid 'action' parameter: register, unregister, list, bind, unbind or status".to_string())
                         } else if tool_name == "bilterm_director" {
-                            Err("invalid 'action' parameter: queue, inspect, unblock, batch_unblock, snooze or advice".to_string())
+                            Err("invalid 'action' parameter: queue, inspect, unblock, batch_unblock, snooze, advice, advice_set, advice_clear or advice_request".to_string())
                         } else if tool_name == "bilterm_dispatch" {
                             Err("missing or invalid 'action' parameter: spawn, batch, list, status or cancel".to_string())
                         } else if tool_name == "bilterm_keys" {
@@ -584,7 +584,8 @@ impl AutomationControlPlane {
                 "bilterm_director",
                 "Cross-session blocker queue and remediation console: queue, inspect, unblock, batch_unblock, snooze, or attach advice proposals.",
                 &[
-                    ("action", "string", "Operation: queue | inspect | unblock | batch_unblock | snooze | advice (default 'queue')"),
+                    ("action", "string", "Operation: queue | inspect | unblock | batch_unblock | snooze | advice | advice_set | advice_clear | advice_request (default 'queue')"),
+                    ("target", "string", "Target key origin:session:pane_id (alias for key)"),
                     ("key", "string", "Target key origin:session:pane (daemon origins may contain colons)"),
                     ("keys", "array", "List of target keys (for batch_unblock)"),
                     ("filter", "string", "Optional queue filter string"),
@@ -757,7 +758,7 @@ impl AutomationControlPlane {
             "batch_unblock" => Some("director.batch_unblock"),
             "snooze" => Some("director.snooze"),
             "advice" => Some("director.advice.set"),
-            _ => None,
+            _ => super::mcp_director::director_advice_method(args),
         }
     }
 
