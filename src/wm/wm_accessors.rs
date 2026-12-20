@@ -7,6 +7,7 @@ use ratatui::buffer::Buffer;
 
 use super::{agent_mail, context_bus, prompt_queue, swarm_surface, Modal, WindowManager};
 use crate::action::{Action, KeysOp};
+use crate::wm::director::LearningOp;
 
 impl WindowManager {
     /// Marks subsequent actions as API-originated (used while `pane.send_keys` drives the prompt).
@@ -141,6 +142,12 @@ impl WindowManager {
             return (!self.config.api.allow_quick_terminal_write).then(|| {
                 "quick terminal writes over the API are disabled; set [api] allow_quick_terminal_write = true in config.toml".to_string()
             });
+        }
+        // Spec 4: only a human resumes auto-unblocking or reviews learned rules (pause stays open to all).
+        if let Action::Director(crate::wm::director::op::DirectorOp::Learning(op)) = action
+            && matches!(op, LearningOp::AutoResume | LearningOp::RuleApprove { .. } | LearningOp::RuleReject { .. })
+        {
+            return Some("director auto resume and rule approval/rejection cannot be done over the API".to_string());
         }
         let writes = matches!(action, Action::ConfigSet(..) | Action::ConfigSave | Action::AppearanceSave);
         if !writes {
