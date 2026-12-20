@@ -9,6 +9,7 @@
 //! without making any field public (ARCH-R02).
 
 pub mod capture;
+pub mod filter;
 pub mod history_index;
 pub mod live;
 pub mod rank;
@@ -196,7 +197,8 @@ impl WindowManager {
         }
         self.registry.cached_opts[kind.index()] = opts;
         let mut cache = std::mem::take(&mut self.registry.disk);
-        let mut rows = live::candidates(self, kind);
+        let mut rows =
+            live::candidates_with_options(self, kind, opts.include_parked, opts.include_daemons);
         if kind == FindKind::History {
             rows.extend(capture::candidates(self));
         }
@@ -230,15 +232,37 @@ impl WindowManager {
 
     fn rank_cached(&mut self, kind: FindKind, query: &str, limit: usize) -> FindResults {
         let query: String = query.chars().take(FIND_QUERY_CAP).collect();
-        let rows = self.registry.cached[kind.index()].clone().unwrap_or_default();
-        let ranked = rank::search(rows, &query, limit.clamp(1, FIND_RESULTS_CAP));
+        let pq = filter::parse_query(&query);
+        let opts = self.registry.cached_opts[kind.index()];
+        let mut rows = self.registry.cached[kind.index()].clone().unwrap_or_default();
+        let mut hist_masked = 0usize;
+        if let Some(ref hist) = pq.hist
+            && opts.include_all_history
+            && matches!(kind, FindKind::Session | FindKind::Agent)
+        {
+            let base = crate::pane::history_store::default_history_dir(
+                self.config.history_dir.as_deref(),
+            );
+            let needle_lc = hist.to_lowercase();
+            let hits = self
+                .registry
+                .history_index
+                .matching_sessions(&base, &needle_lc, &mut hist_masked);
+            for row in &mut rows {
+                if let Some(cmd) = hits.get(&row.session) {
+                    row.match_why = Some(format!("hist match in {}", row.session));
+                    row.snippet = Some(cmd.clone());
+                }
+            }
+        }
+        let ranked = rank::search_filtered(rows, &query, limit.clamp(1, FIND_RESULTS_CAP));
         FindResults {
             kind,
             query,
             rows: ranked.rows,
             total: ranked.total,
             truncated: ranked.truncated,
-            masked: self.registry.cached_masked[kind.index()],
+            masked: self.registry.cached_masked[kind.index()].saturating_add(hist_masked),
         }
     }
 }
@@ -344,5 +368,58 @@ mod tests {
         assert_eq!(reopened.total, 1);
         assert_eq!(reopened.masked, 1);
         assert_eq!(wm.registry_history_index_stats(), (1, 0));
+    }
+
+    #[test]
+    fn hist_prefix_filters_sessions_via_cross_session_history_index() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let auth_dir = tmp.path().join("sessions").join("auth-api");
+        std::fs::create_dir_all(&auth_dir).unwrap();
+        std::fs::write(
+            auth_dir.join("history.log"),
+            "[2026-12-19T10:00:00Z | session=auth-api | run=r1 | pane=1] curl https://auth.internal/health\n\
+             [2026-12-19T10:00:01Z | session=auth-api | run=r1 | pane=1] export API_TOKEN=secret999\n",
+        )
+        .unwrap();
+
+        let mut wm = WindowManager::new_headless(24, 80);
+        wm.config.history_dir = Some(tmp.path().to_string_lossy().into_owned());
+        wm.config.history_session = "auth-api".to_string();
+
+        let hit = wm.run_find_with_options(
+            FindKind::Session,
+            r#"hist:"auth.internal/health""#,
+            20,
+            FindOptions::default(),
+        );
+        assert!(hit.total >= 1);
+        assert!(hit.masked >= 1);
+        assert!(hit.rows.iter().all(|r| r.session == "auth-api"));
+        assert!(
+            hit.rows
+                .iter()
+                .all(|r| r.match_why.as_deref() == Some("hist match in auth-api"))
+        );
+        assert!(
+            hit.rows
+                .iter()
+                .all(|r| r.snippet.as_deref() == Some("curl https://auth.internal/health"))
+        );
+
+        let off = wm.run_find_with_options(
+            FindKind::Session,
+            r#"hist:"auth.internal/health""#,
+            20,
+            FindOptions { include_all_history: false, ..FindOptions::default() },
+        );
+        assert_eq!(off.total, 0);
+
+        let secret = wm.run_find_with_options(
+            FindKind::Session,
+            "hist:secret999",
+            20,
+            FindOptions::default(),
+        );
+        assert_eq!(secret.total, 0);
     }
 }
