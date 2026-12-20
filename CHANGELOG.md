@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - `explorer.graph` and `explorer.focus` (RPC, MCP `bilterm_window_manage` actions `explorer` and `explorer_focus`, `bilterm ctl`) and `:explorer list | focus`: every session with its windows, parked sessions included, and a one-call, checked switch-and-focus across sessions. Groundwork for the 3D explorer (plan `docs/plans/milestone-3d-explorer.md`, phase 3X1).
+- `explorer.open` / `:explorer open [--external]` / MCP `explorer_open`: opens a text view of the sessions and windows in a browser window, served by an on-demand loopback-only server with a one-time nonce, a scoped token (only `explorer.graph` and `explorer.focus`), a strict CSP and no CORS (phase 3X2). The 3D viewer and the navigation lock for the window are not in yet.
 - Homebrew packaging: a formula template, `scripts/homebrew-formula.sh` and `scripts/homebrew-publish.sh`, and `docs/homebrew.md`. The tap `bilterm/homebrew-tap` is published with 3.10.0 (`brew install bilterm/tap/bilterm`); only Linux x86_64 is tested.
 
 ### Fixed

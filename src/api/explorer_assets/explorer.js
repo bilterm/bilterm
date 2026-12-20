@@ -47,7 +47,7 @@
       ul.appendChild(li);
     });
     tree.appendChild(ul);
-    status.textContent = g.sessions.length + ' sessions';
+    status.textContent = g.sessions.length + (g.sessions.length === 1 ? ' session' : ' sessions');
   }
 
   function refresh() {

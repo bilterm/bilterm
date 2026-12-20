@@ -446,6 +446,8 @@ pub enum ExplorerOp {
     List,
     /// Switch to `session` and focus `window` (a window id inside it) in one step.
     Focus { session: String, window: Option<usize> },
+    /// Open the explorer page in a browser window, or in the system browser with `external`.
+    Open { external: bool },
 }
 
 impl ExplorerOp {
@@ -453,6 +455,8 @@ impl ExplorerOp {
     pub fn colon_form(&self) -> String {
         match self {
             Self::List => ":explorer list".to_string(),
+            Self::Open { external: false } => ":explorer open".to_string(),
+            Self::Open { external: true } => ":explorer open --external".to_string(),
             Self::Focus { session, window: None } => format!(":explorer focus {session}"),
             Self::Focus { session, window: Some(w) } => format!(":explorer focus {session} {w}"),
         }

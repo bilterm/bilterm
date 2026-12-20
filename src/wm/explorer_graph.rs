@@ -124,4 +124,29 @@ impl WindowManager {
         }
         Ok(format!("Explorer: focused window {} in session '{session}'", self.active_pane_id()))
     }
+
+    /// Opens the explorer page: starts the loopback server on first use, mints a one-time nonce
+    /// and opens `http://127.0.0.1:PORT/explorer/?n=<nonce>` in a new browser window, or hands it
+    /// to the system browser with `external`. Fails with a reason when the server cannot run in
+    /// this process (the text list, `:explorer list`, still works).
+    pub fn explorer_open(&mut self, external: bool) -> Result<String, String> {
+        let state = self.explorer.clone();
+        let port = state.ensure_listening().map_err(|e| e.to_string())?;
+        let nonce = state.mint_nonce(None).map_err(|e| e.to_string())?;
+        let url = format!("http://127.0.0.1:{port}/explorer/?n={nonce}");
+        if external {
+            crate::colon_command::execute_web::execute_web_open_external(self, Some(&url));
+            let said = self.active_pane().status_message().unwrap_or("Explorer: handed to the system browser").to_string();
+            return Ok(said);
+        }
+        let _ = self.take_command_data();
+        self.apply_browser_window_op(Some(url));
+        let data = self.take_command_data().and_then(|d| crate::api::JsonValue::parse(&d)).ok_or("explorer: no window result")?;
+        if data.get("status").and_then(crate::api::JsonValue::as_str) != Some("ok") {
+            return Err(data.get("error").and_then(crate::api::JsonValue::as_str).unwrap_or("explorer window did not open").to_string());
+        }
+        let pane = data.get("pane_id").and_then(crate::api::JsonValue::as_usize).ok_or("explorer: window id missing")?;
+        state.bind_nonce_pane(&nonce, pane);
+        Ok(format!("Explorer: opened window #{pane}"))
+    }
 }

@@ -100,6 +100,7 @@ pub const RPC_METHODS: &[&str] = &[
     "pane.mail_ack",
     "explorer.graph",
     "explorer.focus",
+    "explorer.open",
     "workspace.list",
     "workspace.select",
     "workspace.new",

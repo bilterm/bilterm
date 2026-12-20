@@ -22,6 +22,13 @@ pub fn execute_explorer_action(wm: &mut WindowManager, op: &ExplorerOp) -> bool 
             let windows: usize = sessions.iter().map(|s| s.windows.len()).sum();
             format!("Explorer: {} sessions, {windows} windows", sessions.len())
         }
+        ExplorerOp::Open { external } => match wm.explorer_open(*external) {
+            Ok(m) => m,
+            Err(e) => {
+                wm.record_automation_error(e.clone());
+                format!("Explorer: {e}")
+            }
+        },
         ExplorerOp::Focus { session, window } => match wm.explorer_focus(session, *window) {
             Ok(m) => m,
             Err(e) => {

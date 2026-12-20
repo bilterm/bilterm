@@ -5,7 +5,7 @@
 use super::ColonCommand;
 use crate::action::ExplorerOp;
 
-pub const EXPLORER_USAGE: &str = "Usage: :explorer list | focus <session> [<window id>]";
+pub const EXPLORER_USAGE: &str = "Usage: :explorer list | open [--external] | focus <session> [<window id>]";
 
 /// Parses `:explorer ...`; `None` when `head` is not `explorer`.
 pub fn parse_explorer_command(head: &str, parts: &[&str]) -> Option<Result<ColonCommand, String>> {
@@ -14,6 +14,8 @@ pub fn parse_explorer_command(head: &str, parts: &[&str]) -> Option<Result<Colon
     }
     let op = match parts {
         [_] | [_, "list"] => Ok(ExplorerOp::List),
+        [_, "open"] => Ok(ExplorerOp::Open { external: false }),
+        [_, "open", "--external"] => Ok(ExplorerOp::Open { external: true }),
         [_, "focus", session] => Ok(ExplorerOp::Focus { session: (*session).to_string(), window: None }),
         [_, "focus", session, w] => match w.parse::<usize>() {
             Ok(w) => Ok(ExplorerOp::Focus { session: (*session).to_string(), window: Some(w) }),
@@ -59,6 +61,8 @@ mod tests {
     fn colon_form_round_trips() {
         for op in [
             ExplorerOp::List,
+            ExplorerOp::Open { external: false },
+            ExplorerOp::Open { external: true },
             ExplorerOp::Focus { session: "dev".into(), window: None },
             ExplorerOp::Focus { session: "dev".into(), window: Some(4) },
         ] {

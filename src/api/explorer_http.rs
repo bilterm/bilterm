@@ -54,6 +54,8 @@ struct Inner {
     port: Option<u16>,
     focus_window_start: Option<Instant>,
     focus_in_window: u32,
+    /// Where the on-demand listener runs: the host loop's request channel and its runtime.
+    runtime: Option<(mpsc::Sender<RpcRequest>, tokio::runtime::Handle)>,
 }
 
 /// Shared credential store of the explorer server. Cheap to clone.
@@ -82,6 +84,48 @@ impl ExplorerState {
 
     pub fn mark_listening(&self, port: u16) {
         self.lock().port = Some(port);
+    }
+
+    /// Called by the host loop: lets `ensure_listening` start the server on `handle`, feeding
+    /// requests into `tx`. Without it the server cannot start (in-process TUI/GUI without a host loop).
+    pub fn attach_runtime(&self, tx: mpsc::Sender<RpcRequest>, handle: tokio::runtime::Handle) {
+        self.lock().runtime = Some((tx, handle));
+    }
+
+    /// Starts the listener on first use and returns its port. Loopback only, ephemeral port.
+    pub fn ensure_listening(&self) -> Result<u16> {
+        let (tx, handle) = {
+            let g = self.lock();
+            if let Some(p) = g.port {
+                return Ok(p);
+            }
+            g.runtime.clone().ok_or_else(|| {
+                BiltermError::Config("the explorer server is not available in this process (use `:explorer list`)".to_string())
+            })?
+        };
+        let std_listener = bind_explorer_listener()?;
+        let port = std_listener.local_addr()?.port();
+        self.mark_listening(port);
+        let state = self.clone();
+        handle.spawn(async move {
+            match tokio::net::TcpListener::from_std(std_listener) {
+                Ok(l) => {
+                    if let Err(e) = serve_explorer(l, tx, state.clone()).await {
+                        tracing::warn!(error = %e, "explorer server stopped");
+                    }
+                }
+                Err(e) => tracing::warn!(error = %e, "explorer listener failed"),
+            }
+            state.revoke_all();
+        });
+        Ok(port)
+    }
+
+    /// Ties an already minted `nonce` to the browser window it was opened in.
+    pub fn bind_nonce_pane(&self, nonce: &str, pane: PaneId) {
+        if let Some(r) = self.lock().nonces.get_mut(nonce) {
+            r.pane = Some(pane);
+        }
     }
 
     /// A single-use nonce (128-bit) for the window `pane`, valid for [`NONCE_TTL`].

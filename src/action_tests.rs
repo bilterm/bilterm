@@ -577,6 +577,7 @@ fn every_action_is_reachable_from_keymap_colon_or_rpc() {
         Action::Web(WebOp::SetPort(9000)),
         Action::Web(WebOp::Stop),
         Action::Explorer(crate::action::ExplorerOp::List),
+        Action::Explorer(crate::action::ExplorerOp::Open { external: true }),
         Action::Explorer(crate::action::ExplorerOp::Focus { session: "s".to_string(), window: Some(2) }),
         Action::Editor(crate::editor::EditorOp::Scratch { name: None }),
         Action::PromptPopup(crate::wm::prompt_popup::PromptPopupOp::Toggle),
