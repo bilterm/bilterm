@@ -1,54 +1,48 @@
 ---
-status: COMPLETE
-next: nothing pending for restore; New Chat after this checkpoint (or `/compact`). Fresh work needs a user-named task.
-depends: []
+status: IN_PROGRESS
+next: merge #345 then #346; then S6 legibility check and host theme/kind fields
+depends: [PR #345, PR #346]
 ---
 
-# Checkpoint — restore stack + trial3 N1/N2 on main — 2026-12-12
+# Checkpoint — 3D explorer 3X3 + 3X4 PRs open — 2026-12-19
 
-**Status:** COMPLETE  
-**Branch tip:** `origin/main` @ `347cd56` (merge of #302).  
-**This worktree:** `/datanapps/worktrees/bilterm-restore-r7` still on `fix/restore-review` (merged); source of truth is `main`.
+**Status:** IN_PROGRESS (both PRs open, unmerged)
+**Worktrees:** `/datanapps/worktrees/bilterm-3x3` (`feat/3x3-viewer`), `/datanapps/worktrees/bilterm-3x4` (`feat/3x4-live`, stacked on 3X3).
 
 ## 1. Goal & Context
 
-Finish the restore review stack, land trial3 leftovers (N2 host-journal agent relaunch, N1 safe-mode status), merge to `main`, then compact/hand off.
+Milestone 3D explorer (`docs/plans/milestone-3d-explorer.md`): 3X3 viewer (accessible tree + three.js map), 3X4 software WebGL for the explorer window and a live test.
 
 ## 2. Done (With Evidence)
 
-- **Merged to `main` (bottom-up):** #291 → #297 (restore R1–R6 + review fixes), then #300 (N2), then #302 (N1).
-  - Tip: `347cd56` Merge #302; N1 commit `a49150d`; N2 commit `03f60a4`; review tip before merges was `e896cdb` / `6b383fb`.
-- **PR #297 body** updated for trial2 + trial3 before merge.
-- **N2:** host journal synthesizes `running_command` from `SavedAgent` when attach/raw never set the prompt; recover relaunches agents. Worktree `/datanapps/worktrees/bilterm-restore-n2`, branch `fix/restore-host-journal-rc`. Verify quick PASS local + om1.
-- **N1:** `:restore status` shows `safe mode: N unclean start(s)` + JSON `safe_mode` / `unclean_starts`. Worktree `/datanapps/worktrees/bilterm-restore-n1`, branch `fix/restore-safe-mode-status`. Verify `PASS 2/2` local + om1.
-- **Trial reports:** `/datanapps/restore-trial/review/fix-report.md` has `DONE` / `DONE2` / `DONE_N2` / `DONE_N1`. Trial3: `trial3-claude.md`, `trial3-crash.md`.
+- **3X3:** PR #345 https://github.com/bilterm/bilterm/pull/345, commit `cfa9963`, base `main`. Checks run: explorer-bundle, clippy, unit, `t:explorer_http` (all pass). Full verify NOT run. Bundle 572 KB minified / 120 KB brotli; PR assumes the 600 KB S5 budget (still the owner's call; canvas-2D rewrite was the alternative).
+- **3X4:** PR #346 https://github.com/bilterm/bilterm/pull/346, base `feat/3x3-viewer`.
+  - `chrome_args`/`launch` take `software_webgl`; `--enable-unsafe-swiftshader` only when `origin_lock::explorer_lock_for(url)` matches. Unit test `software_webgl_is_opt_in_and_keeps_the_url_last`.
+  - `tests/explorer_live.rs` (opt-in, `BILTERM_BROWSER_CDP=1`): handshake, graph request, WebGL card drawn, click sends `explorer.focus`, focus moves to terminal. Passes locally in ~4 s.
+  - Ran locally, not on om1. Clippy and full verify not run on 3X4.
 
-## 3. Failed / Blocked (With Root Cause)
+## 3. Failed / Blocked
 
-- **cvm N2 run:** first attempt died after workspace copy; retry killed after host fix landed (`CVM_EXIT=1`). Leave dirty `~/src/ai/projects/cvm` alone.
-- No open restore findings from trial3.
+- Nothing failing. Chromium may change the SwiftShader flag; the live test is the tripwire.
 
-## 4. Bugs Fixed This Session (Do Not Reintroduce)
+## 4. Not Done
 
-- Host journal recover must queue agents when only `agent` (no typed `running_command`) is present — `SavedPaneState::effective_command`.
-- Safe-mode park must be visible in `:restore status`; keep `safe_wave_unclean` while parked jobs remain (do not clear on a later non-safe `restore_begin` that leaves jobs).
+- S6 legibility check; host still doesn't send theme or window kind/minimized/remote fields.
+- Mac check #329 and real-terminal check #330.
+- Full verify gate on both PRs.
 
 ## 5. State That May Have Changed
 
-- `CARGO_TARGET_DIR`: r7 → `/datanapps/cargo-target/bilterm-r7`; n1/n2 under `/datanapps/cargo-target/bilterm-restore-n{1,2}`. Never `/tmp`.
-- Worktrees still on disk: `bilterm-restore-r7`, `-n1`, `-n2`, plus older restore-r1…r6 / design.
-- Stacked restore feature branches were merged; local branch delete for #291 failed earlier because worktrees still hold those refs — harmless.
-- `#290` (`docs/restore-design`) was left open (not part of the merge request).
+- `CARGO_TARGET_DIR=/datanapps/cargo-target/bilterm-3x4` (never `/tmp`).
+- This file is edited in the 3x4 worktree and NOT committed. The tracked version was the stale 2026-12-12 restore checkpoint.
 
-## 6. Explicit Authorizations & Scope
+## 6. Authorizations & Scope
 
-- User asked: update #297, fix N2 (worktrees/PRs/cvm), merge stack then #300, then fix N1, then merge #302, then checkpoint for compact.
-- No further restore push/PR unless asked.
-- No paid cvm run without named task + budget + network.
+- User authorized: push + PR #345 (3X3), commit/push/PR #346 (3X4). Merging was not authorized.
 
-## 7. Next Steps (Exact Commands In Order)
+## 7. Next Steps
 
-1. Shrink this chat: Grok Build **`/compact`** or **New Chat** (checkpoint is this file).
-2. Optional cleanup later: `git -C /home/bill/src/ai/bilterm fetch origin && git checkout main && git pull --ff-only` (main checkout).
-3. Optional: close or merge #290 docs PR if still wanted; remove stale restore worktrees when convenient.
-4. Stop. Next feature work needs a new user task.
+1. Run the repo's full verify gate on om1 for `feat/3x4-live`; fix anything it finds.
+2. Decide the 600 KB bundle budget (keep three.js vs canvas 2D).
+3. Merge #345, retarget #346 to `main`, merge.
+4. S6 legibility check inside a live bilterm pane; add host theme/kind fields.
