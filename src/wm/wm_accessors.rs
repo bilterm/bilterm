@@ -151,6 +151,11 @@ impl WindowManager {
         {
             return Some("the [api] section cannot be changed over the API".to_string());
         }
+        if let Action::ConfigSet(key, _) = action
+            && (key.trim() == "director" || key.trim().starts_with("director."))
+        {
+            return Some("the [director] section cannot be changed over the API".to_string());
+        }
         if !self.config.api.allow_config_write {
             return Some("config writes over the API are disabled; set [api] allow_config_write = true in config.toml".to_string());
         }
