@@ -121,6 +121,10 @@ pub fn handle_director_console_key(
         return Ok(Some(AppAction::Handled));
     }
 
+    if let Some(action) = crate::input::keymap::director_advice_key_action(key) {
+        return handle_director_advice_action(wm, action);
+    }
+
     match (key.modifiers, key.code) {
         (_, KeyCode::Esc | KeyCode::Char('q')) => {
             wm.apply(Action::Director(DirectorOp::Close))?;
@@ -258,6 +262,74 @@ pub fn handle_director_console_key(
             }
         }
         _ => {}
+    }
+    Ok(Some(AppAction::Handled))
+}
+
+fn handle_director_advice_action(
+    wm: &mut WindowManager,
+    action: Action,
+) -> Result<Option<AppAction>> {
+    let Some(target) = selected_key(wm) else {
+        wm.director_mut().console.last_message = Some("No blocked session selected".into());
+        return Ok(Some(AppAction::Handled));
+    };
+    let snap = wm.director().snapshots().get(&target).cloned();
+    match &action {
+        Action::Director(DirectorOp::AcceptTopAdvice) => {
+            let Some(snap) = snap else {
+                wm.director_mut().console.last_message = Some("No blocker snapshot selected".into());
+                return Ok(Some(AppAction::Handled));
+            };
+            let Some(prop) = crate::wm::director::advisor::top_proposal(&snap) else {
+                wm.director_mut().console.last_message = Some("No advice proposal attached".into());
+                return Ok(Some(AppAction::Handled));
+            };
+            // Enforce can_auto_accept plus explicit Destructive / SecretInput guards.
+            if !crate::wm::director::advisor::can_auto_accept(&snap, prop)
+                || matches!(
+                    prop.risk_class,
+                    crate::wm::director::RiskClass::Destructive
+                        | crate::wm::director::RiskClass::SecretInput
+                )
+            {
+                let warning = if snap.password_locked {
+                    "!ECHO locked"
+                } else if snap.read_only {
+                    "read-only PROT"
+                } else if prop.risk_class == crate::wm::director::RiskClass::Destructive {
+                    "warning: confirm manually (destructive)"
+                } else if prop.risk_class == crate::wm::director::RiskClass::SecretInput {
+                    "warning: confirm manually (secret input)"
+                } else {
+                    "escalated to human"
+                };
+                wm.apply(Action::Director(DirectorOp::CopyTopAdviceToReply))?;
+                wm.director_mut().console.last_message = Some(warning.to_string());
+                return Ok(Some(AppAction::Handled));
+            }
+            wm.director_mut().console.last_message = None;
+            wm.apply(action)?;
+            if wm.director().console.last_message.is_none()
+                && let Some(err) = wm.active_pane().status_message()
+            {
+                wm.director_mut().console.last_message = Some(err.to_string());
+            }
+        }
+        Action::Director(DirectorOp::CopyTopAdviceToReply) => {
+            if snap
+                .as_ref()
+                .and_then(crate::wm::director::advisor::top_proposal)
+                .is_none()
+            {
+                wm.director_mut().console.last_message = Some("No advice proposal attached".into());
+                return Ok(Some(AppAction::Handled));
+            }
+            wm.apply(action)?;
+        }
+        _ => {
+            wm.apply(action)?;
+        }
     }
     Ok(Some(AppAction::Handled))
 }

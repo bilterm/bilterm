@@ -423,3 +423,115 @@ fn top_right_border_clicks_do_not_close_or_maximize_director_console() {
         );
     }
 }
+
+#[test]
+fn advice_keys_preserve_shift_case_distinction_and_enforce_safety_guards() {
+    use crate::input::keymap::director_advice_key_action;
+    use crate::wm::director::{AdviceAction, AdviceProposal, RiskClass};
+
+    assert_eq!(
+        director_advice_key_action(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE)),
+        Some(Action::Director(DirectorOp::AcceptTopAdvice))
+    );
+    assert_eq!(
+        director_advice_key_action(KeyEvent::new(KeyCode::Char('A'), KeyModifiers::SHIFT)),
+        Some(Action::Director(DirectorOp::CopyTopAdviceToReply))
+    );
+    assert_eq!(
+        director_advice_key_action(KeyEvent::new(KeyCode::Char('A'), KeyModifiers::NONE)),
+        Some(Action::Director(DirectorOp::CopyTopAdviceToReply))
+    );
+    assert_eq!(
+        director_advice_key_action(KeyEvent::new(KeyCode::Char('g'), KeyModifiers::NONE)),
+        Some(Action::Director(DirectorOp::RequestAdvice { target: None }))
+    );
+    assert_eq!(
+        director_advice_key_action(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::SHIFT)),
+        None
+    );
+    assert_eq!(
+        director_advice_key_action(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL)),
+        None
+    );
+
+    let (mut wm, target) = wm_with_active_blocker();
+    let id = target.2;
+    let hash = wm.director().snapshots().get(&target).unwrap().prompt_hash;
+
+    // 'g' queues advice request.
+    handle_director_console_key(&mut wm, key(KeyCode::Char('g'))).unwrap();
+    assert_eq!(wm.director_mut().take_advice_requests(), vec![target.clone()]);
+
+    // Attach SafeRead proposal: 'A' copies to reply bar without writing PTY.
+    let safe_prop = AdviceProposal {
+        id: "p1".into(),
+        rank: 1,
+        action: AdviceAction::SendChoice("y".into()),
+        payload: "y".into(),
+        confidence: 0.94,
+        risk_class: RiskClass::SafeRead,
+        rationale: "Read-only".into(),
+        source: "mcp:advisor".into(),
+        created_at_ms: 100,
+    };
+    wm.director_apply(DirectorOp::SetAdvice {
+        target: target.clone(),
+        prompt_hash: hash,
+        proposals: vec![safe_prop],
+    })
+    .unwrap();
+
+    handle_director_console_key(&mut wm, KeyEvent::new(KeyCode::Char('A'), KeyModifiers::SHIFT)).unwrap();
+    assert!(wm.director().console.reply_open);
+    assert_eq!(wm.director().console.reply_text, "y");
+    assert_eq!(wm.pane(id).unwrap().last_pty_write(), b"");
+    // Inside reply mode, typing 'a', 'A', 'g' appends text instead of dispatching advice ops.
+    handle_director_console_key(&mut wm, key(KeyCode::Char('a'))).unwrap();
+    handle_director_console_key(&mut wm, KeyEvent::new(KeyCode::Char('A'), KeyModifiers::SHIFT)).unwrap();
+    handle_director_console_key(&mut wm, key(KeyCode::Char('g'))).unwrap();
+    assert_eq!(wm.director().console.reply_text, "yaAg");
+    handle_director_console_key(&mut wm, key(KeyCode::Esc)).unwrap();
+
+    // 'a' auto-accepts SafeRead proposal and writes to PTY.
+    handle_director_console_key(&mut wm, key(KeyCode::Char('a'))).unwrap();
+    assert_eq!(wm.pane(id).unwrap().last_pty_write(), b"y\r");
+
+    // 'a' must NOT auto-accept Destructive or SecretInput; opens reply bar with warning instead.
+    for (risk, expected_warn, payload) in [
+        (RiskClass::Destructive, "destructive", "rm -rf /"),
+        (RiskClass::SecretInput, "secret input", "token-123"),
+    ] {
+        let guarded_prop = AdviceProposal {
+            id: format!("p-{expected_warn}"),
+            rank: 1,
+            action: AdviceAction::SendText(payload.into()),
+            payload: payload.into(),
+            confidence: 0.9,
+            risk_class: risk,
+            rationale: "Needs human review".into(),
+            source: "mcp:advisor".into(),
+            created_at_ms: 200,
+        };
+        wm.director_apply(DirectorOp::SetAdvice {
+            target: target.clone(),
+            prompt_hash: hash,
+            proposals: vec![guarded_prop],
+        })
+        .unwrap();
+        handle_director_console_key(&mut wm, key(KeyCode::Char('a'))).unwrap();
+        assert!(wm.director().console.reply_open);
+        assert_eq!(wm.director().console.reply_text, payload);
+        assert_eq!(wm.pane(id).unwrap().last_pty_write(), b"y\r");
+        assert!(
+            wm.director()
+                .console
+                .last_message
+                .as_deref()
+                .unwrap_or("")
+                .contains(expected_warn),
+            "{:?}",
+            wm.director().console.last_message
+        );
+        handle_director_console_key(&mut wm, key(KeyCode::Esc)).unwrap();
+    }
+}

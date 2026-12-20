@@ -34,6 +34,7 @@ pub mod file_browser;
 pub mod find_ui;
 pub mod tmux_manager_ui;
 pub mod director_console;
+pub mod director_console_advice;
 pub mod fonts_window_ui;
 mod prompt_popup_ui;
 pub mod gui_font;
