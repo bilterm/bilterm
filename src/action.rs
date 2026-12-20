@@ -167,6 +167,8 @@ pub enum Action {
     SessionSave(String),
     SessionRestore(String),
     SessionList,
+    /// Operations on the selectable Session List popup modal (`Modal::SessionList`).
+    SessionListOp(crate::wm::session_list::SessionListOp),
     CrtToggle(Option<bool>),
     PaletteToggle,
     NotificationsClear,
@@ -554,6 +556,7 @@ impl Action {
             }
             Self::Editor(op) => op.colon_form(),
             Self::PromptPopup(op) => op.colon_form(),
+            Self::SessionListOp(op) => op.colon_form(),
             Self::DosDoctor => ":dos doctor".to_string(),
             Self::DosStatus => ":dos status".to_string(),
             Self::RestoreStatus => ":restore status".to_string(),

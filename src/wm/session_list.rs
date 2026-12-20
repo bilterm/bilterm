@@ -1,9 +1,38 @@
-//! Selectable Session List popup modal state and switching logic (`:session list`, `:session switch`).
+//! Selectable Session List popup modal state, `SessionListOp` vocabulary, and switching logic.
 
 use crate::api::JsonValue;
 use crate::error::Result;
 use crate::wm::layout_profile::sanitize_profile_name;
 use crate::wm::{Modal, SavedWorkspaceSession, WindowManager};
+
+/// Unified vocabulary for every Session List modal gesture across keyboard, mouse, colon, and RPC (`ARCH-R01`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SessionListOp {
+    Open,
+    Close,
+    Push(char),
+    Pop,
+    ClearQuery,
+    Move(i16),
+    Select(usize),
+    Activate,
+}
+
+impl SessionListOp {
+    /// Canonical colon form or summary for logging and recording.
+    pub fn colon_form(&self) -> String {
+        match self {
+            Self::Open => ":session list".to_string(),
+            Self::Close => ":session list close".to_string(),
+            Self::Push(c) => format!(":session list push {c}"),
+            Self::Pop => ":session list pop".to_string(),
+            Self::ClearQuery => ":session list clear".to_string(),
+            Self::Move(n) => format!(":session list move {n}"),
+            Self::Select(i) => format!(":session list select {i}"),
+            Self::Activate => ":session list activate".to_string(),
+        }
+    }
+}
 
 /// One row displayed in the `:session list` popup modal and emitted in `command_data` JSON.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,8 +81,14 @@ impl SessionListEntry {
 }
 
 impl WindowManager {
+    fn set_session_status(&mut self, msg: String) {
+        if !self.panes.is_empty() {
+            self.active_pane_mut().set_status_message(Some(msg));
+        }
+    }
+
     /// Collects all known sessions (active, parked live, pending-restore, saved on disk / in-memory,
-    /// and tree-registered) in the authoritative `ordered_sessions_with_active` order.
+    /// and tree-registered) freshly in the authoritative `ordered_sessions_with_active` order.
     pub fn session_list_entries(&self) -> Vec<SessionListEntry> {
         let active_key = sanitize_profile_name(&self.config.history_session);
         let session_dir = self.resolve_session_dir().ok();
@@ -123,21 +158,22 @@ impl WindowManager {
             .collect()
     }
 
-    /// Returns sessions matching `query` (case-insensitive substring match) in authoritative order.
+    /// Filters the cached snapshot (zero disk I/O per frame/input), falling back to a fresh read
+    /// only when called while no snapshot has been cached.
     pub fn filtered_session_list(&self, query: &str) -> Vec<SessionListEntry> {
         let q = query.trim().to_ascii_lowercase();
-        let entries = self.session_list_entries();
-        if q.is_empty() {
-            return entries;
+        let match_fn = |e: &SessionListEntry| q.is_empty() || e.name.to_ascii_lowercase().contains(&q);
+        if let Some(cached) = &self.window_manage.session_list_cache {
+            return cached.iter().filter(|e| match_fn(e)).cloned().collect();
         }
-        entries
+        self.session_list_entries()
             .into_iter()
-            .filter(|e| e.name.to_ascii_lowercase().contains(&q))
+            .filter(match_fn)
             .collect()
     }
 
-    /// Opens the selectable Session List popup modal, pre-selecting the active session, and
-    /// populates `command_data` JSON for RPC/automation callers.
+    /// Opens the selectable Session List popup modal, caches the snapshot to eliminate per-frame
+    /// disk I/O, pre-selects the active session, and populates `command_data` JSON.
     pub fn open_session_list(&mut self) {
         let entries = self.session_list_entries();
         let active_name = sanitize_profile_name(&self.config.history_session);
@@ -149,15 +185,81 @@ impl WindowManager {
                 JsonValue::Array(entries.iter().map(SessionListEntry::to_json).collect()),
             ),
         ]);
+        let count = entries.len();
+        self.window_manage.session_list_cache = Some(entries);
         self.modal = Modal::SessionList {
             query: String::new(),
             selected,
         };
         self.set_command_data(json.to_json_string());
-        self.active_pane_mut().set_status_message(Some(format!(
-            "Sessions: {} (active: {active_name})",
-            entries.len()
-        )));
+        self.set_session_status(format!("Sessions: {count} (active: {active_name})"));
+    }
+
+    /// Executes a [`SessionListOp`] through `WindowManager::apply`.
+    pub fn apply_session_list_op(&mut self, op: SessionListOp) {
+        match op {
+            SessionListOp::Open => self.open_session_list(),
+            SessionListOp::Close => self.close_modal(),
+            SessionListOp::Push(c) => {
+                if !c.is_control()
+                    && let Modal::SessionList { query, selected } = &mut self.modal
+                {
+                    query.push(c);
+                    *selected = 0;
+                }
+            }
+            SessionListOp::Pop => {
+                if let Modal::SessionList { query, selected } = &mut self.modal {
+                    query.pop();
+                    *selected = 0;
+                }
+            }
+            SessionListOp::ClearQuery => {
+                if let Modal::SessionList { query, selected } = &mut self.modal {
+                    query.clear();
+                    *selected = 0;
+                }
+            }
+            SessionListOp::Move(delta) => {
+                let Some((query, selected)) = self.session_list_state() else {
+                    return;
+                };
+                let count = self.filtered_session_list(query).len();
+                let next = if count == 0 {
+                    0
+                } else {
+                    (selected.min(count - 1) as i64)
+                        .saturating_add(i64::from(delta))
+                        .clamp(0, (count - 1) as i64) as usize
+                };
+                if let Modal::SessionList { selected, .. } = &mut self.modal {
+                    *selected = next;
+                }
+            }
+            SessionListOp::Select(idx) => {
+                let Some((query, _)) = self.session_list_state() else {
+                    return;
+                };
+                let max = self.filtered_session_list(query).len().saturating_sub(1);
+                if let Modal::SessionList { selected, .. } = &mut self.modal {
+                    *selected = idx.min(max);
+                }
+            }
+            SessionListOp::Activate => {
+                let Some((query, selected)) = self.session_list_state() else {
+                    return;
+                };
+                let entries = self.filtered_session_list(query);
+                let target = entries
+                    .get(selected.min(entries.len().saturating_sub(1)))
+                    .map(|e| e.name.clone());
+                if let Some(name) = target {
+                    let _ = self.session_list_select_and_switch(&name);
+                } else {
+                    self.set_session_status("No matching session".to_string());
+                }
+            }
+        }
     }
 
     /// Whether the Session List modal is currently open.
@@ -169,14 +271,6 @@ impl WindowManager {
     pub fn session_list_state(&self) -> Option<(&str, usize)> {
         match &self.modal {
             Modal::SessionList { query, selected } => Some((query.as_str(), *selected)),
-            _ => None,
-        }
-    }
-
-    /// Mutable access to `(query, selected)` while the Session List modal is open.
-    pub(crate) fn session_list_mut_state(&mut self) -> Option<(&mut String, &mut usize)> {
-        match &mut self.modal {
-            Modal::SessionList { query, selected } => Some((query, selected)),
             _ => None,
         }
     }
@@ -196,7 +290,7 @@ impl WindowManager {
             }
             Err(e) => format!("Session switch error: {e}"),
         };
-        self.active_pane_mut().set_status_message(Some(msg));
+        self.set_session_status(msg);
         res
     }
 }

@@ -381,6 +381,10 @@ pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bo
             wm.open_session_list();
             false
         }
+        ColonCommand::SessionListOp(op) => {
+            wm.apply_session_list_op(op);
+            false
+        }
         ColonCommand::CrtToggle(val) => {
             let next = val.unwrap_or(!wm.config().crt_scanlines);
             wm.config_mut().crt_scanlines = next;

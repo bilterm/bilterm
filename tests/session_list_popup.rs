@@ -2,7 +2,8 @@
 
 use bilterm::api::JsonValue;
 use bilterm::colon_command::{execute_wm_colon_command, parse_colon_command};
-use bilterm::input::{handle_wm_key_event, handle_wm_mouse_event};
+use bilterm::input::{handle_wm_key_event, handle_wm_mouse_event, handle_wm_paste_event};
+use bilterm::ui::glyphs::GlyphPack;
 use bilterm::ui::session_list_ui::session_list_layout;
 use bilterm::ui::{WorkspaceWidget, buffer_to_snapshot_string};
 use bilterm::wm::{WindowManager, inset_window_frame};
@@ -210,4 +211,93 @@ fn render_smoke_shows_title_names_and_badges() {
     assert!(snap.contains("live-bg"), "missing live parked session:\n{snap}");
     assert!(snap.contains("active"), "missing active badge:\n{snap}");
     assert!(snap.contains("live"), "missing live badge:\n{snap}");
+}
+
+#[test]
+fn overflow_scroll_renders_viewport_and_indicator() {
+    let (mut wm, _tmp) = make_wm();
+    let mut order = vec!["default".to_string()];
+    for i in 1..=20 {
+        let name = format!("sess-{i:02}");
+        wm.config_mut().history_session = name.clone();
+        wm.save_session(&name).unwrap();
+        order.push(name);
+    }
+    wm.config_mut().history_session = "default".to_string();
+    wm.save_session_order(order);
+
+    run_cmd(&mut wm, ":session list");
+    assert_eq!(wm.session_list_state(), Some(("", 0)));
+
+    // Move to the last entry (End) so the viewport must scroll down.
+    handle_wm_key_event(&mut wm, key(KeyCode::End)).unwrap();
+    assert_eq!(wm.session_list_state(), Some(("", 20)));
+
+    let backend = TestBackend::new(80, 24);
+    let mut terminal = Terminal::new(backend).unwrap();
+    terminal.draw(|f| f.render_widget(WorkspaceWidget::new(&wm), f.area())).unwrap();
+    let snap = buffer_to_snapshot_string(terminal.backend().buffer());
+    assert!(snap.contains("sess-20"), "expected last session after scrolling:\n{snap}");
+    assert!(snap.contains("21/21"), "expected footer position indicator 21/21:\n{snap}");
+
+    // Move back up with PageUp and Home.
+    handle_wm_key_event(&mut wm, key(KeyCode::PageUp)).unwrap();
+    assert_eq!(wm.session_list_state(), Some(("", 15)));
+    handle_wm_key_event(&mut wm, key(KeyCode::Home)).unwrap();
+    assert_eq!(wm.session_list_state(), Some(("", 0)));
+}
+
+#[test]
+fn paste_filters_sessions_and_empty_filter_enter_reports_status() {
+    let (mut wm, _tmp) = make_wm();
+    wm.create_new_session(Some("work"), false).unwrap();
+    wm.switch_or_create_session("default").unwrap();
+
+    run_cmd(&mut wm, ":session list");
+    handle_wm_paste_event(&mut wm, "wo\nrk").unwrap();
+    assert_eq!(wm.session_list_state(), Some(("work", 0)));
+
+    // Append unmatched text and press Enter -> modal stays open with clear message.
+    handle_wm_paste_event(&mut wm, "zzz").unwrap();
+    assert_eq!(wm.session_list_state(), Some(("workzzz", 0)));
+    handle_wm_key_event(&mut wm, key(KeyCode::Enter)).unwrap();
+    assert!(wm.is_session_list_visible());
+    assert_eq!(
+        wm.active_pane().status_message(),
+        Some("No matching session")
+    );
+}
+
+#[test]
+fn ascii_glyph_pack_uses_ascii_markers() {
+    let (mut wm, _tmp) = make_wm();
+    wm.config_mut().glyphs = GlyphPack::Ascii;
+    wm.config_mut().layout_autosave = false;
+    wm.create_new_session(Some("bg-live"), true).unwrap();
+    wm.switch_or_create_session("default").unwrap();
+    wm.save_session_order(vec!["default".into(), "bg-live".into()]);
+
+    run_cmd(&mut wm, ":session list");
+    let backend = TestBackend::new(80, 24);
+    let mut terminal = Terminal::new(backend).unwrap();
+    terminal.draw(|f| f.render_widget(WorkspaceWidget::new(&wm), f.area())).unwrap();
+    let snap = buffer_to_snapshot_string(terminal.backend().buffer());
+    assert!(snap.contains("> * default"), "expected ASCII active marker:\n{snap}");
+    assert!(snap.contains("+ bg-live"), "expected ASCII live marker:\n{snap}");
+    assert!(!snap.contains('●') && !snap.contains('◉') && !snap.contains('▎'));
+}
+
+#[test]
+fn switching_back_to_live_parked_session_syncs_history_config() {
+    let (mut wm, _tmp) = make_wm();
+    wm.config_mut().history_session = "default".to_string();
+    wm.sync_history_config();
+    wm.create_new_session(Some("parked-sync"), false).unwrap();
+    assert_eq!(wm.quick_terminal().pane.history_store().session_name, "parked-sync");
+
+    // Switch back to live parked "default" and confirm history config synced.
+    wm.switch_or_create_session("default").unwrap();
+    assert_eq!(wm.config().history_session, "default");
+    assert_eq!(wm.active_pane().history_store().session_name, "default");
+    assert_eq!(wm.quick_terminal().pane.history_store().session_name, "default");
 }

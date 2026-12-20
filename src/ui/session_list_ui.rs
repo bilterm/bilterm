@@ -269,7 +269,7 @@ fn draw_row(
         (false, false) => format!("{count_str} {tag}"),
     };
     let width = usize::from(end.saturating_sub(x));
-    let right_t = truncate(&right_text, width.saturating_sub(4).min(width), st.ellipsis());
+    let right_t = truncate(&right_text, width.saturating_sub(4), st.ellipsis());
     let right_w = UnicodeWidthStr::width(right_t.as_str());
     let name_room = width.saturating_sub(if right_w > 0 { right_w + 1 } else { 0 });
     let name_t = truncate(&clean(&entry.name), name_room, st.ellipsis());

@@ -7,6 +7,7 @@ use crate::wm::agents_list_cmd::AgentsListOp;
 use crate::wm::agents_window::GraphDir;
 use crate::wm::drawer::DrawerNavOp;
 use crate::wm::find_cmd::{FindKind, FindOp};
+use crate::wm::session_list::SessionListOp;
 use crate::wm::session_find::SessionFindOp;
 use crate::wm::keyboard_focus::FocusOp;
 use crate::wm::link_cmd::RemoteLinkOp;
@@ -633,6 +634,53 @@ pub fn find_modal_key_action(key: KeyEvent) -> Option<Action> {
             if !key.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) && !c.is_control() =>
         {
             Some(Action::Find(FindOp::Push(c)))
+        }
+        _ => None,
+    }
+}
+
+/// Declarative key table of the Session List popup modal (`Modal::SessionList`).
+///
+/// Printable characters without CONTROL/ALT/SUPER become `SessionListOp::Push`. Every row lowers
+/// to [`Action::SessionListOp`] and runs through `WindowManager::apply` (`ARCH-R01`).
+pub const SESSION_LIST_BINDINGS: &[(KeyModifiers, KeyCode, Action)] = &[
+    (KeyModifiers::NONE, KeyCode::Esc, Action::SessionListOp(SessionListOp::Close)),
+    (KeyModifiers::CONTROL, KeyCode::Char('c'), Action::SessionListOp(SessionListOp::Close)),
+    (KeyModifiers::CONTROL, KeyCode::Char('g'), Action::SessionListOp(SessionListOp::Close)),
+    (KeyModifiers::NONE, KeyCode::Enter, Action::SessionListOp(SessionListOp::Activate)),
+    (KeyModifiers::NONE, KeyCode::Up, Action::SessionListOp(SessionListOp::Move(-1))),
+    (KeyModifiers::NONE, KeyCode::Down, Action::SessionListOp(SessionListOp::Move(1))),
+    (KeyModifiers::CONTROL, KeyCode::Char('p'), Action::SessionListOp(SessionListOp::Move(-1))),
+    (KeyModifiers::CONTROL, KeyCode::Char('n'), Action::SessionListOp(SessionListOp::Move(1))),
+    (KeyModifiers::NONE, KeyCode::PageUp, Action::SessionListOp(SessionListOp::Move(-5))),
+    (KeyModifiers::NONE, KeyCode::PageDown, Action::SessionListOp(SessionListOp::Move(5))),
+    (KeyModifiers::NONE, KeyCode::Home, Action::SessionListOp(SessionListOp::Move(i16::MIN))),
+    (KeyModifiers::NONE, KeyCode::End, Action::SessionListOp(SessionListOp::Move(i16::MAX))),
+    (KeyModifiers::NONE, KeyCode::Backspace, Action::SessionListOp(SessionListOp::Pop)),
+    (KeyModifiers::CONTROL, KeyCode::Char('u'), Action::SessionListOp(SessionListOp::ClearQuery)),
+];
+
+/// Looks up `key` in [`SESSION_LIST_BINDINGS`]; printable chars without CONTROL/ALT/SUPER map
+/// to `SessionListOp::Push`.
+pub fn session_list_key_action(key: KeyEvent) -> Option<Action> {
+    let lookup_mods = match key.code {
+        KeyCode::Char(_) => key.modifiers - KeyModifiers::SHIFT,
+        _ => key.modifiers,
+    };
+    if let Some((_, _, action)) = SESSION_LIST_BINDINGS
+        .iter()
+        .find(|(mods, code, _)| *mods == lookup_mods && *code == key.code)
+    {
+        return Some(action.clone());
+    }
+    match key.code {
+        KeyCode::Char(c)
+            if !key
+                .modifiers
+                .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT | KeyModifiers::SUPER)
+                && !c.is_control() =>
+        {
+            Some(Action::SessionListOp(SessionListOp::Push(c)))
         }
         _ => None,
     }
