@@ -30,7 +30,7 @@ mod prop_tests;
 mod unit_tests;
 
 pub use concepts::{CONCEPTS_VERSION, ConceptError, Concepts};
-pub use op::SemOp;
+pub use op::{SemFilter, SemOp, SemOptions};
 pub use rank::{rank, resolve};
 
 /// Maximum query length in bytes; longer input is truncated at a char boundary.
@@ -38,7 +38,7 @@ pub const MAX_QUERY_BYTES: usize = 256;
 /// Maximum distinct query tokens examined.
 pub const MAX_QUERY_TOKENS: usize = 16;
 /// Maximum targets examined (lowest ids first, so the cut is deterministic).
-pub const MAX_TARGETS: usize = 256;
+pub const MAX_TARGETS: usize = 1024;
 /// Maximum hits returned or listed as ambiguous candidates.
 pub const MAX_RESULTS: usize = 50;
 /// Ambiguity margin on [`Hit::score`]: the top hit is `Unique` only when it leads the runner-up by
@@ -62,6 +62,16 @@ pub struct Facts {
     pub argv: Vec<String>,
     /// Agent kind, for example `claude`.
     pub agent: String,
+    /// Target origin: `"live"`, `"live-parked"`, or `"daemon:<name>"`.
+    pub origin: String,
+    /// Bound/detected tool id from `ToolRegistry` / `DirectorState`.
+    pub tool_id: String,
+    /// Director/tool state, for example `"blocked"` or `"errored"`.
+    pub state: String,
+    /// Blocker kind key when blocked, for example `"mcp_permission"`.
+    pub blocker_kind: String,
+    /// Daemon name when `origin` is `"daemon:<name>"`.
+    pub daemon: String,
 }
 
 /// Match strength, weakest to strongest. The numeric value feeds [`Hit::score`].
