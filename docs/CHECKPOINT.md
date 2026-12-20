@@ -19,7 +19,9 @@ Milestone 3D explorer (`docs/plans/milestone-3d-explorer.md`): 3X3 viewer (acces
 - **3X4:** PR #346 https://github.com/bilterm/bilterm/pull/346, base `feat/3x3-viewer`.
   - `chrome_args`/`launch` take `software_webgl`; `--enable-unsafe-swiftshader` only when `origin_lock::explorer_lock_for(url)` matches. Unit test `software_webgl_is_opt_in_and_keeps_the_url_last`.
   - `tests/explorer_live.rs` (opt-in, `BILTERM_BROWSER_CDP=1`): handshake, graph request, WebGL card drawn, click sends `explorer.focus`, focus moves to terminal. Passes locally in ~4 s.
-  - Ran locally, not on om1. Clippy and full verify not run on 3X4.
+  - Full verify on a remote Linux host at `b621ce7`: `scripts/verify.sh` PASS 281/281 (213s), run WITHOUT `BILTERM_BROWSER_CDP` (setting it globally breaks 6 `tui_media_gfx` unit tests that expect the mock browser backend; not a branch bug). `t_explorer_live` skipped in that run.
+  - `t_explorer_live` with `BILTERM_BROWSER_CDP=1` passes locally (~4 s) and on the remote Linux host (1.73 s). Results commented on #346.
+  - Not run: `scripts/ci-local.sh` (cargo-deny, goldens, N-1 hand-over).
 
 ## 3. Failed / Blocked
 
@@ -29,7 +31,7 @@ Milestone 3D explorer (`docs/plans/milestone-3d-explorer.md`): 3X3 viewer (acces
 
 - S6 legibility check; host still doesn't send theme or window kind/minimized/remote fields.
 - Mac check #329 and real-terminal check #330.
-- Full verify gate on both PRs.
+- `scripts/ci-local.sh` merge gate on both PRs.
 
 ## 5. State That May Have Changed
 
@@ -42,7 +44,7 @@ Milestone 3D explorer (`docs/plans/milestone-3d-explorer.md`): 3X3 viewer (acces
 
 ## 7. Next Steps
 
-1. Run the repo's full verify gate on om1 for `feat/3x4-live`; fix anything it finds.
+1. Run `scripts/ci-local.sh` (merge gate) on a Linux host for `feat/3x4-live`; fix anything it finds.
 2. Decide the 600 KB bundle budget (keep three.js vs canvas 2D).
 3. Merge #345, retarget #346 to `main`, merge.
 4. S6 legibility check inside a live bilterm pane; add host theme/kind fields.
