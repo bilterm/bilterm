@@ -80,6 +80,9 @@ pub const PALETTE_CATALOG: &[(&str, &str, &str)] = &[
     (":dos reset", "—", "Rebuild the persistent C: image from the base: [--name N] [--full] --yes"),
     (":dos snapshot", "—", "Snapshot the C: image: [list | rm] [--name N] [--tag T]"),
     (":dos restore --tag <T>", "—", "Restore a C: snapshot: --tag T [--name N] --yes"),
+    (":explorer open [--external]", "—", "Open the session and window explorer page in a browser window (or the system browser)"),
+    (":explorer list", "—", "List every session with its windows, parked sessions included"),
+    (":explorer focus <session> [<window>]", "—", "Switch to a session and focus one of its windows in one step"),
     (":web open", "—", "Open the Web UI in the default browser"),
     (":web external [url]", "Ctrl+Alt+U", "Open a URL (or the pending offer / browser canvas page) in the system browser"),
     (":open-url", "Click URL", "Open the selected URL (or the one under the copy cursor) in the default browser; :open-url [browser] [url]"),
@@ -849,6 +852,11 @@ pub const PALETTE_CATALOG: &[(&str, &str, &str)] = &[
     (":director queue", "—", "List active blockers in the Director queue"),
     (":tool list", "—", "List registered AI tools and CLI presets in ToolRegistry"),
     (":tool status", "—", "Show ToolRegistry count and runtime tool summary"),
+    (":dispatch list", "—", "List all dispatched build/agent jobs and their state"),
+    (":dispatch status ", "—", "Show status JSON for a dispatched job (:dispatch status <job_id>)"),
+    (":dispatch cancel ", "—", "Cancel a dispatched job (:dispatch cancel <job_id> [--signal])"),
+    (":dispatch spawn ", "—", "Spawn a single dispatched job from JSON (:dispatch spawn <json>)"),
+    (":dispatch batch ", "—", "Run a v1 dispatch batch from JSON or TOML (:dispatch batch <json>)"),
 ];
 
 #[cfg(test)]

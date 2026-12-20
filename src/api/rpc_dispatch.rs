@@ -17,7 +17,7 @@ use crate::wm::traffic::{TrafficEndpoint, TrafficKind};
 
 /// Methods that deliver bytes to a pane's shell/PTY: refused on a daemon without `--host-ptys`.
 const PTY_REQUIRED_METHODS: &[&str] =
-    &["pane.exec", "pane.send_keys", "pane.send", "find.send", "agent.prompt", "agent.approve", "agent.interrupt", "swarm.run", "swarm.spawn", "quick.cd", "director.unblock", "director.batch_unblock"];
+    &["pane.exec", "pane.spawn", "pane.send_keys", "pane.send", "find.send", "agent.prompt", "agent.approve", "agent.interrupt", "swarm.run", "swarm.spawn", "quick.cd", "dispatch.batch", "director.unblock", "director.batch_unblock"];
 
 impl AutomationControlPlane {
     /// Dispatches a JSON-RPC 2.0 control plane method against the workspace.
@@ -261,6 +261,17 @@ impl AutomationControlPlane {
                 };
                 let action = parse_colon_command(&normalized)
                     .ok_or_else(|| format!("not a valid :colon command: {normalized}"))??;
+                if matches!(
+                    action,
+                    crate::action::Action::Dispatch(
+                        crate::wm::dispatch::DispatchOp::Spawn(_)
+                            | crate::wm::dispatch::DispatchOp::Batch(_)
+                            | crate::wm::dispatch::DispatchOp::Cancel { signal_only: true, .. }
+                    )
+                ) && let Some(err) = self.no_pty_error("wm.command")
+                {
+                    return Err(err);
+                }
                 let app_action = self
                     .apply_with_policy(action, SnapshotPolicy::Confined)
                     .map_err(|e| format!("action execution error: {e}"))?;
@@ -293,6 +304,9 @@ impl AutomationControlPlane {
             }
             "events.poll" => {
                 self.drain_watchdog_events();
+                for ev in self.wm.poll_dispatch_completions() {
+                    self.push_event(ev);
+                }
                 let drain = params
                     .get("drain")
                     .and_then(JsonValue::as_bool)
@@ -543,14 +557,22 @@ impl AutomationControlPlane {
             "agent.replay" => self.rpc_agent_replay(params),
             "agent.watchdog" => self.rpc_agent_watchdog(params),
             "pane.list" => self.rpc_pane_list(),
+            "pane.spawn" => self.rpc_pane_spawn(params),
             "pane.split" => self.rpc_pane_split(params),
             "pane.focus" => self.rpc_pane_focus(params),
             "pane.zoom" => self.rpc_pane_zoom(params),
+            "dispatch.batch" => self.rpc_dispatch_batch(params),
+            "dispatch.status" => self.rpc_dispatch_status(params),
+            "dispatch.list" => self.rpc_dispatch_list(params),
+            "dispatch.cancel" => self.rpc_dispatch_cancel(params),
             "ui.repaint" => self.rpc_ui_repaint(),
             "pane.send" => self.rpc_pane_send(params),
             "remote.status" => self.rpc_remote_status(params),
             "pane.mail_state" => self.rpc_pane_mail_state(params),
             "pane.mail_ack" => self.rpc_pane_mail_ack(params),
+            "explorer.graph" => self.rpc_explorer_graph(params),
+            "explorer.focus" => self.rpc_explorer_focus(params),
+            "explorer.open" => self.rpc_explorer_open(params),
             "workspace.list" => self.rpc_workspace_list(),
             "workspace.select" => self.rpc_workspace_select(params),
             "workspace.new" => self.rpc_workspace_new(params),

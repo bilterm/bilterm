@@ -60,6 +60,15 @@ pub enum AutomationEvent {
         detail: String,
         count: usize,
     },
+    /// Completion of a dispatched build or agent job (`iwq-dispatch`).
+    DispatchCompleted {
+        job_id: String,
+        batch_id: String,
+        pane_id: usize,
+        pane_key: String,
+        state: String,
+        exit_code: Option<i32>,
+    },
 }
 
 impl AutomationEvent {
@@ -156,6 +165,25 @@ impl AutomationEvent {
                 ("kind", JsonValue::String(kind.clone())),
                 ("detail", JsonValue::String(detail.clone())),
                 ("count", JsonValue::Number(*count as i64)),
+            ]),
+            Self::DispatchCompleted {
+                job_id,
+                batch_id,
+                pane_id,
+                pane_key,
+                state,
+                exit_code,
+            } => JsonValue::obj([
+                ("type", JsonValue::String("dispatch_completed".to_string())),
+                ("job_id", JsonValue::String(job_id.clone())),
+                ("batch_id", JsonValue::String(batch_id.clone())),
+                ("pane_id", JsonValue::Number(*pane_id as i64)),
+                ("pane_key", JsonValue::String(pane_key.clone())),
+                ("state", JsonValue::String(state.clone())),
+                (
+                    "exit_code",
+                    exit_code.map_or(JsonValue::Null, |c| JsonValue::Number(i64::from(c))),
+                ),
             ]),
         }
     }
@@ -293,6 +321,9 @@ impl AutomationControlPlane {
                 row,
                 line,
             });
+        }
+        for ev in self.wm.poll_dispatch_completions() {
+            self.push_event(ev);
         }
         Ok(())
     }

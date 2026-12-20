@@ -260,6 +260,8 @@ pub enum Action {
     Send(crate::wm::send_bytes::SendOp),
     /// `:swarm status|load|clear` - worktree swarm DAG orchestrator (`UNI-R01`, Phase 69).
     Swarm(crate::wm::swarm_surface::SwarmOp),
+    /// `:dispatch ...` - transactional build/agent job batch dispatcher.
+    Dispatch(crate::wm::dispatch::DispatchOp),
     /// `:hosts list|connect|disconnect|reconnect|call` - persistent links to other machines' bilterms (SOS phase 1).
     Hosts(crate::hosts::HostsOp),
     /// `:script <verb>` / `:studio <verb>` - SCRIPT STUDIO floating window (Plan 51.2-03, WIN-03).
@@ -388,6 +390,8 @@ pub enum Action {
     Video(VideoOp),
     /// `:web [status|open|port <N>|stop]`: Web UI surface control (`WEB-FE-01..04`, Phase 60).
     Web(WebOp),
+    /// 3D explorer data and focus (3X1): `:explorer list | focus <session> [<window>]`.
+    Explorer(ExplorerOp),
     /// `:web external [url]` / `:web open --external [url]`: open `url` (default: the pending offer, else the
     /// active browser canvas URL) in the system default browser in its own window.
     WebOpenExternal {
@@ -436,6 +440,31 @@ impl WebOp {
             Self::OpenBrowser => ":web open".to_string(),
             Self::SetPort(p) => format!(":web port {p}"),
             Self::Stop => ":web stop".to_string(),
+        }
+    }
+}
+
+/// `:explorer` operations (3X1). The 3D viewer itself is a later phase; these are its text
+/// fallback and its focus call.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ExplorerOp {
+    /// Report every session with its windows (parked sessions included).
+    List,
+    /// Switch to `session` and focus `window` (a window id inside it) in one step.
+    Focus { session: String, window: Option<usize> },
+    /// Open the explorer page in a browser window, or in the system browser with `external`.
+    Open { external: bool },
+}
+
+impl ExplorerOp {
+    /// Canonical `:explorer` colon form.
+    pub fn colon_form(&self) -> String {
+        match self {
+            Self::List => ":explorer list".to_string(),
+            Self::Open { external: false } => ":explorer open".to_string(),
+            Self::Open { external: true } => ":explorer open --external".to_string(),
+            Self::Focus { session, window: None } => format!(":explorer focus {session}"),
+            Self::Focus { session, window: Some(w) } => format!(":explorer focus {session} {w}"),
         }
     }
 }
@@ -653,6 +682,7 @@ impl Action {
             Self::SessionFind(op) => op.colon_form(),
             Self::Semantic(op) => op.colon_form(),
             Self::Web(op) => op.colon_form(),
+            Self::Explorer(op) => op.colon_form(),
             Self::WebOpenExternal { url: None } => ":web external".to_string(),
             Self::WebOpenExternal { url: Some(u) } => format!(":web external {u}"),
             Self::OpenUrl { url, browser } => {
