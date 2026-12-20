@@ -93,10 +93,37 @@ impl WorktreeSpec {
         }
     }
 
-    /// Create the worktree + branch. On failure nothing is left behind.
+    fn branch_exists(&self) -> bool {
+        self.git(&[
+            "show-ref".into(),
+            "--verify".into(),
+            "--quiet".into(),
+            format!("refs/heads/{}", self.branch),
+        ])
+        .is_ok()
+    }
+
+    /// Create the worktree + branch. Never deletes a pre-existing branch or worktree on failure.
     pub fn create(&self) -> Result<(), SwarmError> {
+        self.check_contained()?;
+        if self.branch_exists() {
+            return Err(SwarmError::Git(format!(
+                "branch {:?} already exists",
+                self.branch
+            )));
+        }
+        if self.path.exists() {
+            return Err(SwarmError::Git(format!(
+                "worktree path {} already exists",
+                self.path.display()
+            )));
+        }
         if let Err(e) = self.git(&self.add_args()) {
-            let _ = self.cleanup(true);
+            // Avoid deleting a branch or worktree created concurrently by another process.
+            let raced_existing = matches!(&e, SwarmError::Git(msg) if msg.contains("already exists"));
+            if !raced_existing {
+                let _ = self.cleanup(true);
+            }
             return Err(e);
         }
         Ok(())
@@ -112,15 +139,7 @@ impl WorktreeSpec {
             first_err = Some(e);
         }
         let _ = self.git(&["worktree".into(), "prune".into()]);
-        let branch_exists = self
-            .git(&[
-                "rev-parse".into(),
-                "--verify".into(),
-                "--quiet".into(),
-                format!("refs/heads/{}", self.branch),
-            ])
-            .is_ok();
-        if branch_exists && let Err(e) = self.git(&self.branch_delete_args(force)) {
+        if self.branch_exists() && let Err(e) = self.git(&self.branch_delete_args(force)) {
             first_err.get_or_insert(e);
         }
         first_err.map_or(Ok(()), Err)

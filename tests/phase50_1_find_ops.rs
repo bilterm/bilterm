@@ -124,6 +124,8 @@ fn cycle_kind_loads_once_per_open() {
     wm.apply(Action::Find(FindOp::CycleKind(true))).unwrap();
     assert_eq!(wm.find_results().kind, FindKind::History);
     wm.apply(Action::Find(FindOp::CycleKind(true))).unwrap();
+    assert_eq!(wm.find_results().kind, FindKind::Dir);
+    wm.apply(Action::Find(FindOp::CycleKind(true))).unwrap();
     assert_eq!(wm.find_results().kind, FindKind::Agent);
     assert_eq!(wm.find_results().rows.len(), 3, "agent candidates came from the cache, not a reload");
     // A new open reloads.

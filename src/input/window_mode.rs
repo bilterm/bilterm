@@ -65,6 +65,7 @@ fn hands_control_away(action: &Action) -> bool {
         Action::CopyModeToggle
             | Action::PaletteToggle
             | Action::Find(_)
+            | Action::QuickTerminal(crate::wm::quick_terminal::QuickOp::Picker)
             | Action::DrawerFocus
             | Action::AgentsList(_)
             | Action::GroupView(_)

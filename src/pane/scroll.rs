@@ -11,6 +11,28 @@
 
 use std::path::{Path, PathBuf};
 
+/// Where a pane's working directory was observed (`QT2`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum CwdSource {
+    Osc7,
+    Proc,
+    Lsof,
+    Tracked,
+    Spawn,
+}
+
+impl CwdSource {
+    pub fn tag(self) -> &'static str {
+        match self {
+            Self::Osc7 => "osc7",
+            Self::Proc => "proc",
+            Self::Lsof => "lsof",
+            Self::Tracked => "tracked",
+            Self::Spawn => "spawn",
+        }
+    }
+}
+
 use crate::pane::history_store::HistoryStore;
 use crate::pane::modes::{CanvasSearchState, CopyModeState, HintsModeState};
 use crate::pane::{CompositePane, FloatingPromptState, PaneId, PromptMouseDrag};
@@ -705,28 +727,37 @@ impl CompositePane {
         self.tracked_cwd = cwd;
     }
 
-    /// Resolves the live working directory (`OSC 7` -> `/proc/<fg_or_shell_pid>/cwd` -> `tracked_cwd` -> `current_dir()`).
-    pub(crate) fn resolve_pane_cwd(&self) -> PathBuf {
+    /// Resolves the live working directory and which source produced it (`QT2`).
+    /// Does not invoke external OS tools (`lsof`); see `quick_terminal::cwds` for the rate-limited macOS probe.
+    pub(crate) fn resolve_pane_cwd_with_source(&self) -> (PathBuf, CwdSource) {
         if let Some(osc7_cwd) = self.vt.reported_cwd() {
-            return osc7_cwd.to_path_buf();
+            return (osc7_cwd.to_path_buf(), CwdSource::Osc7);
         }
         #[cfg(target_os = "linux")]
         if let Some(pty) = self.transport.local_pty() {
             if let Some(fg_pid) = self.line_discipline.foreground_pgid.filter(|&p| p > 0)
                 && let Ok(path) = std::fs::read_link(format!("/proc/{fg_pid}/cwd"))
             {
-                return path;
+                return (path, CwdSource::Proc);
             }
             if let Some(pid) = pty.child_pid()
                 && let Ok(path) = std::fs::read_link(format!("/proc/{pid}/cwd"))
             {
-                return path;
+                return (path, CwdSource::Proc);
             }
         }
         if let Some(tracked) = &self.tracked_cwd {
-            return tracked.clone();
+            return (tracked.clone(), CwdSource::Tracked);
         }
-        std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+        (
+            std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
+            CwdSource::Spawn,
+        )
+    }
+
+    /// Resolves the live working directory (`OSC 7` -> `/proc/<fg_or_shell_pid>/cwd` -> `tracked_cwd` -> `current_dir()`).
+    pub(crate) fn resolve_pane_cwd(&self) -> PathBuf {
+        self.resolve_pane_cwd_with_source().0
     }
 
     /// The command the user typed into this pane, if any. Never derived from a process's `/proc` argv:

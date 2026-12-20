@@ -26,9 +26,9 @@ impl TrayState {
     pub fn saved_items(&self) -> Vec<SavedTrayItem> {
         self.items
             .iter()
-            .map(|i| {
-                let TrayTarget::Window(pane_id) = i.target;
-                SavedTrayItem { pane_id, seq: i.seq }
+            .filter_map(|i| match i.target {
+                TrayTarget::Window(pane_id) => Some(SavedTrayItem { pane_id, seq: i.seq }),
+                TrayTarget::QuickTerminal => None,
             })
             .collect()
     }
@@ -55,19 +55,21 @@ pub(crate) fn full_view(tree: &SplitTree, z: &ZStack, tray: &TrayState) -> (Spli
     let mut items: Vec<_> = tray.items.iter().collect();
     items.sort_by_key(|i| std::cmp::Reverse(i.seq));
     for it in items {
-        let TrayTarget::Window(id) = it.target;
-        reinsert(&mut t, &mut zz, id, &it.restore);
+        if let TrayTarget::Window(id) = it.target {
+            reinsert(&mut t, &mut zz, id, &it.restore);
+        }
     }
     (t, zz)
 }
 
 impl WindowManager {
-    /// `(split tree, z order)` for a session file: the full view when windows are minimized.
+    /// `(split tree, z order)` for a session file: the full view when windows are minimized or floated.
     pub(crate) fn tray_saved_layout(&self) -> (SplitTree, Vec<PaneId>) {
+        let base_tree = self.float_layer_full_split_tree(&self.split_tree);
         if self.window_manage.tray.is_empty() {
-            return (self.split_tree.clone(), self.z_stack.order().to_vec());
+            return (base_tree, self.z_stack.order().to_vec());
         }
-        let (t, z) = full_view(&self.split_tree, &self.z_stack, &self.window_manage.tray);
+        let (t, z) = full_view(&base_tree, &self.z_stack, &self.window_manage.tray);
         (t, z.order().to_vec())
     }
 
@@ -86,9 +88,9 @@ impl WindowManager {
         }
         // Display order = saved order.
         let tray = &mut self.window_manage.tray;
-        tray.items.sort_by_key(|i| {
-            let TrayTarget::Window(id) = i.target;
-            order.iter().position(|p| *p == id).unwrap_or(usize::MAX)
+        tray.items.sort_by_key(|i| match i.target {
+            TrayTarget::Window(id) => order.iter().position(|p| *p == id).unwrap_or(usize::MAX),
+            TrayTarget::QuickTerminal => usize::MAX,
         });
     }
 }

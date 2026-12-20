@@ -328,7 +328,9 @@ impl WindowManager {
 
         match target {
             DrawerPreviewTarget::ActivePane(id) => {
-                if self.z_stack.is_minimized(id) {
+                if self.is_minimized(id) {
+                    let _ = self.tray_restore_window(id);
+                } else if self.z_stack.is_minimized(id) {
                     self.z_stack.toggle_minimize(id);
                 }
                 self.focus_and_raise(id);
@@ -346,7 +348,9 @@ impl WindowManager {
             }
             DrawerPreviewTarget::BackgroundPane { session, pane_id } => {
                 let _ = self.switch_to_session_preserving_panes(&session);
-                if self.z_stack.is_minimized(pane_id) {
+                if self.is_minimized(pane_id) {
+                    let _ = self.tray_restore_window(pane_id);
+                } else if self.z_stack.is_minimized(pane_id) {
                     self.z_stack.toggle_minimize(pane_id);
                 }
                 self.focus_and_raise(pane_id);

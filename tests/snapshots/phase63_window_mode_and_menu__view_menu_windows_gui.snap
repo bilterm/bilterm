@@ -14,6 +14,7 @@ expression: "menu_overlay(KeyEnv::new(HostOs::Windows, Surface::Gui), \"View\")"
 │                         ║  Find Agents               Ctrl+X w /║        │║                       ║
 │                         ║  Find Sessions                       ║        │║                       ║
 │                         ║  Find Command History                ║        │║                       ║
+│                         ║  Find Directories [5]                ║        │║                       ║
 │                         ║  Agents List                 Ctrl+X A║        │║                       ║
 │                         ║  Agent Demo                  Ctrl+X y║        │║                       ║
 │                         ║  Stop Agent Demo             Ctrl+X Y║        │║                       ║
@@ -29,6 +30,5 @@ expression: "menu_overlay(KeyEnv::new(HostOs::Windows, Surface::Gui), \"View\")"
 │                         ║  Swarm Status [7]                    ║        │║                       ║
 │                         ║  Agent Turn Replay [8]               ║        │║                       ║
 │                         ║  Script Studio                       ║        │║                       ║
-│                         ║  Drawer Peek Preview         Ctrl+X P║        │║                       ║
-│3270-OIA│ ● READY │ INPUT║  Drawer Rows: 1 line                 ║DY │ INP│║3270-OIA│ ● READY │ INP║
+│3270-OIA│ ● READY │ INPUT║  Drawer Peek Preview         Ctrl+X P║DY │ INP│║3270-OIA│ ● READY │ INP║
 └─────────────────────────╚══════════════════════════════════════◢────────◢╚═══════════════════════◢

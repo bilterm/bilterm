@@ -9,7 +9,7 @@ expression: "text(&buffer(&wm, 100, 30))"
 │                                                │║                                                ║
 │                                                │║                                                ║
 │ ╔  FIND  ════════════════════════════════════════════════════════════════════════════[_][□][X]═╗ ║
-│ ║[Agents] [Sessions] [History]                                                        4 results║ ║
+│ ║[Agents] [Sessions] [History] [Dirs]                                                 4 results║ ║
 │ ║Find session > _                                                                       [clear]║ ║
 │ ║▎ work  2 panes (also saved:work)                                                       [live]║ ║
 │ ║  build-box  #3 ssh prod                                                                [live]║ ║

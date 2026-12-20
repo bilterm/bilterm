@@ -46,8 +46,8 @@ pub(super) fn render_frame(
     render_borland_frame_styled(rect, title, true, cfg.window_outline, palette, glyphs, buf);
 }
 
-/// Tab chip labels, indexed by `FindKind::index` (`Agent`, `Session`, `History`).
-pub const TAB_LABELS: [&str; 3] = ["[Agents]", "[Sessions]", "[History]"];
+/// Tab chip labels, indexed by `FindKind::index` (`Agent`, `Session`, `History`, `Dir`).
+pub const TAB_LABELS: [&str; 4] = ["[Agents]", "[Sessions]", "[History]", "[Dirs]"];
 /// The `[clear]` chip at the right end of the query row.
 pub const CLEAR_LABEL: &str = "[clear]";
 /// Footer chips, left to right: jump, kind, prefill, close.
@@ -61,7 +61,7 @@ pub const FOOTER_LABELS: [&str; 4] = ["[Enter jump]", "[Tab kind]", "[^Y prefill
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FindLayout {
     pub tabs: Rect,
-    pub tab_chips: [Rect; 3],
+    pub tab_chips: [Rect; 4],
     pub query: Rect,
     pub clear_chip: Rect,
     pub list: Rect,
@@ -351,6 +351,18 @@ fn row_detail(row: &FindRow) -> String {
                 parts.push(format!("exit {code}"));
             }
         }
+        RowData::Dir(d) => {
+            parts.push(format!("[{}]", clean(&d.source)));
+            if !d.window_refs.is_empty() {
+                parts.push(clean(&d.window_refs.join(" ")));
+            }
+            if d.is_git_root {
+                parts.push("git".to_string());
+            }
+            if !d.local {
+                parts.push("remote".to_string());
+            }
+        }
     }
     if let Some(also) = row.also_in.first() {
         parts.push(format!("(also {})", also.label()));
@@ -393,6 +405,7 @@ fn kind_noun(kind: FindKind) -> &'static str {
         FindKind::Agent => "agents",
         FindKind::Session => "sessions",
         FindKind::History => "history",
+        FindKind::Dir => "directories",
     }
 }
 

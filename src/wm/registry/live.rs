@@ -6,8 +6,8 @@
 
 use super::remote::transport_of;
 use super::types::{
-    AgentRow, FindKind, FindRow, NAME_CAP, PANES_PER_SESSION_CAP, PaneRow, Registry, ResultSource, RowData,
-    SessionRow, TransportInfo, Transport, CMD_CAP,
+    AgentRow, CMD_CAP, DirRow, FindKind, FindRow, NAME_CAP, PANES_PER_SESSION_CAP, PaneRow, Registry,
+    ResultSource, RowData, SessionRow, Transport, TransportInfo,
 };
 use crate::pane::CompositePane;
 use crate::pane::PaneId;
@@ -30,7 +30,7 @@ pub fn snapshot(wm: &WindowManager) -> Registry {
     }
 }
 
-/// Live candidates for `kind` (Agent: agents; Session: session and pane rows; History: none).
+/// Live candidates for `kind` (Agent: agents; Session: session and pane rows; Dir: session cwds; History: none).
 pub fn candidates(wm: &WindowManager, kind: FindKind) -> Vec<FindRow> {
     match kind {
         FindKind::Agent => agent_rows(wm),
@@ -40,7 +40,53 @@ pub fn candidates(wm: &WindowManager, kind: FindKind) -> Vec<FindRow> {
             rows
         }
         FindKind::History => Vec::new(),
+        FindKind::Dir => dir_rows(wm),
     }
+}
+
+fn dir_rows(wm: &WindowManager) -> Vec<FindRow> {
+    wm.session_cwds(None)
+        .into_iter()
+        .enumerate()
+        .map(|(idx, e)| {
+            let mut row = FindRow::empty(FindKind::Dir);
+            let session = clean(&e.session);
+            row.source = ResultSource::live(&session);
+            row.session = session.clone();
+            row.pane = e.windows.first().copied();
+            row.id = format!("dir:{session}:{idx}");
+            row.label = sanitize_display(&e.display, PATH_CAP);
+            let refs = e.window_refs.join(" ");
+            let mut detail_parts = vec![e.source.tag().to_string()];
+            if !refs.is_empty() {
+                detail_parts.push(refs.clone());
+            }
+            if e.is_git_root {
+                detail_parts.push("git".to_string());
+            }
+            if !e.local {
+                detail_parts.push("remote".to_string());
+                row.transport = Transport::Ssh;
+                row.metadata_only = true;
+                row.tags.push("remote".to_string());
+            }
+            row.tags.push(e.source.tag().to_string());
+            if e.is_git_root {
+                row.tags.push("git".to_string());
+            }
+            row.detail = clean(&detail_parts.join(" "));
+            row.haystack = format!("{} {} {} {}", row.label, e.source.tag(), refs, session);
+            row.order = u64::MAX - idx as u64;
+            row.data = RowData::Dir(DirRow {
+                path: e.path.to_string_lossy().into_owned(),
+                source: e.source.tag().to_string(),
+                window_refs: e.window_refs,
+                local: e.local,
+                is_git_root: e.is_git_root,
+            });
+            row
+        })
+        .collect()
 }
 
 /// Name of the active workspace session (`config.history_session`, sanitised).

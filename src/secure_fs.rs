@@ -499,7 +499,11 @@ pub fn validate_safe_name(name: &str) -> std::result::Result<(), String> {
 /// plus a socket name overflows `sun_path` (104), so socket tests root under `/tmp` instead.
 #[cfg(test)]
 pub(crate) fn short_test_root() -> std::path::PathBuf {
-    if cfg!(unix) && std::path::Path::new("/tmp").is_dir() {
+    let tmp = std::path::Path::new("/tmp");
+    if cfg!(unix)
+        && tmp.is_dir()
+        && tempfile::Builder::new().prefix(".w").tempdir_in(tmp).is_ok()
+    {
         "/tmp".into()
     } else {
         std::env::temp_dir()
