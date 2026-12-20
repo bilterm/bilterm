@@ -502,6 +502,18 @@ impl WindowManager {
                     .clamp(8, 18)
                     .min(workspace_area.height),
             ),
+            super::Modal::SessionList { .. } => (
+                workspace_area
+                    .width
+                    .saturating_sub(4)
+                    .clamp(36, 78)
+                    .min(workspace_area.width),
+                workspace_area
+                    .height
+                    .saturating_sub(2)
+                    .clamp(8, 18)
+                    .min(workspace_area.height),
+            ),
             super::Modal::TmuxManager { .. } => (
                 workspace_area.width.saturating_sub(4).clamp(40, 100).min(workspace_area.width),
                 workspace_area.height.saturating_sub(2).clamp(8, 20).min(workspace_area.height),

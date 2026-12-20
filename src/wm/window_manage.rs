@@ -217,6 +217,8 @@ pub struct WindowManageState {
     pub tray: crate::wm::tray::TrayState,
     /// Per-window float layer of the active session (`BW2`).
     pub float_layer: crate::wm::float_layer::FloatLayer,
+    /// Cached snapshot backing the open `Modal::SessionList` popup (cleared on close).
+    pub(crate) session_list_cache: Option<Vec<crate::wm::session_list::SessionListEntry>>,
 }
 
 impl std::fmt::Debug for WindowManageState {
