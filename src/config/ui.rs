@@ -2,7 +2,32 @@
 
 use serde::{Deserialize, Serialize};
 
+/// Where digits are drawn as seven-segment LED glyphs (`U+1FBF0..9`, one cell wide each).
+/// Needs a font with the Symbols for Legacy Computing block, so it is off by default.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LedDigits {
+    #[default]
+    Off,
+    /// The bottom status bar (OIA): counters, rates, link counts.
+    Status,
+    /// Pane title bars: id chip, title text and coordinate badge.
+    Titles,
+    Both,
+}
+
+impl LedDigits {
+    pub fn status_bar(self) -> bool {
+        matches!(self, Self::Status | Self::Both)
+    }
+
+    pub fn title_bars(self) -> bool {
+        matches!(self, Self::Titles | Self::Both)
+    }
+}
+
 /// `[ui]` settings.
+/// - `led_digits` (`off`, `status`, `titles`, `both`) draws digits as seven-segment LED glyphs.
 /// - `pane_mail_indicator` shows the envelope on a pane's title when another session, a tool
 ///   (RPC/MCP/CLI) or agent mail messages it; `pane_mail_flash` blinks it while unread.
 /// - `attention_indicator` shows a gentle pulsing indicator on the left of any session or window
@@ -22,6 +47,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UiConfig {
+    /// Seven-segment LED digits (`off` default, `status`, `titles`, `both`); see [`LedDigits`].
+    pub led_digits: LedDigits,
     pub pane_mail_indicator: bool,
     pub pane_mail_flash: bool,
     pub attention_indicator: bool,
@@ -37,6 +64,7 @@ pub struct UiConfig {
 impl Default for UiConfig {
     fn default() -> Self {
         Self {
+            led_digits: LedDigits::Off,
             pane_mail_indicator: true,
             pane_mail_flash: true,
             attention_indicator: true,
@@ -66,6 +94,14 @@ mod tests {
         assert!(c.ui.attention_indicator && c.ui.attention_flash && !c.ui.attention_sound);
         let c: crate::config::BiltermConfig = toml::from_str("").unwrap();
         assert!(c.ui.pane_mail_indicator && c.ui.pane_mail_flash && c.ui.attention_indicator);
+    }
+
+    #[test]
+    fn led_digits_parse_and_default_off() {
+        assert_eq!(UiConfig::default().led_digits, LedDigits::Off);
+        let c: crate::config::BiltermConfig = toml::from_str("[ui]\nled_digits = \"both\"\n").unwrap();
+        assert!(c.ui.led_digits.status_bar() && c.ui.led_digits.title_bars());
+        assert!(toml::from_str::<crate::config::BiltermConfig>("[ui]\nled_digits = \"neon\"\n").is_err());
     }
 
     #[test]

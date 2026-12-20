@@ -4,6 +4,7 @@ pub mod attention_ui;
 pub mod drag_zones;
 pub mod find_flash;
 pub mod focus_dim;
+pub mod led;
 pub mod pane_mail_ui;
 pub mod agents_hud_ui;
 pub mod agents_list_ui;
@@ -303,6 +304,7 @@ impl Widget for CompositePaneWidget<'_> {
         } else {
             render_oia_status_bar_themed(self.pane, status_rect, &palette, &glyphs, buf);
         }
+        led::apply_status_bar(cfg.ui.led_digits, buf, status_rect);
         kbd_badge::render_keyboard_badge(self.keyboard_owner, status_rect, buf);
 
         // Pass 4: Render optional Borland-style Command History Pop-up Window if active on this pane
@@ -763,6 +765,7 @@ impl Widget for WorkspaceWidget<'_> {
                 {
                     coord_badge::render_coord_badge_after(outer, bar_end, &badge, &frame_palette, &glyphs, buf);
                 }
+                led::apply_title_bar(cfg.ui.led_digits, buf, outer);
                 if is_active {
                     pane_actions::render(cfg, outer, &pane_palette, buf);
                 }
