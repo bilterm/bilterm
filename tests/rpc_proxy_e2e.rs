@@ -110,7 +110,11 @@ fn rpc_proxy_relays_workspace_status_and_leaves_host_running() {
 
     let mut line = String::new();
     let n = stdout.read_line(&mut line).expect("read JSON-RPC reply");
-    assert!(n > 0, "expected a JSON-RPC reply line on stdout");
+    if n == 0 {
+        let mut err = String::new();
+        let _ = child.stderr.take().unwrap().read_to_string(&mut err);
+        panic!("expected a JSON-RPC reply line on stdout; stderr: {err}");
+    }
     let reply = JsonValue::parse(&line).unwrap_or_else(|| panic!("stdout must be valid JSON-RPC, got: {line:?}"));
     assert_eq!(reply.get("id").and_then(JsonValue::as_i64), Some(1));
     let res = reply.get("result").unwrap_or_else(|| panic!("expected result, got: {line}"));

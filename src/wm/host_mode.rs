@@ -58,4 +58,20 @@ impl WindowManager {
             panes,
         }
     }
+
+    /// Names of every live session, active first.
+    pub fn live_session_names(&self) -> Vec<String> {
+        let mut v = vec![self.config.history_session.clone()];
+        v.extend(self.window_manage.background_sessions.keys().filter(|k| **k != self.config.history_session).cloned());
+        v
+    }
+
+    /// Name this host runs under (set by the daemon), used to refuse a transfer to itself.
+    pub fn host_name(&self) -> Option<&str> {
+        self.host_name.as_deref()
+    }
+
+    pub fn set_host_name(&mut self, name: &str) {
+        self.host_name = Some(name.to_string());
+    }
 }
