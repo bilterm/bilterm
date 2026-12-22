@@ -74,6 +74,12 @@ pub fn keep_remote_badge(program: &str, spawned_requested: bool) -> bool {
             .is_some_and(|name| name == "ssh")
 }
 
+/// True when `line` is a previously emitted bilterm restore banner (Unicode or ASCII).
+pub(super) fn is_restore_banner_line(line: &str) -> bool {
+    let t = line.trim();
+    t.starts_with("─── [bilterm restored · ") || t.starts_with("--- [bilterm restored | ")
+}
+
 /// Concise sanitized restore banner emitted into a terminal pane's VT on restore.
 pub(super) fn format_restore_banner(session: &str, sp: &super::session::SavedPaneState, ascii: bool) -> String {
     let sess = crate::vt::sanitize_display(if session.trim().is_empty() { "default" } else { session.trim() }, 32);
@@ -92,7 +98,19 @@ pub(super) fn format_restore_banner(session: &str, sp: &super::session::SavedPan
     } else {
         "none".to_string()
     };
-    let cmd = eff_cmd.as_deref().map(|c| crate::vt::sanitize_display(c, 64)).unwrap_or_else(|| "-".to_string());
+    let cmd = eff_cmd
+        .as_deref()
+        .map(|c| {
+            if matches!(
+                crate::pane::redact::classify(c),
+                Some(crate::pane::redact::Exclusion::Secret)
+            ) {
+                "[REDACTED]".to_string()
+            } else {
+                crate::vt::sanitize_display(c, 64)
+            }
+        })
+        .unwrap_or_else(|| "-".to_string());
     if ascii {
         format!("--- [bilterm restored | session: {sess} | agent: {agent_part} | cmd: {cmd}] ---")
     } else {
@@ -644,10 +662,13 @@ impl WindowManager {
                 let sanitized: Vec<String> = sp
                     .scrollback_lines
                     .iter()
+                    .filter(|l| !is_restore_banner_line(l))
                     .map(|l| crate::vt::sanitize_display(l, crate::wm::host_journal::MAX_LINE_BYTES))
                     .collect();
-                let replayed = format!("{}\r\n", sanitized.join("\r\n"));
-                pane.process_pty_output(replayed.as_bytes());
+                if !sanitized.is_empty() {
+                    let replayed = format!("{}\r\n", sanitized.join("\r\n"));
+                    pane.process_pty_output(replayed.as_bytes());
+                }
             }
             if sp.editor.is_none()
                 && sp.browser.is_none()

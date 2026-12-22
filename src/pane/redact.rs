@@ -17,6 +17,70 @@ pub enum Exclusion {
     Secret,
 }
 
+pub fn is_pem_block_start(line: &str) -> bool {
+    const BEGIN: &str = "-----begin ";
+    find_ci(line, BEGIN).is_some_and(|p| {
+        let tail = &line[p + BEGIN.len()..];
+        find_ci(tail, "private key").is_some()
+            || find_ci(tail, "openssh").is_some()
+            || find_ci(tail, "pgp").is_some()
+    })
+}
+
+pub fn is_pem_block_end(line: &str) -> bool {
+    const END: &str = "-----end ";
+    find_ci(line, END).is_some_and(|p| {
+        let tail = &line[p + END.len()..];
+        find_ci(tail, "private key").is_some()
+            || find_ci(tail, "openssh").is_some()
+            || find_ci(tail, "pgp").is_some()
+    })
+}
+
+/// Redacts captured terminal lines: masks secret lines, multi-line PEM/OpenSSH/PGP blocks
+/// (inclusive of begin/end markers), and likely wrapped continuation lines after a secret.
+pub fn redact_captured_lines(lines: Vec<String>) -> Vec<String> {
+    let mut in_pem_block = false;
+    let mut redact_next_if_continuation = false;
+    lines
+        .into_iter()
+        .map(|line| {
+            if in_pem_block {
+                if is_pem_block_end(&line) {
+                    in_pem_block = false;
+                }
+                redact_next_if_continuation = false;
+                return "[redacted]".to_string();
+            }
+            if is_pem_block_start(&line) {
+                if !is_pem_block_end(&line) {
+                    in_pem_block = true;
+                }
+                redact_next_if_continuation = false;
+                return "[redacted]".to_string();
+            }
+            if matches!(classify(&line), Some(Exclusion::Secret)) {
+                redact_next_if_continuation = line.trim_end().ends_with('\\') || line.len() >= 60;
+                return "[redacted]".to_string();
+            }
+            if redact_next_if_continuation {
+                let trimmed = line.trim();
+                let looks_cont = !trimmed.is_empty()
+                    && !trimmed.contains(' ')
+                    && trimmed.len() >= 16
+                    && trimmed
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=' | b'-' | b'_' | b'.'));
+                redact_next_if_continuation = line.trim_end().ends_with('\\') || (looks_cont && line.len() >= 60);
+                if looks_cont {
+                    return "[redacted]".to_string();
+                }
+            }
+            line
+        })
+        .collect()
+}
+
 /// Classifies `command`; `None` means it may be stored and indexed.
 ///
 /// `Secret` wins over `Colon` when the colon text itself holds a secret shape.
@@ -361,6 +425,42 @@ mod tests {
         let hit = classify("export API_TOKEN=hunter2-super-secret");
         assert_eq!(hit, Some(Exclusion::Secret));
         assert!(!format!("{hit:?}").contains("hunter2"));
+    }
+
+    #[test]
+    fn redact_captured_lines_masks_multiline_pem_and_wrapped_secret() {
+        let input = vec![
+            "echo hello".to_string(),
+            "-----BEGIN OPENSSH PRIVATE KEY-----".to_string(),
+            "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAAB".to_string(),
+            "AAAAAwEAAQAAAQEAz9x8q7w6e5r4t3y2u1i0o9p8".to_string(),
+            "-----END OPENSSH PRIVATE KEY-----".to_string(),
+            "normal line after pem".to_string(),
+            "-----BEGIN PGP PRIVATE KEY BLOCK-----".to_string(),
+            "lQOYBF8x...".to_string(),
+            "-----END PGP PRIVATE KEY BLOCK-----".to_string(),
+            "export API_TOKEN=abcdefghijklmnopqrstuvwxyz0123456789abcdefghijk\\".to_string(),
+            "continuedSecretFragment9876543210".to_string(),
+            "user@host:~$ ls -la".to_string(),
+        ];
+        let out = redact_captured_lines(input);
+        assert_eq!(
+            out,
+            vec![
+                "echo hello",
+                "[redacted]",
+                "[redacted]",
+                "[redacted]",
+                "[redacted]",
+                "normal line after pem",
+                "[redacted]",
+                "[redacted]",
+                "[redacted]",
+                "[redacted]",
+                "[redacted]",
+                "user@host:~$ ls -la",
+            ]
+        );
     }
 }
 

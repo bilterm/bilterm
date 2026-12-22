@@ -201,16 +201,16 @@ fn unique_agent_member_start(agent: &str, fg: &Foreground) -> Option<u64> {
         return None;
     }
     let agent = canonical_agent(agent);
-    let mut found = None;
+    let mut found: Option<Option<u64>> = None;
     for m in &fg.members {
         if m.names.iter().any(|n| crate::wm::agent_registry::by_program(n).is_some_and(|s| s.id == agent)) {
             if found.is_some() {
                 return None;
             }
-            found = m.start;
+            found = Some(m.start);
         }
     }
-    found
+    found.flatten()
 }
 
 /// Identifies the conversation of `agent` running as the foreground process `fg`, with agent

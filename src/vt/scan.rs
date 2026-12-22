@@ -12,11 +12,23 @@ const MAX_PENDING_CANVAS_OSC_BYTES: usize = 1024 * 1024;
 /// `true` for sequences whose handler reads engine state, so the engine must be caught up first:
 /// cursor / mode reports (`CSI .. n`, `CSI .. $p`), alternate-screen switches (they select the
 /// Kitty keyboard stack), graphics placements (`DCS`, `APC`) and `ESC` line-size / reset.
+fn is_alt_screen_enter(kind: SeqKind, body: &[u8]) -> bool {
+    kind == SeqKind::Csi
+        && matches!(
+            body.split_last(),
+            Some((b'h', params))
+                if params
+                    .strip_prefix(b"?")
+                    .is_some_and(|p| p.split(|&b| b == b';').any(|m| matches!(m, b"47" | b"1047" | b"1049")))
+        )
+}
+
 fn needs_engine_sync(kind: SeqKind, body: &[u8]) -> bool {
     match kind {
         SeqKind::Dcs | SeqKind::Apc | SeqKind::Esc => true,
         SeqKind::Csi => match body.split_last() {
             Some((b'n' | b'p', _)) => true,
+            Some((b'J', b"3")) => true,
             Some((b'h' | b'l', params)) => params
                 .strip_prefix(b"?")
                 .is_some_and(|p| p.split(|&b| b == b';').any(|m| matches!(m, b"47" | b"1047" | b"1049"))),
@@ -61,12 +73,21 @@ impl VtParser {
         for seq in &framed.seqs {
             let body = framed.body(seq);
             if needs_engine_sync(seq.kind, body) {
+                if is_alt_screen_enter(seq.kind, body) && !self.is_alternate_screen() {
+                    self.sync_scrollback_tail();
+                }
                 self.feed_engine(&engine[fed..seq.engine_end]);
                 fed = seq.engine_end;
             }
             self.dispatch_sequence(seq.kind, seq.terminator, body);
         }
         self.feed_engine(&engine[fed..]);
+        if self.scroll_dirty {
+            self.scroll_dirty = false;
+            if !self.is_alternate_screen() && self.scrollback_capacity > 0 {
+                self.sync_scrollback_tail();
+            }
+        }
     }
 
     fn feed_engine(&mut self, bytes: &[u8]) {
@@ -94,7 +115,8 @@ impl VtParser {
                 normalized
             }
         };
-        let may_scroll = newline_count > 0 || normalized.len() >= usize::from(grid_cols);
+        let scroll_dirty = std::mem::take(&mut self.scroll_dirty);
+        let may_scroll = scroll_dirty || newline_count > 0 || normalized.len() >= usize::from(grid_cols);
         self.record_scrollback_after_feed(was_alt, used_before, may_scroll);
         if !was_alt && !self.is_alternate_screen() {
             self.append_primary_stream_log(&normalized);
@@ -139,7 +161,11 @@ impl VtParser {
             b"#6" => {
                 self.line_size_attrs.insert(row, LineSizeAttr::DoubleWidth);
             }
-            b"c" => self.line_size_attrs.clear(),
+            b"D" | b"E" => self.scroll_dirty = true,
+            b"c" => {
+                self.line_size_attrs.clear();
+                self.clear_scrollback_tail();
+            }
             _ => {}
         }
     }
@@ -279,6 +305,12 @@ impl VtParser {
             if csi_rest == "3J" && !self.is_alternate_screen() {
                 self.clear_scrollback_tail();
             }
+            return;
+        }
+        if let Some(params) = csi_rest.strip_suffix('S')
+            && params.bytes().all(|b| b.is_ascii_digit() || b == b';')
+        {
+            self.scroll_dirty = true;
             return;
         }
         if let Some(rest) = csi_rest.strip_prefix('?') {

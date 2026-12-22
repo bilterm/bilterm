@@ -160,6 +160,8 @@ pub struct VtParser {
     primary_log_complete: bool,
     /// Bounded ring of scrolled-off primary-screen lines so `&self` snapshots capture real scrollback.
     scrollback_tail: VecDeque<String>,
+    /// Set when `ESC D` / `ESC E` / `CSI S` may scroll the primary screen at capacity.
+    scroll_dirty: bool,
     derived: derived::DerivedSlot,
 }
 
@@ -246,6 +248,7 @@ impl VtParser {
             primary_stream_log: Vec::new(),
             primary_log_complete: true,
             scrollback_tail: VecDeque::new(),
+            scroll_dirty: false,
             derived: derived::DerivedSlot::default(),
         }
     }
@@ -333,6 +336,7 @@ impl VtParser {
         let clamped_rows = rows.max(MIN_GRID_DIM);
         let clamped_cols = cols.max(MIN_GRID_DIM);
         if (self.rows, self.cols) != (clamped_rows, clamped_cols) {
+            let rows_changed = self.rows != clamped_rows;
             let cols_changed = self.cols != clamped_cols;
             let prev_offset = if self.is_alternate_screen() {
                 0
@@ -358,6 +362,9 @@ impl VtParser {
                 self.parser
                     .screen_mut()
                     .set_size(clamped_rows, clamped_cols);
+                if rows_changed && !self.is_alternate_screen() {
+                    self.sync_scrollback_tail();
+                }
             }
             if prev_offset > 0 && !self.is_alternate_screen() {
                 self.set_scrollback_offset(prev_offset);
@@ -995,7 +1002,7 @@ impl VtParser {
         }
     }
 
-    fn sync_scrollback_tail(&mut self) {
+    pub(super) fn sync_scrollback_tail(&mut self) {
         self.scrollback_tail.clear();
         if self.scrollback_capacity == 0 {
             return;

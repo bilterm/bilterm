@@ -495,7 +495,7 @@ impl WindowManager {
                 continue;
             }
             let Some(pane) = self.restore_pane(key) else { continue };
-            let fg = super::fg_probe::probe_foreground(pane);
+            let fg = super::fg_probe::probe_foreground_leader(pane);
             if fg.shell {
                 continue;
             }
@@ -598,7 +598,7 @@ impl WindowManager {
         if let Some(v) = self.restore_run.fg_override.get(&pane) {
             return Some(*v);
         }
-        let fg = super::fg_probe::probe_foreground(self.restore_pane(pane)?);
+        let fg = super::fg_probe::probe_foreground_leader(self.restore_pane(pane)?);
         fg.pid.map(|_| fg.shell)
     }
 

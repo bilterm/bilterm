@@ -73,6 +73,12 @@ fn is_interpreter(comm: &str) -> bool {
         || c.starts_with("python")
 }
 
+/// Shells and interpreters whose `argv[1]` may name the real agent binary.
+fn is_shell_or_interpreter(comm: &str) -> bool {
+    let c = comm.to_ascii_lowercase();
+    is_interpreter(&c) || matches!(c.as_str(), "sh" | "bash" | "zsh" | "dash" | "fish" | "npx" | "pnpm" | "yarn" | "uv" | "uvx")
+}
+
 /// Names for agent detection: `comm`, then basenames of the first two arguments.
 pub fn names_from(comm: &str, args: &[String]) -> Vec<String> {
     let mut out = vec![comm.trim().to_string()];
@@ -294,8 +300,8 @@ fn comm_and_args(_pid: u32) -> Option<(String, Vec<String>)> {
     None
 }
 
-/// Foreground program of a local pane. Empty on Windows and for panes without a local PTY.
-pub fn probe_foreground(pane: &CompositePane) -> Foreground {
+/// Foreground process-group leader of a local pane (no `/proc` member scan).
+pub fn probe_foreground_leader(pane: &CompositePane) -> Foreground {
     #[cfg(unix)]
     {
         let Some(pg) = pane.pty_master_fd().and_then(crate::wm::session_find::probe::foreground_pgid) else {
@@ -307,24 +313,41 @@ pub fn probe_foreground(pane: &CompositePane) -> Foreground {
         if pane.child_pid() == Some(pg) {
             return Foreground { names: Vec::new(), process, pid, start, shell: true, args: Vec::new(), members: Vec::new() };
         }
-        let mut names = names_from(&comm, &args);
-        let members = pgrp_members(pg, pg);
-        if !names.iter().any(|n| crate::wm::agent_registry::by_program(n).is_some()) {
-            for m in &members {
-                for n in &m.names {
-                    if crate::wm::agent_registry::by_program(n).is_some() && !names.contains(n) {
-                        names.push(n.clone());
-                    }
-                }
-            }
-        }
-        Foreground { names, process, pid, start, shell: false, args, members }
+        let names = names_from(&comm, &args);
+        Foreground { names, process, pid, start, shell: false, args, members: Vec::new() }
     }
     #[cfg(not(unix))]
     {
         let _ = pane;
         Foreground::default()
     }
+}
+
+/// Foreground program of a local pane. Empty on Windows and for panes without a local PTY.
+pub fn probe_foreground(pane: &CompositePane) -> Foreground {
+    let mut fg = probe_foreground_leader(pane);
+    #[cfg(unix)]
+    if !fg.shell
+        && let Some(pg) = fg.pid
+    {
+        let members = pgrp_members(pg, pg);
+        if !fg.names.iter().any(|n| crate::wm::agent_registry::by_program(n).is_some()) {
+            for m in &members {
+                let promote_count = if m.names.first().is_some_and(|c| is_shell_or_interpreter(c)) {
+                    m.names.len()
+                } else {
+                    2.min(m.names.len())
+                };
+                for n in &m.names[..promote_count] {
+                    if crate::wm::agent_registry::by_program(n).is_some() && !fg.names.contains(n) {
+                        fg.names.push(n.clone());
+                    }
+                }
+            }
+        }
+        fg.members = members;
+    }
+    fg
 }
 
 #[cfg(test)]

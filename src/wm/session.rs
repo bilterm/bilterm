@@ -474,20 +474,13 @@ impl WindowManager {
         let scrollback_lines = if p.window_kind() != crate::pane::WindowKind::Terminal {
             Vec::new()
         } else {
-            p.vt()
+            let captured: Vec<String> = p
+                .vt()
                 .capture_history_and_screen(crate::wm::host_journal::MAX_TAIL_LINES)
                 .into_iter()
-                .map(|line| {
-                    if matches!(
-                        crate::pane::redact::classify(&line),
-                        Some(crate::pane::redact::Exclusion::Secret)
-                    ) {
-                        "[redacted]".to_string()
-                    } else {
-                        line
-                    }
-                })
-                .collect()
+                .filter(|line| !crate::wm::layout_profile::is_restore_banner_line(line))
+                .collect();
+            crate::pane::redact::redact_captured_lines(captured)
         };
         let mut saved = SavedPaneState {
             id: p.id(),
@@ -975,5 +968,22 @@ mod tests {
         std::fs::set_permissions(dir.join("play.toml"), std::fs::Permissions::from_mode(0o644)).unwrap();
         wm.save_session("play").unwrap();
         assert_eq!(mode_of(&dir.join("play.toml")), 0o600);
+    }
+
+    #[test]
+    fn restore_banner_is_deduped_and_redacts_secret_command() {
+        use crate::wm::layout_profile::{format_restore_banner, is_restore_banner_line};
+        assert!(is_restore_banner_line("─── [bilterm restored · session: s · agent: none · cmd: ls] ───"));
+        assert!(is_restore_banner_line("--- [bilterm restored | session: s | agent: none | cmd: ls] ---"));
+        assert!(!is_restore_banner_line("echo hello"));
+
+        let mut wm = WindowManager::new_headless(24, 80);
+        wm.active_pane_mut()
+            .prompt_mut()
+            .running_command = Some("export API_TOKEN=supersecretvalue12345".to_string());
+        let snap = wm.snapshot_session("sec");
+        let banner = format_restore_banner("sec", &snap.panes[0], false);
+        assert!(banner.contains("[REDACTED]"), "{banner}");
+        assert!(!banner.contains("supersecretvalue12345"), "{banner}");
     }
 }
