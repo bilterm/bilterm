@@ -41,28 +41,12 @@ impl WindowManager {
         self.window_manage.background_sessions.get_mut(name).map(|b| &mut b.panes)
     }
 
-    /// Names of every live session, active first.
-    pub fn live_session_names(&self) -> Vec<String> {
-        let mut v = vec![self.config.history_session.clone()];
-        v.extend(self.window_manage.background_sessions.keys().filter(|k| **k != self.config.history_session).cloned());
-        v
-    }
-
     /// `(window id, child pid, terminal replay bytes)` of every window of live session `name`
     /// (diagnostics and tests: the replay is the full history + screen state).
     pub fn session_window_dump(&mut self, name: &str) -> Vec<(PaneId, Option<u32>, Vec<u8>)> {
         self.panes_of_mut(name)
             .map(|m| m.values_mut().map(|p| (p.id(), p.child_pid(), p.vt_mut().export_replay())).collect())
             .unwrap_or_default()
-    }
-
-    /// Name this host runs under (set by the daemon), used to refuse a transfer to itself.
-    pub fn host_name(&self) -> Option<&str> {
-        self.host_name.as_deref()
-    }
-
-    pub fn set_host_name(&mut self, name: &str) {
-        self.host_name = Some(name.to_string());
     }
 
     /// Asks the daemon loop to exit shortly (after the reply to the current request went out).

@@ -49,6 +49,8 @@ seamless: a name, no per-machine setup beyond ssh keys and an installed `bilterm
   not persisted across restarts; no UI beyond the status line.
 
 ### Phase 2 - Persist and show
+*Status: complete. Autoconnect, OIA `SOS n/m`, drawer machine/session/pane tree, `host` on `workspace.status` and `agents.list`, `[R:host]` badge on remote pane rows, F9 HOST LINKS section, and `tests/rpc_proxy_e2e.rs` are in.*
+
 - `[hosts] autoconnect = ["monster", ...]` in `config.toml`; links start with the daemon.
 - Drawer / Navigator: machines -> sessions -> panes/agents tree, one `host` dimension on
   `workspace.status` and `agents.list` results; `[R:host]` badge generalised to link-backed panes.

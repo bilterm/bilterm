@@ -582,6 +582,9 @@ async fn real_main() -> color_eyre::Result<()> {
             #[cfg(not(unix))]
             let took_over = false;
             wm.apply_host_config_with(host_cfg, took_over);
+            for w in wm.start_autoconnect_links() {
+                eprintln!("bilterm: hosts autoconnect: {w}");
+            }
             // Crash recovery (thin-client PR 8): a leftover journal means the previous host died.
             // A live takeover already carries the sessions, so it never restores.
             let state_dir = bilterm::wm::host_journal::HostJournalStore::durable_state_root().unwrap_or_else(|_| runtime_dir.clone());

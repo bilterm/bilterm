@@ -761,6 +761,8 @@ pub(super) fn render_inspector_modal(
         ),
     ];
 
+    info_rows.extend(wm.host_links().inspector_rows());
+
     if vt.recent_escape_sequences().is_empty() {
         info_rows.push((
             "ESCAPE RING".to_string(),

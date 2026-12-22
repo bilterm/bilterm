@@ -112,6 +112,11 @@ impl HostLink {
         Ok(Self { snap, up_since, tx, task })
     }
 
+    /// Cheap liveness check (no clone of the cached remote status), for per-tick status lines.
+    pub fn is_up(&self) -> bool {
+        self.snap.lock().unwrap_or_else(|e| e.into_inner()).state == "up"
+    }
+
     pub fn snapshot(&self) -> Snapshot {
         let mut s = self.snap.lock().unwrap_or_else(|e| e.into_inner()).clone();
         s.up_secs = self.up_since.lock().unwrap_or_else(|e| e.into_inner()).filter(|_| s.state == "up").map_or(0, |t| t.elapsed().as_secs());

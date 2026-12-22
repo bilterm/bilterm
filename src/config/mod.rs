@@ -1,4 +1,5 @@
 pub mod agents;
+pub mod hosts;
 pub mod tools;
 pub mod director;
 pub use director::DirectorConfig;
@@ -157,6 +158,9 @@ pub struct BiltermConfig {
     pub triggers: Vec<String>,
     /// Declarative remote SSH host profiles (`[remotes.<name>]`, `v1.4.0`).
     pub remotes: BTreeMap<String, RemoteHostProfile>,
+    /// Swarm-of-swarms host links started with the session host (`[hosts] autoconnect`, SOS phase 2).
+    #[serde(default, skip_serializing_if = "hosts::HostsConfig::is_empty")]
+    pub hosts: hosts::HostsConfig,
     /// Optional agent recognition profiles (`[agents.<name>]`, Phase 50-03); empty by default and then not serialised.
     /// Also holds `[agents.watchdog]` (Phase 70, HUD-03).
     #[serde(default, skip_serializing_if = "agents::AgentsSection::is_empty")]
@@ -310,6 +314,7 @@ impl Default for BiltermConfig {
             keys: keys::KeysConfig::default(),
             triggers: Vec::new(),
             remotes: BTreeMap::new(),
+            hosts: hosts::HostsConfig::default(),
             agents: agents::AgentsSection::default(),
             tools: tools::ToolsSection::default(),
             director: director::DirectorConfig::default(),

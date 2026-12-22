@@ -67,7 +67,7 @@ fn focused_pane_full_brightness_and_other_dimmed() {
     wm.config_mut().ui.dim_inactive_panes = true;
     let on = render(&wm);
     let v = ids(&wm);
-    let focused = wm.z_stack().top().unwrap() as usize;
+    let focused = wm.z_stack().top().unwrap();
     let other = *v.iter().find(|i| **i != focused).unwrap();
     assert_eq!(border_fg(&wm, &on, focused), border_fg(&wm, &off, focused), "focused pane untouched");
     let (dimmed, plain) = (border_fg(&wm, &on, other), border_fg(&wm, &off, other));
@@ -116,7 +116,7 @@ fn floating_windows_only_the_top_one_is_bright() {
     let mut wm = two_panes();
     wm.apply(Action::LayoutMode(WorkspaceLayoutMode::Stacked)).unwrap();
     wm.resize_all(Rect::new(0, 0, W, H)).unwrap();
-    let top = wm.z_stack().top().unwrap() as usize;
+    let top = wm.z_stack().top().unwrap();
     let on = render(&wm);
     wm.config_mut().ui.dim_inactive_panes = false;
     let off = render(&wm);

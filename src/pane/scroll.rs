@@ -690,6 +690,15 @@ impl CompositePane {
         self.origin_badge.as_deref()
     }
 
+    /// Host-link summary (`SOS up/total`), `None` when no links exist.
+    pub fn sos_badge(&self) -> Option<&str> {
+        self.sos_badge.as_deref()
+    }
+
+    pub fn set_sos_badge(&mut self, badge: Option<String>) {
+        self.sos_badge = badge;
+    }
+
     pub fn set_origin_badge(&mut self, badge: Option<String>) {
         self.origin_badge = badge;
     }

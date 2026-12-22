@@ -153,14 +153,19 @@ impl WindowManager {
     /// Pushes each pane's origin text to the pane so the status line can show it. `true` on change.
     pub fn sync_origin_badges(&mut self) -> bool {
         let ids: Vec<PaneId> = self.panes.keys().copied().collect();
+        let sos = self.host_links().badge();
         let mut changed = false;
         for id in ids {
             let text = self.pane_origin(id).oia_text(self.config());
-            if let Some(p) = self.panes.get_mut(&id)
-                && p.origin_badge() != text.as_deref()
-            {
-                p.set_origin_badge(text);
-                changed = true;
+            if let Some(p) = self.panes.get_mut(&id) {
+                if p.origin_badge() != text.as_deref() {
+                    p.set_origin_badge(text);
+                    changed = true;
+                }
+                if p.sos_badge() != sos.as_deref() {
+                    p.set_sos_badge(sos.clone());
+                    changed = true;
+                }
             }
         }
         changed

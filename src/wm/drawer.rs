@@ -17,6 +17,7 @@ use crate::vt::Osc133Phase;
 use crate::wm::{WindowManager, WorkspaceLayoutMode};
 
 pub mod navigator;
+mod host_rows;
 pub mod nav;
 pub mod menu;
 pub mod preview;
@@ -168,6 +169,12 @@ pub enum DrawerRowKind {
     Pane(PaneId),
     QuickTerminal,
     FleetNode(String),
+    /// A linked machine (`:hosts connect`), SOS phase 2. Read-only.
+    HostLink(String),
+    /// A session on a linked machine. Read-only.
+    RemoteSession { host: String, name: String },
+    /// A pane running on a linked machine. Read-only.
+    RemotePane { host: String, id: i64 },
 }
 
 /// `title` without the ` [#id]` suffix some pane titles embed: every surface that lists a pane
@@ -237,6 +244,34 @@ impl DrawerRow {
                 for b in self.mode_badges.iter().chain(self.transport_badges.iter()) {
                     line.push(' ');
                     line.push_str(b);
+                }
+                line
+            }
+            DrawerRowKind::HostLink(_) => {
+                let mut line = format!("{gutter} {} {} {}", self.spinner, self.title, self.cmd_badge);
+                for t in &self.transport_badges {
+                    line.push(' ');
+                    line.push_str(t);
+                }
+                line
+            }
+            DrawerRowKind::RemoteSession { .. } => {
+                let mut line = format!("{gutter} {}{}", self.connector, self.title);
+                if !self.cmd_badge.is_empty() {
+                    line.push(' ');
+                    line.push_str(&self.cmd_badge);
+                }
+                line
+            }
+            DrawerRowKind::RemotePane { .. } => {
+                let mut line = format!("{gutter} {}{}", self.connector, self.title);
+                if !self.activity.is_empty() {
+                    line.push(' ');
+                    line.push_str(&self.activity);
+                }
+                for t in &self.transport_badges {
+                    line.push(' ');
+                    line.push_str(t);
                 }
                 line
             }
@@ -718,6 +753,7 @@ impl WindowManager {
                 navigator: None,
             });
         }
+        rows.extend(self.host_link_rows());
         let mut extra_sessions = self.list_sessions();
         for node in &self.daemon_state.session_tree.nodes {
             let is_explicit = node.parent.is_some()

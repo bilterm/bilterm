@@ -211,6 +211,24 @@ fn format_liquid_drawer_card(row: &DrawerRow, is_sel: bool, pane_count: usize) -
             let bot = format!(" {bar}   {cont}   {} {}  ·  Drop-Down", row.spinner, row.sparkline);
             (top, bot)
         }
+        DrawerRowKind::HostLink(_) => {
+            let top = format!(" {bar} {} {}  {}", row.spinner, row.title, row.cmd_badge);
+            let bot = format!(" {bar}   {}", row.transport_badges.join(" · "));
+            (top, bot)
+        }
+        DrawerRowKind::RemoteSession { host, .. } => {
+            let badge = if row.cmd_badge.is_empty() { String::new() } else { format!("  {}", row.cmd_badge) };
+            let top = format!(" {bar}   {tree}{}{badge}", row.title);
+            let bot = format!(" {bar}   {cont}   session on {host}");
+            (top, bot)
+        }
+        DrawerRowKind::RemotePane { host, .. } => {
+            let top = format!(" {bar}   {tree}{}", row.title);
+            let tag = format!("[R:{host}]");
+            let meta = if row.activity.is_empty() { tag } else { format!("{} · {tag}", row.activity) };
+            let bot = format!(" {bar}   {cont}   {meta}");
+            (top, bot)
+        }
         DrawerRowKind::FleetNode(_) => {
             let top = format!(" {bar}   {tree}{}  {}", row.title, row.cmd_badge);
             let bot = format!(" {bar}   {cont}   {}", row.transport_badges.join(" · "));
@@ -610,6 +628,15 @@ pub fn render_workspace_drawer(
                 }
                 DrawerRowKind::FleetNode(n) => {
                     ribbon.push_str(&format!("{marker}@{n} {}", row.cmd_badge));
+                }
+                DrawerRowKind::HostLink(n) => {
+                    ribbon.push_str(&format!("{marker}⇄ @{n} {}", row.cmd_badge));
+                }
+                DrawerRowKind::RemoteSession { host, name } => {
+                    ribbon.push_str(&format!("{marker}{name} @{host}"));
+                }
+                DrawerRowKind::RemotePane { host, .. } => {
+                    ribbon.push_str(&format!("{marker}{} [R:{host}]", row.title));
                 }
             }
         }

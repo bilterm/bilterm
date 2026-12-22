@@ -68,3 +68,11 @@ fn remote_status_colon_and_json() {
     assert_eq!(crate::colon_command::parse_colon_command(":remote status 2"), Some(Ok(Action::RemoteStatus { pane: Some(2) })));
     assert!(matches!(crate::colon_command::parse_colon_command(":remote status x"), Some(Err(_))));
 }
+
+#[test]
+fn sos_badge_is_pushed_only_while_links_exist() {
+    let mut wm = WindowManager::new_headless(24, 80);
+    assert!(!wm.sync_origin_badges());
+    assert_eq!(wm.active_pane().sos_badge(), None);
+    assert_eq!(wm.host_links().badge(), None);
+}
