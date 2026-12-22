@@ -57,6 +57,16 @@ seamless: a name, no per-machine setup beyond ssh keys and an installed `bilterm
 - Status-bar OIA segment `SOS 2/3` (links up/total); `F9` inspector page for links.
 
 ### Phase 3 - Cross-host control
+*Status: complete. `hosts.call` async tickets and `@tag` fan-out, `on` on every RPC method and MCP
+tool, `--on` for `ctl`/`agent`/`pane`/`say`, and host-prefixed selectors are in (`src/api/rpc_on.rs`,
+`src/cli/on_flag.rs`; reference: `docs/API.md`, "Cross-host control").*
+
+Limits carried forward: a synchronous forwarded call holds the control plane for up to 10 s (so
+remote long-polls need a shorter timeout); `on` has no async form (use `hosts.call`); no `on` on
+`hosts.*` (nesting is phase 5); a bare `@x` is a tag only if a link carries it; at most 512 pending
+host calls; `agent wait --on @tag` is refused; no `--on` for `window`/`workspace`/`find`/`director`
+subcommands (use `ctl --on`).
+
 - `--on NAME|@tag` for `bilterm ctl`, `agent`, `pane`, `say`, and the same `on` param for RPC/MCP.
 - Async calls: `hosts.call` returns a ticket; `hosts.result` polls; fan-out to a tag collects per-host results
   (partial failure is a first-class result, never an exception).

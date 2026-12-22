@@ -235,6 +235,9 @@ impl AgentWaiters {
             .get("params")
             .cloned()
             .unwrap_or_else(|| JsonValue::Object(BTreeMap::new()));
+        if plane.forwards(method, &params) {
+            return None;
+        }
         let spec = if method == "agent.events" {
             plane.agent_events_refresh();
             WaitFor::Events(plane.agent_events_spec(&params).ok()?)

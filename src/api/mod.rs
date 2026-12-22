@@ -64,6 +64,7 @@ pub mod rpc_tray;
 pub mod rpc_coords;
 pub mod rpc_context;
 pub mod rpc_hosts;
+pub mod rpc_on;
 pub mod rpc_swarm;
 pub mod rpc_speech;
 pub mod rpc_voice;

@@ -1041,6 +1041,13 @@ impl AutomationControlPlane {
                 ]),
             );
         }
+        // Every tool lowers to an RPC method, so every tool can be sent to another host.
+        properties.entry("on".to_string()).or_insert_with(|| {
+            JsonValue::obj([
+                ("type", JsonValue::String("string".to_string())),
+                ("description", JsonValue::String("Host link name or @tag to run this on".to_string())),
+            ])
+        });
         JsonValue::obj([
             ("name", JsonValue::String(name.to_string())),
             ("description", JsonValue::String(description.to_string())),

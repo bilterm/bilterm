@@ -118,6 +118,9 @@ pub fn execute_hosts(wm: &mut WindowManager, op: HostsOp) -> bool {
             let r = validate_link_name(&name).and_then(|()| wm.host_links_mut().connect(&name, &dest, opts, LinkConfig::default()));
             match r {
                 Ok(()) => {
+                    if wm.config().remotes.contains_key(&target) {
+                        wm.host_links_mut().set_profile(&name, &target);
+                    }
                     let data = JsonValue::obj([("name", JsonValue::String(name.clone())), ("destination", JsonValue::String(dest.clone()))]);
                     emit(wm, format!("hosts: connecting '{name}' to {dest} (unattended: ssh keys or agent)"), data);
                 }

@@ -64,6 +64,9 @@ structured interfaces instead of screen scraping or blind `sleep` loops. Generat
 - Fan-out: `bilterm_fleet_exec`, `:broadcast on`, `:broadcast off`.
 
 ### 7. Hard rules
+- Other hosts (linked with `:hosts connect`): `bilterm pane list --on NAME`, `bilterm agent prompt
+  monster:w1:p2 TEXT`, `bilterm ctl workspace.status --on @gpu`, or `"on"` in any RPC or MCP call.
+  Needs `[api] allow_config_write = true`.
 - Bearer tokens go in a `0600` file (`-t FILE` or `BILTERM_TOKEN_FILE`), never on argv.
 - API config writes (`:set KEY VALUE`, `:config save`, `:appearance save`, `:hosts`) require
   `[api] allow_config_write = true`. Artifact writes (`editor.artifact`, `editor.broadcast`) need

@@ -40,6 +40,8 @@ pub const HOSTS_COMMAND_ENV: &str = "BILTERM_HOSTS_COMMAND";
 pub struct HostLinks {
     links: BTreeMap<String, HostLink>,
     tickets: calls::TicketStore,
+    /// Link name -> profile name, only where they differ (`connect .. as`).
+    profiles: BTreeMap<String, String>,
 }
 
 impl HostLinks {
@@ -54,6 +56,7 @@ impl HostLinks {
         }
         let template = std::env::var(HOSTS_COMMAND_ENV).ok();
         let link = HostLink::start(name, dest, opts, template, cfg)?;
+        self.profiles.remove(name);
         self.links.insert(name.to_string(), link);
         Ok(())
     }
@@ -84,6 +87,7 @@ impl HostLinks {
 
     /// Stops and forgets `name`; `false` when there is no such link.
     pub fn disconnect(&mut self, name: &str) -> bool {
+        self.profiles.remove(name);
         self.links.remove(name).is_some()
     }
 

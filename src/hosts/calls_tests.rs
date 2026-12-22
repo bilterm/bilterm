@@ -154,3 +154,37 @@ fn the_store_is_capped_and_evicts_the_oldest_finished_first() {
     assert_eq!(store.status("t9", now), None, "oldest finished goes first");
     assert!(store.status("t7", now).is_some());
 }
+
+#[test]
+fn pending_tickets_cap_their_host_threads() {
+    let mut store = TicketStore::default();
+    let now = Instant::now();
+    let hosts = |n: usize| (0..n).map(|i| format!("h{i}")).collect::<Vec<_>>();
+    let mut slots = Vec::new();
+    for i in 0..8 {
+        slots.push(store.insert(format!("t{i}"), hosts(64), now).unwrap());
+    }
+    let err = store.insert("over".into(), hosts(1), now).err().unwrap();
+    assert_eq!(err, "too many host calls in flight");
+    // A finished call frees its threads.
+    *slots[0].lock().unwrap() = Some((now, Vec::new()));
+    assert!(store.insert("next".into(), hosts(64), now).is_ok());
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn tags_follow_the_profile_a_link_was_made_from() {
+    use crate::wm::WindowManager;
+    let mut wm = WindowManager::new_headless(80, 24);
+    let mut profile = crate::remote::RemoteHostProfile::new("prod-db", "prod-db.invalid");
+    profile.tags = vec!["db".into()];
+    wm.config_mut().remotes.insert("prod-db".into(), profile);
+    let action = crate::colon_command::parse_colon_command(":hosts connect prod-db as m1").unwrap().unwrap();
+    wm.apply(action).unwrap();
+    let tag = CallTarget::parse("@db").unwrap();
+    assert_eq!(wm.host_links().resolve_target(&tag, &wm.config().remotes).unwrap(), ["m1"]);
+    // Reusing the link name for another destination forgets the old profile.
+    let action = crate::colon_command::parse_colon_command(":hosts connect other.invalid as m1").unwrap().unwrap();
+    wm.apply(action).unwrap();
+    assert!(wm.host_links().resolve_target(&tag, &wm.config().remotes).is_err());
+}

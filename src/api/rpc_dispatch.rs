@@ -26,6 +26,10 @@ impl AutomationControlPlane {
         method: &str,
         params: &JsonValue,
     ) -> std::result::Result<JsonValue, String> {
+        // `on` / host-prefixed selectors run elsewhere, so no local check applies to them.
+        if let Some(out) = self.dispatch_forward(method, params) {
+            return out;
+        }
         if PTY_REQUIRED_METHODS.contains(&method)
             && let Some(err) = self.no_pty_error(method)
         {

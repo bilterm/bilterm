@@ -18,6 +18,7 @@ mod sem_cmd;
 mod tmux_cmd;
 pub mod daemon_cmd;
 pub mod leading_opts;
+pub mod on_flag;
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -75,7 +76,7 @@ pub(crate) struct Parsed {
     pub flags: BTreeMap<String, Option<String>>,
 }
 
-const VALUE_FLAGS: &[&str] = &["timeout-ms", "until", "answer", "direction", "max-bytes", "name", "op", "turn", "lines", "pane", "style", "pid", "pgid", "sid", "pty", "cwd", "cmd", "user", "env", "title", "text", "session", "limit", "act", "send", "remote", "source", "since", "states", "from", "choice", "job-id", "kind", "placement", "agent", "prompt", "dir", "poll-ms", "json", "tool", "state", "hist", "daemon", "include-parked", "include-daemons", "include-all-history"];
+const VALUE_FLAGS: &[&str] = &["timeout-ms", "until", "answer", "direction", "max-bytes", "name", "op", "turn", "lines", "pane", "style", "pid", "pgid", "sid", "pty", "cwd", "cmd", "user", "env", "title", "text", "session", "limit", "act", "send", "remote", "source", "since", "states", "from", "choice", "job-id", "kind", "placement", "agent", "prompt", "dir", "poll-ms", "json", "tool", "state", "hist", "daemon", "include-parked", "include-daemons", "include-all-history", "on"];
 const BOOL_FLAGS: &[&str] = &["force", "enter", "allow-echo-lock", "blank", "print", "clear", "all", "detach", "redact", "switch", "signal", "focus", "once", "stdin", "auto", "no-parked", "no-daemons", "no-all-history"];
 
 pub(crate) fn split_args(args: &[String]) -> Result<Parsed, String> {
@@ -181,6 +182,8 @@ Usage:
   bilterm find [--pid N --pgid N --sid N --pty P --cwd D --cmd C --name N --user U --env K[=V] --title T --text T --session S --pane N --tool ID --state ST --hist Q --daemon NAME --no-parked --no-daemons --no-all-history --include-parked BOOL --include-daemons BOOL --include-all-history BOOL --limit N] [--act locate|focus|send|beep|flash|select] [--send TEXT [--enter]] [--clear]
 
 SELECTOR: w<N>:p<M> | p<M> | <id> | @claude | @agy | @idle | @working | @blocked | @done | @errored | @focused
+Options: --on NAME|@tag     (agent, pane, ctl, say) run on a linked host, or every host with a tag (`:hosts connect`; needs [api] allow_config_write)
+Selectors may name the host too: monster:w1:p2, @gpu
 Options: --daemon-name NAME   talk to the named daemon (see `bilterm daemon list`); may come before or after the subcommand
 Environment: BILTERM_DAEMON (named daemon), BILTERM_SOCKET (endpoint), BILTERM_PANE_ID (caller pane, excluded from @selectors)"
         .to_string()
@@ -198,7 +201,12 @@ pub fn parse(args: &[String], env: &CliEnv) -> Result<RpcCall, String> {
         rest
     };
     let p = split_args(rest)?;
-    match cmd.as_str() {
+    let on = match p.flag("on") {
+        Some(_) if !matches!(cmd.as_str(), "agent" | "pane") => return Err("--on works with ctl, agent, pane and say only".to_string()),
+        Some(v) => Some(on_flag::check_target(v)?),
+        None => None,
+    };
+    let mut out = match cmd.as_str() {
         "agent" => agent_cmd::parse_agent(&p, env),
         "pane" => parse_pane(&p, env),
         "window" => parse_window(&p, env),
@@ -214,7 +222,15 @@ pub fn parse(args: &[String], env: &CliEnv) -> Result<RpcCall, String> {
         "director" => director_cmd::parse_director(&p, env),
         "repaint" | "redraw" => Ok(call("ui.repaint", base_params(env, vec![]))),
         other => Err(format!("unknown command '{other}'\n{}", usage())),
+    }?;
+    if let Some(on) = on {
+        // A tag answers with one result per host, which the wait loop cannot poll.
+        if out.poll.is_some() && on.starts_with('@') {
+            return Err("agent wait needs one host, not a @tag".to_string());
+        }
+        on_flag::inject_on(&mut out.params, &on)?;
     }
+    Ok(out)
 }
 
 fn parse_pane(p: &Parsed, env: &CliEnv) -> Result<RpcCall, String> {

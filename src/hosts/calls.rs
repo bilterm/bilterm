@@ -14,6 +14,8 @@ use super::{validate_link_name, validate_method, HostLinks};
 const MAX_TAG: usize = 64;
 /// Most tickets kept at once (pending and finished).
 pub(super) const MAX_TICKETS: usize = 256;
+/// Most host threads across all pending tickets.
+pub(super) const MAX_PENDING_HOST_CALLS: usize = 512;
 /// How long a finished ticket stays readable.
 pub(super) const TICKET_TTL: Duration = Duration::from_secs(600);
 
@@ -99,6 +101,10 @@ impl TicketStore {
     /// finished ticket; a table full of pending ones refuses.
     pub(super) fn insert(&mut self, id: String, hosts: Vec<String>, now: Instant) -> Result<Slot, String> {
         self.expire(now);
+        let pending: usize = self.tickets.values().filter(|t| t.finished_at().is_none()).map(|t| t.hosts.len()).sum();
+        if pending + hosts.len() > MAX_PENDING_HOST_CALLS {
+            return Err("too many host calls in flight".to_string());
+        }
         if self.tickets.len() >= MAX_TICKETS {
             let oldest = self.tickets.iter().filter_map(|(id, t)| t.finished_at().map(|at| (at, id))).min().map(|(_, id)| id.clone());
             let Some(oldest) = oldest else { return Err(format!("{MAX_TICKETS} host calls are already pending; try again shortly")) };
@@ -155,7 +161,7 @@ impl HostLinks {
                 let hosts: Vec<String> = self
                     .links
                     .keys()
-                    .filter(|n| remotes.get(*n).is_some_and(|p| p.tags.iter().any(|x| x.eq_ignore_ascii_case(tag))))
+                    .filter(|n| remotes.get(self.profile_of(n)).is_some_and(|p| p.tags.iter().any(|x| x.eq_ignore_ascii_case(tag))))
                     .cloned()
                     .collect();
                 if hosts.is_empty() {
@@ -163,6 +169,18 @@ impl HostLinks {
                 }
                 Ok(hosts)
             }
+        }
+    }
+
+    /// The `[remotes.NAME]` entry link `name` was made from (its own name unless `connect .. as`).
+    fn profile_of<'a>(&'a self, name: &'a str) -> &'a str {
+        self.profiles.get(name).map_or(name, String::as_str)
+    }
+
+    /// Records that link `name` was created from the profile `profile`, so tags follow it.
+    pub fn set_profile(&mut self, name: &str, profile: &str) {
+        if self.links.contains_key(name) && name != profile {
+            self.profiles.insert(name.to_string(), profile.to_string());
         }
     }
 

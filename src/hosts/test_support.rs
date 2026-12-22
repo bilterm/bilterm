@@ -10,3 +10,13 @@ pub(crate) fn fake_remote(dir: &std::path::Path) -> String {
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
     format!("{} {{dest}}", path.display())
 }
+
+/// Like [`fake_remote`], but answers `{"saw": <request line>}` so tests can see what arrived.
+pub(crate) fn echo_remote(dir: &std::path::Path) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let path = dir.join("echo.sh");
+    let body = "#!/bin/sh\nwhile read -r l; do\n case \"$l\" in *x.boom*) echo '{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-1,\"message\":\"bad boom\"}}';; *) printf '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"saw\":%s}}\\n' \"$l\";; esac\ndone\n";
+    std::fs::write(&path, body).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+    format!("{} {{dest}}", path.display())
+}
