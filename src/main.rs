@@ -303,6 +303,27 @@ async fn real_main() -> color_eyre::Result<()> {
     }
     if bilterm::cli::is_cli_command(args.first().map(String::as_str)) {
         let cli_env = bilterm::cli::CliEnv::from_process();
+        if bilterm::cli::is_dispatch_watch(&args) {
+            let runtime = bilterm::secure_fs::private_runtime_dir().ok();
+            if target_endpoint().is_none()
+                && let Some(msg) = bilterm::cli::stale_env_socket(&cli_env)
+            {
+                eprintln!("{msg}");
+                std::process::exit(1);
+            }
+            let endpoint = target_endpoint()
+                .or_else(|| bilterm::cli::resolve_endpoint_prefer_main(&cli_env, runtime.as_deref(), daemon_runtime().as_deref()))
+                .or_else(|| default_socket_path().ok().map(|p| format!("unix:{}", p.display())))
+                .unwrap_or_else(|| DEFAULT_TCP_LISTEN.to_string());
+            let code = bilterm::cli::dispatch_watch::run_watch_async(
+                &args[2..],
+                &cli_env,
+                &endpoint,
+                token.as_deref(),
+            )
+            .await;
+            std::process::exit(code);
+        }
         let call = match bilterm::cli::parse(&args, &cli_env) {
             Ok(c) => c,
             Err(msg) => {

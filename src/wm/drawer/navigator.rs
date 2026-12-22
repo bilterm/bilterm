@@ -374,6 +374,11 @@ impl WalkCtx<'_> {
             };
             let is_selected = self.wm.is_window_selected(id);
             let raw_title = sanitize_display(&kind_tagged_title(pane), TITLE_MAX_CHARS);
+            let raw_title = if self.wm.is_minimized(id) {
+                format!("_ {raw_title}")
+            } else {
+                raw_title
+            };
             let raw_title = match self.wm.restore_tile_label(id) {
                 Some(label) => format!("{label} {raw_title}"),
                 None => raw_title,
@@ -418,7 +423,12 @@ impl WalkCtx<'_> {
         let two_line = self.wm.config.drawer.navigator_row_lines() == 2;
         for id in bg.ordered_window_ids() {
             let Some(pane) = bg.panes.get(&id) else { continue };
-            let raw_title = sanitize_display(&kind_tagged_title(pane), TITLE_MAX_CHARS);
+            let base_title = sanitize_display(&kind_tagged_title(pane), TITLE_MAX_CHARS);
+            let raw_title = if bg.tray.contains(id) {
+                format!("_ {base_title}")
+            } else {
+                base_title
+            };
             rows.push(navigator_row(
                 DrawerRowKind::Pane(id),
                 raw_title,

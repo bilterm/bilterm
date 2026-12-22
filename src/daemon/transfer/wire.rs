@@ -42,6 +42,9 @@ pub struct SessionBundle {
     /// Minimized windows (`TR1`); older senders omit it.
     #[serde(default)]
     pub tray: crate::wm::tray::TrayState,
+    /// Per-window float layer (`BW2`); older senders omit it.
+    #[serde(default)]
+    pub float_layer: crate::wm::float_layer::FloatLayer,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

@@ -3,6 +3,7 @@ pub mod app_icon;
 pub mod attention_ui;
 pub mod drag_zones;
 pub mod find_flash;
+pub mod float_layer_ui;
 pub mod focus_dim;
 pub mod pane_mail_ui;
 pub mod agents_hud_ui;
@@ -31,7 +32,11 @@ pub mod exit_guard_ui;
 pub mod quit_confirm_ui;
 pub mod file_browser;
 pub mod find_ui;
+pub mod session_list_ui;
 pub mod tmux_manager_ui;
+pub mod director_console;
+pub mod director_console_advice;
+pub mod director_views;
 pub mod fonts_window_ui;
 mod prompt_popup_ui;
 pub mod gui_font;
@@ -58,6 +63,7 @@ pub mod modals;
 pub mod occlusion;
 pub mod pane_actions;
 pub mod quick_terminal_ui;
+pub mod surface_occlusion;
 pub mod pane_frame;
 pub mod pane_scrollbar;
 pub mod oia;
@@ -199,17 +205,23 @@ impl Widget for CompositePaneWidget<'_> {
             let page_bg = resolve_ratatui_color_rgb(palette.window_frame_bg, cfg.theme, (18, 24, 36));
             let page_fg = resolve_ratatui_color_rgb(palette.text_fg.unwrap_or(palette.title_fg), cfg.theme, (230, 235, 240));
             let is_gui = self.surface_badge == Some(true);
+            let vis_body = (!is_gui).then(|| tui_media_gfx::visible_rect_for_pane(self.pane.id(), body)).flatten();
             let tui_true_pixel = !is_gui
+                && vis_body.is_some()
                 && tui_media_gfx::use_true_pixel_for_frame()
                 && tui_media_gfx::pane_id_supported(self.pane.id())
                 && browser.cached_frame().is_some_and(|f| tui_media_gfx::frame_fits(f.width_px, f.height_px))
                 && !self.pane.is_prompt_visible();
             if (is_gui || tui_true_pixel) && browser.cached_frame().is_some() {
+                let vis = vis_body.unwrap_or(body);
+                if !is_gui && vis != body {
+                    rasterize_frame_halfblocks(buf, body, browser.cached_frame(), Some((page_bg, page_fg)));
+                }
                 // Keep cells blank behind the GPU texture (GUI) or Kitty/iTerm2 pixel layer (TUI)
                 // so geometric `▀` glyphs never paint over the full-resolution webpage image.
                 let bg = Color::Rgb(page_bg.0, page_bg.1, page_bg.2);
-                for y in body.y..body.bottom() {
-                    for x in body.x..body.right() {
+                for y in vis.y..vis.bottom() {
+                    for x in vis.x..vis.right() {
                         if let Some(cell) = buf.cell_mut((x, y)) {
                             cell.set_symbol(" ");
                             cell.set_style(Style::default().bg(bg));
@@ -219,7 +231,7 @@ impl Widget for CompositePaneWidget<'_> {
                 // A host compose for a GUI client (11c/11d) collects the placement as well: the
                 // cells are blank there, the client paints the pixels.
                 if tui_true_pixel || (is_gui && tui_media_gfx::collecting() && !self.pane.is_prompt_visible()) {
-                    tui_media_gfx::record_placement(self.pane.id(), false, body, Some((page_bg, page_fg)));
+                    tui_media_gfx::record_placement_clipped(self.pane.id(), false, body, vis, Some((page_bg, page_fg)));
                 }
             } else {
                 rasterize_frame_halfblocks(buf, body, browser.cached_frame(), Some((page_bg, page_fg)));
@@ -234,21 +246,27 @@ impl Widget for CompositePaneWidget<'_> {
         {
             let body = Rect::new(canvas.x, canvas.y, canvas.width, canvas.height - 1);
             let is_gui = self.surface_badge == Some(true);
+            let vis_body = (!is_gui).then(|| tui_media_gfx::visible_rect_for_pane(self.pane.id(), body)).flatten();
             let tui_true_pixel = !is_gui
+                && vis_body.is_some()
                 && tui_media_gfx::use_true_pixel_for_frame()
                 && tui_media_gfx::pane_id_supported(self.pane.id())
                 && video.cached_frame().is_some_and(|f| tui_media_gfx::frame_fits(f.width_px, f.height_px))
                 && !self.pane.is_prompt_visible();
             if (is_gui || tui_true_pixel) && video.cached_frame().is_some() {
-                for y in body.y..body.bottom() {
-                    for x in body.x..body.right() {
+                let vis = vis_body.unwrap_or(body);
+                if !is_gui && vis != body {
+                    rasterize_frame_halfblocks(buf, body, video.cached_frame(), None);
+                }
+                for y in vis.y..vis.bottom() {
+                    for x in vis.x..vis.right() {
                         if let Some(cell) = buf.cell_mut((x, y)) {
                             cell.set_symbol(" ");
                         }
                     }
                 }
                 if tui_true_pixel || (is_gui && tui_media_gfx::collecting() && !self.pane.is_prompt_visible()) {
-                    tui_media_gfx::record_placement(self.pane.id(), true, body, None);
+                    tui_media_gfx::record_placement_clipped(self.pane.id(), true, body, vis, None);
                 }
             } else {
                 rasterize_frame_halfblocks(buf, body, video.cached_frame(), None);
@@ -652,12 +670,12 @@ impl Widget for WorkspaceWidget<'_> {
         let framed = self.wm.is_framed();
         let top_workspace_id = self.wm.z_stack().top();
         let qt_visible = self.wm.is_quick_terminal_visible();
+        let qt_pw = self.wm.quick_has_pending_password();
+        let mut active_status_rect: Option<Rect> = None;
         // While a side window holds the keyboard the top pane is drawn like an inactive one
         // (frame, cursor) and its status row names the owner (`FOCUS-01`).
         let kbd_owner = self.wm.keyboard_owner_shown();
-        if self.wm.layout_mode() == WorkspaceLayoutMode::Tiled {
-            rects.sort_by_key(|(id, _)| !qt_visible && top_workspace_id == Some(*id));
-        }
+        float_layer_ui::order_workspace_rects(self.wm, &mut rects, qt_visible, top_workspace_id);
 
         // A lone pane is never dimmed; otherwise every pane that is not the keyboard target is.
         let dim_panes = cfg.ui.dim_inactive_panes && rects.len() > 1;
@@ -671,13 +689,14 @@ impl Widget for WorkspaceWidget<'_> {
             // Per-window theme / outline / bold / cursor overrides (`:window`, `:theme`, `:cursor`)
             let chrome_style = self.wm.pane_chrome(id);
             let (pane_cfg, pane_palette) = chrome_style.resolve_config_and_palette(cfg);
-            if framed {
-                if cfg.liquid_glass && self.wm.layout_mode() == WorkspaceLayoutMode::Stacked {
+            let pane_area = if framed {
+                let is_floating = self.wm.layout_mode() == WorkspaceLayoutMode::Stacked || self.wm.is_floated(id);
+                if cfg.liquid_glass && is_floating {
                     visual_style::render_liquid_ambient_halo(buf, outer, workspace_area, &pane_palette);
-                } else if cfg.drop_shadows && !cfg.is_modern() && self.wm.layout_mode() == WorkspaceLayoutMode::Stacked {
+                } else if cfg.drop_shadows && !cfg.is_modern() && is_floating {
                     render_drop_shadow_styled(buf, outer, workspace_area, cfg.shadow_style, &pane_palette);
                 }
-                if cfg.is_glass() && self.wm.layout_mode() == WorkspaceLayoutMode::Stacked {
+                if cfg.is_glass() && is_floating {
                     visual_style::apply_frosted_glass_surface(buf, outer, pane_palette.window_frame_bg, &pane_palette);
                 } else {
                     occlude_rect(buf, outer);
@@ -775,12 +794,17 @@ impl Widget for WorkspaceWidget<'_> {
                     .with_surface_badge(self.gui_badge())
                     .with_keyboard_owner(pane_kbd)
                     .render(inner, buf);
+                inner
             } else {
                 CompositePaneWidget::with_config(pane, is_active, &pane_cfg)
                     .with_palette(Some(pane_palette.clone()))
                     .with_surface_badge(self.gui_badge())
                     .with_keyboard_owner(pane_kbd)
                     .render(outer, buf);
+                outer
+            };
+            if is_top {
+                active_status_rect = Some(pane.status_bar_rect(pane_area));
             }
             // Drawn after the cached canvas layer and the frame, so it is never stale.
             pane_scrollbar::render_pane_scrollbar(
@@ -833,6 +857,11 @@ impl Widget for WorkspaceWidget<'_> {
 
         if let Some(fkey_rect) = shell.bottom_bar {
             render_dos_fkey_bar(fkey_rect, &palette, buf);
+            if qt_pw {
+                status_bar::render_qt_pw_badge(fkey_rect, buf);
+            }
+        } else if qt_pw && let Some(status_rect) = active_status_rect {
+            oia::render_oia_qt_pw_badge(status_rect, buf);
         }
 
         // Drawn below every workspace modal so a modal raised while the window is open (for example
@@ -892,12 +921,20 @@ impl Widget for WorkspaceWidget<'_> {
             find_ui::render_find_modal(self.wm, workspace_area, cfg, &palette, &glyphs, buf);
         }
 
+        if self.wm.is_session_list_visible()
+            && workspace_area.width >= session_list_ui::MIN_AREA.0
+            && workspace_area.height >= session_list_ui::MIN_AREA.1
+        {
+            session_list_ui::render_session_list_modal(self.wm, workspace_area, cfg, &palette, &glyphs, buf);
+        }
+
         if self.wm.is_tmux_manager_visible()
             && workspace_area.width >= tmux_manager_ui::MIN_AREA.0
             && workspace_area.height >= tmux_manager_ui::MIN_AREA.1
         {
             tmux_manager_ui::render_tmux_manager(self.wm, workspace_area, cfg, &palette, &glyphs, buf);
         }
+        director_console::render_director_console(self.wm, workspace_area, cfg, &palette, &glyphs, buf);
 
         prompt_popup_ui::render_prompt_popup(self.wm, workspace_area, cfg, &palette, &glyphs, buf);
 

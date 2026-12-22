@@ -9,6 +9,8 @@ use crate::api::JsonValue;
 use crate::pane::PaneId;
 use crate::vt::sanitize_display;
 use crate::wm::WindowManager;
+use crate::wm::agent_state::AgentState;
+use crate::wm::director::op::DirectorOp;
 use crate::wm::find_cmd::{FindOp, cap_query};
 use crate::wm::registry::{
     CMD_CAP, FIND_DEFAULT_LIMIT, FIND_QUERY_CAP, FindResults, FindRow, NAME_CAP, Origin, ResultSource, RowData,
@@ -54,6 +56,15 @@ fn row_json(row: &FindRow) -> JsonValue {
         ("metadata_only", JsonValue::Bool(row.metadata_only)),
         ("pane", row.pane.map_or(JsonValue::Null, |n| num(n as u64))),
         ("session", JsonValue::String(row.session.clone())),
+        ("tool_id", opt_str(&row.tool_id)),
+        (
+            "agent_state",
+            row.agent_state.map_or(JsonValue::Null, |s| JsonValue::String(s.as_str().to_string())),
+        ),
+        ("blocker_kind", opt_str(&row.blocker_kind)),
+        ("why", opt_str(&row.match_why)),
+        ("snippet", opt_str(&row.snippet)),
+        ("daemon", opt_str(&row.daemon_name)),
     ];
     match &row.data {
         RowData::Agent(a) => {
@@ -78,6 +89,16 @@ fn row_json(row: &FindRow) -> JsonValue {
             entries.push(("exit_code", h.exit_code.map_or(JsonValue::Null, |c| JsonValue::Number(i64::from(c)))));
             entries.push(("duration_ms", h.duration_ms.map_or(JsonValue::Null, num)));
         }
+        RowData::Dir(d) => {
+            entries.push(("path", JsonValue::String(d.path.clone())));
+            entries.push(("cwd_source", JsonValue::String(d.source.clone())));
+            entries.push((
+                "window_refs",
+                JsonValue::Array(d.window_refs.iter().cloned().map(JsonValue::String).collect()),
+            ));
+            entries.push(("local", JsonValue::Bool(d.local)));
+            entries.push(("is_git_root", JsonValue::Bool(d.is_git_root)));
+        }
     }
     JsonValue::obj(entries)
 }
@@ -96,12 +117,21 @@ pub fn find_results_json(results: &FindResults) -> JsonValue {
     ])
 }
 
-/// `Find <kind> "<query>": <n> results[, <m> masked] (<n_live> live, <n_saved> saved, <n_log> log)`.
+/// `Find <kind> "<query>": <n> results[, <m> masked] (<n_live> live, <n_saved> saved, <n_log> log[, <p> parked][, <d> daemon])`.
 pub fn find_status_message(results: &FindResults) -> String {
     let count = |origin: Origin| results.rows.iter().filter(|r| r.source.origin == origin).count();
     let masked = if results.masked > 0 { format!(", {} masked", results.masked) } else { String::new() };
+    let mut extra = String::new();
+    let parked = count(Origin::LiveParked);
+    let daemon = count(Origin::Daemon);
+    if parked > 0 {
+        extra.push_str(&format!(", {parked} parked"));
+    }
+    if daemon > 0 {
+        extra.push_str(&format!(", {daemon} daemon"));
+    }
     format!(
-        "Find {} \"{}\": {} results{masked} ({} live, {} saved, {} log)",
+        "Find {} \"{}\": {} results{masked} ({} live, {} saved, {} log{extra})",
         results.kind.as_str(),
         results.query,
         results.total,
@@ -128,6 +158,7 @@ pub fn execute_find_command(wm: &mut WindowManager, op: FindOp) -> bool {
         FindOp::Close => close(wm),
         FindOp::Activate => activate(wm),
         FindOp::Prefill => prefill(wm),
+        FindOp::JumpDirector => jump_director(wm),
         op => edit_modal(wm, op),
     }
     false
@@ -181,7 +212,11 @@ fn edit_modal(wm: &mut WindowManager, op: FindOp) {
             *selected = n.min(rows.saturating_sub(1));
             false
         }
-        FindOp::Open { .. } | FindOp::Close | FindOp::Activate | FindOp::Prefill => false,
+        FindOp::Open { .. }
+        | FindOp::Close
+        | FindOp::Activate
+        | FindOp::Prefill
+        | FindOp::JumpDirector => false,
     };
     if !rerank {
         return;
@@ -267,6 +302,93 @@ fn no_selection(wm: &mut WindowManager) {
     status(wm, "Find: no result selected".to_string());
 }
 
+fn is_blocked_local(row: &FindRow) -> bool {
+    matches!(row.source.origin, Origin::Live | Origin::LiveParked)
+        && (row.agent_state == Some(AgentState::Blocked)
+            || matches!(&row.data, RowData::Agent(a) if a.state == AgentState::Blocked))
+}
+
+fn quote_arg(raw: &str) -> String {
+    if !raw.is_empty()
+        && !raw
+            .chars()
+            .any(|c| c.is_whitespace() || c == '"' || c == '\\')
+    {
+        return raw.to_string();
+    }
+    let mut out = String::with_capacity(raw.len() + 2);
+    out.push('"');
+    for c in raw.chars() {
+        if c == '"' || c == '\\' {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push('"');
+    out
+}
+
+fn daemon_attach_redirect(wm: &mut WindowManager, row: &FindRow, fallback_session: &str) {
+    let daemon = row.daemon_name.as_deref().unwrap_or(row.source.name.as_str());
+    let session = if row.session.is_empty() { fallback_session } else { row.session.as_str() };
+    let pane = row.pane.unwrap_or(0);
+    let attach_cmd = format!(
+        "bilterm attach {} --session {} --pane {}",
+        quote_arg(&safe(daemon)),
+        quote_arg(&safe(session)),
+        pane
+    );
+    let data = JsonValue::obj([("attach_cmd", JsonValue::String(attach_cmd.clone()))]).to_json_string();
+    wm.set_command_data(data);
+    close(wm);
+    status(wm, format!("Daemon attach: {attach_cmd}"));
+}
+
+fn jump_director(wm: &mut WindowManager) {
+    let target = selected_row(wm).map(|row| {
+        let origin = match row.source.origin {
+            Origin::Daemon => {
+                let name = row.daemon_name.as_deref().unwrap_or(row.source.name.as_str());
+                format!("daemon:{name}")
+            }
+            Origin::Live | Origin::LiveParked | Origin::SavedSession | Origin::HistoryLog => {
+                "local".to_string()
+            }
+        };
+        (origin, row.session, row.pane)
+    });
+    close(wm);
+    let _ = wm.director_apply(DirectorOp::Open);
+    if let Some((origin, session, pane)) = target {
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as u64);
+        let filter = wm.director().console.filter.clone();
+        let matches_target = |s: &&crate::wm::director::BlockerSnapshot| {
+            s.origin == origin
+                && s.session == session
+                && pane.is_none_or(|p| s.pane_id == p)
+        };
+        if let Some(idx) = wm
+            .director()
+            .queue_sorted(&filter, now_ms, false)
+            .iter()
+            .position(matches_target)
+        {
+            wm.director_mut().console.selected = idx;
+        } else if !filter.is_empty()
+            && let Some(idx) = wm
+                .director()
+                .queue_sorted("", now_ms, false)
+                .iter()
+                .position(matches_target)
+        {
+            wm.director_mut().console.filter.clear();
+            wm.director_mut().console.selected = idx;
+        }
+    }
+}
+
 /// Enter: jump to the selected agent, pane, session or command (FND-R02).
 fn activate(wm: &mut WindowManager) {
     if !wm.is_find_visible() {
@@ -277,35 +399,53 @@ fn activate(wm: &mut WindowManager) {
     };
     let tag = safe(&row.source.label());
     let live = row.source.origin == Origin::Live;
+    let blocked_note = if is_blocked_local(&row) { " [Alt+U opens Director Console]" } else { "" };
     match &row.data {
+        RowData::Agent(_) | RowData::Pane(_) if row.source.origin == Origin::Daemon => {
+            daemon_attach_redirect(wm, &row, &row.session);
+        }
         RowData::Agent(_) | RowData::Pane(_) if live => {
             let Some(id) = row.pane else { return };
-            if jump_to_pane(wm, id, &tag) && row.metadata_only {
-                status(wm, format!("#{id} is a label-only remote row: no remote tmux is attached ({tag})"));
+            if jump_to_pane(wm, id, &tag) {
+                if row.metadata_only {
+                    status(
+                        wm,
+                        format!("#{id} is a label-only remote row: no remote tmux is attached ({tag}){blocked_note}"),
+                    );
+                } else if !blocked_note.is_empty() {
+                    status(wm, format!("Jumped to #{id} ({tag}){blocked_note}"));
+                }
             }
         }
         RowData::Agent(_) | RowData::Pane(_) => {
-            if switch_session(wm, &row.session, &tag)
-                && let Some(id) = row.pane
-                && wm.pane(id).is_some()
-            {
-                wm.focus_and_raise(id);
+            if switch_session(wm, &row.session, &tag) {
+                let prev = wm.active_pane().status_message().unwrap_or_default().to_string();
+                if let Some(id) = row.pane
+                    && wm.pane(id).is_some()
+                {
+                    wm.focus_and_raise(id);
+                }
+                if !blocked_note.is_empty() {
+                    status(wm, format!("{prev}{blocked_note}"));
+                }
             }
         }
         RowData::Session(s) => match row.source.origin {
             Origin::Live => {
                 close(wm);
-                status(wm, format!("Already in session {} ({tag})", safe(&s.name)));
+                status(wm, format!("Already in session {} ({tag}){blocked_note}", safe(&s.name)));
             }
-            Origin::SavedSession => {
-                switch_session(wm, &s.name, &tag);
+            Origin::LiveParked | Origin::SavedSession => {
+                if switch_session(wm, &s.name, &tag) && !blocked_note.is_empty() {
+                    let prev = wm.active_pane().status_message().unwrap_or_default().to_string();
+                    status(wm, format!("{prev}{blocked_note}"));
+                }
             }
             Origin::HistoryLog => {
                 status(wm, format!("session {} has history only (no saved layout)", safe(&s.name)));
             }
             Origin::Daemon => {
-                close(wm);
-                status(wm, format!("Daemon session {} ({tag})", safe(&s.name)));
+                daemon_attach_redirect(wm, &row, &s.name);
             }
         },
         RowData::History(h) => {
@@ -319,6 +459,15 @@ fn activate(wm: &mut WindowManager) {
             } else {
                 place_in_prompt(wm, &h.command, &tag);
             }
+        }
+        RowData::Dir(d) => {
+            if !d.local {
+                status(wm, format!("Cannot cd quick terminal to remote dir ({tag})"));
+                return;
+            }
+            let path = d.path.clone();
+            close(wm);
+            wm.run_quick_op(crate::wm::quick_terminal::QuickOp::Cd { path, new: false });
         }
     }
 }

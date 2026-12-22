@@ -103,17 +103,62 @@ pub fn gui_caps() -> Vec<String> {
     caps
 }
 
+/// What a `--thin-gui` launch attaches to and how much of the host it may see.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GuiLaunch {
+    /// `--socket PATH`; `None` finds or starts the local host `main`.
+    pub socket: Option<std::path::PathBuf>,
+    /// `--session` / `--window` / `--pane`, validated like the terminal thin client's.
+    pub scope: super::transport::ScopeArgs,
+    /// `--ro`.
+    pub read_only: bool,
+}
+
+/// Parses the thin GUI's attach flags. `--remote` is refused rather than ignored: ssh may need a
+/// terminal for a passphrase or host-key prompt, and the window has none.
+pub fn parse_launch(args: &[String]) -> Result<GuiLaunch, String> {
+    let socket = match super::transport::parse(args)? {
+        super::transport::Transport::Local => None,
+        super::transport::Transport::Socket(p) => Some(p),
+        super::transport::Transport::Remote(_) => {
+            return Err("the thin GUI does not take --remote yet; run `bilterm --remote HOST` in a terminal".into());
+        }
+    };
+    Ok(GuiLaunch { socket, scope: super::transport::parse_scope_args(args)?, read_only: super::parse_role(args) == crate::attach::msg::Role::Ro })
+}
+
 /// Entry point for `bilterm --thin-gui`: returns the process exit code.
 pub async fn run(args: &[String]) -> i32 {
-    use crate::attach::client::{EXIT_IO, EXIT_REFUSED};
+    use crate::attach::client::{EXIT_IO, EXIT_REFUSED, EXIT_USAGE};
+    let launch = match parse_launch(args) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("bilterm: {e}");
+            return EXIT_USAGE;
+        }
+    };
     let cfg = super::load_config(args).unwrap_or_default();
     let opts = ComposeOpts {
         client_name: "bilterm-gui".into(),
         info: gui_client_info((cfg.cell_width_px.max(8), cfg.cell_height_px.max(16))),
         env: super::term::current_env(),
         extra_caps: gui_caps(),
+        scope: launch.scope.scope,
+        window: launch.scope.window,
+        read_only: launch.read_only,
     };
-    let Some((connector, link, ())) = super::connect_local(100, 32, &opts, || Ok(())).await else { return EXIT_IO };
+    let (connector, link) = match launch.socket {
+        Some(path) => {
+            let transport = super::transport::Transport::Socket(path);
+            let Some(c) = super::connect::Connector::for_transport(&transport, super::transport::RemoteOpts::default()) else { return EXIT_USAGE };
+            let link = super::connect_other(&c, 100, 32, &opts).await;
+            (c, link)
+        }
+        None => {
+            let Some((c, link, ())) = super::connect_local(100, 32, &opts, || Ok(())).await else { return EXIT_IO };
+            (c, link)
+        }
+    };
     let link = match link {
         Ok(l) => l,
         Err(e @ (LinkError::HostTooOld { .. } | LinkError::Refused(_) | LinkError::Host(..) | LinkError::Handshake(_))) => {
@@ -211,5 +256,40 @@ fn window(ends: WindowEnds, cfg: crate::config::BiltermConfig) {
     let tx = ends.tx.clone();
     if let Err(e) = crate::ui::gui_macos::thin_cocoa::run_thin_cocoa(ends, cfg) {
         let _ = tx.send(FromWindow::Failed(e.to_string()));
+    }
+}
+
+#[cfg(test)]
+mod launch_tests {
+    use super::*;
+    use crate::attach::scope::AttachScope;
+
+    fn v(a: &[&str]) -> Vec<String> {
+        a.iter().map(|s| (*s).to_string()).collect()
+    }
+
+    #[test]
+    fn bare_thin_gui_attaches_to_the_whole_local_host() {
+        assert_eq!(parse_launch(&v(&["--thin-gui"])).unwrap(), GuiLaunch::default());
+    }
+
+    #[test]
+    fn scope_role_and_socket_flags_are_honoured() {
+        let l = parse_launch(&v(&["--thin-gui", "--socket", "/run/b/host-main.attach.sock", "--session=ops", "--ro"])).unwrap();
+        assert_eq!(l.socket.as_deref(), Some(std::path::Path::new("/run/b/host-main.attach.sock")));
+        assert_eq!(l.scope.scope, Some(AttachScope::Session("ops".into())));
+        assert!(l.read_only);
+        let w = parse_launch(&v(&["--thin-gui", "--window", "w1:ops"])).unwrap();
+        assert_eq!(w.scope.window.as_deref(), Some("w1:ops"));
+        let p = parse_launch(&v(&["--thin-gui", "--session", "ops", "--pane", "2,4"])).unwrap();
+        assert!(matches!(p.scope.scope, Some(AttachScope::Panes { session: Some(ref s), ref panes }) if s == "ops" && panes.len() == 2));
+        assert!(!p.read_only);
+    }
+
+    #[test]
+    fn remote_and_bad_selectors_are_usage_errors() {
+        assert!(parse_launch(&v(&["--thin-gui", "--remote", "box"])).unwrap_err().contains("--remote"));
+        assert!(parse_launch(&v(&["--thin-gui", "--pane", "2", "--window", "w1:ops"])).is_err());
+        assert!(parse_launch(&v(&["--thin-gui", "--socket"])).is_err());
     }
 }

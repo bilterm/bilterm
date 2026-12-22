@@ -11,6 +11,7 @@ fn state_json(wm: &crate::wm::WindowManager) -> JsonValue {
     JsonValue::obj([
         ("visible", JsonValue::Bool(s.visible)),
         ("spawned", JsonValue::Bool(s.spawned)),
+        ("password_pending", JsonValue::Bool(s.password_pending)),
         ("preset", JsonValue::String(s.preset.label().to_string())),
         ("height_pct", JsonValue::Number(i64::from(s.height_pct))),
         (
@@ -29,18 +30,20 @@ fn state_json(wm: &crate::wm::WindowManager) -> JsonValue {
 
 impl AutomationControlPlane {
     fn quick_apply(&mut self, op: QuickOp) -> Result<JsonValue, String> {
-        self.wm.apply(Action::QuickTerminal(op)).map_err(|e| e.to_string())?;
+        self.apply_with_policy(Action::QuickTerminal(op), super::rpc::SnapshotPolicy::Confined)?;
         Ok(state_json(&self.wm))
     }
 
-    /// `quick.toggle {action?: toggle|show|hide|focus}`.
+    /// `quick.toggle {op?: toggle|show|hide|focus|min|restore}`.
     pub(super) fn rpc_quick_toggle(&mut self, params: &JsonValue) -> Result<JsonValue, String> {
         let op = match params.get("op").and_then(JsonValue::as_str).unwrap_or("toggle") {
             "toggle" => QuickOp::Toggle,
             "show" | "open" => QuickOp::Show,
             "hide" | "close" => QuickOp::Hide,
             "focus" => QuickOp::Focus,
-            other => return Err(format!("unknown quick.toggle op: {other} (toggle|show|hide|focus)")),
+            "min" | "minimize" => QuickOp::Minimize,
+            "restore" => QuickOp::Restore,
+            other => return Err(format!("unknown quick.toggle op: {other} (toggle|show|hide|focus|min|restore)")),
         };
         self.quick_apply(op)
     }
@@ -51,7 +54,7 @@ impl AutomationControlPlane {
         let preset = params
             .get("preset")
             .and_then(JsonValue::as_str)
-            .ok_or("missing 'preset' (drop|full|half-h|half-v|tl|tr|bl|br|float)")?;
+            .ok_or("missing 'preset' (drop|full|half-h|half-v|tl|tr|bl|br|float|min)")?;
         let mut words: Vec<&str> = preset.split_whitespace().collect();
         if let Some(edge) = params.get("edge").and_then(JsonValue::as_str) {
             words.push(edge);
@@ -79,5 +82,61 @@ impl AutomationControlPlane {
     /// `quick.state`: read-only.
     pub(super) fn rpc_quick_state(&mut self, _params: &JsonValue) -> Result<JsonValue, String> {
         Ok(state_json(&self.wm))
+    }
+
+    /// `quick.cwds {session?}`: read-only ranked candidate directories for the quick terminal (`QT2`).
+    pub(super) fn rpc_quick_cwds(&mut self, params: &JsonValue) -> Result<JsonValue, String> {
+        let session = params.get("session").and_then(JsonValue::as_str);
+        let entries = self.wm.session_cwds(session);
+        let items = entries
+            .into_iter()
+            .map(|e| {
+                JsonValue::obj([
+                    ("path", JsonValue::String(e.path.to_string_lossy().into_owned())),
+                    ("display", JsonValue::String(e.display)),
+                    ("source", JsonValue::String(e.source.tag().to_string())),
+                    (
+                        "windows",
+                        JsonValue::Array(
+                            e.windows
+                                .into_iter()
+                                .map(|id| JsonValue::Number(id as i64))
+                                .collect(),
+                        ),
+                    ),
+                    (
+                        "window_refs",
+                        JsonValue::Array(e.window_refs.into_iter().map(JsonValue::String).collect()),
+                    ),
+                    ("session", JsonValue::String(e.session)),
+                    ("local", JsonValue::Bool(e.local)),
+                    ("is_git_root", JsonValue::Bool(e.is_git_root)),
+                    ("focused", JsonValue::Bool(e.focused)),
+                ])
+            })
+            .collect();
+        Ok(JsonValue::obj([
+            (
+                "session",
+                session
+                    .map(|s| JsonValue::String(s.to_string()))
+                    .unwrap_or_else(|| JsonValue::String(self.wm.config().history_session.clone())),
+            ),
+            ("cwds", JsonValue::Array(items)),
+        ]))
+    }
+
+    /// `quick.cd {path, new?}`: change quick terminal dir (`[api] allow_quick_terminal_write` gate, `QT2`).
+    pub(super) fn rpc_quick_cd(&mut self, params: &JsonValue) -> Result<JsonValue, String> {
+        let path = params
+            .get("path")
+            .and_then(JsonValue::as_str)
+            .ok_or("missing 'path' directory parameter")?
+            .to_string();
+        let new = params
+            .get("new")
+            .and_then(JsonValue::as_bool)
+            .unwrap_or(false);
+        self.quick_apply(QuickOp::Cd { path, new })
     }
 }

@@ -91,3 +91,6 @@ impl WindowManager {
         Ok(self.host_view().compose(cols, rows))
     }
 }
+
+#[path = "host_compose_scoped.rs"]
+mod scoped;

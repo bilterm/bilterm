@@ -14,6 +14,8 @@ pub mod pane_names;
 pub mod agent_ancestry;
 pub mod agent_ident;
 pub mod agent_registry;
+pub mod tool_registry;
+pub mod director;
 mod agent_report;
 pub mod agent_resume;
 pub mod agent_scrape;
@@ -109,12 +111,14 @@ mod editor_menu;
 mod editor_pane;
 pub mod session_empty;
 pub mod session_end;
+pub mod session_list;
 pub mod session_manager;
 pub mod explorer_graph;
 pub mod session_map;
 pub mod session_pack_layout;
 pub mod session_tree;
 pub mod split_tree;
+pub mod float_layer;
 pub mod window_drag;
 pub mod window_drag_place;
 pub mod speech_ops;
@@ -141,6 +145,7 @@ pub mod window_style;
 pub mod z_stack;
 pub mod tabbed;
 pub mod tray;
+pub mod dispatch;
 
 pub use window_manage::{
     BulkWindowOp, InlineRenameState, SelectSpec, SessionManageOp, TopologyUndoEntry,
@@ -231,12 +236,15 @@ pub enum Modal {
     ExitGuard(crate::pane::ExitGuardState),
     /// Unified registry Find window (`:find agent|session|history`, Phase 50.1).
     Find { kind: find_cmd::FindKind, query: String, selected: usize },
+    /// Selectable Session List popup (`:session list`, `:session switch`).
+    SessionList { query: String, selected: usize },
     /// Remote tmux manager window (`:tmux manager`, Ctrl+Alt+Q): remotes -> sessions -> windows.
     TmuxManager { selected: usize, confirm_kill: bool },
     /// Popup prompt editor (`:compose`); its state is `prompt_popup::PromptPopup`.
     PromptPopup,
     /// "Are you sure?" before quitting or detaching (`confirm_quit`).
     QuitConfirm(QuitConfirm),
+    DirectorConsole,
 }
 
 /// Workspace focus target without `PaneId 0` sentinel collision (`ARCH-R02.4`).
@@ -333,6 +341,7 @@ pub struct WindowManager {
     pub(crate) agents_list: agents_list::AgentsListState,
     /// Mission Control HUD, turn replay and watchdog state (`HUD-01..03`, Phase 70).
     agents_hud: agents_hud::AgentsHudState,
+    director: director::DirectorState,
     /// Keyboard owner at the last settle (`keyboard_focus::settle_keyboard_owner`).
     keyboard_owner_seen: keyboard_focus::KeyboardOwner,
     /// Session find state (`:find --pid ...`): last matches, selection, flashes.
@@ -375,6 +384,7 @@ pub struct WindowManager {
     /// Per-pane prompt queues (`BEYOND-03`, Phase 68).
     prompt_queue: prompt_queue::PromptQueue,
     swarm_surface: swarm_surface::SwarmSurface,
+    dispatch: dispatch::DispatchRegistry,
     /// Persistent control links to other machines' bilterms (`:hosts`, SOS phase 1).
     host_links: crate::hosts::HostLinks,
     agents_demo: agents_demo::AgentsDemoState,
@@ -515,6 +525,7 @@ impl WindowManager {
             agents_window: agents_window::AgentsWindowState::default(),
             agents_list: agents_list::AgentsListState::default(),
             agents_hud: agents_hud::AgentsHudState::default(),
+            director: director::DirectorState::default(),
             keyboard_owner_seen: keyboard_focus::KeyboardOwner::Pane,
             session_find: session_find::SessionFindState::default(),
             session_map: session_map::SessionMapState::default(),
@@ -539,6 +550,7 @@ impl WindowManager {
             context_bus: context_bus::ContextBus::new(),
             prompt_queue: prompt_queue::PromptQueue::new(),
             swarm_surface: swarm_surface::SwarmSurface::default(),
+            dispatch: dispatch::DispatchRegistry::new(),
             host_links: crate::hosts::HostLinks::new(),
             agents_demo: agents_demo::AgentsDemoState::default(),
             wm_mouse_drag: None,
@@ -584,7 +596,7 @@ impl WindowManager {
         // before and after so rows rebuilt during or right after it are fresh (WR-05).
         self.drawer.invalidate_saved_sessions();
         self.freeze_session_order();
-        let quit = execute_wm_colon_command(self, action);
+        let quit = if let Action::Dispatch(op) = action { self.apply_dispatch_action(op) } else { execute_wm_colon_command(self, action) };
         self.sync_pane_names();
         self.drawer.invalidate_saved_sessions();
         self.settle_keyboard_owner();
@@ -668,7 +680,13 @@ impl WindowManager {
     pub fn config_mut(&mut self) -> &mut BiltermConfig { &mut self.config }
     pub fn modal(&self) -> &Modal { &self.modal }
     pub fn modal_mut(&mut self) -> &mut Modal { &mut self.modal }
-    pub fn close_modal(&mut self) { self.modal = Modal::None; }
+    pub fn close_modal(&mut self) {
+        if matches!(self.modal, Modal::DirectorConsole) {
+            self.clear_director_reply();
+        }
+        self.modal = Modal::None;
+        self.window_manage.session_list_cache = None;
+    }
     pub fn is_broadcast_input(&self) -> bool {
         self.broadcast_input
     }
@@ -808,7 +826,22 @@ impl WindowManager {
             self.drawer.invalidate_saved_sessions();
         } else {
             self.panes.insert(new_id, new_pane);
-            self.split_tree.split_leaf(target_id, new_id, direction);
+            if self.is_floated(target_id) || !self.split_tree.contains(target_id) {
+                if let Some(tiled_target) = self
+                    .z_stack
+                    .order()
+                    .iter()
+                    .rev()
+                    .copied()
+                    .find(|&id| id != new_id && !self.is_floated(id) && !self.is_minimized(id) && self.split_tree.contains(id))
+                {
+                    self.split_tree.split_leaf(tiled_target, new_id, direction);
+                } else {
+                    self.split_tree = SplitTree::new(new_id);
+                }
+            } else {
+                self.split_tree.split_leaf(target_id, new_id, direction);
+            }
             self.z_stack.push(new_id);
             self.window_order_insert_after(target_id, new_id);
         }
@@ -829,8 +862,9 @@ impl WindowManager {
         }
         self.editor_flush(target_id);
         self.tray_forget(target_id);
+        self.float_layer_forget(target_id);
         let _ = self.split_tree.remove_leaf(target_id);
-        self.panes.remove(&target_id);
+        let removed_pane = self.panes.remove(&target_id);
         self.window_manage.window_order.retain(|&i| i != target_id);
         self.pane_chrome.remove(&target_id);
         self.z_stack.remove(target_id);
@@ -856,6 +890,8 @@ impl WindowManager {
         self.agent_mail.remove_pane(target_id);
         self.pane_mail.remove(target_id);
         self.prompt_queue.remove_pane(target_id);
+        self.director_on_pane_removed(target_id);
+        self.finalize_dispatch_for_removed_pane(target_id, removed_pane.as_ref());
         self.reflow_default_viewport();
         self.rebalance_scrollback(Instant::now());
         self.maybe_autosave_layout();
@@ -939,6 +975,7 @@ impl WindowManager {
         if self.tick_agent_ui(Instant::now()) {
             changed = true;
         }
+        self.tick_dispatch_completions();
         changed |= self.tick_media_canvases(tm_ms);
         changed |= self.editor_tick();
         changed |= self.prompt_popup_tick();
@@ -971,6 +1008,7 @@ impl WindowManager {
             self.quick_terminal.visible = false;
             self.blur_floating_windows();
             let changed = self.z_stack.raise(pane_id);
+            self.float_layer_raise(pane_id);
             // NOTE(phase-61): preserve per-pane copy_mode across focus changes (tests/phase61_window_state_preserved.rs)
             self.sync_config_scale_from_active_pane();
             if self.zoomed_pane.is_some() {
@@ -1058,17 +1096,22 @@ impl WindowManager {
             WorkspaceLayoutMode::Tiled => {
                 let raw = self.split_tree.compute_rects(area);
                 let rect_map: BTreeMap<PaneId, Rect> = raw.into_iter().collect();
-                // Return in ZStack ascending order so active pane is rendered last
-                self.z_stack
+                // Tiled panes in ZStack ascending order (excluding floated panes), then float layer
+                // panes in float_layer ascending order so floated windows always draw on top.
+                let mut out: Vec<(PaneId, Rect)> = self
+                    .z_stack
                     .order()
                     .iter()
+                    .filter(|id| !self.is_floated(**id))
                     .filter_map(|id| {
                         rect_map
                             .get(id)
                             .copied()
                             .map(|r| (*id, self.z_stack.apply_tiled_rect(*id, r)))
                     })
-                    .collect()
+                    .collect();
+                out.extend(self.compute_float_rects(area));
+                out
             }
             WorkspaceLayoutMode::Stacked => self.z_stack.compute_cascade_rects(area),
             WorkspaceLayoutMode::Tabbed => self.tabbed_rects(area),

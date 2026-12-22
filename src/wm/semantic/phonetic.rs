@@ -17,7 +17,11 @@ fn class(c: char) -> Option<char> {
 }
 
 fn rewrite(token: &str) -> String {
-    let mut s = token.to_lowercase();
+    let mut s = if token.bytes().any(|b| b.is_ascii_uppercase()) || !token.is_ascii() {
+        token.to_lowercase()
+    } else {
+        token.to_string()
+    };
     // Initial digraphs.
     for (from, to) in [("kn", "n"), ("wr", "r"), ("ps", "s"), ("wh", "w")] {
         if let Some(rest) = s.strip_prefix(from) {
@@ -34,14 +38,19 @@ fn rewrite(token: &str) -> String {
         ("ph", "f"),
         ("ck", "k"),
     ] {
-        s = s.replace(from, to);
+        if s.contains(from) {
+            s = s.replace(from, to);
+        }
     }
     if initial_gh {
         s = format!("g{}", s.replacen("gh", "", 1).replace("gh", ""));
-    } else {
+    } else if s.contains("gh") {
         s = s.replace("gh", "");
     }
     // `x` -> ks, `q` -> k, `c` hard (k) or soft (s) by the next letter.
+    if !s.contains(['x', 'q', 'c']) {
+        return s;
+    }
     let cs: Vec<char> = s.chars().collect();
     let mut out = String::with_capacity(cs.len() + 2);
     for (i, &c) in cs.iter().enumerate() {

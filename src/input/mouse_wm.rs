@@ -223,10 +223,21 @@ pub(super) fn handle_modal_mouse_event(
             let _ = wm.apply(close);
             return Some(AppAction::Handled);
         }
+        if matches!(wm.modal(), crate::wm::Modal::SessionList { .. })
+            && matches!(mouse.kind, MouseEventKind::Down(MouseButton::Left))
+        {
+            wm.close_modal();
+            return Some(AppAction::Handled);
+        }
         return None;
     }
     if matches!(wm.modal(), crate::wm::Modal::Find { .. })
         && let Some(a) = crate::input::find_modal::handle_find_modal_mouse(wm, mouse, modal_outer, workspace_area)
+    {
+        return Some(a);
+    }
+    if matches!(wm.modal(), crate::wm::Modal::SessionList { .. })
+        && let Some(a) = crate::input::session_list_modal::handle_session_list_mouse(wm, mouse, modal_outer)
     {
         return Some(a);
     }
@@ -235,10 +246,21 @@ pub(super) fn handle_modal_mouse_event(
     {
         return Some(a);
     }
+    if matches!(wm.modal(), crate::wm::Modal::DirectorConsole)
+        && let Some(a) = crate::input::director_console::handle_director_console_mouse(wm, mouse, modal_outer)
+    {
+        return Some(a);
+    }
     match mouse.kind {
         MouseEventKind::Down(MouseButton::Left) => {
             if mouse.row == modal_outer.y {
-                match detect_title_bar_badge_click(wm, modal_outer, mouse.column) {
+                let badge = if matches!(wm.modal(), crate::wm::Modal::DirectorConsole) {
+                    // DirectorConsole renders a plain double-line header without window badges.
+                    None
+                } else {
+                    detect_title_bar_badge_click(wm, modal_outer, mouse.column)
+                };
+                match badge {
                     Some(0 | 2) => wm.close_modal(),
                     Some(1) => wm.toggle_maximize_modal(),
                     _ => wm.set_wm_mouse_drag(Some(WmMouseDrag::MoveModal {
@@ -366,7 +388,8 @@ pub(super) fn handle_quick_terminal_border_mouse_down(
         let badges = crate::ui::quick_terminal_ui::badge_cols(&wm.config().glyph_set());
         let op = crate::ui::quick_terminal_ui::chip_hit(outer, badges, mouse.column, mouse.row).or_else(|| {
             match detect_title_bar_badge_click(wm, outer, mouse.column) {
-                Some(0 | 2) => Some(QuickOp::Hide),
+                Some(0) => Some(QuickOp::Minimize),
+                Some(2) => Some(QuickOp::Hide),
                 // Zoom badge: full workspace, or back to the drop-down.
                 Some(1) => Some(QuickOp::Size(if wm.quick_terminal().preset == QuickPreset::Full {
                     QuickPreset::Drop
@@ -430,6 +453,7 @@ pub(super) fn handle_wm_frame_border_mouse_down(
                 let on_drag_grip = crate::wm::window_drag::grip_hit_span(outer).is_some_and(|(a, b)| (a..=b).contains(&col));
                 if mouse.modifiers.contains(KeyModifiers::ALT)
                     || (wm.layout_mode() == WorkspaceLayoutMode::Stacked && on_title_grip)
+                    || (wm.layout_mode() == WorkspaceLayoutMode::Tiled && wm.is_floated(hit_id) && on_title_grip)
                     || on_drag_grip
                 {
                     wm.set_wm_mouse_drag(Some(WmMouseDrag::MoveWindow {
@@ -483,14 +507,22 @@ pub(super) fn handle_wm_window_drag_event(
                     grab_dx,
                     grab_dy,
                 } => {
-                    if !wm.window_drag_uses_zones() || mouse.modifiers.contains(KeyModifiers::ALT) {
-                        if wm.layout_mode() == WorkspaceLayoutMode::Tiled {
-                            wm.set_layout_mode(WorkspaceLayoutMode::Stacked);
+                    if !wm.window_drag_uses_zones() || wm.is_floated(pane_id) || mouse.modifiers.contains(KeyModifiers::ALT) {
+                        let is_single_float = wm.layout_mode() == WorkspaceLayoutMode::Tiled && wm.is_floated(pane_id);
+                        if !is_single_float && wm.layout_mode() == WorkspaceLayoutMode::Tiled {
+                            if wm.config().effective_float_mode() == crate::config::FloatMode::Window {
+                                let _ = wm.float_window(pane_id);
+                            } else {
+                                wm.set_layout_mode(WorkspaceLayoutMode::Stacked);
+                            }
                         }
-                        let cur = wm
-                            .z_stack()
-                            .prepare_movable_rect(pane_id, eff_area)
-                            .unwrap_or(eff_area);
+                        let cur = if wm.layout_mode() == WorkspaceLayoutMode::Tiled && wm.is_floated(pane_id) {
+                            wm.float_rect_for(pane_id, eff_area).unwrap_or(eff_area)
+                        } else {
+                            wm.z_stack()
+                                .prepare_movable_rect(pane_id, eff_area)
+                                .unwrap_or(eff_area)
+                        };
                         let new_x = mouse.column.saturating_sub(grab_dx).max(eff_area.x);
                         let new_y = mouse.row.saturating_sub(grab_dy).max(eff_area.y);
                         let updated = wm.z_stack_mut().set_window_rect(
@@ -516,9 +548,13 @@ pub(super) fn handle_wm_window_drag_event(
                     edge,
                     initial_rect,
                 } => {
-                    if wm.layout_mode() == WorkspaceLayoutMode::Stacked || wm.pane_count() == 1 {
-                        if wm.layout_mode() == WorkspaceLayoutMode::Tiled {
-                            wm.set_layout_mode(WorkspaceLayoutMode::Stacked);
+                    if wm.layout_mode() == WorkspaceLayoutMode::Stacked || wm.pane_count() == 1 || wm.is_floated(pane_id) {
+                        if wm.layout_mode() == WorkspaceLayoutMode::Tiled && !wm.is_floated(pane_id) {
+                            if wm.config().effective_float_mode() == crate::config::FloatMode::Window {
+                                let _ = wm.float_window(pane_id);
+                            } else {
+                                wm.set_layout_mode(WorkspaceLayoutMode::Stacked);
+                            }
                         }
                         let resized = apply_rect_edge_resize(
                             initial_rect,

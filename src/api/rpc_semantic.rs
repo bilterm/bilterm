@@ -8,19 +8,76 @@
 use super::json::JsonValue;
 use super::rpc::{AutomationControlPlane, SnapshotPolicy};
 use crate::action::Action;
-use crate::wm::semantic::SemOp;
+use crate::wm::semantic::op::clean_phrase;
+use crate::wm::semantic::{SemFilter, SemOp, SemOptions};
+
+fn opt_bool(params: &JsonValue, key: &str) -> Result<Option<bool>, String> {
+    match params.get(key) {
+        None | Some(JsonValue::Null) => Ok(None),
+        Some(JsonValue::Bool(b)) => Ok(Some(*b)),
+        Some(_) => Err(format!("invalid '{key}' parameter")),
+    }
+}
+
+fn opt_str(params: &JsonValue, key: &str) -> Result<Option<String>, String> {
+    match params.get(key) {
+        None | Some(JsonValue::Null) => Ok(None),
+        Some(JsonValue::String(s)) => {
+            let t = s.trim();
+            Ok((!t.is_empty()).then(|| t.to_string()))
+        }
+        Some(_) => Err(format!("invalid '{key}' parameter")),
+    }
+}
 
 /// Op for `sem.resolve` params.
 pub fn op_from_params(params: &JsonValue) -> Result<SemOp, String> {
-    let phrase = params
-        .get("phrase")
-        .and_then(JsonValue::as_str)
-        .ok_or("missing 'phrase' parameter (for example \"@build\")")?;
     let mode = params
         .get("mode")
         .and_then(JsonValue::as_str)
         .unwrap_or("resolve");
-    SemOp::new(mode, phrase)
+    let include_parked = opt_bool(params, "include_parked")?;
+    let include_daemons = opt_bool(params, "include_daemons")?;
+    let include_all_history = opt_bool(params, "include_all_history")?;
+    let filter = SemFilter {
+        tool: opt_str(params, "tool")?,
+        state: opt_str(params, "state")?,
+        session: opt_str(params, "session")?,
+        cwd: opt_str(params, "cwd")?,
+        cmd: opt_str(params, "cmd")?,
+        hist: opt_str(params, "hist")?,
+        daemon: opt_str(params, "daemon")?,
+    };
+    let has_ext = include_parked.is_some()
+        || include_daemons.is_some()
+        || include_all_history.is_some()
+        || !filter.is_empty();
+    if !has_ext {
+        let phrase = params
+            .get("phrase")
+            .and_then(JsonValue::as_str)
+            .ok_or("missing 'phrase' parameter (for example \"@build\")")?;
+        return SemOp::new(mode, phrase);
+    }
+    if !matches!(mode, "resolve" | "explain" | "go") {
+        return Err(format!("unknown mode '{mode}' (resolve, explain or go)"));
+    }
+    let phrase = match params.get("phrase") {
+        None | Some(JsonValue::Null) if !filter.is_empty() => String::new(),
+        Some(JsonValue::String(s)) if s.trim().is_empty() && !filter.is_empty() => String::new(),
+        Some(JsonValue::String(s)) => clean_phrase(s)?,
+        _ => return Err("missing 'phrase' parameter (for example \"@build\")".to_string()),
+    };
+    Ok(SemOp::ResolveExt {
+        mode: mode.to_string(),
+        phrase,
+        opts: Box::new(SemOptions {
+            include_parked: include_parked.unwrap_or(true),
+            include_daemons: include_daemons.unwrap_or(true),
+            include_all_history: include_all_history.unwrap_or(true),
+            filter,
+        }),
+    })
 }
 
 /// Op for `sem.alias` params: `name` (or `clear: true`); the pane is resolved by the caller.
@@ -78,6 +135,16 @@ impl AutomationControlPlane {
                 &[
                     ("phrase", "string", "The phrase, with or without a leading @ (max 256 bytes)"),
                     ("mode", "string", "resolve (default) | explain (adds tokens and facts) | go (focus the top hit)"),
+                    ("include_parked", "boolean", "Include live parked background sessions (default true)"),
+                    ("include_daemons", "boolean", "Include remote daemon blocker snapshots (default true)"),
+                    ("include_all_history", "boolean", "Search all sessions' history.log when filtering by hist (default true)"),
+                    ("tool", "string", "Filter by Director tool id or agent name"),
+                    ("state", "string", "Filter by agent/blocker state"),
+                    ("session", "string", "Filter by session name"),
+                    ("cwd", "string", "Filter by working directory"),
+                    ("cmd", "string", "Filter by command"),
+                    ("hist", "string", "Filter by session history.log substring"),
+                    ("daemon", "string", "Filter by remote daemon name"),
                 ],
             ),
             Self::mcp_tool_schema(
@@ -90,5 +157,44 @@ impl AutomationControlPlane {
                 ],
             ),
         ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn op_from_params_builds_resolve_ext_when_haystack_fields_present() {
+        let p = JsonValue::parse(
+            r#"{"phrase":"@auth","mode":"resolve","tool":"agy","include_daemons":false}"#,
+        )
+        .unwrap();
+        let op = op_from_params(&p).unwrap();
+        match op {
+            SemOp::ResolveExt { mode, phrase, opts } => {
+                assert_eq!((mode.as_str(), phrase.as_str()), ("resolve", "auth"));
+                assert_eq!(opts.filter.tool.as_deref(), Some("agy"));
+                assert!(opts.include_parked && !opts.include_daemons && opts.include_all_history);
+            }
+            other => panic!("expected ResolveExt, got {other:?}"),
+        }
+
+        let plain = JsonValue::parse(r#"{"phrase":"@build"}"#).unwrap();
+        assert_eq!(op_from_params(&plain).unwrap(), SemOp::Resolve("build".into()));
+
+        let filter_only = JsonValue::parse(r#"{"tool":"opencode","state":"blocked"}"#).unwrap();
+        match op_from_params(&filter_only).unwrap() {
+            SemOp::ResolveExt { mode, phrase, opts } => {
+                assert_eq!(mode, "resolve");
+                assert_eq!(phrase, "");
+                assert_eq!(opts.filter.tool.as_deref(), Some("opencode"));
+                assert_eq!(opts.filter.state.as_deref(), Some("blocked"));
+            }
+            other => panic!("expected ResolveExt, got {other:?}"),
+        }
+
+        let bad = JsonValue::parse(r#"{"phrase":"@auth","include_parked":"nope"}"#).unwrap();
+        assert!(op_from_params(&bad).is_err());
     }
 }

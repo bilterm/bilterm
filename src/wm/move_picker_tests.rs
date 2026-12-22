@@ -83,8 +83,9 @@ fn drawer_menu_entries_open_picker() {
 }
 
 #[test]
-fn drawer_window_of_another_session_is_refused_not_confused_with_the_active_one() {
+fn drawer_window_of_another_session_opens_picker_for_that_session() {
     let mut wm = wm("foreign");
+    let home_before = wm.ordered_pane_ids();
     wm.set_drawer_style(Some(DrawerStyle::Navigator));
     wm.focus_drawer();
     wm.apply(Action::DrawerNav(DrawerNavOp::ExpandAll)).unwrap();
@@ -93,8 +94,9 @@ fn drawer_window_of_another_session_is_refused_not_confused_with_the_active_one(
     let row = header + rows[header..].iter().position(|r| matches!(r.kind, DrawerRowKind::Pane(_))).expect("beta window row");
     wm.drawer_mut().selected_index = row;
     press(&mut wm, KeyCode::Char('m'));
-    assert!(wm.rename_dialog().is_none());
-    assert!(wm.active_pane().status_message().unwrap_or("").contains("beta"));
+    let dlg = wm.rename_dialog().expect("move picker opens for parked window");
+    assert!(dlg.subtitle.contains("beta"), "{}", dlg.subtitle);
+    assert_eq!(wm.ordered_pane_ids(), home_before);
 }
 
 #[test]
@@ -310,9 +312,7 @@ fn render_shows_only_matches_and_says_so_when_there_are_none() {
 }
 
 #[test]
-fn every_unaddressed_move_refuses_a_foreign_drawer_row() {
-    // The palette calls `open_window_move_dialog(None, ..)` directly; the focused drawer owns the
-    // keyboard, so it cannot be typed into from a test here.
+fn unaddressed_move_on_foreign_drawer_row_targets_that_parked_session() {
     for path in ["palette", "colon", "rpc"] {
         let mut wm = wm(&format!("foreign_{path}"));
         wm.set_drawer_style(Some(DrawerStyle::Navigator));
@@ -328,14 +328,19 @@ fn every_unaddressed_move_refuses_a_foreign_drawer_row() {
                 wm.command_window_apply(&CommandWindowOp::ExecuteCommand(":window move".into()));
             }
             _ => {
-                let op = WindowManageOp::Move { window_id: None, target_session: String::new(), switch: false };
-                let err = wm.window_manage_apply(&op).expect_err("refused");
-                assert!(err.contains("beta"), "{err}");
+                let op = WindowManageOp::Move {
+                    window_id: None,
+                    from_session: None,
+                    target_session: String::new(),
+                    switch: false,
+                };
+                let msg = wm.window_manage_apply(&op).expect("picker opens");
+                assert!(msg.contains("opened"), "{msg}");
             }
         }
-        assert!(wm.rename_dialog().is_none(), "{path}");
-        let status = wm.active_pane().status_message().unwrap_or("").to_string();
-        assert!(status.contains("beta"), "{path}: {status:?}");
+        let dlg = wm.rename_dialog().expect("move picker opens for parked row");
+        assert!(dlg.subtitle.contains("beta"), "{path}: {}", dlg.subtitle);
+        assert!(!dlg.choices.iter().any(|c| c == "beta"), "{path}: beta excluded from targets");
     }
 }
 

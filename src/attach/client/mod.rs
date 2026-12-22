@@ -21,6 +21,7 @@ pub mod ui;
 use std::path::{Path, PathBuf};
 
 use super::msg::Role;
+use super::scope::AttachScope;
 
 /// Exit codes of `bilterm attach`.
 pub const EXIT_DETACHED: i32 = 0;
@@ -41,14 +42,20 @@ pub struct ClientOpts {
     /// Host name or socket path.
     pub target: String,
     pub role: Role,
+    pub scope: Option<AttachScope>,
+    pub window: Option<String>,
 }
 
 /// True when `args` (argv after the program name) select the host client rather than the legacy
-/// layout re-attach: `attach-host ...`, or `attach` with `--host`/`--ro`/`--rw` or a socket path.
+/// layout re-attach: `attach-host ...`, or `attach` with `--host`/`--ro`/`--rw`/scope flags or a socket path.
 pub fn is_host_attach(args: &[String]) -> bool {
     match args.first().map(String::as_str) {
         Some("attach-host") => true,
-        Some("attach") => args[1..].iter().any(|a| matches!(a.as_str(), "--host" | "--ro" | "--rw") || looks_like_path(a)),
+        Some("attach") => args[1..].iter().any(|a| {
+            matches!(a.as_str(), "--host" | "--ro" | "--rw" | "--session" | "--window" | "--pane")
+                || ["--host", "--session", "--window", "--pane"].iter().any(|f| a.strip_prefix(f).is_some_and(|r| r.starts_with('=')))
+                || looks_like_path(a)
+        }),
         _ => false,
     }
 }
@@ -67,10 +74,20 @@ fn looks_like_path(s: &str) -> bool {
     !s.starts_with('-') && (s.contains('/') || s.ends_with(".sock"))
 }
 
+fn take_flag_slot(slot: &mut Option<String>, flag: &str, val: String) -> Result<(), String> {
+    if slot.replace(val).is_some() {
+        return Err(format!("{flag} given more than once"));
+    }
+    Ok(())
+}
+
 /// Parses the arguments after the command word.
 pub fn parse_args(rest: &[String]) -> Result<ClientOpts, String> {
     let mut target: Option<String> = None;
     let mut role = Role::Rw;
+    let mut session: Option<String> = None;
+    let mut window: Option<String> = None;
+    let mut pane: Option<String> = None;
     let mut it = rest.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -82,7 +99,26 @@ pub fn parse_args(rest: &[String]) -> Result<ClientOpts, String> {
                     return Err("only one host may be given".into());
                 }
             }
-            s if s.starts_with('-') => return Err(format!("unknown option '{s}' (usage: bilterm attach <host-name|socket-path> [--ro])")),
+            "--session" | "--window" | "--pane" => {
+                let flag = a.as_str();
+                let v = it.next().ok_or_else(|| format!("{flag} needs a value"))?;
+                let slot = match flag {
+                    "--session" => &mut session,
+                    "--window" => &mut window,
+                    _ => &mut pane,
+                };
+                take_flag_slot(slot, flag, v.clone())?;
+            }
+            s if s.starts_with("--host=") => {
+                let v = &s["--host=".len()..];
+                if target.replace(v.to_string()).is_some() {
+                    return Err("only one host may be given".into());
+                }
+            }
+            s if s.starts_with("--session=") => take_flag_slot(&mut session, "--session", s["--session=".len()..].to_string())?,
+            s if s.starts_with("--window=") => take_flag_slot(&mut window, "--window", s["--window=".len()..].to_string())?,
+            s if s.starts_with("--pane=") => take_flag_slot(&mut pane, "--pane", s["--pane=".len()..].to_string())?,
+            s if s.starts_with('-') => return Err(format!("unknown option '{s}' (usage: bilterm attach <host-name|socket-path> [--session S] [--window W] [--pane P[,P2]] [--ro])")),
             s => {
                 if target.replace(s.to_string()).is_some() {
                     return Err("only one host may be given".into());
@@ -90,8 +126,9 @@ pub fn parse_args(rest: &[String]) -> Result<ClientOpts, String> {
             }
         }
     }
-    let target = target.ok_or("usage: bilterm attach <host-name|socket-path> [--ro]")?;
-    Ok(ClientOpts { target, role })
+    let target = target.ok_or("usage: bilterm attach <host-name|socket-path> [--session S] [--window W] [--pane P[,P2]] [--ro]")?;
+    let scoped = crate::thin::transport::assemble_scope(session, window, pane)?;
+    Ok(ClientOpts { target, role, scope: scoped.scope, window: scoped.window })
 }
 
 /// Maps a host name (validated like daemon names) or an explicit path to the attach socket.
@@ -151,7 +188,7 @@ pub async fn run_cli(rest: &[String]) -> i32 {
         eprintln!("bilterm: {m}");
         return EXIT_IO;
     }
-    tui::run(&path, opts.role).await
+    tui::run(&path, opts.role, opts.scope.as_ref(), opts.window.as_deref()).await
 }
 
 #[cfg(not(unix))]
@@ -193,13 +230,29 @@ mod tests {
 
     #[test]
     fn parses_roles_and_targets() {
-        assert_eq!(parse_args(&v(&["h"])).unwrap(), ClientOpts { target: "h".into(), role: Role::Rw });
+        assert_eq!(parse_args(&v(&["h"])).unwrap(), ClientOpts { target: "h".into(), role: Role::Rw, scope: None, window: None });
         assert_eq!(parse_args(&v(&["--ro", "h"])).unwrap().role, Role::Ro);
         assert_eq!(parse_args(&v(&["--host", "h", "--ro"])).unwrap().target, "h");
         assert!(parse_args(&v(&[])).is_err());
         assert!(parse_args(&v(&["a", "b"])).is_err());
         assert!(parse_args(&v(&["--bogus", "a"])).is_err());
         assert!(parse_args(&v(&["--host"])).is_err());
+    }
+
+    #[test]
+    fn parses_scoped_attach_flags_and_rejects_conflicts() {
+        use crate::attach::scope::AttachScope;
+        let o = parse_args(&v(&["h", "--session", "ops", "--pane", "2,5"])).unwrap();
+        assert_eq!(o.scope, Some(AttachScope::Panes { session: Some("ops".into()), panes: vec![2, 5] }));
+        assert_eq!(o.window, None);
+        let w = parse_args(&v(&["h", "--window", "w2:ops", "--ro"])).unwrap();
+        assert_eq!((w.role, w.window.as_deref(), w.scope), (Role::Ro, Some("w2:ops"), None));
+        assert!(parse_args(&v(&["h", "--pane", "1", "--window", "w1:ops"])).is_err());
+        assert!(parse_args(&v(&["h", "--session", "../evil"])).is_err());
+        assert!(parse_args(&v(&["h", "--pane", "abc"])).is_err());
+        assert!(is_host_attach(&v(&["attach", "--session", "ops", "h"])));
+        assert!(is_host_attach(&v(&["attach", "--window", "w1:ops", "h"])));
+        assert!(is_host_attach(&v(&["attach", "--pane", "2", "h"])));
     }
 
     #[test]

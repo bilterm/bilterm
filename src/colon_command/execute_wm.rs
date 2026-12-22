@@ -378,16 +378,11 @@ pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bo
             false
         }
         ColonCommand::SessionList => {
-            let sessions: Vec<String> = wm
-                .list_sessions()
-                .into_iter()
-                .map(|n| if wm.restore_is_pending(&n) { format!("{n} (pending restore)") } else { n })
-                .collect();
-            wm.active_pane_mut().set_status_message(Some(if sessions.is_empty() {
-                "Saved sessions: (none)".to_string()
-            } else {
-                format!("Saved sessions: {}", sessions.join(", "))
-            }));
+            wm.open_session_list();
+            false
+        }
+        ColonCommand::SessionListOp(op) => {
+            wm.apply_session_list_op(op);
             false
         }
         ColonCommand::CrtToggle(val) => {
@@ -1020,6 +1015,14 @@ pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bo
         ColonCommand::AgentsHud(op) => super::execute_agents_hud::execute_hud(wm, &op),
         ColonCommand::AgentsReplay(op) => super::execute_agents_hud::execute_replay(wm, &op),
         ColonCommand::AgentsWatchdog(_) => super::execute_agents_hud::execute_watchdog(wm),
+        ColonCommand::ToolRegistry(op) => {
+            super::execute_director::execute_tool_registry(wm, op);
+            false
+        }
+        ColonCommand::Director(op) => {
+            super::execute_director::execute_director(wm, op);
+            false
+        }
         ColonCommand::SessionMap(op) => {
             if let Some(msg) = wm.apply_session_map_op(&op) {
                 wm.active_pane_mut().set_status_message(Some(msg));

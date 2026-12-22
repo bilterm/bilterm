@@ -19,12 +19,13 @@ use ratatui::Terminal;
 use tokio::net::UnixStream;
 
 use super::keys::{KeyAction, KeyMap};
-use super::link::{connect_unix, Link, LinkError};
+use super::link::{connect_unix_scoped, Link, LinkError};
 use super::outbox::Outbox;
 use super::state::{Applied, ClientState};
 use super::ui::{announce_size, draw, StatusInfo};
 use super::{EXIT_DETACHED, EXIT_HOST_SHUTDOWN, EXIT_IO, EXIT_KICKED, EXIT_PROTOCOL, EXIT_REFUSED};
 use crate::attach::msg::{ByeReason, ClientMsg, ErrorCode, Role};
+use crate::attach::scope::AttachScope;
 
 pub const RECONNECT_ATTEMPTS: u32 = 3;
 const RECONNECT_BASE: Duration = Duration::from_millis(250);
@@ -88,14 +89,14 @@ pub fn bye_outcome(r: ByeReason) -> Outcome {
 }
 
 /// Connects, runs the UI until it ends and returns the process exit code.
-pub async fn run(path: &Path, role: Role) -> i32 {
+pub async fn run(path: &Path, role: Role, scope: Option<&AttachScope>, window: Option<&str>) -> i32 {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         eprintln!("bilterm: attach needs an interactive terminal");
         return EXIT_IO;
     }
     let (tc, tr) = crossterm::terminal::size().unwrap_or((80, 24));
     let (cols, rows) = announce_size(tc, tr);
-    let link = match connect_unix(path, role, cols, rows).await {
+    let link = match connect_unix_scoped(path, role, cols, rows, scope, window).await {
         Ok(l) => l,
         Err(e) => {
             eprintln!("bilterm: cannot attach to {}: {e}", path.display());
@@ -117,7 +118,7 @@ pub async fn run(path: &Path, role: Role) -> i32 {
             return EXIT_IO;
         }
     };
-    let outcome = event_loop(&mut term, link, path, role, (cols, rows)).await;
+    let outcome = event_loop(&mut term, link, path, role, (cols, rows), scope, window).await;
     drop(term);
     drop(guard);
     if !outcome.message.is_empty() {
@@ -136,7 +137,15 @@ fn status<'a>(link: &'a Link<UnixStream>, role: Role, msg: &'a Option<(String, I
     }
 }
 
-async fn event_loop(term: &mut Term, mut link: Link<UnixStream>, path: &Path, role: Role, mut size: (u16, u16)) -> Outcome {
+async fn event_loop(
+    term: &mut Term,
+    mut link: Link<UnixStream>,
+    path: &Path,
+    role: Role,
+    mut size: (u16, u16),
+    scope: Option<&AttachScope>,
+    window: Option<&str>,
+) -> Outcome {
     let mut state = ClientState::new(link.info.client_id);
     let mut keys = KeyMap::default();
     let mut outbox = Outbox::new();
@@ -254,7 +263,7 @@ async fn event_loop(term: &mut Term, mut link: Link<UnixStream>, path: &Path, ro
                 _ => out(EXIT_PROTOCOL, format!("host closed the connection after an error ({lost})")),
             };
         }
-        match reconnect(term, &mut link, path, role, size, &mut state, &keys).await {
+        match reconnect(term, &mut link, path, role, size, &mut state, &keys, scope, window).await {
             Ok(()) => {
                 outbox = Outbox::new();
                 state = ClientState::new(link.info.client_id);
@@ -266,6 +275,7 @@ async fn event_loop(term: &mut Term, mut link: Link<UnixStream>, path: &Path, ro
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn reconnect(
     term: &mut Term,
     link: &mut Link<UnixStream>,
@@ -274,13 +284,15 @@ async fn reconnect(
     size: (u16, u16),
     state: &mut ClientState,
     keys: &KeyMap,
+    scope: Option<&AttachScope>,
+    window: Option<&str>,
 ) -> Result<(), LinkError> {
     let mut last = LinkError::Eof;
     for attempt in 1..=RECONNECT_ATTEMPTS {
         let info = status(link, role, &None, keys, Some(attempt));
         let _ = term.draw(|f| draw(f, state, &info));
         tokio::time::sleep(RECONNECT_BASE * 2u32.pow(attempt - 1)).await;
-        match connect_unix(path, role, size.0, size.1).await {
+        match connect_unix_scoped(path, role, size.0, size.1, scope, window).await {
             Ok(l) => {
                 *link = l;
                 return Ok(());

@@ -26,7 +26,6 @@ pub fn truncate_bytes(s: &str, max: usize) -> &str {
 /// Splits into lowercase alphanumeric tokens, breaking on punctuation, `_`, camelCase and
 /// acronym boundaries (`HTTPServer` -> `http`, `server`).
 pub fn split_tokens(s: &str) -> Vec<String> {
-    let chars: Vec<char> = s.chars().collect();
     let mut out = Vec::new();
     let mut cur = String::new();
     let flush = |cur: &mut String, out: &mut Vec<String>| {
@@ -34,6 +33,31 @@ pub fn split_tokens(s: &str) -> Vec<String> {
             out.push(std::mem::take(cur));
         }
     };
+    if s.is_ascii() {
+        let bytes = s.as_bytes();
+        for (i, &b) in bytes.iter().enumerate() {
+            if !b.is_ascii_alphanumeric() {
+                flush(&mut cur, &mut out);
+                continue;
+            }
+            if !cur.is_empty() && i > 0 {
+                let p = bytes[i - 1];
+                let camel = p.is_ascii_lowercase() && b.is_ascii_uppercase();
+                let acronym = p.is_ascii_uppercase()
+                    && b.is_ascii_uppercase()
+                    && bytes.get(i + 1).is_some_and(u8::is_ascii_lowercase);
+                if camel || acronym {
+                    flush(&mut cur, &mut out);
+                }
+            }
+            if cur.len() < MAX_TOKEN_CHARS {
+                cur.push(b.to_ascii_lowercase() as char);
+            }
+        }
+        flush(&mut cur, &mut out);
+        return out;
+    }
+    let chars: Vec<char> = s.chars().collect();
     for (i, &c) in chars.iter().enumerate() {
         if !c.is_alphanumeric() {
             flush(&mut cur, &mut out);

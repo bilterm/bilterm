@@ -128,7 +128,8 @@ pub fn choose_gui(args: &[String], gui_ui_mode: &str) -> UiChoice {
 /// arguments, or just `-G`/`--gui` and/or `-c/--config FILE`) reads `gui_ui_mode`: `"thin"` /
 /// `"in-process"` (case and surrounding blanks ignored) pin it; empty, missing or unknown values fall
 /// back to `default` without a warning. Any other argument (session flags such as `-s`, `new`,
-/// `--fresh`, also `--remote`/`--socket`, which the thin GUI does not take yet) keeps the in-process GUI.
+/// `--fresh`, also `--socket`/`--session`/`--window`/`--pane`, which the thin GUI takes only with an
+/// explicit `--thin-gui`) keeps the in-process GUI.
 pub fn choose_gui_with_default(args: &[String], gui_ui_mode: &str, default: UiChoice) -> UiChoice {
     if has(args, "--in-process") {
         return UiChoice::InProcess;
@@ -196,7 +197,13 @@ pub fn usage_error(args: &[String]) -> Option<String> {
         Ok(t) if t != transport::Transport::Local && has(args, UPGRADE_HOST_FLAG) => {
             Some(format!("{UPGRADE_HOST_FLAG} upgrades the local host only; on the other machine run `bilterm daemon restart --live main`"))
         }
-        Ok(_) => None,
+        Ok(_) => {
+            if wants_terminal_client(args) && selected(args) {
+                transport::parse_scope_args(args).err()
+            } else {
+                None
+            }
+        }
     }
 }
 
@@ -216,6 +223,15 @@ pub fn selected(args: &[String]) -> bool {
 pub async fn run(_args: &[String]) -> i32 {
     eprintln!("bilterm: the thin client is Unix-only for now (it needs the attach socket; named pipes are a later PR)");
     crate::attach::client::EXIT_IO
+}
+
+/// Parses `--ro` from thin-client arguments (`Role::Ro` when present, `Role::Rw` otherwise).
+pub fn parse_role(args: &[String]) -> crate::attach::msg::Role {
+    if has(args, "--ro") {
+        crate::attach::msg::Role::Ro
+    } else {
+        crate::attach::msg::Role::Rw
+    }
 }
 
 /// Entry point: returns the process exit code. Never starts an in-process UI: if the host cannot
@@ -245,12 +261,27 @@ pub async fn run(args: &[String]) -> i32 {
         transport = transport::Transport::Remote(dest);
         remote_opts = o;
     }
+    let scope_args = match transport::parse_scope_args(args) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("bilterm: {e}");
+            return EXIT_USAGE;
+        }
+    };
     let auto_upgrade = has(args, UPGRADE_HOST_FLAG);
     if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
         eprintln!("bilterm: --thin needs an interactive terminal");
         return EXIT_IO;
     }
-    let opts = ComposeOpts { client_name: "bilterm-thin".into(), info: term::client_info(), env: term::current_env(), extra_caps: term::sideband_caps() };
+    let opts = ComposeOpts {
+        client_name: "bilterm-thin".into(),
+        info: term::client_info(),
+        env: term::current_env(),
+        extra_caps: term::sideband_caps(),
+        scope: scope_args.scope,
+        window: scope_args.window,
+        read_only: parse_role(args) == crate::attach::msg::Role::Ro,
+    };
     let (cols, rows) = crossterm::terminal::size().map_or((80, 24), |(c, r)| (c.max(1), r.max(1)));
     let kitty = load_config(args).map_or(crate::config::keys::KittyProtocol::Auto, |c| c.keys.kitty_protocol);
     let enter_tui = || crate::error::TerminalRestoreGuard::enter_host_tui_with(kitty).map_err(|e| eprintln!("bilterm: cannot enter raw mode: {e}"));
@@ -614,5 +645,24 @@ mod tests {
         assert!(!gui_selected(&v(&["-G", "-c", &i])));
         assert_eq!(gui_selected(&v(&["--thin-gui", "-c", &i])), THIN_GUI_SUPPORTED, "--thin-gui beats the config");
         assert_eq!(selected(&v(&["-c", &t])), DEFAULT_UI == UiChoice::Thin, "gui_ui_mode leaves the TUI choice alone");
+    }
+
+    #[test]
+    fn legacy_session_flag_keeps_in_process_while_thin_validates_scope() {
+        for a in [&["-s", "ops"][..], &["--session", "ops"], &["--session", "../evil"]] {
+            assert!(!wants_terminal_client(&v(a)), "{a:?}");
+            assert!(!selected(&v(a)), "{a:?}");
+            assert_eq!(usage_error(&v(a)), None, "{a:?}");
+        }
+        assert!(usage_error(&v(&["--thin", "--session", "ops", "--pane", "2"])).is_none());
+        assert!(usage_error(&v(&["--thin", "--session", "../bad"])).is_some());
+        assert!(usage_error(&v(&["--remote", "h", "--pane", "1", "--window", "w1:ops"])).is_some());
+    }
+
+    #[test]
+    fn parse_role_maps_ro_flag_to_role_ro_and_defaults_to_rw() {
+        use crate::attach::msg::Role;
+        assert_eq!(parse_role(&v(&["--remote", "box"])), Role::Rw);
+        assert_eq!(parse_role(&v(&["--remote", "box", "--session", "ops", "--ro"])), Role::Ro);
     }
 }

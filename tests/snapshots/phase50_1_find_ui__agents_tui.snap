@@ -1,5 +1,6 @@
 ---
 source: tests/phase50_1_find_ui.rs
+assertion_line: 407
 expression: "text(&buffer(&wm, 100, 30))"
 ---
 ┌⠿ #1 ─ PANE #1 (Z:1/2) ───────────────[_][□][X]─┐╔⠿ #2 ═ ● ACTIVE ═ PANE #2 (Z:2/2) ════[_][□][X]═╗
@@ -9,11 +10,11 @@ expression: "text(&buffer(&wm, 100, 30))"
 │                                                │║                                                ║
 │                                                │║                                                ║
 │ ╔  FIND  ════════════════════════════════════════════════════════════════════════════[_][□][X]═╗ ║
-│ ║[Agents] [Sessions] [History]                                                        3 results║ ║
+│ ║[Agents] [Sessions] [History] [Dirs]                                                 3 results║ ║
 │ ║Find agent > cla_                                                                      [clear]║ ║
-│ ║▎ claude-main  #1 working local 4s                                                      [live]║ ║
-│ ║  claude-review  #2 blocked local 2m                                                    [live]║ ║
-│ ║  codex-fix  #3 idle local 2h                                                           [live]║ ║
+│ ║▎ claude-main  #1 working local 4s work                                               [ACTIVE]║ ║
+│ ║  claude-review  #2 blocked local 2m work                                             [ACTIVE]║ ║
+│ ║  codex-fix  #3 idle local 2h work                                                    [ACTIVE]║ ║
 │ ║                                                                                              ║ ║
 │ ║                                                                                              ║ ║
 │ ║                                                                                              ║ ║

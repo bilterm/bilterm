@@ -7,6 +7,7 @@ use crate::wm::agents_list_cmd::AgentsListOp;
 use crate::wm::agents_window::GraphDir;
 use crate::wm::drawer::DrawerNavOp;
 use crate::wm::find_cmd::{FindKind, FindOp};
+use crate::wm::session_list::SessionListOp;
 use crate::wm::session_find::SessionFindOp;
 use crate::wm::keyboard_focus::FocusOp;
 use crate::wm::link_cmd::RemoteLinkOp;
@@ -183,6 +184,7 @@ pub const DEFAULT_LEADER_BINDINGS: &[(KeyCode, Action)] = &[
     (KeyCode::Insert, Action::RestoreAll),
     // Popup prompt editor (`Ctrl+X End`): every printable key is taken.
     (KeyCode::End, Action::PromptPopup(PromptPopupOp::Toggle)),
+    (KeyCode::Home, Action::Director(crate::wm::director::op::DirectorOp::Toggle)),
 ];
 
 /// Multi-key daemon supervisor sub-chord bindings (`Ctrl+X D <key>`, `DAEM-05..08`).
@@ -613,6 +615,7 @@ pub const FIND_MODAL_BINDINGS: &[(KeyModifiers, KeyCode, Action)] = &[
     (KeyModifiers::NONE, KeyCode::Backspace, Action::Find(FindOp::Pop)),
     (KeyModifiers::CONTROL, KeyCode::Char('u'), Action::Find(FindOp::ClearQuery)),
     (KeyModifiers::CONTROL, KeyCode::Char('y'), Action::Find(FindOp::Prefill)),
+    (KeyModifiers::ALT, KeyCode::Char('u'), Action::Find(FindOp::JumpDirector)),
 ];
 
 /// Looks up `key` in [`FIND_MODAL_BINDINGS`]; a printable character without CONTROL/ALT becomes
@@ -633,6 +636,53 @@ pub fn find_modal_key_action(key: KeyEvent) -> Option<Action> {
             if !key.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) && !c.is_control() =>
         {
             Some(Action::Find(FindOp::Push(c)))
+        }
+        _ => None,
+    }
+}
+
+/// Declarative key table of the Session List popup modal (`Modal::SessionList`).
+///
+/// Printable characters without CONTROL/ALT/SUPER become `SessionListOp::Push`. Every row lowers
+/// to [`Action::SessionListOp`] and runs through `WindowManager::apply` (`ARCH-R01`).
+pub const SESSION_LIST_BINDINGS: &[(KeyModifiers, KeyCode, Action)] = &[
+    (KeyModifiers::NONE, KeyCode::Esc, Action::SessionListOp(SessionListOp::Close)),
+    (KeyModifiers::CONTROL, KeyCode::Char('c'), Action::SessionListOp(SessionListOp::Close)),
+    (KeyModifiers::CONTROL, KeyCode::Char('g'), Action::SessionListOp(SessionListOp::Close)),
+    (KeyModifiers::NONE, KeyCode::Enter, Action::SessionListOp(SessionListOp::Activate)),
+    (KeyModifiers::NONE, KeyCode::Up, Action::SessionListOp(SessionListOp::Move(-1))),
+    (KeyModifiers::NONE, KeyCode::Down, Action::SessionListOp(SessionListOp::Move(1))),
+    (KeyModifiers::CONTROL, KeyCode::Char('p'), Action::SessionListOp(SessionListOp::Move(-1))),
+    (KeyModifiers::CONTROL, KeyCode::Char('n'), Action::SessionListOp(SessionListOp::Move(1))),
+    (KeyModifiers::NONE, KeyCode::PageUp, Action::SessionListOp(SessionListOp::Move(-5))),
+    (KeyModifiers::NONE, KeyCode::PageDown, Action::SessionListOp(SessionListOp::Move(5))),
+    (KeyModifiers::NONE, KeyCode::Home, Action::SessionListOp(SessionListOp::Move(i16::MIN))),
+    (KeyModifiers::NONE, KeyCode::End, Action::SessionListOp(SessionListOp::Move(i16::MAX))),
+    (KeyModifiers::NONE, KeyCode::Backspace, Action::SessionListOp(SessionListOp::Pop)),
+    (KeyModifiers::CONTROL, KeyCode::Char('u'), Action::SessionListOp(SessionListOp::ClearQuery)),
+];
+
+/// Looks up `key` in [`SESSION_LIST_BINDINGS`]; printable chars without CONTROL/ALT/SUPER map
+/// to `SessionListOp::Push`.
+pub fn session_list_key_action(key: KeyEvent) -> Option<Action> {
+    let lookup_mods = match key.code {
+        KeyCode::Char(_) => key.modifiers - KeyModifiers::SHIFT,
+        _ => key.modifiers,
+    };
+    if let Some((_, _, action)) = SESSION_LIST_BINDINGS
+        .iter()
+        .find(|(mods, code, _)| *mods == lookup_mods && *code == key.code)
+    {
+        return Some(action.clone());
+    }
+    match key.code {
+        KeyCode::Char(c)
+            if !key
+                .modifiers
+                .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT | KeyModifiers::SUPER)
+                && !c.is_control() =>
+        {
+            Some(Action::SessionListOp(SessionListOp::Push(c)))
         }
         _ => None,
     }
@@ -689,3 +739,36 @@ pub const COPY_ENTRY_CHORDS: &[(KeyModifiers, KeyCode, Action)] = &[
         Action::CopyModeToggle,
     ),
 ];
+
+/// Declarative advice key table for Spec 1's Unblock Console (`a` accept, `A` edit, `g` re-request).
+/// Unlike `tmux_manager_key_action`, preserves case/`SHIFT` so `'a'` and `'A'` never collide.
+pub const DIRECTOR_ADVICE_BINDINGS: &[(KeyModifiers, KeyCode, Action)] = &[
+    (
+        KeyModifiers::NONE,
+        KeyCode::Char('a'),
+        Action::Director(crate::wm::director::op::DirectorOp::AcceptTopAdvice),
+    ),
+    (
+        KeyModifiers::SHIFT,
+        KeyCode::Char('A'),
+        Action::Director(crate::wm::director::op::DirectorOp::CopyTopAdviceToReply),
+    ),
+    (
+        KeyModifiers::NONE,
+        KeyCode::Char('A'),
+        Action::Director(crate::wm::director::op::DirectorOp::CopyTopAdviceToReply),
+    ),
+    (
+        KeyModifiers::NONE,
+        KeyCode::Char('g'),
+        Action::Director(crate::wm::director::op::DirectorOp::RequestAdvice { target: None }),
+    ),
+];
+
+/// Looks up `key` in [`DIRECTOR_ADVICE_BINDINGS`], preserving `SHIFT` and character case.
+pub fn director_advice_key_action(key: KeyEvent) -> Option<Action> {
+    DIRECTOR_ADVICE_BINDINGS
+        .iter()
+        .find(|(m, c, _)| *m == key.modifiers && *c == key.code)
+        .map(|(_, _, action)| action.clone())
+}

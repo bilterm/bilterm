@@ -151,6 +151,12 @@ mod imp {
         out.status.success().then(|| String::from_utf8_lossy(&out.stdout).to_string())
     }
 
+    pub fn probe_cwd(pid: u32) -> Option<std::path::PathBuf> {
+        let p = pid.to_string();
+        run("lsof", &["-a".into(), "-d".into(), "cwd".into(), "-Fn".into(), "-p".into(), p])
+            .and_then(|o| o.lines().find_map(|l| l.strip_prefix('n').map(std::path::PathBuf::from)))
+    }
+
     pub fn probe(pid: u32) -> Option<ProcInfo> {
         let p = pid.to_string();
         let head = run("ps", &["-o".into(), "ppid=,pgid=,sess=,uid=,user=,tty=,comm=".into(), "-p".into(), p.clone()])?;
@@ -163,8 +169,7 @@ mod imp {
         let tty = f.next().filter(|t| *t != "??").map(|t| format!("/dev/{t}"));
         let name = f.collect::<Vec<_>>().join(" ");
         let cmdline = run("ps", &["-o".into(), "command=".into(), "-p".into(), p.clone()]).unwrap_or_default();
-        let cwd = run("lsof", &["-a".into(), "-d".into(), "cwd".into(), "-Fn".into(), "-p".into(), p])
-            .and_then(|o| o.lines().find_map(|l| l.strip_prefix('n').map(str::to_string)));
+        let cwd = probe_cwd(pid).map(|p| p.to_string_lossy().into_owned());
         Some(ProcInfo {
             pid,
             ppid,
@@ -207,6 +212,17 @@ pub fn probe(pid: u32) -> Option<ProcInfo> {
 /// Whether process `pid` carries environment marker `spec` (`KEY` or `KEY=VALUE`).
 pub fn has_env(pid: u32, spec: &str) -> bool {
     imp::has_env(pid, spec)
+}
+
+/// Working directory of `pid` on macOS via `lsof -a -d cwd -Fn`; `None` on other targets.
+#[cfg(target_os = "macos")]
+pub fn probe_cwd(pid: u32) -> Option<std::path::PathBuf> {
+    imp::probe_cwd(pid)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn probe_cwd(_pid: u32) -> Option<std::path::PathBuf> {
+    None
 }
 
 /// Foreground process group of the terminal behind `master_fd` (`tcgetpgrp`).
