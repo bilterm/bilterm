@@ -5,7 +5,7 @@ use super::rpc::{AutomationControlPlane, SnapshotPolicy};
 use crate::action::Action;
 use crate::wm::director::op::DirectorOp;
 use crate::wm::director::types::{parse_target_key, validate_origin};
-use crate::wm::director::{AdviceProposal, PaneTargetKey};
+use crate::wm::director::PaneTargetKey;
 use crate::wm::tool_registry::ToolDescriptor;
 use crate::wm::tool_registry::op::ToolRegistryOp;
 
@@ -22,6 +22,8 @@ pub const TOOL_DIRECTOR_METHODS: &[&str] = &[
     "director.batch_unblock",
     "director.snooze",
     "director.advice.set",
+    "director.advice.clear",
+    "director.advice.request",
 ];
 
 fn parse_target(params: &JsonValue) -> Result<PaneTargetKey, String> {
@@ -82,7 +84,7 @@ fn opt_str(params: &JsonValue, key: &str) -> Result<Option<String>, String> {
     }
 }
 
-fn parse_prompt_hash(params: &JsonValue) -> Result<u64, String> {
+pub(super) fn parse_prompt_hash(params: &JsonValue) -> Result<u64, String> {
     match params.get("prompt_hash") {
         Some(JsonValue::Number(n)) => {
             u64::try_from(*n).map_err(|_| "invalid 'prompt_hash' parameter".to_string())
@@ -98,7 +100,7 @@ fn parse_prompt_hash(params: &JsonValue) -> Result<u64, String> {
 
 /// Converts `serde_json::Value` to `JsonValue`, stringifying integers above `i64::MAX`
 /// (e.g. FNV-1a `u64` `prompt_hash` values) because `JsonValue::Number` is signed `i64`.
-fn serde_to_json(v: serde_json::Value) -> JsonValue {
+pub(super) fn serde_to_json(v: serde_json::Value) -> JsonValue {
     match v {
         serde_json::Value::Null => JsonValue::Null,
         serde_json::Value::Bool(b) => JsonValue::Bool(b),
@@ -232,26 +234,6 @@ impl AutomationControlPlane {
                     ),
                 };
                 Action::Director(DirectorOp::Snooze { key, secs })
-            }
-            "director.advice.set" => {
-                let target = parse_target(params)?;
-                let prompt_hash = parse_prompt_hash(params)?;
-                let proposals: Vec<AdviceProposal> = if let Some(arr) = params.get("proposals") {
-                    serde_json::from_str(&arr.to_json_string())
-                        .map_err(|e| format!("invalid advice proposals: {e}"))?
-                } else if let Some(pv) = params.get("proposal") {
-                    vec![
-                        serde_json::from_str(&pv.to_json_string())
-                            .map_err(|e| format!("invalid advice proposal: {e}"))?,
-                    ]
-                } else {
-                    return Err("missing 'proposals' parameter".to_string());
-                };
-                Action::Director(DirectorOp::SetAdvice {
-                    target,
-                    prompt_hash,
-                    proposals,
-                })
             }
             _ => return Err(format!("Method not found: {method}")),
         };

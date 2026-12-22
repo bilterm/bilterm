@@ -117,8 +117,15 @@ pub fn handle_director_console_key(
         return Ok(Some(AppAction::Handled));
     }
 
+    if crate::input::director_learning_keys::handle_learning_console_key(wm, key) {
+        return Ok(Some(AppAction::Handled));
+    }
     if matches!(key.code, KeyCode::Char(_)) && has_chord_mod(key.modifiers) {
         return Ok(Some(AppAction::Handled));
+    }
+
+    if let Some(action) = crate::input::keymap::director_advice_key_action(key) {
+        return handle_director_advice_action(wm, action);
     }
 
     match (key.modifiers, key.code) {
@@ -262,11 +269,29 @@ pub fn handle_director_console_key(
     Ok(Some(AppAction::Handled))
 }
 
+fn handle_director_advice_action(
+    wm: &mut WindowManager,
+    action: Action,
+) -> Result<Option<AppAction>> {
+    wm.director_mut().console.last_message = None;
+    if let Err(err) = wm.apply(action) {
+        wm.director_mut().console.last_message = Some(err.to_string());
+    } else if wm.director().console.last_message.is_none()
+        && let Some(msg) = wm.active_pane().status_message()
+    {
+        wm.director_mut().console.last_message = Some(msg.to_string());
+    }
+    Ok(Some(AppAction::Handled))
+}
+
 pub fn handle_director_console_mouse(
     wm: &mut WindowManager,
     mouse: MouseEvent,
     modal_outer: Rect,
 ) -> Option<AppAction> {
+    if let Some(a) = crate::input::director_learning_keys::handle_learning_console_mouse(wm, mouse, modal_outer) {
+        return Some(a);
+    }
     match mouse.kind {
         MouseEventKind::ScrollUp => {
             if !wm.director().console.reply_open {

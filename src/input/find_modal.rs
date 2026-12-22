@@ -10,7 +10,8 @@ use super::AppAction;
 use super::keymap::{default_global_action, find_modal_key_action};
 use crate::action::Action;
 use crate::error::Result;
-use crate::ui::find_ui::{FindLayout, find_layout};
+use crate::ui::find_ui::{FindLayout, find_layout, unblock_chip_rect};
+use crate::wm::agent_state::AgentState;
 use crate::wm::{WindowManager, inset_window_frame, rect_contains};
 use crate::wm::find_cmd::{FindKind, FindOp};
 
@@ -50,6 +51,18 @@ pub fn handle_find_modal_mouse(
     let (kind, _, selected) = wm.find_modal_state()?;
     let layout = find_layout(inset_window_frame(outer), wm.config());
     let row_count = wm.find_results().rows.len();
+    let sel = selected.min(row_count.saturating_sub(1));
+    if matches!(mouse.kind, MouseEventKind::Down(MouseButton::Left))
+        && wm
+            .find_results()
+            .rows
+            .get(sel)
+            .is_some_and(|r| r.agent_state == Some(AgentState::Blocked))
+        && rect_contains(unblock_chip_rect(layout.source_line), mouse.column, mouse.row)
+    {
+        let _ = wm.apply(Action::Find(FindOp::JumpDirector));
+        return Some(AppAction::Handled);
+    }
     let actions = lower_find_mouse(mouse, &layout, row_count, selected, kind)?;
     for action in actions {
         if wm.apply(action).is_err() {

@@ -615,6 +615,7 @@ pub const FIND_MODAL_BINDINGS: &[(KeyModifiers, KeyCode, Action)] = &[
     (KeyModifiers::NONE, KeyCode::Backspace, Action::Find(FindOp::Pop)),
     (KeyModifiers::CONTROL, KeyCode::Char('u'), Action::Find(FindOp::ClearQuery)),
     (KeyModifiers::CONTROL, KeyCode::Char('y'), Action::Find(FindOp::Prefill)),
+    (KeyModifiers::ALT, KeyCode::Char('u'), Action::Find(FindOp::JumpDirector)),
 ];
 
 /// Looks up `key` in [`FIND_MODAL_BINDINGS`]; a printable character without CONTROL/ALT becomes
@@ -738,3 +739,36 @@ pub const COPY_ENTRY_CHORDS: &[(KeyModifiers, KeyCode, Action)] = &[
         Action::CopyModeToggle,
     ),
 ];
+
+/// Declarative advice key table for Spec 1's Unblock Console (`a` accept, `A` edit, `g` re-request).
+/// Unlike `tmux_manager_key_action`, preserves case/`SHIFT` so `'a'` and `'A'` never collide.
+pub const DIRECTOR_ADVICE_BINDINGS: &[(KeyModifiers, KeyCode, Action)] = &[
+    (
+        KeyModifiers::NONE,
+        KeyCode::Char('a'),
+        Action::Director(crate::wm::director::op::DirectorOp::AcceptTopAdvice),
+    ),
+    (
+        KeyModifiers::SHIFT,
+        KeyCode::Char('A'),
+        Action::Director(crate::wm::director::op::DirectorOp::CopyTopAdviceToReply),
+    ),
+    (
+        KeyModifiers::NONE,
+        KeyCode::Char('A'),
+        Action::Director(crate::wm::director::op::DirectorOp::CopyTopAdviceToReply),
+    ),
+    (
+        KeyModifiers::NONE,
+        KeyCode::Char('g'),
+        Action::Director(crate::wm::director::op::DirectorOp::RequestAdvice { target: None }),
+    ),
+];
+
+/// Looks up `key` in [`DIRECTOR_ADVICE_BINDINGS`], preserving `SHIFT` and character case.
+pub fn director_advice_key_action(key: KeyEvent) -> Option<Action> {
+    DIRECTOR_ADVICE_BINDINGS
+        .iter()
+        .find(|(m, c, _)| *m == key.modifiers && *c == key.code)
+        .map(|(_, _, action)| action.clone())
+}

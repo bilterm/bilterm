@@ -326,7 +326,7 @@ fn more_than_64_sessions_are_capped() {
     let mut fx = fixture();
     let snap = fx.wm.snapshot_session("s");
     let text = toml::to_string_pretty(&snap).unwrap();
-    for i in 0..100 {
+    for i in 0..(SAVED_SESSIONS_CAP + 20) {
         fs::write(fx.sessions.path().join(format!("s{i:03}.toml")), &text).unwrap();
     }
     let mut cache = DiskCache::default();

@@ -251,6 +251,7 @@ impl WindowManager {
         self.notify_theme_changed();
         self.sync_history_config();
         let _ = self.director_sync_config();
+        self.director_learning_attach();
         self.rebalance_scrollback(Instant::now());
     }
 

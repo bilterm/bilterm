@@ -17,7 +17,7 @@ use crate::wm::traffic::{TrafficEndpoint, TrafficKind};
 
 /// Methods that deliver bytes to a pane's shell/PTY: refused on a daemon without `--host-ptys`.
 const PTY_REQUIRED_METHODS: &[&str] =
-    &["pane.exec", "pane.spawn", "pane.send_keys", "pane.send", "find.send", "agent.prompt", "agent.approve", "agent.interrupt", "swarm.run", "swarm.spawn", "quick.cd", "dispatch.batch", "director.unblock", "director.batch_unblock"];
+    &["pane.exec", "pane.spawn", "pane.send_keys", "pane.send", "find.send", "agent.prompt", "agent.approve", "agent.interrupt", "swarm.run", "swarm.spawn", "quick.cd", "dispatch.batch", "director.unblock", "director.batch_unblock", "director.auto.eval"];
 
 impl AutomationControlPlane {
     /// Dispatches a JSON-RPC 2.0 control plane method against the workspace.
@@ -304,6 +304,7 @@ impl AutomationControlPlane {
             }
             "events.poll" => {
                 self.drain_watchdog_events();
+                self.drain_director_blocker_events();
                 for ev in self.wm.poll_dispatch_completions() {
                     self.push_event(ev);
                 }
@@ -639,7 +640,11 @@ impl AutomationControlPlane {
             "video.open" => self.rpc_video_open(params),
             "video.control" => self.rpc_video_control(params),
             "video.state" => self.rpc_video_state(params),
-            "tool.register" | "tool.unregister" | "tool.list" | "tool.bind" | "tool.unbind" | "tool.status" | "director.queue" | "director.inspect" | "director.unblock" | "director.batch_unblock" | "director.snooze" | "director.advice.set" => self.rpc_tool_or_director(method, params),
+            "tool.register" | "tool.unregister" | "tool.list" | "tool.bind" | "tool.unbind" | "tool.status" | "director.queue" | "director.inspect" | "director.unblock" | "director.batch_unblock" | "director.snooze" => self.rpc_tool_or_director(method, params),
+            "director.advice.set" => self.rpc_director_advice_set(params),
+            "director.advice.clear" => self.rpc_director_advice_clear(params),
+            "director.advice.request" => self.rpc_director_advice_request(params),
+            "director.policy" | "director.auto.pause" | "director.auto.resume" | "director.auto.eval" | "director.history" | "director.rules" | "director.rules.approve" | "director.rules.reject" => self.rpc_director_learning(method, params),
             _ => Err(format!("Method not found: {method}")),
         }
     }
@@ -647,15 +652,15 @@ impl AutomationControlPlane {
     /// `find.agents|sessions|history`: read-only registry search (FND-R04). Same JSON as the
     /// `:find` data; no modal, no focus change, no command data (same exposure class as `pane.read`).
     fn find_rpc(&mut self, kind: FindKind, params: &JsonValue) -> std::result::Result<JsonValue, String> {
-        let query = match params.get("query") {
-            None | Some(JsonValue::Null) => String::new(),
-            Some(v) => v.as_str().ok_or_else(|| "invalid 'query' parameter".to_string())?.to_string(),
-        };
+        let (extra_filter, query) = super::rpc_find::registry_filter_from_params(params)?;
+        let opts = super::rpc_find::find_options_from_params(params)?;
         let limit = match params.get("limit") {
             None | Some(JsonValue::Null) => FIND_DEFAULT_LIMIT,
             Some(v) => v.as_usize().ok_or_else(|| "invalid 'limit' parameter".to_string())?,
         };
-        let results = self.wm.run_find(kind, &cap_query(&query), limit);
+        let results =
+            self.wm
+                .run_find_with_filter(kind, &cap_query(&query), &extra_filter, limit, opts);
         Ok(find_results_json(&results))
     }
 

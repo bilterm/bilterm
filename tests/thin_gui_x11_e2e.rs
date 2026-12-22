@@ -72,7 +72,11 @@ impl Rig {
     }
 
     fn start_gui(&self, dump: &Path) -> Child {
-        self.cmd(EXE).arg("--thin-gui").env("BILTERM_THIN_GUI_TEXT_DUMP", dump).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap()
+        self.start_gui_with(dump, &[])
+    }
+
+    fn start_gui_with(&self, dump: &Path, extra: &[&str]) -> Child {
+        self.cmd(EXE).arg("--thin-gui").args(extra).env("BILTERM_THIN_GUI_TEXT_DUMP", dump).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap()
     }
 
     fn xdotool(&self, args: &[&str]) -> String {
@@ -220,4 +224,53 @@ fn typed_keys_reach_the_host_zoom_stays_local_and_kill9_relaunch_paints_the_same
     assert_eq!(rig.host_pid(), Some(host));
     let _ = c2.kill();
     let _ = c2.wait();
+}
+
+#[test]
+fn a_session_scoped_window_on_an_explicit_socket_shows_that_session_only() {
+    if !common::has_program("xdotool") {
+        return common::skip("xdotool is not installed");
+    }
+    let Some(x) = Xvfb::start() else { return common::skip("Xvfb is not installed or did not start") };
+    let rig = Rig::new(x);
+    let full = rig.rt.join("painted-full.txt");
+    let mut c1 = rig.start_gui(&full);
+    wait_for("the first composed frame", || painted_cells(&full) > 20, || read(&full));
+    wait_for("the host's shell", || !rig.shells().is_empty(), || read(&full));
+    let host = rig.host_pid().expect("a host is running");
+
+    focus(&rig);
+    rig.xdotool(&["type", "--delay", "20", "A=S222; B=22; printf '\\n\\n\\n\\n\\n\\n\\n\\n%s\\n' $A$B"]);
+    rig.xdotool(&["key", "Return"]);
+    wait_for("the marker in session default", || read(&full).contains("S22222"), || read(&full));
+
+    // A new active session parks `default`; the full window follows the host to `front`.
+    rig.host_command(":session new front");
+    wait_for("the full window on the new session", || !read(&full).contains("S22222"), || read(&full));
+
+    let sock = bilterm::attach::listener::attach_socket_path_in(&rig.rt, "main").unwrap();
+    let scoped = rig.rt.join("painted-scoped.txt");
+    let mut c2 = rig.start_gui_with(&scoped, &["--socket", sock.to_str().unwrap(), "--session", "default"]);
+    wait_for("the parked session in the scoped window", || read(&scoped).contains("S22222"), || read(&scoped));
+    assert!(!read(&full).contains("S22222"), "the scoped attach did not switch the host's active session:\n{}", read(&full));
+    assert_eq!(rig.host_pid(), Some(host), "the scoped window used the running host, not a new one");
+
+    for c in [&mut c1, &mut c2] {
+        let _ = c.kill();
+        let _ = c.wait();
+    }
+}
+
+#[test]
+fn thin_gui_refuses_remote_with_a_usage_error() {
+    let home = common::short_root().join(format!("bt-tgui-remote-{}", bilterm::secure_fs::unique_suffix()));
+    let mut cmd = Command::new(EXE);
+    cmd.args(["--thin-gui", "--remote", "box"]).env("BILTERM_RUNTIME_DIR", home.join("rt")).env("DISPLAY", ":0").stdin(Stdio::null());
+    for k in ["HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"] {
+        cmd.env(k, &home);
+    }
+    let o = cmd.output().unwrap();
+    let _ = std::fs::remove_dir_all(&home);
+    assert_eq!(o.status.code(), Some(bilterm::attach::client::EXIT_USAGE), "stderr: {}", String::from_utf8_lossy(&o.stderr));
+    assert!(String::from_utf8_lossy(&o.stderr).contains("--remote"));
 }

@@ -1,13 +1,21 @@
 //! Director state: cached `BlockerSnapshot`s, `ToolRegistry`, federation health, and console UI state.
 
+pub mod advisor;
+pub mod advisor_worker;
 pub mod federation;
+pub mod learner;
+pub mod learning_ops;
+pub mod learning_types;
+pub mod policy;
 pub mod op;
 pub mod scanner;
 pub mod types;
 mod apply;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
+pub use learning_ops::{DirectorTab, LearningOp, LearningState};
+pub use learning_types::{AutoBlockReason, DecisionEvent, LearnedRule, PolicyDecision, Precedent};
 pub use scanner::{BlockerScanner, ScanOutcome};
 pub use types::{
     AdviceAction, AdviceProposal, BlockerSnapshot, DaemonHealth, DirectorConsoleState,
@@ -17,14 +25,27 @@ pub use crate::wm::tool_registry::{BlockerKind, RiskClass};
 
 use crate::wm::tool_registry::ToolRegistry;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DirectorBlockerEvent {
+    pub origin: String,
+    pub session: String,
+    pub pane_id: usize,
+    pub tool_id: Option<String>,
+    pub blocker_kind: String,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct DirectorState {
     pub(crate) tools: ToolRegistry,
     pub(crate) snapshots: BTreeMap<PaneTargetKey, BlockerSnapshot>,
     pub(crate) daemon_health: BTreeMap<String, DaemonHealth>,
     pub(crate) scanner: BlockerScanner,
+    pub(crate) advice_requests: BTreeSet<PaneTargetKey>,
+    pub(crate) emitted_blockers: BTreeMap<PaneTargetKey, u64>,
+    pub(crate) pending_blocker_events: Vec<DirectorBlockerEvent>,
     pub console: DirectorConsoleState,
     pub(crate) dirty_active: bool,
+    pub(crate) learning: LearningState,
 }
 
 impl DirectorState {
@@ -67,22 +88,106 @@ impl DirectorState {
         items
     }
 
+    /// Stores validated proposals iff `target` exists, is not `!ECHO` locked, and `prompt_hash` matches.
     pub fn set_advice(
         &mut self,
-        key: &PaneTargetKey,
+        target: &PaneTargetKey,
         prompt_hash: u64,
         proposals: Vec<AdviceProposal>,
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         let snap = self
             .snapshots
-            .get_mut(key)
-            .ok_or_else(|| format!("no blocker snapshot for {}:{}:#{}", key.0, key.1, key.2))?;
-        if snap.prompt_hash != prompt_hash {
-            return Err("advice prompt_hash mismatch (stale proposal)".to_string());
+            .get_mut(target)
+            .ok_or_else(|| format!("no blocker snapshot for {}:{}:#{}", target.0, target.1, target.2))?;
+        if snap.password_locked || snap.prompt_hash != prompt_hash {
+            return Ok(false);
         }
-        snap.advice = proposals;
-        snap.advice.sort_by_key(|a| a.rank);
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as u64);
+        snap.advice = advisor::validate_and_normalize_proposals(proposals, "mcp:advisor", now_ms)?;
+        Ok(true)
+    }
+
+    /// Clears attached proposals for `target`.
+    pub fn clear_advice(&mut self, target: &PaneTargetKey) -> Result<(), String> {
+        let snap = self
+            .snapshots
+            .get_mut(target)
+            .ok_or_else(|| format!("no blocker snapshot for {}:{}:#{}", target.0, target.1, target.2))?;
+        snap.advice.clear();
         Ok(())
+    }
+
+    /// Enqueues an advice request unless `target` is `!ECHO` password-locked.
+    pub fn request_advice(&mut self, target: &PaneTargetKey) -> Result<bool, String> {
+        let snap = self
+            .snapshots
+            .get(target)
+            .ok_or_else(|| format!("no blocker snapshot for {}:{}:#{}", target.0, target.1, target.2))?;
+        if snap.password_locked {
+            return Ok(false);
+        }
+        self.advice_requests.insert(target.clone());
+        Ok(true)
+    }
+
+    /// Drains pending advice requests for the background `AdvisorWorker`.
+    pub fn take_advice_requests(&mut self) -> Vec<PaneTargetKey> {
+        std::mem::take(&mut self.advice_requests).into_iter().collect()
+    }
+
+    /// Returns the currently selected console row target, if any.
+    pub fn selected_target(&self) -> Option<PaneTargetKey> {
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as u64);
+        let items = self.queue_sorted(&self.console.filter, now_ms, false);
+        if items.is_empty() {
+            return None;
+        }
+        let idx = self.console.selected.min(items.len() - 1);
+        Some(items[idx].target_key())
+    }
+
+    /// Records a `DirectorBlockerDetected` event for non-`password_locked` snapshots when the
+    /// target is new or its `prompt_hash` changed (deduped so steady ticks do not spam).
+    fn record_blocker_event(&mut self, key: &PaneTargetKey, snapshot: &BlockerSnapshot) {
+        if snapshot.password_locked {
+            self.emitted_blockers.remove(key);
+            return;
+        }
+        if self.emitted_blockers.get(key) != Some(&snapshot.prompt_hash) {
+            self.emitted_blockers.insert(key.clone(), snapshot.prompt_hash);
+            self.pending_blocker_events.push(DirectorBlockerEvent {
+                origin: snapshot.origin.clone(),
+                session: snapshot.session.clone(),
+                pane_id: snapshot.pane_id,
+                tool_id: snapshot.tool_id.clone(),
+                blocker_kind: format!("{:?}", snapshot.blocker_kind),
+            });
+        }
+    }
+
+    /// Inserts or updates a snapshot, clearing cached `advice` whenever `prompt_hash` changed
+    /// or the pane is `!ECHO` password-locked.
+    pub fn upsert_snapshot(&mut self, mut snapshot: BlockerSnapshot) {
+        let key = (snapshot.origin.clone(), snapshot.session.clone(), snapshot.pane_id);
+        if let Some(existing) = self.snapshots.get_mut(&key) {
+            let new_hash = snapshot.prompt_hash;
+            let same_hash = existing.prompt_hash == new_hash;
+            advisor::invalidate_stale_advice(existing, new_hash);
+            if same_hash && snapshot.advice.is_empty() {
+                snapshot.advice = std::mem::take(&mut existing.advice);
+            } else if !same_hash {
+                snapshot.advice.clear();
+            }
+        }
+        if snapshot.password_locked {
+            snapshot.advice.clear();
+        }
+        self.record_blocker_event(&key, &snapshot);
+        self.snapshots.insert(key, snapshot);
     }
 
     pub fn merge_daemon_snapshots(
@@ -95,8 +200,12 @@ impl DirectorState {
         self.snapshots.retain(|k, _| k.0 != origin);
         for mut snap in remote {
             snap.origin = origin.clone();
-            self.snapshots.insert(snap.target_key(), snap);
+            let key = snap.target_key();
+            self.record_blocker_event(&key, &snap);
+            self.snapshots.insert(key, snap);
         }
+        self.emitted_blockers
+            .retain(|k, _| k.0 != origin || self.snapshots.contains_key(k));
         self.daemon_health.insert(daemon.to_string(), health);
     }
 }
@@ -342,8 +451,8 @@ mod tests {
         assert_eq!(state.queue_sorted("session:beta state:errored", 1000, false).len(), 1);
         assert_eq!(state.queue_sorted("", 1000, true).len(), 3);
 
-        let err = state.set_advice(&blocked.target_key(), blocked.prompt_hash.wrapping_add(1), vec![]).unwrap_err();
-        assert!(err.contains("mismatch"), "{err}");
+        let stale = state.set_advice(&blocked.target_key(), blocked.prompt_hash.wrapping_add(1), vec![]).unwrap();
+        assert!(!stale, "stale prompt_hash must return Ok(false)");
 
         state.merge_daemon_snapshots("node2", vec![blocked.clone()], DaemonHealth::Healthy);
         assert!(state.snapshots().contains_key(&("daemon:node2".into(), "alpha".into(), 2)));

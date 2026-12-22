@@ -7,12 +7,12 @@
 /// capped here so a query can never grow without bound.
 pub const FILTER_CAP: usize = 128;
 /// Largest `--limit`.
-pub const LIMIT_MAX: usize = 200;
+pub const LIMIT_MAX: usize = 500;
 /// Default `--limit`.
 pub const LIMIT_DEFAULT: usize = 50;
 
 /// Filters; all given filters must match (AND). Empty query matches every pane.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FindQuery {
     /// Shell (PTY child) pid or foreground process pid.
     pub pid: Option<u32>,
@@ -42,8 +42,51 @@ pub struct FindQuery {
     pub title: Option<String>,
     /// Case-insensitive text in the screen and scrollback.
     pub text: Option<String>,
-    /// Session (workspace) name.
+    /// Session (workspace) name (case-insensitive substring).
     pub session: Option<String>,
+    /// Bound/detected Director tool id (case-insensitive substring).
+    pub tool: Option<String>,
+    /// Director blocker/activity state (case-insensitive exact match).
+    pub state: Option<String>,
+    /// Substring to match in the session's `history.log`.
+    pub hist: Option<String>,
+    /// Remote daemon name (case-insensitive substring).
+    pub daemon: Option<String>,
+    /// Include parked live background sessions (default `true`).
+    pub include_parked: bool,
+    /// Include remote daemon `BlockerSnapshot`s (default `true`).
+    pub include_daemons: bool,
+    /// Include non-active sessions' `history.log` files when evaluating `--hist` (default `true`).
+    pub include_all_history: bool,
+}
+
+impl Default for FindQuery {
+    fn default() -> Self {
+        Self {
+            pid: None,
+            pgid: None,
+            sid: None,
+            pane: None,
+            pane_sem: None,
+            limit: None,
+            pty: None,
+            cwd: None,
+            cmd: None,
+            name: None,
+            user: None,
+            env: None,
+            title: None,
+            text: None,
+            session: None,
+            tool: None,
+            state: None,
+            hist: None,
+            daemon: None,
+            include_parked: true,
+            include_daemons: true,
+            include_all_history: true,
+        }
+    }
 }
 
 fn cap(s: &str) -> String {
@@ -52,6 +95,14 @@ fn cap(s: &str) -> String {
 
 fn num<T: std::str::FromStr>(flag: &str, v: &str) -> Result<T, String> {
     v.parse().map_err(|_| format!("--{flag} needs a number, got '{v}'"))
+}
+
+fn parse_bool(flag: &str, v: &str) -> Result<bool, String> {
+    match v.trim().to_ascii_lowercase().as_str() {
+        "true" | "1" | "yes" => Ok(true),
+        "false" | "0" | "no" => Ok(false),
+        _ => Err(format!("--{flag} needs a boolean (true/false), got '{v}'")),
+    }
 }
 
 impl FindQuery {
@@ -88,6 +139,15 @@ impl FindQuery {
             "title" => self.title = Some(cap(v)),
             "text" => self.text = Some(cap(v)),
             "session" => self.session = Some(cap(v)),
+            "tool" => self.tool = Some(cap(v)),
+            "state" => self.state = Some(cap(v)),
+            "hist" => self.hist = Some(cap(v)),
+            "daemon" => self.daemon = Some(cap(v)),
+            "include-parked" | "include_parked" => self.include_parked = parse_bool(flag, v)?,
+            "include-daemons" | "include_daemons" => self.include_daemons = parse_bool(flag, v)?,
+            "include-all-history" | "include_all_history" => {
+                self.include_all_history = parse_bool(flag, v)?;
+            }
             other => return Err(format!("unknown find option --{other}")),
         }
         Ok(())
@@ -119,6 +179,13 @@ impl FindQuery {
         n("title", self.title.clone());
         n("text", self.text.clone());
         n("session", self.session.clone());
+        n("tool", self.tool.clone());
+        n("state", self.state.clone());
+        n("hist", self.hist.clone());
+        n("daemon", self.daemon.clone());
+        n("include-parked", (!self.include_parked).then(|| "false".to_string()));
+        n("include-daemons", (!self.include_daemons).then(|| "false".to_string()));
+        n("include-all-history", (!self.include_all_history).then(|| "false".to_string()));
         n("limit", self.limit.map(|v| v.to_string()));
         out.join(" ")
     }
@@ -222,6 +289,16 @@ impl Tokens {
                 i += 1;
                 continue;
             }
+            if matches!(flag, "no-parked" | "no-daemons" | "no-all-history") {
+                match flag {
+                    "no-parked" => out.query.include_parked = false,
+                    "no-daemons" => out.query.include_daemons = false,
+                    "no-all-history" => out.query.include_all_history = false,
+                    _ => {}
+                }
+                i += 1;
+                continue;
+            }
             let start = i + 1;
             let mut end = start;
             while end < words.len() && !words[end].starts_with("--") {
@@ -281,5 +358,41 @@ mod tests {
         q.set("cmd", "vim foo").unwrap();
         let t = Tokens::parse(&q.colon_args().split_whitespace().collect::<Vec<_>>()).unwrap();
         assert_eq!(t.query, q);
+    }
+
+    #[test]
+    fn haystack_filters_and_include_flags_round_trip() {
+        let t = Tokens::parse(&[
+            "--tool", "grok-build",
+            "--state", "blocked",
+            "--hist", "auth-api",
+            "--daemon", "buildbox",
+            "--include-parked", "false",
+            "--include-daemons", "true",
+            "--include-all-history", "false",
+            "--limit", "500",
+        ])
+        .unwrap();
+        assert_eq!(t.query.tool.as_deref(), Some("grok-build"));
+        assert_eq!(t.query.state.as_deref(), Some("blocked"));
+        assert_eq!(t.query.hist.as_deref(), Some("auth-api"));
+        assert_eq!(t.query.daemon.as_deref(), Some("buildbox"));
+        assert!(!t.query.include_parked);
+        assert!(t.query.include_daemons);
+        assert!(!t.query.include_all_history);
+        assert_eq!(t.query.limit(), 500);
+        let rt = Tokens::parse(&t.query.colon_args().split_whitespace().collect::<Vec<_>>()).unwrap();
+        assert_eq!(rt.query, t.query);
+    }
+
+    #[test]
+    fn no_flags_and_invalid_booleans() {
+        let t = Tokens::parse(&["--no-parked", "--no-daemons", "--no-all-history"]).unwrap();
+        assert!(!t.query.include_parked);
+        assert!(!t.query.include_daemons);
+        assert!(!t.query.include_all_history);
+        assert!(!t.query.is_empty());
+        assert!(Tokens::parse(&["--include-parked", "maybe"]).is_err());
+        assert!(FindQuery::default().is_empty());
     }
 }

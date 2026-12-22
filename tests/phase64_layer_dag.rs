@@ -160,6 +160,7 @@ pub const BOUNDARY_EXEMPT: &[(&str, &str)] = &[
     ("src/dos/backend/qmp.rs", "D1b QMP control socket to the emulator (loopback/0700 unix socket); JSON commands only, guest screen is read via pmemsave files, not terminal traffic"),
     ("src/editor/preview.rs", "loopback-only Artifact Studio and HTML preview HTTP server; local browser UI traffic, not terminal traffic"),
     ("src/wm/director/federation.rs", "multi-daemon control RPC federation socket (0700 Unix JSON-RPC); no terminal traffic"),
+    ("src/wm/director/advisor_worker.rs", "bounded stdin/stdout JSON pipes to headless [director] advisor_cmd subprocess, not terminal traffic"),
     ("src/wm/dispatch/notify.rs", "loopback-only on_done.webhook HTTP POSTs and status file/hook notifications, not terminal traffic"),
 ];
 

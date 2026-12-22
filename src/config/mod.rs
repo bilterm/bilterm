@@ -1,6 +1,8 @@
 pub mod agents;
 pub mod tools;
 pub mod director;
+pub use director::DirectorConfig;
+pub mod director_auto;
 pub mod browser;
 pub use browser::BrowserConfig;
 pub mod quick_terminal;
@@ -431,6 +433,7 @@ impl BiltermConfig {
         let cfg = Self::from_toml_str(&raw).map_err(|e| format!("invalid {}: {e}", path.display()))?;
         cfg.keys.validate().map_err(|e| format!("invalid {}: {e}", path.display()))?;
         cfg.agents.watchdog.validate().map_err(|e| format!("invalid {}: {e}", path.display()))?;
+        cfg.director.validate().map_err(|e| format!("invalid {}: {e}", path.display()))?;
         Ok(Some(cfg))
     }
 
