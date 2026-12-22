@@ -12,12 +12,14 @@
 
 mod link;
 pub mod op;
+pub mod selector;
 
 use std::collections::BTreeMap;
 use std::time::Duration;
 
 pub use link::{HostLink, LinkConfig, Snapshot};
 pub use op::HostsOp;
+pub use selector::{parse_host_selector, HostPart, HostSelector};
 
 /// Longest a `hosts.call` waits for the remote reply (the control plane is single-threaded, so
 /// this bounds how long one call can stall it; async fan-out is SOS phase 3).
