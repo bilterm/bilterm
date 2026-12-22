@@ -132,6 +132,7 @@ fn v030_inspector_modal_top_menubar_read_only_lock_and_broadcast_input() {
     assert!(snap.contains("≡ System"));
     assert!(snap.contains("[F9] 3270 TERMINAL INSPECTOR"));
     assert!(snap.contains("DECSET MODES"));
+    assert!(snap.contains("HOST LINKS"), "the inspector lists host links (SOS phase 2)");
 
     // Close inspector with F9
     handle_wm_key_event(&mut wm, KeyEvent::new(KeyCode::F(9), KeyModifiers::NONE)).unwrap();

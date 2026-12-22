@@ -161,3 +161,98 @@ mod drawer_tests {
         assert_eq!(remote_panes(&many).len(), MAX_DRAWER_PANES);
     }
 }
+
+/// `1m05s`-style duration for the links page.
+fn short_duration(secs: u64) -> String {
+    match secs {
+        0..=59 => format!("{secs}s"),
+        60..=3599 => format!("{}m{:02}s", secs / 60, secs % 60),
+        _ => format!("{}h{:02}m", secs / 3600, secs % 3600 / 60),
+    }
+}
+
+impl Snapshot {
+    /// One `(key, value)` row for the F9 inspector's HOST LINKS section. The key fits 16 columns; remote
+    /// text (names, errors) is stripped of control characters.
+    pub fn inspector_row(&self) -> (String, String) {
+        use crate::vt::sanitize_display;
+        let name = sanitize_display(&self.name, 11);
+        let dest = sanitize_display(&self.destination, 48);
+        let panes = self.status_json.as_deref().map(|j| remote_panes(j).len());
+        let value = match self.state {
+            "up" => {
+                let panes = panes.map_or(String::new(), |n| format!(" | {n} pane(s)"));
+                let again = if self.connects > 1 { format!(" | reconnected x{}", self.connects - 1) } else { String::new() };
+                format!("up {} | {dest}{panes}{again}", short_duration(self.up_secs))
+            }
+            "down" => {
+                let why = self.last_error.as_deref().map(|e| format!(" | {}", sanitize_display(e, 80))).unwrap_or_default();
+                format!("DOWN | {dest} | retry #{}{why}", self.attempts)
+            }
+            _ => format!("connecting | {dest} | attempt {}", self.attempts + 1),
+        };
+        (format!("LINK {name}"), value)
+    }
+}
+
+impl HostLinks {
+    /// Rows for the F9 inspector: a header row (`HOST LINKS  up/total`) then one row per link.
+    pub fn inspector_rows(&self) -> Vec<(String, String)> {
+        let snaps = self.snapshots();
+        if snaps.is_empty() {
+            return vec![("HOST LINKS".to_string(), "none (:hosts connect <name|dest>, or [hosts] autoconnect)".to_string())];
+        }
+        let up = snaps.iter().filter(|s| s.state == "up").count();
+        let mut rows = vec![("HOST LINKS".to_string(), format!("{up}/{} up (:hosts list, :hosts reconnect <name>)", snaps.len()))];
+        rows.extend(snaps.iter().map(Snapshot::inspector_row));
+        rows
+    }
+}
+
+#[cfg(test)]
+mod inspector_tests {
+    use super::*;
+
+    fn snap(state: &'static str) -> Snapshot {
+        Snapshot { name: "monster".into(), destination: "me@monster".into(), state, attempts: 0, last_error: None, status_json: None, up_secs: 0, connects: 0 }
+    }
+
+    #[test]
+    fn rows_say_what_each_state_means() {
+        let mut up = snap("up");
+        up.up_secs = 125;
+        up.connects = 3;
+        up.status_json = Some(r#"{"panes":[{"id":1},{"id":2}]}"#.into());
+        let (k, v) = up.inspector_row();
+        assert_eq!(k, "LINK monster");
+        assert_eq!(v, "up 2m05s | me@monster | 2 pane(s) | reconnected x2");
+
+        let mut down = snap("down");
+        down.attempts = 4;
+        down.last_error = Some("ssh: Connection refused\x1b[2J".into());
+        let (_, v) = down.inspector_row();
+        assert!(v.starts_with("DOWN | me@monster | retry #4 | ssh: Connection refused"), "{v}");
+        assert!(!v.contains('\x1b'), "{v:?}");
+
+        assert_eq!(snap("connecting").inspector_row().1, "connecting | me@monster | attempt 1");
+    }
+
+    #[test]
+    fn long_names_fit_the_key_column() {
+        let mut s = snap("up");
+        s.name = "a-very-long-host-name".into();
+        assert!(s.inspector_row().0.chars().count() <= 16);
+    }
+
+    #[test]
+    fn empty_links_still_explain_how_to_start() {
+        let rows = HostLinks::new().inspector_rows();
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].1.contains(":hosts connect"));
+    }
+
+    #[test]
+    fn durations_read_short() {
+        assert_eq!((short_duration(5), short_duration(65), short_duration(3720)), ("5s".into(), "1m05s".into(), "1h02m".into()));
+    }
+}

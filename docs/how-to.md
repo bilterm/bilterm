@@ -189,6 +189,7 @@ Or toggle with **`Alt+S`**. In both modes, `CompositePane::layout_rects` allocat
 
 1. **Live 3270 Terminal Inspector (`<F9>` / `:inspector`)**:
    - Press **`F9`** (or `Ctrl+B i` / `Ctrl+X i` / `:inspector`) at any time to inspect active `DECSET` modes (`ALT_SCREEN`, `BRACKETED_PASTE`, `SGR_MOUSE`), `termios` `ICANON`/`ECHO` state, Kitty keyboard flags, the cell under the cursor (`U+XXXX`, FG/BG RGB), and the last 16 CSI/OSC sequences.
+   - A **HOST LINKS** section lists every swarm-of-swarms link (`:hosts connect`, `[hosts] autoconnect`): one row per link with its state (`up 2m05s`, `DOWN ... retry #4 | <ssh error>`, `connecting`), destination, remote pane count and reconnects. With no links it says how to start one.
 2. **Non-Blocking Diagnostic Trace Logging (`bilterm.log`)**:
    ```bash
    RUST_LOG=bilterm=debug cargo run
