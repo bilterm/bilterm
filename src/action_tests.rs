@@ -570,6 +570,17 @@ fn every_action_is_reachable_from_keymap_colon_or_rpc() {
         Action::AgentsWatchdog(crate::wm::agents_hud_cmd::WatchdogOp::Status),
         Action::ToolRegistry(crate::wm::tool_registry::op::ToolRegistryOp::List),
         Action::Director(crate::wm::director::op::DirectorOp::Toggle),
+        Action::Director(crate::wm::director::op::DirectorOp::SetAdvice {
+            target: ("local".into(), "main".into(), 1),
+            prompt_hash: 1,
+            proposals: Vec::new(),
+        }),
+        Action::Director(crate::wm::director::op::DirectorOp::ClearAdvice {
+            target: ("local".into(), "main".into(), 1),
+        }),
+        Action::Director(crate::wm::director::op::DirectorOp::RequestAdvice { target: None }),
+        Action::Director(crate::wm::director::op::DirectorOp::AcceptTopAdvice),
+        Action::Director(crate::wm::director::op::DirectorOp::CopyTopAdviceToReply),
         Action::Director(crate::wm::director::op::DirectorOp::Learning(crate::wm::director::LearningOp::PolicyShow)),
         Action::Director(crate::wm::director::op::DirectorOp::Learning(crate::wm::director::LearningOp::AutoPause)),
         Action::Director(crate::wm::director::op::DirectorOp::Learning(crate::wm::director::LearningOp::AutoResume)),

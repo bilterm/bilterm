@@ -129,10 +129,22 @@ pub async fn api_route(
                 None => Err("body must be a JSON object".to_string()),
             }
         }
-        ("POST", ["director", "advice", "set"]) => {
+        ("POST", ["director", "advice"] | ["director", "advice", "set"]) => {
             match std::str::from_utf8(body).ok().and_then(JsonValue::parse).filter(|v| matches!(v, JsonValue::Object(_))) {
                 Some(params) => rpc(tx, "director.advice.set", params).await,
-                None => Err("body must be a JSON object".to_string()),
+                None => Err("advice body must be a JSON object".to_string()),
+            }
+        }
+        ("DELETE", ["director", "advice"]) => {
+            match std::str::from_utf8(body).ok().and_then(JsonValue::parse).filter(|v| matches!(v, JsonValue::Object(_))) {
+                Some(params) => rpc(tx, "director.advice.clear", params).await,
+                None => Err("advice body must be a JSON object".to_string()),
+            }
+        }
+        ("POST", ["director", "advice", "request"]) => {
+            match std::str::from_utf8(body).ok().and_then(JsonValue::parse).filter(|v| matches!(v, JsonValue::Object(_))) {
+                Some(params) => rpc(tx, "director.advice.request", params).await,
+                None => Err("advice request body must be a JSON object".to_string()),
             }
         }
         ("POST", ["dispatch", "spawn"]) => {
@@ -173,7 +185,7 @@ pub async fn api_route(
         }
         (_, ["tools"] | ["tools", "status" | "register" | "unregister" | "bind" | "unbind"]
             | ["director", "queue" | "inspect" | "unblock" | "batch_unblock" | "snooze"]
-            | ["director", "advice", "set"]
+            | ["director", "advice", ..]
             | ["director", "policy" | "history" | "rules"] | ["director", "policy", "pause" | "resume"]) => return (405, error_body("method not allowed").1),
         (_, ["health" | "agents" | "search" | "dispatch", ..]) => return (405, error_body("method not allowed").1),
         _ => Err("route not found".to_string()),

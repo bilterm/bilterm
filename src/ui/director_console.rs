@@ -196,7 +196,12 @@ pub fn render_director_console(
             " "
         };
         let tool = snap.tool_id.as_deref().unwrap_or("shell");
-        let star = if !snap.advice.is_empty() { " [★]" } else { "" };
+        let badge = crate::ui::director_console_advice::advice_badge(snap);
+        let star = if badge.is_empty() {
+            String::new()
+        } else {
+            format!(" {badge}")
+        };
         let age = format_age(now_ms, snap.blocked_since_ms);
         let row = format!(
             "{mark}[{}] {} {} {}/{} {}{star}",
@@ -230,20 +235,26 @@ pub fn render_director_console(
             put_line(buf, right_x, y, right_w, &format!(" {} ", flags.join(" | ")), warn_style);
             y += 1;
         }
-        let reserved = 3u16 + u16::from(!snap.advice.is_empty()) + u16::from(st.reply_open);
-        let tail_h = footer_y.saturating_sub(y + reserved);
+        let reply_h = u16::from(st.reply_open);
+        let choices_h = 1u16;
+        let avail = footer_y.saturating_sub(y);
+        let card_h = if avail > 5 + choices_h + reply_h {
+            5
+        } else if avail >= 3 + choices_h + reply_h {
+            3
+        } else {
+            0
+        };
+        let tail_h = avail.saturating_sub(card_h + choices_h + reply_h);
         let skip = st.detail_scroll.min(snap.prompt_tail.len().saturating_sub(1));
         for line in snap.prompt_tail.iter().skip(skip).take(usize::from(tail_h)) {
             put_line(buf, right_x, y, right_w, line, base);
             y += 1;
         }
-        if let Some(adv) = snap.advice.first()
-            && y < footer_y
-        {
-            let pct = (adv.confidence.clamp(0.0, 1.0) * 100.0).round() as u8;
-            let card = format!("★ {} ({}%) — {}", adv.source, pct, adv.rationale);
-            put_line(buf, right_x, y, right_w, &card, sel_style);
-            y += 1;
+        if card_h > 0 && y + card_h <= footer_y {
+            let card_area = Rect::new(right_x, y, right_w, card_h);
+            crate::ui::director_console_advice::render_advice_card(snap, card_area, buf, palette);
+            y += card_h;
         }
         if y < footer_y {
             let opts: String = snap
@@ -273,7 +284,7 @@ pub fn render_director_console(
     }
 
     let help = st.last_message.clone().unwrap_or_else(|| {
-        "1-9/y/n send  r reply  Space sel  Ctrl+Enter batch  s snooze  i interrupt  Enter jump  Esc close"
+        "1-9/y/n send  a/A/g advice  r reply  Space sel  Ctrl+Enter batch  s snooze  i int  Enter jump  Esc"
             .to_string()
     });
     put_line(buf, inner.x, footer_y, inner.width, &help, border);

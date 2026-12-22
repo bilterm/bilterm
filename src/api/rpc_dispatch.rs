@@ -304,6 +304,7 @@ impl AutomationControlPlane {
             }
             "events.poll" => {
                 self.drain_watchdog_events();
+                self.drain_director_blocker_events();
                 for ev in self.wm.poll_dispatch_completions() {
                     self.push_event(ev);
                 }
@@ -639,7 +640,10 @@ impl AutomationControlPlane {
             "video.open" => self.rpc_video_open(params),
             "video.control" => self.rpc_video_control(params),
             "video.state" => self.rpc_video_state(params),
-            "tool.register" | "tool.unregister" | "tool.list" | "tool.bind" | "tool.unbind" | "tool.status" | "director.queue" | "director.inspect" | "director.unblock" | "director.batch_unblock" | "director.snooze" | "director.advice.set" => self.rpc_tool_or_director(method, params),
+            "tool.register" | "tool.unregister" | "tool.list" | "tool.bind" | "tool.unbind" | "tool.status" | "director.queue" | "director.inspect" | "director.unblock" | "director.batch_unblock" | "director.snooze" => self.rpc_tool_or_director(method, params),
+            "director.advice.set" => self.rpc_director_advice_set(params),
+            "director.advice.clear" => self.rpc_director_advice_clear(params),
+            "director.advice.request" => self.rpc_director_advice_request(params),
             "director.policy" | "director.auto.pause" | "director.auto.resume" | "director.auto.eval" | "director.history" | "director.rules" | "director.rules.approve" | "director.rules.reject" => self.rpc_director_learning(method, params),
             _ => Err(format!("Method not found: {method}")),
         }

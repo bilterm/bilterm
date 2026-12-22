@@ -75,8 +75,8 @@ pub(crate) struct Parsed {
     pub flags: BTreeMap<String, Option<String>>,
 }
 
-const VALUE_FLAGS: &[&str] = &["timeout-ms", "until", "answer", "direction", "max-bytes", "name", "op", "turn", "lines", "pane", "style", "pid", "pgid", "sid", "pty", "cwd", "cmd", "user", "env", "title", "text", "session", "limit", "act", "send", "remote", "source", "since", "states", "from", "choice", "job-id", "kind", "placement", "agent", "prompt", "dir", "poll-ms", "tool", "state", "hist", "daemon", "include-parked", "include-daemons", "include-all-history"];
-const BOOL_FLAGS: &[&str] = &["force", "enter", "allow-echo-lock", "blank", "print", "clear", "all", "detach", "redact", "switch", "signal", "focus", "once", "auto", "no-parked", "no-daemons", "no-all-history"];
+const VALUE_FLAGS: &[&str] = &["timeout-ms", "until", "answer", "direction", "max-bytes", "name", "op", "turn", "lines", "pane", "style", "pid", "pgid", "sid", "pty", "cwd", "cmd", "user", "env", "title", "text", "session", "limit", "act", "send", "remote", "source", "since", "states", "from", "choice", "job-id", "kind", "placement", "agent", "prompt", "dir", "poll-ms", "json", "tool", "state", "hist", "daemon", "include-parked", "include-daemons", "include-all-history"];
+const BOOL_FLAGS: &[&str] = &["force", "enter", "allow-echo-lock", "blank", "print", "clear", "all", "detach", "redact", "switch", "signal", "focus", "once", "stdin", "auto", "no-parked", "no-daemons", "no-all-history"];
 
 pub(crate) fn split_args(args: &[String]) -> Result<Parsed, String> {
     let mut pos = Vec::new();
@@ -175,7 +175,7 @@ Usage:
   bilterm coords resolve <COORD>   (e.g. d0:w1:main:y2)
   bilterm coords format [--pane N] [--style verbose|compact|daemon|off]
   bilterm tool register <JSON> | unregister <ID> | list | bind <TOOL_ID> [--pane N] | unbind [--pane N] | status
-  bilterm director queue [FILTER...] [--all] | inspect <KEY> | unblock <KEY> [CHOICE] [--text TEXT] [--allow-echo-lock] | batch-unblock <KEY...> [--choice C] | snooze <KEY> [SECS] | advice <KEY> <HASH> <JSON>
+  bilterm director queue [FILTER...] [--all] | inspect <KEY> | unblock <KEY> [CHOICE] [--text TEXT] [--allow-echo-lock] | batch-unblock <KEY...> [--choice C] | snooze <KEY> [SECS] | advice <KEY> <HASH> <JSON> | advice-set <TARGET> (--json <JSON> | --stdin) | advice-clear <TARGET> | advice-request <TARGET>
   bilterm director policy [show|pause|resume] | auto pause|resume|eval | history [--auto] [--limit N] | rules [list|candidates|approve <ID> [allow|deny|ask]|reject <ID>]   (resume/approve/reject are refused over the API)
   bilterm dispatch run <file|-> | spawn --job-id <id> [--kind build|agent] [--cwd DIR] [--session S] [--placement P] [--cmd CMD | --agent A --prompt P] | list | status <id> | cancel <id> [--signal] | watch (--dir PATH | --cmd CMD) [--poll-ms N] [--once]
   bilterm find [--pid N --pgid N --sid N --pty P --cwd D --cmd C --name N --user U --env K[=V] --title T --text T --session S --pane N --tool ID --state ST --hist Q --daemon NAME --no-parked --no-daemons --no-all-history --include-parked BOOL --include-daemons BOOL --include-all-history BOOL --limit N] [--act locate|focus|send|beep|flash|select] [--send TEXT [--enter]] [--clear]

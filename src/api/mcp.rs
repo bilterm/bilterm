@@ -141,7 +141,7 @@ impl AutomationControlPlane {
                         } else if tool_name == "bilterm_tool_registry" {
                             Err("invalid 'action' parameter: register, unregister, list, bind, unbind or status".to_string())
                         } else if tool_name == "bilterm_director" {
-                            Err("invalid 'action' parameter: queue, inspect, unblock, batch_unblock, snooze, advice, policy, policy_pause, policy_resume, auto_eval, history, rules, rules_approve or rules_reject".to_string())
+                            Err("invalid 'action' parameter: queue, inspect, unblock, batch_unblock, snooze, advice, advice_set, advice_clear, advice_request, policy, policy_pause, policy_resume, auto_eval, history, rules, rules_approve or rules_reject".to_string())
                         } else if tool_name == "bilterm_dispatch" {
                             Err("missing or invalid 'action' parameter: spawn, batch, list, status or cancel".to_string())
                         } else if tool_name == "bilterm_keys" {
@@ -594,7 +594,8 @@ impl AutomationControlPlane {
                 "bilterm_director",
                 "Cross-session blocker queue and remediation console: queue, inspect, unblock, batch_unblock, snooze, or attach advice proposals.",
                 &[
-                    ("action", "string", "Operation: queue | inspect | unblock | batch_unblock | snooze | advice | policy | policy_pause | policy_resume | auto_eval | history | rules | rules_approve | rules_reject (default 'queue')"),
+                    ("action", "string", "Operation: queue | inspect | unblock | batch_unblock | snooze | advice | advice_set | advice_clear | advice_request | policy | policy_pause | policy_resume | auto_eval | history | rules | rules_approve | rules_reject (default 'queue')"),
+                    ("target", "string", "Target key origin:session:pane_id (alias for key)"),
                     ("key", "string", "Target key origin:session:pane (daemon origins may contain colons)"),
                     ("keys", "array", "List of target keys (for batch_unblock)"),
                     ("filter", "string", "Optional queue filter string"),
@@ -603,8 +604,8 @@ impl AutomationControlPlane {
                     ("text", "string", "Free-text reply (for unblock)"),
                     ("force_echo_lock", "boolean", "Opt-in !ECHO LOCK override (unblock only; refused on batch_unblock)"),
                     ("secs", "integer", "Snooze duration in seconds"),
-                    ("prompt_hash", "string", "Snapshot prompt_hash (integer or decimal u64 string, for advice)"),
-                    ("proposals", "array", "AdviceProposal list (for advice)"),
+                    ("prompt_hash", "string", "Snapshot prompt_hash (integer or decimal u64 string, for advice/advice_set)"),
+                    ("proposals", "array", "AdviceProposal list (for advice/advice_set; singular 'proposal' object also accepted)"),
                     ("auto_only", "boolean", "Only auto-unblock decisions (for history)"),
                     ("limit", "integer", "Max history entries (for history)"),
                     ("candidates_only", "boolean", "Only unreviewed candidates (for rules)"),
@@ -787,7 +788,7 @@ impl AutomationControlPlane {
             "rules" => Some("director.rules"),
             "rules_approve" => Some("director.rules.approve"),
             "rules_reject" => Some("director.rules.reject"),
-            _ => None,
+            _ => super::mcp_director::director_advice_method(args),
         }
     }
 

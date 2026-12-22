@@ -131,7 +131,7 @@ fn director_and_tool_registry_uni_r01_parity_and_guards() {
     );
     assert!(bad.is_err(), "path traversal tool id must be rejected");
 
-    // 4. Advice hook: invalid origin, stale prompt_hash rejection, and lossless string u64 accept.
+    // 4. Advice hook: invalid origin rejection, stale prompt_hash ignore, and lossless string u64 accept.
     let bad_origin = cp.dispatch_method(
         "director.advice.set",
         &JsonValue::parse(&format!(
@@ -141,15 +141,22 @@ fn director_and_tool_registry_uni_r01_parity_and_guards() {
     );
     assert!(bad_origin.is_err(), "invalid origin must be rejected");
 
-    let stale = cp.dispatch_method(
-        "director.advice.set",
-        &JsonValue::parse(&format!(
-            r#"{{"origin":"local","session":"{sess}","pane_id":{id},"prompt_hash":"{}","proposals":[{{"id":"a1","rank":1,"action":{{"send_choice":"1"}},"payload":"1","confidence":0.9,"risk_class":"safe_read","rationale":"ok","source":"advisor","created_at_ms":10}}]}}"#,
-            hash.wrapping_add(1)
-        ))
-        .unwrap(),
+    let stale = cp
+        .dispatch_method(
+            "director.advice.set",
+            &JsonValue::parse(&format!(
+                r#"{{"origin":"local","session":"{sess}","pane_id":{id},"prompt_hash":"{}","proposals":[{{"id":"a1","rank":1,"action":{{"send_choice":"1"}},"payload":"1","confidence":0.9,"risk_class":"safe_read","rationale":"ok","source":"advisor","created_at_ms":10}}]}}"#,
+                hash.wrapping_add(1)
+            ))
+            .unwrap(),
+        )
+        .expect("stale prompt_hash should be ignored, not error");
+    assert_eq!(
+        stale.get("status").and_then(JsonValue::as_str),
+        Some("stale_advice_ignored")
     );
-    assert!(stale.is_err(), "stale prompt_hash must fail");
+    assert_eq!(stale.get("attached").and_then(JsonValue::as_bool), Some(false));
+    assert_eq!(stale.get("count").and_then(JsonValue::as_usize), Some(0));
 
     let attached = cp.dispatch_method(
         "director.advice.set",
