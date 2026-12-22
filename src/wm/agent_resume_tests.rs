@@ -99,5 +99,22 @@ fn resume_flags_are_what_gets_stored() {
     assert_eq!(resume_flags("agy", "agy --mode accept-edits"), vec!["--mode", "accept-edits"]);
     assert!(resume_flags("claude", "claude -p hi").is_empty());
     assert!(resume_flags("pi", "pi --x").is_empty());
-    assert!(supports("grok") && !supports("gemini"));
+    assert!(supports("grok") && supports("grok-build") && !supports("gemini"));
+}
+
+#[test]
+fn table_covers_all_supported_agents_and_grok_build() {
+    let cases = [
+        ("claude", "claude --dangerously-skip-permissions --model opus", Some(format!("claude --dangerously-skip-permissions --model opus --resume {ID}"))),
+        ("grok", "grok --model grok-4 --effort high", Some(format!("grok --model grok-4 --effort high --resume {ID}"))),
+        ("grok", "grok-build --model grok-4", Some(format!("grok-build --model grok-4 --resume {ID}"))),
+        ("grok-build", "grok-build --model grok-4", Some(format!("grok-build --model grok-4 --resume {ID}"))),
+        ("grok", "grok build .", None),
+        ("agy", "agy --workspace /tmp/p --model gemini-3", Some(format!("agy --workspace /tmp/p --model gemini-3 --conversation {ID}"))),
+        ("cursor-agent", "cursor-agent --model sonnet --resume old-id-1234", Some(format!("cursor-agent --model sonnet --resume {ID}"))),
+        ("codex", "codex -c model=o3 resume --last", Some(format!("codex -c model=o3 resume {ID}"))),
+    ];
+    for (agent, typed, want) in cases {
+        assert_eq!(r(agent, typed), want, "{agent}: {typed}");
+    }
 }

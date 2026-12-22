@@ -125,7 +125,15 @@ fn source_precedence_orders_hook_pidfile_argv_scrape() {
 }
 
 fn fg(pid: u32, start: Option<u64>, args: &[&str]) -> Foreground {
-    Foreground { names: vec!["claude".into()], process: "claude".into(), pid: Some(pid), start, shell: false, args: self::args(args) }
+    Foreground {
+        names: vec!["claude".into()],
+        process: "claude".into(),
+        pid: Some(pid),
+        start,
+        shell: false,
+        args: self::args(args),
+        members: Vec::new(),
+    }
 }
 
 #[test]
@@ -203,4 +211,102 @@ fn capture_merges_with_the_previous_identity() {
     let bad = mk("bad id;", IdSource::Pidfile, None);
     assert_eq!(capture("claude", &shell, None, Some(&bad), h, 1).session_id, None);
     assert_eq!(capture("agy", &shell, None, Some(&prev), h, 1).session_id, None);
+}
+
+#[test]
+fn wrapper_leader_resolves_member_pidfile_and_start() {
+    let home = tempfile::tempdir().unwrap();
+    let sessions = home.path().join(".claude/sessions");
+    std::fs::create_dir_all(&sessions).unwrap();
+    std::fs::write(sessions.join("105.json"), claude_file(105, UUID, "520")).unwrap();
+    std::fs::create_dir_all(home.path().join(".grok")).unwrap();
+    let grok_id = "ac7a9043-6092-4efc-a7ad-28290e0947af";
+    std::fs::write(
+        home.path().join(".grok/active_sessions.json"),
+        format!(r#"[{{"session_id":"{grok_id}","pid":205,"pid_start":620,"cwd":"/x"}}]"#),
+    )
+    .unwrap();
+
+    let member = crate::wm::fg_probe::FgMember {
+        pid: 105,
+        start: Some(520),
+        names: vec!["claude".into()],
+        args: args(&["claude"]),
+    };
+    let wrapper = Foreground {
+        names: vec!["bash".into(), "claude".into()],
+        process: "bash".into(),
+        pid: Some(100),
+        start: Some(500),
+        shell: false,
+        args: args(&["bash", "/usr/local/bin/cc"]),
+        members: vec![member],
+    };
+    let got = identify("claude", &wrapper, home.path()).unwrap();
+    assert_eq!((got.session_id.as_str(), got.source), (UUID, IdSource::Pidfile));
+
+    // capture records the matched member start time, not the wrapper leader's start time.
+    let saved = capture("claude", &wrapper, Some("claude"), None, home.path(), 42);
+    assert_eq!((saved.session_id.as_deref(), saved.fg_pid_start), (Some(UUID), Some(520)));
+
+    // Same wrapper leader, restarted member with a new start tick and no pidfile drops stale id.
+    let restarted = Foreground {
+        members: vec![crate::wm::fg_probe::FgMember {
+            pid: 106,
+            start: Some(900),
+            names: vec!["claude".into()],
+            args: args(&["claude"]),
+        }],
+        ..wrapper.clone()
+    };
+    let next = capture("claude", &restarted, Some("claude"), Some(&saved), home.path(), 43);
+    assert_eq!((next.session_id, next.fg_pid_start), (None, Some(900)));
+
+    // Two conflicting member pidfiles are ambiguous and return None.
+    let other_uuid = "11111111-2222-3333-4444-555555555555";
+    std::fs::write(sessions.join("107.json"), claude_file(107, other_uuid, "521")).unwrap();
+    let mut ambig = wrapper.clone();
+    ambig.members.push(crate::wm::fg_probe::FgMember {
+        pid: 107,
+        start: Some(521),
+        names: vec!["claude".into()],
+        args: args(&["claude"]),
+    });
+    assert_eq!(identify("claude", &ambig, home.path()), None);
+
+    // grok-build member resolves via grok active_sessions.json.
+    let grok_wrapper = Foreground {
+        names: vec!["sh".into(), "grok-build".into()],
+        process: "sh".into(),
+        pid: Some(200),
+        start: Some(600),
+        shell: false,
+        args: args(&["sh", "-c", "grok-build"]),
+        members: vec![crate::wm::fg_probe::FgMember {
+            pid: 205,
+            start: Some(620),
+            names: vec!["grok-build".into()],
+            args: args(&["grok-build"]),
+        }],
+    };
+    let g = identify("grok-build", &grok_wrapper, home.path()).unwrap();
+    assert_eq!((g.session_id.as_str(), g.source), (grok_id, IdSource::Pidfile));
+
+    // Member argv fallback when no pidfile exists.
+    let argv_wrapper = Foreground {
+        names: vec!["bash".into(), "agy".into()],
+        process: "bash".into(),
+        pid: Some(300),
+        start: Some(700),
+        shell: false,
+        args: args(&["bash", "run-agy"]),
+        members: vec![crate::wm::fg_probe::FgMember {
+            pid: 305,
+            start: Some(710),
+            names: vec!["agy".into()],
+            args: args(&["agy", "--conversation", UUID]),
+        }],
+    };
+    let a = identify("agy", &argv_wrapper, home.path()).unwrap();
+    assert_eq!((a.session_id.as_str(), a.source), (UUID, IdSource::Argv));
 }

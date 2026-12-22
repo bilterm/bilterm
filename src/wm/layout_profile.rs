@@ -74,6 +74,50 @@ pub fn keep_remote_badge(program: &str, spawned_requested: bool) -> bool {
             .is_some_and(|name| name == "ssh")
 }
 
+/// True when `line` is a previously emitted bilterm restore banner (Unicode or ASCII).
+pub(super) fn is_restore_banner_line(line: &str) -> bool {
+    let t = line.trim();
+    t.starts_with("─── [bilterm restored · ") || t.starts_with("--- [bilterm restored | ")
+}
+
+/// Concise sanitized restore banner emitted into a terminal pane's VT on restore.
+pub(super) fn format_restore_banner(session: &str, sp: &super::session::SavedPaneState, ascii: bool) -> String {
+    let sess = crate::vt::sanitize_display(if session.trim().is_empty() { "default" } else { session.trim() }, 32);
+    let eff_cmd = sp.effective_command();
+    let agent_part = if let Some(a) = sp.agent.as_ref().filter(|a| !a.agent.is_empty()) {
+        let name = crate::vt::sanitize_display(&a.agent, 24);
+        let sid = a
+            .session_id
+            .as_deref()
+            .filter(|s| crate::wm::agent_ident::valid_id(s))
+            .map(|s| s.chars().take(8).collect::<String>())
+            .unwrap_or_else(|| "parked".to_string());
+        format!("{name} ({sid})")
+    } else if let Some(spec) = eff_cmd.as_deref().and_then(|c| crate::wm::agent_registry::by_program(&crate::wm::restore_sched::program_of(c))) {
+        format!("{} (parked)", spec.id)
+    } else {
+        "none".to_string()
+    };
+    let cmd = eff_cmd
+        .as_deref()
+        .map(|c| {
+            if matches!(
+                crate::pane::redact::classify(c),
+                Some(crate::pane::redact::Exclusion::Secret)
+            ) {
+                "[REDACTED]".to_string()
+            } else {
+                crate::vt::sanitize_display(c, 64)
+            }
+        })
+        .unwrap_or_else(|| "-".to_string());
+    if ascii {
+        format!("--- [bilterm restored | session: {sess} | agent: {agent_part} | cmd: {cmd}] ---")
+    } else {
+        format!("─── [bilterm restored · session: {sess} · agent: {agent_part} · cmd: {cmd}] ───")
+    }
+}
+
 impl WindowManager {
     /// Returns `true` if layout profile changes should also be persisted to disk (`<session_dir>`).
     fn should_persist_profiles_to_disk(&self) -> bool {
@@ -615,8 +659,28 @@ impl WindowManager {
                 Self::restore_browser_window(&mut pane, b);
             }
             if !sp.scrollback_lines.is_empty() {
-                let replayed = format!("{}\r\n", sp.scrollback_lines.join("\r\n"));
-                pane.process_pty_output(replayed.as_bytes());
+                let sanitized: Vec<String> = sp
+                    .scrollback_lines
+                    .iter()
+                    .filter(|l| !is_restore_banner_line(l))
+                    .map(|l| crate::vt::sanitize_display(l, crate::wm::host_journal::MAX_LINE_BYTES))
+                    .collect();
+                if !sanitized.is_empty() {
+                    let replayed = format!("{}\r\n", sanitized.join("\r\n"));
+                    pane.process_pty_output(replayed.as_bytes());
+                }
+            }
+            if sp.editor.is_none()
+                && sp.browser.is_none()
+                && (!sp.scrollback_lines.is_empty() || sp.agent.is_some() || sp.effective_command().is_some())
+            {
+                let ascii = matches!(self.config.glyphs, crate::ui::glyphs::GlyphPack::Ascii | crate::ui::glyphs::GlyphPack::Cp437);
+                let banner = format_restore_banner(&saved.name, sp, ascii);
+                pane.process_pty_output(format!("{banner}\r\n").as_bytes());
+                if terminal && sp.remote_target.is_none() && !sp.scrollback_lines.is_empty() {
+                    let sess = crate::vt::sanitize_display(&saved.name, 32);
+                    pane.set_status_message(Some(format!("Restored {} scrollback lines · session: {sess}", sp.scrollback_lines.len())));
+                }
             }
             if sp.read_only {
                 pane.set_read_only(true);

@@ -240,3 +240,56 @@ fn the_journal_is_durable_under_the_state_dir_and_adopts_a_runtime_copy() {
     assert!(matches!(rec2, Recovery::Restored { .. }), "{rec2:?}");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn multi_screen_scrollback_is_preserved_across_flush_and_recover() {
+    let (mut s, root) = store("sb");
+    let mut wm = WindowManager::new_headless(24, 80);
+    let id = wm.active_pane_id();
+    let p = wm.panes_mut().get_mut(&id).unwrap();
+    for i in 0..80 {
+        p.process_pty_output(format!("history-line-{i:03}\r\n").as_bytes());
+    }
+    assert!(p.vt_mut().scrollback_used_rows() > 0);
+    assert!(s.flush_now(&wm));
+    let (j, _) = s.load().unwrap();
+    let saved_lines = &j.session.panes.iter().find(|p| p.id == id).unwrap().scrollback_lines;
+    assert!(saved_lines.iter().any(|l| l == "history-line-000"), "oldest line lost: {:?}", &saved_lines[..saved_lines.len().min(5)]);
+    assert!(saved_lines.iter().any(|l| l == "history-line-079"));
+
+    let mut fresh = WindowManager::new_headless(24, 80);
+    let rec = s.recover(&mut fresh);
+    assert!(matches!(rec, Recovery::Restored { panes: 1, .. }), "{rec:?}");
+    let rp = fresh.active_pane_mut();
+    assert!(rp.vt_mut().scrollback_used_rows() > 0, "restored pane must retain scrollable history above viewport");
+    let full = (0..rp.vt_mut().total_available_rows())
+        .filter_map(|r| rp.vt_mut().abs_row_text(r))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(full.contains("history-line-000") && full.contains("history-line-079"), "{full}");
+    assert!(full.contains("bilterm restored"), "restore context banner missing: {full}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn alt_screen_captures_last_visible_screen_and_redacts_secrets() {
+    let (mut s, root) = store("alt-redact");
+    let mut wm = WindowManager::new_headless(24, 80);
+    let id = wm.active_pane_id();
+    let p = wm.panes_mut().get_mut(&id).unwrap();
+    p.process_pty_output(b"normal-output-before\r\n");
+    p.process_pty_output(b"export API_TOKEN=hunter2-super-secret\r\n");
+    for i in 0..30 {
+        p.process_pty_output(format!("pad-{i:02}\r\n").as_bytes());
+    }
+    p.process_pty_output(b"\x1b[?1049h\x1b[2J\x1b[1;1Halt-agent-visible-line\r\nexport SECRET_KEY=alt-hidden-value\r\n");
+    assert!(p.vt().is_alternate_screen());
+    assert!(s.flush_now(&wm));
+    let (j, _) = s.load().unwrap();
+    let lines = &j.session.panes.iter().find(|p| p.id == id).unwrap().scrollback_lines;
+    assert!(lines.iter().any(|l| l == "normal-output-before"), "{lines:?}");
+    assert!(lines.iter().any(|l| l == "alt-agent-visible-line"), "{lines:?}");
+    assert!(lines.iter().filter(|l| l.as_str() == "[redacted]").count() == 2, "{lines:?}");
+    assert!(!lines.iter().any(|l| l.contains("hunter2") || l.contains("alt-hidden-value")), "secret leaked: {lines:?}");
+    let _ = std::fs::remove_dir_all(&root);
+}

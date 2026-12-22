@@ -560,3 +560,50 @@ fn recording_config_parses_sizes_and_defaults_to_64_mib() {
     let c: RecordingConfig = toml::from_str("max_bytes = 2048").unwrap();
     assert_eq!(c.max_bytes(), 2048);
 }
+
+#[test]
+fn scrollback_tail_syncs_on_3j_ris_resize_scroll_and_alt_screen() {
+    let mut vt = VtParser::new(4, 40, 10);
+    for i in 0..16 {
+        vt.process(format!("hist-{i}\r\n").as_bytes());
+    }
+    let before = vt.capture_history_and_screen(50);
+    assert!(before.iter().any(|l| l.contains("hist-10")));
+
+    // CSI 3J clears scrollback_tail after engine consumes 3J.
+    vt.process(b"\x1b[3J");
+    let after_3j = vt.capture_history_and_screen(50);
+    assert!(!after_3j.iter().any(|l| l.contains("hist-0")), "{after_3j:?}");
+
+    // Refill, then ESC c (RIS) clears scrollback_tail.
+    for i in 0..12 {
+        vt.process(format!("ris-{i}\r\n").as_bytes());
+    }
+    vt.process(b"\x1bc");
+    let after_ris = vt.capture_history_and_screen(50);
+    assert!(!after_ris.iter().any(|l| l.contains("ris-0")), "{after_ris:?}");
+
+    // Refill to capacity, then ESC D / CSI S keep scrollback_tail fresh.
+    for i in 0..20 {
+        vt.process(format!("cap-{i}\r\n").as_bytes());
+    }
+    vt.process(b"\x1b[4;1Htail-escd\x1bD");
+    vt.process(b"\x1b[4;1Htail-csis\x1b[1S");
+    let after_scroll = vt.capture_history_and_screen(50);
+    assert!(after_scroll.iter().any(|l| l.contains("tail-csis")), "{after_scroll:?}");
+    // Verify scrollback_tail didn't go stale at capacity when CSI 1S scrolled.
+    assert!(after_scroll.len() >= 10, "{after_scroll:?}");
+
+    // Alt-screen enter keeps primary scrollback_tail intact.
+    vt.process(b"\x1b[?1049hALT-ONLY");
+    let during_alt = vt.capture_history_and_screen(50);
+    assert!(during_alt.iter().any(|l| l.contains("cap-17")), "{during_alt:?}");
+    assert!(during_alt.iter().any(|l| l.contains("ALT-ONLY")), "{during_alt:?}");
+    vt.process(b"\x1b[?1049l");
+
+    // Non-reflow primary rows change syncs scrollback_tail.
+    vt.set_size(2, 40);
+    let after_shrink = vt.capture_history_and_screen(50);
+    assert!(after_shrink.iter().any(|l| l.contains("cap-17")), "{after_shrink:?}");
+    assert!(after_shrink.iter().any(|l| l.contains("cap-19")), "{after_shrink:?}");
+}
