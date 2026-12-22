@@ -182,6 +182,7 @@ pub const RPC_METHODS: &[&str] = &[
     "hosts.disconnect",
     "hosts.reconnect",
     "hosts.call",
+    "hosts.result",
     "swarm.status",
     "swarm.load",
     "swarm.clear",

@@ -73,7 +73,7 @@ seamless: a name, no per-machine setup beyond ssh keys and an installed `bilterm
 
 ## Security notes
 - Link targets come from config or the operator. API/MCP callers may only `list`; `connect`, `disconnect`,
-  `reconnect` and `call` (RPC or `:hosts` forms) need `[api] allow_config_write = true`.
+  `reconnect` and `call` (RPC or `:hosts` forms; `result` is a read) need `[api] allow_config_write = true`.
 - Destinations are validated (no leading `-`, no whitespace/control), `bilterm_path` has no shell characters,
   method names are `[A-Za-z0-9_.]`, params are parsed and re-serialised (no raw splicing into the wire line).
 - A remote host runs the same-user peer-credential check on its socket; nothing is exposed beyond ssh.

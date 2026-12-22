@@ -140,7 +140,7 @@ pub(crate) const EXTRA: &[(&str, &str, &str)] = &[
     (":minimize", ":window", "Alias of :window minimize (send the focused window to the tray)."),
     (":traffic", "", "TRAFFIC MONITOR window: bytes per connection, session, window, pane (Agent Traffic is :agents traffic)."),
     (":swarm", "", "Worktree swarm DAG orchestrator: :swarm status | load <plan.toml> | clear | run | spawn | verify | diff | merge | clean."),
-    (":hosts", "", "Swarm of swarms: persistent control links to other machines' bilterms: :hosts list | connect <name|dest> [as <name>] | disconnect | reconnect | call <name> <method> [json]."),
+    (":hosts", "", "Swarm of swarms: persistent control links to other machines' bilterms: :hosts list | connect <name|dest> [as <name>] | disconnect | reconnect | call [--async] <name|@tag> <method> [json] | result <ticket>."),
     (":context", "", "Shared context bus: :context set <k> <v> | get <k> | list [prefix] | clear <k>."),
     (":coords", "", "Hierarchical D:(W,S,Y,P) coordinates: show the focused window's, set the title badge style, locate a window, copy."),
     (":netmon", ":traffic", "Alias of :traffic."),

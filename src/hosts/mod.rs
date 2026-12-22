@@ -10,12 +10,18 @@
 //! Requests are served one at a time per link (the RPC socket is request/reply). Everything a
 //! user can do here lowers to `Action::Hosts` and runs through `WindowManager::apply`.
 
+mod calls;
+#[cfg(test)]
+mod calls_tests;
 mod link;
 pub mod op;
+#[cfg(all(test, unix))]
+pub(crate) mod test_support;
 
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+pub use calls::{CallStatus, CallTarget, HostResult};
 pub use link::{HostLink, LinkConfig, Snapshot};
 pub use op::HostsOp;
 
@@ -31,6 +37,7 @@ pub const HOSTS_COMMAND_ENV: &str = "BILTERM_HOSTS_COMMAND";
 #[derive(Default)]
 pub struct HostLinks {
     links: BTreeMap<String, HostLink>,
+    tickets: calls::TicketStore,
 }
 
 impl HostLinks {
@@ -45,6 +52,14 @@ impl HostLinks {
         }
         let template = std::env::var(HOSTS_COMMAND_ENV).ok();
         let link = HostLink::start(name, dest, opts, template, cfg)?;
+        self.links.insert(name.to_string(), link);
+        Ok(())
+    }
+
+    /// A link whose transport is `template` (tests; avoids the process-wide env override).
+    #[cfg(all(test, unix))]
+    pub(crate) fn connect_with_template(&mut self, name: &str, template: &str, cfg: LinkConfig) -> Result<(), String> {
+        let link = HostLink::start(name, name, crate::thin::transport::RemoteOpts::default(), Some(template.to_string()), cfg)?;
         self.links.insert(name.to_string(), link);
         Ok(())
     }
