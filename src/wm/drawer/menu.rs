@@ -44,11 +44,12 @@ pub enum NavigatorMenuEntry {
     BulkMove,
     BulkClose,
     BulkTile,
+    FloatToggle,
 }
 
 impl NavigatorMenuEntry {
     /// Entries in display order; `:drawer menu pick <n>` counts from 1 in this order.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::NewSession,
         Self::NewWindow,
         Self::SplitHorizontal,
@@ -59,6 +60,7 @@ impl NavigatorMenuEntry {
         Self::BulkMove,
         Self::BulkClose,
         Self::BulkTile,
+        Self::FloatToggle,
     ];
 
     pub const fn label(self) -> &'static str {
@@ -73,6 +75,7 @@ impl NavigatorMenuEntry {
             Self::BulkMove => "Bulk move...",
             Self::BulkClose => "Bulk close",
             Self::BulkTile => "Bulk tile",
+            Self::FloatToggle => "Float / Unfloat",
         }
     }
 
@@ -120,6 +123,23 @@ impl NavigatorMenuEntry {
                     crate::wm::window_manage::BulkWindowOp::Tile,
                 ));
                 if let Err(e) = res {
+                    wm.active_pane_mut().set_status_message(Some(e));
+                }
+                true
+            }
+            Self::FloatToggle => {
+                let target_id = if wm.drawer_config().style == super::DrawerStyle::Navigator
+                    && wm.is_drawer_effectively_visible()
+                {
+                    let rows = wm.drawer_rows();
+                    rows.get(wm.drawer().selected_index).and_then(|r| match r.kind {
+                        super::DrawerRowKind::Pane(id) => Some(id),
+                        _ => None,
+                    })
+                } else {
+                    None
+                };
+                if let Err(e) = wm.toggle_float_window(target_id, None) {
                     wm.active_pane_mut().set_status_message(Some(e));
                 }
                 true

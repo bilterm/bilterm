@@ -29,7 +29,7 @@ pub fn parse_colon_command(input: &str) -> Option<Result<ColonCommand, String>> 
     if let Some(res) = super::parse_find::parse_find_colon_command(head, &parts) {
         return Some(res);
     }
-    if let Some(res) = super::parse_semantic::parse_semantic_colon_command(head, &parts) {
+    if let Some(res) = super::parse_semantic::parse_semantic_colon_command(head, &parts, rest) {
         return Some(res);
     }
     if let Some(res) = super::parse_link::parse_link_colon_command(head, &parts) {
@@ -37,6 +37,9 @@ pub fn parse_colon_command(input: &str) -> Option<Result<ColonCommand, String>> 
     }
     if let Some(res) = super::parse_daemon::parse_daemon_colon_command(head, &parts) {
         return Some(res);
+    }
+    if head == "dispatch" {
+        return Some(super::parse_dispatch::parse(&parts[1..], rest));
     }
     if let Some(res) = crate::wm::prompt_popup::PromptPopupOp::parse(head, &parts) {
         return Some(res.map(ColonCommand::PromptPopup));
@@ -71,6 +74,9 @@ pub fn parse_colon_command(input: &str) -> Option<Result<ColonCommand, String>> 
         return Some(res);
     }
     if let Some(res) = super::parse_media::parse_media_colon_command(head, &parts, rest) {
+        return Some(res);
+    }
+    if let Some(res) = super::parse_director::parse_director_colon(head, &parts, rest) {
         return Some(res);
     }
     if let Some(res) = parse_visual_colon_command(head, &parts) {
@@ -323,7 +329,7 @@ pub fn parse_colon_command(input: &str) -> Option<Result<ColonCommand, String>> 
             Some(Ok(ColonCommand::LayoutProfileCommand(sub)))
         }
         "restore" => Some(super::parse_restore::parse(&parts[1..])),
-        "quake" | "guake" => Some(super::parse_quick::parse(&parts[1..])),
+        "quake" | "guake" => Some(super::parse_quick::parse(&parts[1..], rest)),
         "search" | "find" => match parts.get(1).copied() {
             None | Some("off" | "clear") => Some(Ok(ColonCommand::SearchOff)),
             Some("prefill") => Some(Ok(ColonCommand::SearchPromptPrefill)),

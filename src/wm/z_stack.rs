@@ -193,6 +193,11 @@ impl ZStack {
         self.geometries.remove(&pane_id);
     }
 
+    /// Clears any custom position/size override for a single pane (`BW2`).
+    pub fn clear_geometry(&mut self, pane_id: PaneId) {
+        self.geometries.remove(&pane_id);
+    }
+
     /// Selectively raises `pane_id` to the top of the z-order stack (`Alt+1..9` or mouse click).
     pub fn raise(&mut self, pane_id: PaneId) -> bool {
         if let Some(pos) = self.order.iter().position(|&id| id == pane_id) {
@@ -399,6 +404,7 @@ impl WindowManager {
         self.panes.len() > 1
             || self.layout_mode == WorkspaceLayoutMode::Stacked
             || self.z_stack.has_any_custom_geometry()
+            || self.has_any_floated()
     }
 
     pub fn z_stack_mut(&mut self) -> &mut ZStack {
@@ -496,6 +502,18 @@ impl WindowManager {
                     .clamp(8, 18)
                     .min(workspace_area.height),
             ),
+            super::Modal::SessionList { .. } => (
+                workspace_area
+                    .width
+                    .saturating_sub(4)
+                    .clamp(36, 78)
+                    .min(workspace_area.width),
+                workspace_area
+                    .height
+                    .saturating_sub(2)
+                    .clamp(8, 18)
+                    .min(workspace_area.height),
+            ),
             super::Modal::TmuxManager { .. } => (
                 workspace_area.width.saturating_sub(4).clamp(40, 100).min(workspace_area.width),
                 workspace_area.height.saturating_sub(2).clamp(8, 20).min(workspace_area.height),
@@ -505,6 +523,7 @@ impl WindowManager {
                 (workspace_area.height.saturating_mul(3) / 4).clamp(8, 30).min(workspace_area.height),
             ),
             super::Modal::QuitConfirm(_) => (workspace_area.width.min(52), workspace_area.height.min(7)),
+            super::Modal::DirectorConsole => (workspace_area.width.saturating_sub(4).clamp(60, 140).min(workspace_area.width), workspace_area.height.saturating_sub(2).clamp(12, 36).min(workspace_area.height)),
             super::Modal::None | super::Modal::Menubar { .. } => return None,
         };
         if self.z_stack.modal_maximized {
@@ -581,6 +600,27 @@ impl WindowManager {
             return;
         }
         let active_id = self.active_pane_id();
+        if self.layout_mode == WorkspaceLayoutMode::Tiled && self.is_floated(active_id) {
+            if let Some(current) = self.float_rect_for(active_id, ws_area) {
+                let min_w = i32::from(16.min(ws_area.width.max(1)));
+                let min_h = i32::from(5.min(ws_area.height.max(1)));
+                let new_w = (i32::from(current.width) + i32::from(dw))
+                    .clamp(min_w, i32::from(ws_area.width.max(1))) as u16;
+                let new_h = (i32::from(current.height) + i32::from(dh))
+                    .clamp(min_h, i32::from(ws_area.height.max(1))) as u16;
+                let r = self.z_stack.set_window_rect(
+                    active_id,
+                    Rect::new(current.x, current.y, new_w, new_h),
+                    ws_area,
+                );
+                let _ = self.resize_all(full_area);
+                self.active_pane_mut().set_status_message(Some(format!(
+                    "Window #{active_id} size: {}x{} @ ({},{})",
+                    r.width, r.height, r.x, r.y
+                )));
+            }
+            return;
+        }
         if self.layout_mode == WorkspaceLayoutMode::Stacked || self.panes.len() == 1 {
             if self.panes.len() == 1 && self.layout_mode == WorkspaceLayoutMode::Tiled {
                 self.layout_mode = WorkspaceLayoutMode::Stacked;
@@ -631,6 +671,25 @@ impl WindowManager {
             return;
         }
         let active_id = self.active_pane_id();
+        if self.layout_mode == WorkspaceLayoutMode::Tiled && self.is_floated(active_id) {
+            if let Some(current) = self.float_rect_for(active_id, ws_area) {
+                let max_x = i32::from(ws_area.x) + i32::from(ws_area.width.saturating_sub(current.width));
+                let max_y = i32::from(ws_area.y) + i32::from(ws_area.height.saturating_sub(current.height));
+                let new_x = (i32::from(current.x) + i32::from(dx)).clamp(i32::from(ws_area.x), max_x) as u16;
+                let new_y = (i32::from(current.y) + i32::from(dy)).clamp(i32::from(ws_area.y), max_y) as u16;
+                let r = self.z_stack.set_window_rect(
+                    active_id,
+                    Rect::new(new_x, new_y, current.width, current.height),
+                    ws_area,
+                );
+                let _ = self.resize_all(full_area);
+                self.active_pane_mut().set_status_message(Some(format!(
+                    "Window #{active_id} pos: ({},{}) [{}x{}]",
+                    r.x, r.y, r.width, r.height
+                )));
+            }
+            return;
+        }
         if self.layout_mode == WorkspaceLayoutMode::Stacked || self.panes.len() == 1 {
             if self.panes.len() == 1 && self.layout_mode == WorkspaceLayoutMode::Tiled {
                 self.layout_mode = WorkspaceLayoutMode::Stacked;

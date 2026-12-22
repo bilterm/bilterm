@@ -343,43 +343,55 @@ impl WindowManager {
         });
     }
 
-    /// Refuses a move of the drawer's selected window when it belongs to another session: window ids
-    /// are only unique per session, so its id would pick a window of the active one.
-    fn refuse_foreign_drawer_window(&mut self) -> bool {
-        let rows = self.drawer_rows();
-        if self.selected_drawer_pane_id().is_some()
-            && let Some(sess) = self.selected_navigator_session(&rows)
-            && sess != self.config.history_session
-        {
-            self.active_pane_mut()
-                .set_status_message(Some(format!("Switch to session '{sess}' to move its windows")));
-            return true;
-        }
-        false
+    /// Opens the interactive Move Window to Session dialog (active or parked session).
+    pub fn open_window_move_dialog(&mut self, pane_id: Option<PaneId>, switch: bool) {
+        self.open_window_move_dialog_from(pane_id, None, switch);
     }
 
-    /// Opens the interactive Move Window to Session dialog.
-    pub fn open_window_move_dialog(&mut self, pane_id: Option<PaneId>, switch: bool) {
-        if pane_id.is_none() && self.drawer.focused && self.refuse_foreign_drawer_window() {
-            return;
-        }
+    /// [`Self::open_window_move_dialog`] with an optional source session override (`DW2`).
+    pub(crate) fn open_window_move_dialog_from(
+        &mut self,
+        pane_id: Option<PaneId>,
+        from_session: Option<&str>,
+        switch: bool,
+    ) {
+        let rows = self.drawer_rows();
         let drawer_pane = if self.drawer.focused { self.selected_drawer_pane_id() } else { None };
+        let drawer_sess = if pane_id.is_none() && self.drawer.focused && drawer_pane.is_some() {
+            self.selected_navigator_session(&rows)
+        } else {
+            None
+        };
         let target_id = pane_id.or(drawer_pane).unwrap_or_else(|| self.active_pane_id());
+        let from = from_session
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .or(drawer_sess)
+            .unwrap_or_else(|| self.config.history_session.clone());
+        let subtitle = if from == self.config.history_session {
+            format!("Target session for Window #{target_id} (type to filter):")
+        } else {
+            format!("Target session for Window #{target_id} in '{from}' (type to filter):")
+        };
         self.open_move_picker(
-            RenameDialogKind::MoveWindow { pane_id: target_id, switch, from: self.config.history_session.clone() },
+            RenameDialogKind::MoveWindow { pane_id: target_id, switch, from },
             format!("MOVE WINDOW #{target_id} TO SESSION"),
-            format!("Target session for Window #{target_id} (type to filter):"),
+            subtitle,
         );
     }
 
     /// Opens the move dialog for the drawer's selected window (menu entry and `m` key).
     pub fn open_drawer_move_dialog(&mut self) {
-        if self.refuse_foreign_drawer_window() {
-            return;
-        }
+        let rows = self.drawer_rows();
         let pane_id = self.selected_drawer_pane_id().unwrap_or_else(|| self.active_pane_id());
+        let from = if self.selected_drawer_pane_id().is_some() {
+            self.selected_navigator_session(&rows)
+        } else {
+            None
+        };
         self.release_keyboard();
-        self.open_window_move_dialog(Some(pane_id), false);
+        self.open_window_move_dialog_from(Some(pane_id), from.as_deref(), false);
     }
 
     /// Opens the interactive Bulk Move Windows dialog.
@@ -394,7 +406,11 @@ impl WindowManager {
 
     /// Shared body of the move dialogs: an empty filter field over the session list.
     fn open_move_picker(&mut self, kind: RenameDialogKind, title: String, subtitle: String) {
-        let choices = self.move_target_choices();
+        let exclude = match &kind {
+            RenameDialogKind::MoveWindow { from, .. } | RenameDialogKind::BulkMove { from } => from.as_str(),
+            _ => self.config.history_session.trim(),
+        };
+        let choices = self.move_target_choices_excluding(exclude);
         self.window_manage.inline_rename = None;
         self.window_manage.rename_dialog = Some(RenameDialogState {
             kind,
@@ -445,9 +461,9 @@ impl WindowManager {
         }
     }
 
-    /// Sessions other than the current one, in drawer order, offered by the move dialogs.
-    fn move_target_choices(&self) -> Vec<String> {
-        let cur = self.config.history_session.trim();
+    /// Sessions other than `exclude`, in drawer order, offered by the move dialogs.
+    fn move_target_choices_excluding(&self, exclude: &str) -> Vec<String> {
+        let cur = exclude.trim();
         self.ordered_sessions_with_active().into_iter().filter(|s| s != cur).collect()
     }
 
@@ -662,9 +678,10 @@ impl WindowManager {
                     new_name: input,
                 },
             ),
-            RenameDialogKind::MoveWindow { pane_id, switch, .. } => self.window_manage_apply(
+            RenameDialogKind::MoveWindow { pane_id, switch, from } => self.window_manage_apply(
                 &WindowManageOp::Move {
                     window_id: Some(pane_id),
+                    from_session: (from != self.config.history_session).then_some(from),
                     target_session: input,
                     switch,
                 },

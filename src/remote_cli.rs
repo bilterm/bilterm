@@ -18,7 +18,7 @@ use std::process::{Command, Stdio};
 use crate::remote::RemoteHostProfile;
 use crate::thin::transport::{resolve_profile, validate_bilterm_path, validate_dest, RemoteOpts};
 
-const USAGE: &str = "usage: bilterm remote list | add NAME DEST [--port N] [--identity FILE] [--bilterm-path PATH] | check NAME|DEST";
+const USAGE: &str = "usage: bilterm remote list | add NAME DEST [--port N] [--identity FILE] [--bilterm-path PATH] | check NAME|DEST | attach NAME|DEST [--session S] [--window W] [--pane P[,P2]] [--ro]";
 
 /// `remote`'s own arguments when `argv` is `[-c FILE | --config FILE | --config=FILE] remote ...`
 /// (a leading config flag is moved behind them); `None` for any other command line.
@@ -282,6 +282,45 @@ fn add(p: &RemoteHostProfile, path: &std::path::Path, existing: &BTreeMap<String
     f.write_all(block.as_bytes()).map_err(|e| cannot("write", e))
 }
 
+/// Parses `remote attach NAME|DEST [--session S] [--window W] [--pane P[,P2]] [--ro]` into
+/// `thin::run` arguments (`--remote NAME|DEST ...`).
+pub fn parse_remote_attach(args: &[String], explicit_config: Option<&std::path::Path>) -> Result<Vec<String>, String> {
+    let mut target: Option<String> = None;
+    let mut forwarded = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let a = &args[i];
+        match a.as_str() {
+            "--ro" => forwarded.push(a.clone()),
+            "--session" | "--window" | "--pane" => {
+                let val = args.get(i + 1).ok_or_else(|| format!("{a} needs a value"))?;
+                forwarded.push(a.clone());
+                forwarded.push(val.clone());
+                i += 1;
+            }
+            s if s.starts_with("--session=") || s.starts_with("--window=") || s.starts_with("--pane=") => {
+                forwarded.push(a.clone());
+            }
+            s if s.starts_with('-') => return Err(format!("unknown option {s}; {USAGE}")),
+            s => {
+                if target.replace(s.to_string()).is_some() {
+                    return Err(format!("only one remote target may be given; {USAGE}"));
+                }
+            }
+        }
+        i += 1;
+    }
+    let target = target.ok_or_else(|| USAGE.to_string())?;
+    crate::thin::transport::parse_scope_args(&forwarded)?;
+    let mut thin_args = vec!["--remote".to_string(), target];
+    thin_args.extend(forwarded);
+    if let Some(cfg) = explicit_config {
+        thin_args.push("--config".to_string());
+        thin_args.push(cfg.to_string_lossy().into_owned());
+    }
+    Ok(thin_args)
+}
+
 pub fn run_cli(rest: &[String]) -> i32 {
     let (rest, explicit) = match split_config(rest) {
         Ok(v) => v,
@@ -291,7 +330,7 @@ pub fn run_cli(rest: &[String]) -> i32 {
         }
     };
     let suffix = config_suffix(explicit.as_deref());
-    let Some(path) = explicit.or_else(crate::config::BiltermConfig::default_path) else {
+    let Some(path) = explicit.as_deref().map(PathBuf::from).or_else(crate::config::BiltermConfig::default_path) else {
         eprintln!("bilterm remote: cannot locate the config directory (set HOME or XDG_CONFIG_HOME)");
         return 1;
     };
@@ -318,6 +357,27 @@ pub fn run_cli(rest: &[String]) -> i32 {
             Some(t) => check(t, &remotes, &path, &suffix),
             None => {
                 eprintln!("bilterm remote: {USAGE}");
+                2
+            }
+        },
+        Some("attach") => match parse_remote_attach(&rest[1..], explicit.as_deref()) {
+            Ok(thin_args) => {
+                let guard = crate::error::TerminalRestoreGuard::new();
+                if let Err(e) = guard.install_panic_hook() {
+                    eprintln!("bilterm remote: warning: failed to install panic hook: {e}");
+                }
+                let code = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+                    Ok(rt) => rt.block_on(crate::thin::run(&thin_args)),
+                    Err(e) => {
+                        eprintln!("bilterm remote: cannot start runtime: {e}");
+                        1
+                    }
+                };
+                drop(guard);
+                code
+            }
+            Err(e) => {
+                eprintln!("bilterm remote: {e}");
                 2
             }
         },
@@ -433,5 +493,21 @@ mod tests {
         assert!(a.windows(2).any(|w| w == ["-p", "22"]) && a.windows(2).any(|w| w == ["-i", "/k"]));
         assert_eq!(a.last().map(String::as_str), Some("/b/bilterm --version"));
         assert!(check_argv("h", &RemoteOpts::default()).last().unwrap().contains(".cargo/bin"));
+    }
+
+    #[test]
+    fn remote_attach_builds_thin_args_and_rejects_bad_scope() {
+        assert_eq!(
+            parse_remote_attach(&v(&["box", "--session", "ops", "--pane", "2,5", "--ro"]), None).unwrap(),
+            v(&["--remote", "box", "--session", "ops", "--pane", "2,5", "--ro"])
+        );
+        assert_eq!(
+            parse_remote_attach(&v(&["box", "--window=w1:ops"]), Some(std::path::Path::new("/tmp/c.toml"))).unwrap(),
+            v(&["--remote", "box", "--window=w1:ops", "--config", "/tmp/c.toml"])
+        );
+        assert!(parse_remote_attach(&v(&[]), None).is_err());
+        assert!(parse_remote_attach(&v(&["box", "--pane", "1", "--window", "w1:ops"]), None).is_err());
+        assert!(parse_remote_attach(&v(&["box", "--session", "../evil"]), None).is_err());
+        assert!(parse_remote_attach(&v(&["box", "--bogus"]), None).is_err());
     }
 }

@@ -11,8 +11,9 @@ use std::time::Duration;
 use tokio::sync::{mpsc, watch};
 
 use super::diff::PaneFrame;
-use super::limits::MAX_ATTACH_CLIENTS;
+use super::limits::{MAX_ATTACH_CLIENTS, validate_dims};
 use super::msg::{ErrorCode, HostMsg};
+use super::scope::{ResolvedScope, ScopeCatalog};
 use super::session::HostFrames;
 use super::gui_layer::GuiPixelSet;
 use super::sideband::SurfaceSet;
@@ -59,10 +60,30 @@ pub struct ScreenSet {
     pub gui_clients: Arc<BTreeSet<ClientId>>,
 }
 
+/// Read-only view of one connected scoped client for host publishing.
+#[derive(Clone, Debug)]
+pub struct ScopedClientInfo {
+    pub id: ClientId,
+    pub scope: ResolvedScope,
+    pub cols: u16,
+    pub rows: u16,
+    pub screen: bool,
+}
+
+struct ScopedEntry {
+    scope: ResolvedScope,
+    cols: u16,
+    rows: u16,
+    screen: bool,
+    tx: watch::Sender<Arc<Published>>,
+}
+
 struct State {
     owner: SizeOwner,
     pending_apply: Option<(u16, u16)>,
     replies: BTreeMap<ClientId, mpsc::Sender<HostMsg>>,
+    scoped: BTreeMap<ClientId, ScopedEntry>,
+    catalog: ScopeCatalog,
 }
 
 pub struct AttachHub {
@@ -115,7 +136,13 @@ impl AttachHub {
         Self {
             epoch: tokio::time::Instant::now(),
             tx,
-            state: Mutex::new(State { owner: SizeOwner::default(), pending_apply: None, replies: BTreeMap::new() }),
+            state: Mutex::new(State {
+                owner: SizeOwner::default(),
+                pending_apply: None,
+                replies: BTreeMap::new(),
+                scoped: BTreeMap::new(),
+                catalog: ScopeCatalog::default(),
+            }),
         }
     }
 
@@ -140,6 +167,12 @@ impl AttachHub {
         let now = self.now();
         let (rtx, rrx) = mpsc::channel(REPLY_QUEUE);
         let mut st = self.lock();
+        if st.replies.contains_key(&id) {
+            return Err(SizeError::DuplicateClient);
+        }
+        if st.replies.len() >= MAX_ATTACH_CLIENTS {
+            return Err(SizeError::TooManyClients);
+        }
         let out = st.owner.register(id, to_size_role(role), cols, rows, now)?;
         Self::note(&mut st, out.apply);
         st.replies.insert(id, rtx);
@@ -147,10 +180,95 @@ impl AttachHub {
         Ok(Joined { guard: LeaveGuard { hub: self.clone(), id }, replies: rrx, frames: self.tx.subscribe() })
     }
 
+    pub fn set_catalog(&self, catalog: ScopeCatalog) {
+        self.lock().catalog = catalog;
+    }
+
+    pub fn catalog(&self) -> ScopeCatalog {
+        self.lock().catalog.clone()
+    }
+
+    /// Joins a scoped client with its own watch channel and independent viewport size.
+    /// Deliberately bypasses `SizeOwner` so spot-checking cannot shrink the main workspace.
+    pub fn join_scoped(
+        self: &Arc<Self>,
+        id: ClientId,
+        scope: ResolvedScope,
+        screen: bool,
+        cols: u16,
+        rows: u16,
+    ) -> Result<Joined, SizeError> {
+        validate_dims(cols, rows)?;
+        let (rtx, rrx) = mpsc::channel(REPLY_QUEUE);
+        let (ftx, frx) = watch::channel(Arc::new(Published {
+            owner: Some(id),
+            size: Some((cols, rows)),
+            ..Published::default()
+        }));
+        let mut st = self.lock();
+        if st.replies.contains_key(&id) {
+            return Err(SizeError::DuplicateClient);
+        }
+        if st.replies.len() >= MAX_ATTACH_CLIENTS {
+            return Err(SizeError::TooManyClients);
+        }
+        st.replies.insert(id, rtx);
+        st.scoped.insert(id, ScopedEntry { scope, cols, rows, screen, tx: ftx });
+        drop(st);
+        Ok(Joined { guard: LeaveGuard { hub: self.clone(), id }, replies: rrx, frames: frx })
+    }
+
+    pub fn scope_of(&self, id: ClientId) -> Option<ResolvedScope> {
+        self.lock().scoped.get(&id).map(|e| e.scope.clone())
+    }
+
+    pub fn scoped_clients(&self, screen: bool) -> Vec<ScopedClientInfo> {
+        self.lock()
+            .scoped
+            .iter()
+            .filter(|(_, e)| e.screen == screen)
+            .map(|(&id, e)| ScopedClientInfo { id, scope: e.scope.clone(), cols: e.cols, rows: e.rows, screen: e.screen })
+            .collect()
+    }
+
+    pub fn publish_scoped_frames(&self, id: ClientId, frames: HostFrames) {
+        let Some((tx, cols, rows)) = self.lock().scoped.get(&id).map(|e| (e.tx.clone(), e.cols, e.rows)) else {
+            return;
+        };
+        tx.send_replace(Arc::new(Published {
+            frames: Arc::new(frames),
+            owner: Some(id),
+            size: Some((cols, rows)),
+            ..Published::default()
+        }));
+    }
+
+    pub fn publish_scoped_screen(&self, id: ClientId, screen: PaneFrame, gui: bool) {
+        let Some((tx, cols, rows)) = self.lock().scoped.get(&id).map(|e| (e.tx.clone(), e.cols, e.rows)) else {
+            return;
+        };
+        let frame = Some(Arc::new(screen));
+        let mut gui_clients = BTreeSet::new();
+        if gui {
+            gui_clients.insert(id);
+        }
+        tx.send_replace(Arc::new(Published {
+            screen: if gui { None } else { frame.clone() },
+            gui_screen: if gui { frame } else { None },
+            gui_clients: Arc::new(gui_clients),
+            owner: Some(id),
+            size: Some((cols, rows)),
+            ..Published::default()
+        }));
+    }
+
     fn leave(&self, id: ClientId) {
         let now = self.now();
         let mut st = self.lock();
         st.replies.remove(&id);
+        if st.scoped.remove(&id).is_some() {
+            return;
+        }
         let out = st.owner.detach(id, now);
         Self::note(&mut st, out.apply);
     }
@@ -159,6 +277,12 @@ impl AttachHub {
     pub fn resize(&self, id: ClientId, cols: u16, rows: u16) -> Result<(), SizeError> {
         let now = self.now();
         let mut st = self.lock();
+        if let Some(entry) = st.scoped.get_mut(&id) {
+            validate_dims(cols, rows)?;
+            entry.cols = cols;
+            entry.rows = rows;
+            return Ok(());
+        }
         let out = st.owner.resize(id, cols, rows, now)?;
         Self::note(&mut st, out.apply);
         Ok(())
@@ -168,6 +292,12 @@ impl AttachHub {
     pub fn resize_event(&self, id: ClientId, cols: u16, rows: u16) -> Result<(), SizeError> {
         let now = self.now();
         let mut st = self.lock();
+        if let Some(entry) = st.scoped.get_mut(&id) {
+            validate_dims(cols, rows)?;
+            entry.cols = cols;
+            entry.rows = rows;
+            return Ok(());
+        }
         let out = st.owner.resize_event(id, cols, rows, now)?;
         Self::note(&mut st, out.apply);
         Ok(())
@@ -187,6 +317,9 @@ impl AttachHub {
     pub fn activity(&self, id: ClientId) {
         let now = self.now();
         let mut st = self.lock();
+        if st.scoped.contains_key(&id) {
+            return;
+        }
         if let Ok(out) = st.owner.activity(id, now) {
             Self::note(&mut st, out.apply);
         }
@@ -277,5 +410,105 @@ impl AttachHub {
     /// Plane side: publishes (or clears) the GUI pixel layer served to `gui_pixels` clients (11d).
     pub fn publish_gui_pixels(&self, gui: Option<GuiPixelSet>) {
         self.emit(|p| p.gui_pixels = gui.map(Arc::new));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::attach::msg::Role;
+    use crate::attach::scope::SessionCatalog;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn scoped_client_does_not_steal_or_shrink_main_size_owner() {
+        let hub = Arc::new(AttachHub::new());
+        let _full = hub.join(1, Role::Rw, 180, 50).unwrap();
+        assert_eq!(hub.applied_size(), Some((180, 50)));
+        assert_eq!(hub.lock().owner.owner(), Some(1));
+
+        let scope = ResolvedScope { session: "parked-s".into(), pane_filter: Some(BTreeSet::from([2])) };
+        let scoped = hub.join_scoped(2, scope.clone(), false, 80, 24).unwrap();
+        assert_eq!(hub.applied_size(), Some((180, 50)), "scoped attach must not shrink host");
+        assert_eq!(hub.lock().owner.owner(), Some(1), "scoped attach must not steal owner");
+        assert_eq!(hub.scope_of(2), Some(scope));
+        assert_eq!(hub.scope_of(1), None);
+        assert!(hub.resize(2, 60, 20).is_ok());
+        assert_eq!(hub.applied_size(), Some((180, 50)));
+        assert_eq!(hub.scoped_clients(false)[0].cols, 60);
+        hub.activity(2);
+        assert_eq!(hub.lock().owner.owner(), Some(1));
+        assert_eq!(hub.client_count(), 2);
+        drop(scoped);
+        assert_eq!(hub.scope_of(2), None);
+        assert!(hub.scoped_clients(false).is_empty());
+    }
+
+    #[test]
+    fn catalog_round_trips_through_hub() {
+        let hub = AttachHub::new();
+        let mut sessions = BTreeMap::new();
+        sessions.insert("ops".into(), SessionCatalog { name: "ops".into(), active: true, panes: vec![1], window_order: vec![1] });
+        let cat = ScopeCatalog { active_session: "ops".into(), sessions };
+        hub.set_catalog(cat.clone());
+        assert_eq!(hub.catalog(), cat);
+    }
+
+    #[test]
+    fn scoped_streams_are_isolated_and_cap_shared_with_full_clients() {
+        let hub = Arc::new(AttachHub::new());
+        let full = hub.join(1, Role::Rw, 120, 40).unwrap();
+        let scope = ResolvedScope { session: "ops".into(), pane_filter: Some(BTreeSet::from([7])) };
+        let scoped_scr = hub.join_scoped(2, scope.clone(), true, 90, 30).unwrap();
+        let scoped_raw = hub.join_scoped(3, scope.clone(), false, 70, 20).unwrap();
+
+        // Duplicate client id across full and scoped is rejected cleanly.
+        assert_eq!(hub.join_scoped(1, scope.clone(), false, 80, 24).err(), Some(SizeError::DuplicateClient));
+        assert_eq!(hub.join(2, Role::Rw, 80, 24).err(), Some(SizeError::DuplicateClient));
+
+        // resize_event updates scoped viewport without affecting SizeOwner.
+        assert!(hub.resize_event(2, 100, 32).is_ok());
+        assert_eq!(hub.applied_size(), Some((120, 40)));
+        assert_eq!(hub.scoped_clients(true).len(), 1);
+        assert_eq!(hub.scoped_clients(true)[0].cols, 100);
+        assert_eq!(hub.scoped_clients(false).len(), 1);
+        assert_eq!(hub.scoped_clients(false)[0].id, 3);
+        assert!(hub.resize(2, 0, 10).is_err());
+
+        // Scoped publish updates only the target client's watch channel.
+        hub.publish_scoped_screen(2, PaneFrame::new(crate::vt::snapshot::GridSnapshot::empty(32, 100)), true);
+        let pub_scr = scoped_scr.frames.borrow().clone();
+        assert_eq!(pub_scr.size, Some((100, 32)));
+        assert_eq!(pub_scr.owner, Some(2));
+        assert!(pub_scr.gui_screen.is_some());
+        assert!(pub_scr.screen.is_none());
+        assert!(pub_scr.gui_clients.contains(&2));
+        assert!(full.frames.borrow().gui_screen.is_none());
+        assert!(scoped_raw.frames.borrow().gui_screen.is_none());
+
+        hub.publish_scoped_screen(2, PaneFrame::new(crate::vt::snapshot::GridSnapshot::empty(32, 100)), false);
+        let pub_tui = scoped_scr.frames.borrow().clone();
+        assert!(pub_tui.screen.is_some());
+        assert!(pub_tui.gui_screen.is_none());
+        assert!(pub_tui.gui_clients.is_empty());
+
+        hub.publish_scoped_frames(3, HostFrames::default());
+        let pub_raw = scoped_raw.frames.borrow().clone();
+        assert_eq!(pub_raw.size, Some((70, 20)));
+        assert_eq!(pub_raw.owner, Some(3));
+
+        // Shared MAX_ATTACH_CLIENTS cap applies across full + scoped.
+        let mut guards = Vec::new();
+        for id in 4..=(MAX_ATTACH_CLIENTS as u64) {
+            guards.push(hub.join_scoped(id, scope.clone(), false, 80, 24).unwrap());
+        }
+        assert_eq!(hub.client_count(), MAX_ATTACH_CLIENTS);
+        assert_eq!(hub.join_scoped(99, scope.clone(), false, 80, 24).err(), Some(SizeError::TooManyClients));
+        assert_eq!(hub.join(100, Role::Rw, 80, 24).err(), Some(SizeError::TooManyClients));
+        drop(guards);
+        drop(scoped_raw);
+        drop(scoped_scr);
+        drop(full);
+        assert!(!hub.has_clients());
     }
 }

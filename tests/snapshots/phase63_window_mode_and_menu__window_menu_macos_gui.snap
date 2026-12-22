@@ -21,9 +21,9 @@ expression: "menu_overlay(KeyEnv::new(HostOs::MacOs, Surface::Gui), \"Window\")"
 │         ║  Window Mode                       ⌘O║│                       │║                       ║
 │         ║  Copy Coordinate                     ║│                       │║                       ║
 │         ║  Rename Window...                    ║│                       │║                       ║
+│         ║  Float / Unfloat Window    Ctrl+X w O║│                       │║                       ║
+│         ║  Director Console         Ctrl+X Home║│                       │║                       ║
 │         ╚══════════════════════════════════════◢│                       │║                       ║
-│                                                ││                       │║                       ║
-│                                                ││                       │║                       ║
 │                                                ││                       │║                       ║
 │                                                ││                       │║                       ║
 │                                                ││                       │║                       ║

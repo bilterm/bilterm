@@ -116,6 +116,7 @@ fn assert_action_reachable(action: &Action) {
         Action::SessionSave(_) => Some(":session save demo"),
         Action::SessionRestore(_) => Some(":session restore demo"),
         Action::SessionList => Some(":session list"),
+        Action::SessionListOp(_) => Some(":session list"),
         Action::CrtToggle(_) => Some(":crt"),
         Action::PaletteToggle => Some(":palette"),
         Action::NotificationsClear => Some(":notifications clear"),
@@ -149,8 +150,16 @@ fn assert_action_reachable(action: &Action) {
         Action::FontsWindow(_) => Some(":fonts toggle"),
         Action::CommandWindow(_) => Some(":commands toggle"),
         Action::ClipboardWindow(_) => Some(":clipboard toggle"),
+        Action::QuickTerminal(crate::wm::quick_terminal::QuickOp::Minimize) => Some(":quake min"),
+        Action::QuickTerminal(crate::wm::quick_terminal::QuickOp::Restore) => Some(":quake restore"),
+        Action::QuickTerminal(crate::wm::quick_terminal::QuickOp::Size(
+            crate::wm::quick_terminal::QuickPreset::Minimize,
+        )) => Some(":quake size min"),
         Action::QuickTerminal(_) => Some(":quake size full"),
         Action::TrafficMonitor(_) => Some(":traffic toggle"),
+        Action::Tray(crate::wm::tray::TrayOp::Minimize {
+            target: Some(crate::wm::tray::TrayTarget::QuickTerminal),
+        }) => Some(":window minimize quick"),
         Action::Tray(_) => Some(":tray list"),
         Action::GroupView(_) => Some(":groupview toggle"),
         Action::KeyboardFocus(_) => Some(":focus cycle"),
@@ -162,10 +171,25 @@ fn assert_action_reachable(action: &Action) {
         Action::AgentInterrupt { .. } => Some(":agent interrupt"),
         Action::Send(_) => Some(":send \\em"),
         Action::Swarm(_) => Some(":swarm status"),
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::List) => Some(":dispatch list"),
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::Status { .. }) => {
+            Some(":dispatch status build-1")
+        }
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::Cancel { .. }) => {
+            Some(":dispatch cancel build-1")
+        }
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::Spawn(_)) => {
+            Some(r#":dispatch spawn {"job_id":"b1","kind":"build","command":"cargo test -q"}"#)
+        }
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::Batch(_)) => {
+            Some(r#":dispatch batch {"version":1,"jobs":[{"job_id":"b1","kind":"build"}]}"#)
+        }
         Action::Hosts(_) => Some(":hosts list"),
         Action::AgentsHud(_) => Some(":agents hud toggle"),
         Action::AgentsReplay(_) => Some(":agent replay show"),
         Action::AgentsWatchdog(_) => Some(":agents watchdog"),
+        Action::ToolRegistry(_) => Some(":tool list"),
+        Action::Director(_) => Some(":director"),
         Action::ScriptStudio(_) => Some(":script toggle"),
         Action::Find(_) => Some(":find agent"),
         Action::SessionFind(_) => Some(":find --pid 1"),
@@ -428,6 +452,14 @@ fn every_action_is_reachable_from_keymap_colon_or_rpc() {
         Action::SessionSave("demo".to_string()),
         Action::SessionRestore("demo".to_string()),
         Action::SessionList,
+        Action::SessionListOp(crate::wm::session_list::SessionListOp::Open),
+        Action::SessionListOp(crate::wm::session_list::SessionListOp::Close),
+        Action::SessionListOp(crate::wm::session_list::SessionListOp::Push('a')),
+        Action::SessionListOp(crate::wm::session_list::SessionListOp::Pop),
+        Action::SessionListOp(crate::wm::session_list::SessionListOp::ClearQuery),
+        Action::SessionListOp(crate::wm::session_list::SessionListOp::Move(1)),
+        Action::SessionListOp(crate::wm::session_list::SessionListOp::Select(0)),
+        Action::SessionListOp(crate::wm::session_list::SessionListOp::Activate),
         Action::CrtToggle(None),
         Action::Send(crate::wm::send_bytes::SendOp::Bytes(b"\x1bm".to_vec())),
         Action::Send(crate::wm::send_bytes::SendOp::Alt(crossterm::event::KeyCode::Char('m'))),
@@ -484,10 +516,26 @@ fn every_action_is_reachable_from_keymap_colon_or_rpc() {
         Action::CommandWindow(crate::wm::command_window::CommandWindowOp::Toggle),
         Action::ClipboardWindow(crate::wm::clipboard_window::ClipboardWindowOp::Toggle),
         Action::QuickTerminal(crate::wm::quick_terminal::QuickOp::Size(crate::wm::quick_terminal::QuickPreset::Full)),
+        Action::QuickTerminal(crate::wm::quick_terminal::QuickOp::Minimize),
+        Action::QuickTerminal(crate::wm::quick_terminal::QuickOp::Restore),
+        Action::QuickTerminal(crate::wm::quick_terminal::QuickOp::Size(
+            crate::wm::quick_terminal::QuickPreset::Minimize,
+        )),
         Action::QuickTerminal(crate::wm::quick_terminal::QuickOp::State),
+        Action::QuickTerminal(crate::wm::quick_terminal::QuickOp::Picker),
+        Action::QuickTerminal(crate::wm::quick_terminal::QuickOp::Cwds),
+        Action::QuickTerminal(crate::wm::quick_terminal::QuickOp::Cd { path: ".".to_string(), new: false }),
         Action::ClipboardWindow(crate::wm::clipboard_window::ClipboardWindowOp::PasteImage),
         Action::TrafficMonitor(crate::wm::traffic_monitor::TrafficMonitorOp::Toggle),
         Action::Tray(crate::wm::tray::TrayOp::List),
+        Action::Tray(crate::wm::tray::TrayOp::Minimize {
+            target: Some(crate::wm::tray::TrayTarget::QuickTerminal),
+        }),
+        Action::Tray(crate::wm::tray::TrayOp::MinimizeOthers),
+        Action::Tray(crate::wm::tray::TrayOp::RestoreAll),
+        Action::Tray(crate::wm::tray::TrayOp::MenuOpen { item: 0, anchor: None }),
+        Action::Tray(crate::wm::tray::TrayOp::MenuPick { entry: 0 }),
+        Action::Tray(crate::wm::tray::TrayOp::MenuClose),
         Action::GroupView(crate::wm::group_view::op::GroupViewOp::Toggle),
         Action::KeyboardFocus(crate::wm::keyboard_focus::FocusOp::Next),
         Action::KeyboardFocus(crate::wm::keyboard_focus::FocusOp::Window(crate::wm::keyboard_focus::KeyboardOwner::AgentsList)),
@@ -497,10 +545,59 @@ fn every_action_is_reachable_from_keymap_colon_or_rpc() {
         Action::AgentGate(crate::wm::context_queue_ops::AgentGateOp::Approve),
         Action::AgentGuide(crate::wm::agent_guide::AgentGuideOp::Inject(crate::wm::agent_guide::GuideTarget::Focused)),
         Action::Swarm(crate::wm::swarm_surface::SwarmOp::Status),
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::List),
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::Status {
+            job_id: "build-1".to_string(),
+        }),
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::Cancel {
+            job_id: "build-1".to_string(),
+            signal_only: false,
+        }),
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::Spawn(Box::new(
+            crate::wm::dispatch::DispatchJobSpec::default_build("b1"),
+        ))),
+        Action::Dispatch(crate::wm::dispatch::DispatchOp::Batch(
+            crate::wm::dispatch::DispatchBatchSpec {
+                version: crate::wm::dispatch::DISPATCH_SPEC_VERSION,
+                batch_id: None,
+                best_effort: false,
+                jobs: vec![crate::wm::dispatch::DispatchJobSpec::default_build("b1")],
+            },
+        )),
         Action::Hosts(crate::hosts::HostsOp::List),
         Action::AgentsHud(crate::wm::agents_hud_cmd::HudOp::Toggle),
         Action::AgentsReplay(crate::wm::agents_hud_cmd::ReplayOp::Open(1)),
         Action::AgentsWatchdog(crate::wm::agents_hud_cmd::WatchdogOp::Status),
+        Action::ToolRegistry(crate::wm::tool_registry::op::ToolRegistryOp::List),
+        Action::Director(crate::wm::director::op::DirectorOp::Toggle),
+        Action::Director(crate::wm::director::op::DirectorOp::SetAdvice {
+            target: ("local".into(), "main".into(), 1),
+            prompt_hash: 1,
+            proposals: Vec::new(),
+        }),
+        Action::Director(crate::wm::director::op::DirectorOp::ClearAdvice {
+            target: ("local".into(), "main".into(), 1),
+        }),
+        Action::Director(crate::wm::director::op::DirectorOp::RequestAdvice { target: None }),
+        Action::Director(crate::wm::director::op::DirectorOp::AcceptTopAdvice),
+        Action::Director(crate::wm::director::op::DirectorOp::CopyTopAdviceToReply),
+        Action::Director(crate::wm::director::op::DirectorOp::Learning(crate::wm::director::LearningOp::PolicyShow)),
+        Action::Director(crate::wm::director::op::DirectorOp::Learning(crate::wm::director::LearningOp::AutoPause)),
+        Action::Director(crate::wm::director::op::DirectorOp::Learning(crate::wm::director::LearningOp::AutoResume)),
+        Action::Director(crate::wm::director::op::DirectorOp::Learning(crate::wm::director::LearningOp::AutoEvaluate)),
+        Action::Director(crate::wm::director::op::DirectorOp::Learning(crate::wm::director::LearningOp::RulesList)),
+        Action::Director(crate::wm::director::op::DirectorOp::Learning(crate::wm::director::LearningOp::RulesCandidates)),
+        Action::Director(crate::wm::director::op::DirectorOp::Learning(crate::wm::director::LearningOp::History {
+            auto_only: true,
+            limit: 20,
+        })),
+        Action::Director(crate::wm::director::op::DirectorOp::Learning(crate::wm::director::LearningOp::RuleApprove {
+            rule_id: "rule-demo".to_string(),
+            decision: crate::config::director_auto::RuleDecision::Allow,
+        })),
+        Action::Director(crate::wm::director::op::DirectorOp::Learning(crate::wm::director::LearningOp::RuleReject {
+            rule_id: "rule-demo".to_string(),
+        })),
         Action::ScriptStudio(crate::wm::script_studio::ScriptStudioOp::Toggle),
         Action::Find(FindOp::Open {
             kind: FindKind::Agent,
@@ -512,6 +609,10 @@ fn every_action_is_reachable_from_keymap_colon_or_rpc() {
         }),
         Action::Find(FindOp::Open {
             kind: FindKind::History,
+            query: String::new(),
+        }),
+        Action::Find(FindOp::Open {
+            kind: FindKind::Dir,
             query: String::new(),
         }),
         Action::Find(FindOp::SetKind(FindKind::Session)),
@@ -558,6 +659,15 @@ fn every_action_is_reachable_from_keymap_colon_or_rpc() {
         Action::VisualStyleCommand(None),
         Action::AgentMail(crate::wm::agent_mail::AgentMailOp::List),
         Action::WindowManage(crate::wm::window_manage::WindowManageOp::List),
+        Action::WindowManage(crate::wm::window_manage::WindowManageOp::Move {
+            window_id: Some(1),
+            from_session: Some("beta".to_string()),
+            target_session: "gamma".to_string(),
+            switch: false,
+        }),
+        Action::WindowManage(crate::wm::window_manage::WindowManageOp::Float { window_id: None, on: None }),
+        Action::WindowManage(crate::wm::window_manage::WindowManageOp::Float { window_id: Some(2), on: Some(true) }),
+        Action::WindowManage(crate::wm::window_manage::WindowManageOp::Unfloat { window_id: None }),
         Action::WindowManage(crate::wm::window_manage::WindowManageOp::Undo),
         Action::SessionManage(crate::wm::window_manage::SessionManageOp::Undo),
         Action::DaemonSupervisor(DaemonSupervisorOp::List),

@@ -265,6 +265,9 @@ impl WindowManager {
                 );
 
                 if let Some(&first) = selected.first() {
+                    for &id in &selected {
+                        self.window_manage.float_layer.remove(id);
+                    }
                     let mut new_tree = SplitTree::new(first);
                     let mut prev = first;
                     for (idx, &id) in selected.iter().skip(1).enumerate() {
@@ -312,16 +315,14 @@ impl WindowManager {
 
         for s in &affected_sessions {
             if s != &cur_session {
-                if let Some(snap) = self.layout_profiles_mem.get(s) {
-                    snapshot_before.insert(s.clone(), snap.clone());
-                } else if let Some(bg) = self.window_manage.background_sessions.get(s) {
+                if let Some(bg) = self.window_manage.background_sessions.get(s) {
                     let bg_empty = bg.panes.len() == 1 && bg.panes.values().all(|p| p.empty_placeholder);
                     let panes_vec: Vec<crate::wm::SavedPaneState> = bg
                         .panes
                         .values()
                         .filter(|p| !p.empty_placeholder)
                         .map(|p| {
-                            let chrome = self.pane_chrome(p.id());
+                            let chrome = bg.pane_chrome.get(&p.id()).cloned().unwrap_or_default();
                             crate::wm::SavedPaneState {
                                 id: p.id(),
                                 title: p.title().to_string(),
@@ -362,7 +363,7 @@ impl WindowManager {
                         layout_mode: bg.layout_mode,
                         split_tree: crate::wm::tray::persist::full_view(&bg.split_tree, &bg.z_stack, &bg.tray).0,
                         z_order: crate::wm::tray::persist::full_view(&bg.split_tree, &bg.z_stack, &bg.tray).1.order().to_vec(),
-                        z_geometries: BTreeMap::new(),
+                        z_geometries: bg.z_stack.geometries().iter().map(|(k, v)| (k.to_string(), *v)).collect(),
                         zoomed_pane: bg.zoomed_pane,
                         detached: false,
                         panes: panes_vec,
@@ -371,11 +372,14 @@ impl WindowManager {
                         window_order: bg.ordered_window_ids(),
                         quick_terminal: None,
                         tray: bg.tray.saved_items(),
+                        float_layer: if bg_empty { Vec::new() } else { bg.float_layer.order.clone() },
                         quit_reason: None,
                         mid_wave: false,
                         held_pids: Vec::new(),
                     };
                     snapshot_before.insert(s.clone(), snap);
+                } else if let Some(snap) = self.layout_profiles_mem.get(s) {
+                    snapshot_before.insert(s.clone(), snap.clone());
                 }
             }
         }
@@ -405,7 +409,17 @@ impl WindowManager {
             if sess_name == self.config.history_session {
                 self.apply_saved_session_snapshot_keeping_live(&snap);
             } else {
-                self.layout_profiles_mem.insert(sess_name.clone(), snap);
+                self.layout_profiles_mem.insert(sess_name.clone(), snap.clone());
+                if self.window_manage.background_sessions.contains_key(&sess_name) {
+                    let cur = self.config.history_session.clone();
+                    self.park_active_session();
+                    if self.activate_parked_session(&sess_name) {
+                        let mut reuse = std::mem::take(&mut self.panes);
+                        self.apply_saved_session_snapshot_with(&snap, &mut reuse);
+                        self.park_active_session();
+                    }
+                    let _ = self.activate_parked_session(&cur);
+                }
             }
         }
 
@@ -471,6 +485,7 @@ impl WindowManager {
             parked_seq: super::next_park_seq(),
             quick_terminal: self.take_quick_terminal_for_park(),
             tray: std::mem::take(&mut self.window_manage.tray),
+            float_layer: std::mem::take(&mut self.window_manage.float_layer),
         };
         self.window_manage
             .background_sessions
@@ -501,6 +516,7 @@ impl WindowManager {
             self.quick_terminal = qt;
         }
         self.window_manage.tray = bg.tray;
+        self.window_manage.float_layer = bg.float_layer;
         self.config.history_session = name.to_string();
         self.config.active_layout_profile = name.to_string();
         true
@@ -567,6 +583,7 @@ impl WindowManager {
         self.park_active_session();
 
         if self.activate_parked_session(target) {
+            self.sync_history_config();
             self.reflow_default_viewport();
             self.drawer.invalidate_saved_sessions();
             return Ok(self.panes.len());

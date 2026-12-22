@@ -620,6 +620,7 @@ impl WindowManager {
             let focus_rank_badge = format!("#{id}");
 
             let mut mode_badges: Vec<String> = pane.window_kind().drawer_tag().map(str::to_string).into_iter().collect();
+            if self.is_minimized(id) { mode_badges.push("_".to_string()); }
             if pane.vt().is_alternate_screen() { mode_badges.push("🖥 ALT".to_string()); }
             if pane.is_password_prompt() || pane.is_active_canvas_password_prompt() {
                 mode_badges.push("🔑 !ECHO".to_string());

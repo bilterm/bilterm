@@ -118,7 +118,7 @@ pub fn render_drawer_preview_overlay(
     match target {
         DrawerPreviewTarget::ActivePane(id) => {
             if let Some(pane) = wm.panes().get(&id) {
-                let state_tag = if wm.z_stack().is_minimized(id) {
+                let state_tag = if wm.is_minimized(id) || wm.z_stack().is_minimized(id) {
                     "[MINIMIZED]"
                 } else if wm.active_pane_id() == id {
                     "[ACTIVE]"

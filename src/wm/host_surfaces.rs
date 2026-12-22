@@ -84,17 +84,32 @@ impl<'a> HostView<'a> {
         let (guard, pre_blocked) = if unblocked { tui_media_gfx::begin_collect_unblocked(self.wm, area) } else { (tui_media_gfx::begin_collect(self.wm, area), false) };
         let frame = self.compose_for(cols, rows, kind);
         let media = tui_media_gfx::take_collected();
+        let ctx = tui_media_gfx::current_occlusion_context();
         let blocked = pre_blocked || tui_media_gfx::collect_blocked();
         drop(guard);
         if blocked && !unblocked {
             return (frame, Vec::new(), true);
         }
-        let mut out = self.vt_graphics(area);
-        out.extend(self.media_candidates(media));
+        let include_overlays = !unblocked;
+        let mut out = self.vt_graphics(area, &ctx, include_overlays);
+        out.extend(self.media_candidates(media, &ctx, include_overlays));
         (frame, out, blocked)
     }
 
-    fn vt_graphics(&self, viewport: Rect) -> Vec<Candidate<'a>> {
+    fn vt_graphics(
+        &self,
+        viewport: Rect,
+        ctx: &crate::ui::surface_occlusion::OcclusionContext,
+        include_overlays: bool,
+    ) -> Vec<Candidate<'a>> {
+        if include_overlays
+            && ctx
+                .overlays
+                .iter()
+                .any(|(o, _)| matches!(o, crate::wm::overlays::Overlay::Modal))
+        {
+            return Vec::new();
+        }
         let wm = self.wm;
         let shell = wm.shell_layout(viewport);
         let framed = wm.is_framed();
@@ -115,47 +130,78 @@ impl<'a> HostView<'a> {
                 if g.rgba_bytes.len() != usize::from(pw) * usize::from(ph) * 4 {
                     continue;
                 }
+                let full_rect = Rect::new(canvas.x + g.col, canvas.y + g.row, cols, rows);
+                let Some(vis) = ctx.visible_rect_for(id, full_rect, include_overlays) else {
+                    continue;
+                };
                 let sid = VT_ID_BASE | ((u32::try_from(id).unwrap_or(0) & 0x3fff) << 16) | (g.id & 0xffff);
                 let rgba = &g.rgba_bytes;
+                let (cw, ch, src_key, cropped) = if vis != full_rect {
+                    let (cw, ch, buf) = crate::ui::surface_occlusion::crop_rgba_to_subrect(rgba, pw, ph, full_rect, vis);
+                    let key = pixel_rev(cw, ch, &buf);
+                    (cw, ch, key, Some(buf))
+                } else {
+                    (pw, ph, pixel_rev(pw, ph, rgba), None)
+                };
                 out.push(Candidate {
                     id: sid,
-                    col: canvas.x + g.col,
-                    row: canvas.y + g.row,
-                    cols,
-                    rows,
-                    src_key: pixel_rev(pw, ph, rgba),
+                    col: vis.x,
+                    row: vis.y,
+                    cols: vis.width,
+                    rows: vis.height,
+                    src_key,
                     media: false,
-                    pixels: Box::new(move || fit_rgba(pw, ph, rgba.clone(), MAX_SURFACE_RGBA_BYTES)),
+                    pixels: Box::new(move || {
+                        let bytes = cropped.unwrap_or_else(|| rgba.clone());
+                        fit_rgba(cw, ch, bytes, MAX_SURFACE_RGBA_BYTES)
+                    }),
                 });
             }
         }
         out
     }
 
-    fn media_candidates(&self, placements: Vec<(usize, bool, Rect, Option<tui_media_gfx::PageThemeRgb>)>) -> Vec<Candidate<'a>> {
+    fn media_candidates(
+        &self,
+        placements: Vec<(usize, bool, Rect, Option<tui_media_gfx::PageThemeRgb>)>,
+        ctx: &crate::ui::surface_occlusion::OcclusionContext,
+        include_overlays: bool,
+    ) -> Vec<Candidate<'a>> {
         let mut out = Vec::new();
         for (pane_id, is_video, rect, theme) in placements {
+            let Some(vis) = ctx.visible_rect_for(pane_id, rect, include_overlays) else {
+                continue;
+            };
             let Some(pane) = self.wm.pane(pane_id) else { continue };
             let frame = if is_video { pane.video_canvas().and_then(|v| v.cached_frame()) } else { pane.browser_canvas().and_then(|b| b.cached_frame()) };
             let Some(f) = frame else { continue };
             let Some(sid) = tui_media_gfx::encode::image_id(is_video, pane_id) else { continue };
             let (w, h, seq, data) = (f.width_px, f.height_px, f.seq, f.rgba.clone());
-            if usize::from(w) * usize::from(h) * 4 == 0 || data.len() < usize::from(w) * usize::from(h) * 4 || rect.width == 0 || rect.height == 0 {
+            if usize::from(w) * usize::from(h) * 4 == 0 || data.len() < usize::from(w) * usize::from(h) * 4 || vis.width == 0 || vis.height == 0 {
                 continue;
             }
-            let src_key = if seq != 0 { seq ^ (u64::from(w) << 40) ^ (u64::from(h) << 24) } else { pixel_rev(w, h, &data) };
+            let src_key = if seq != 0 {
+                seq ^ (u64::from(w) << 40) ^ (u64::from(h) << 24) ^ (u64::from(vis.x) << 12) ^ u64::from(vis.y)
+            } else {
+                pixel_rev(w, h, &data) ^ (u64::from(vis.x) << 12) ^ u64::from(vis.y)
+            };
             out.push(Candidate {
                 id: sid,
-                col: rect.x,
-                row: rect.y,
-                cols: rect.width,
-                rows: rect.height,
+                col: vis.x,
+                row: vis.y,
+                cols: vis.width,
+                rows: vis.height,
                 src_key,
                 media: true,
                 pixels: Box::new(move || {
                     let raw = usize::from(w) * usize::from(h) * 4;
                     let themed = tui_media_gfx::apply_theme_rgba(w, h, &data[..raw], theme).into_owned();
-                    fit_rgba(w, h, themed, MAX_SURFACE_RGBA_BYTES)
+                    if vis != rect {
+                        let (cw, ch, cropped) = crate::ui::surface_occlusion::crop_rgba_to_subrect(&themed, w, h, rect, vis);
+                        fit_rgba(cw, ch, cropped, MAX_SURFACE_RGBA_BYTES)
+                    } else {
+                        fit_rgba(w, h, themed, MAX_SURFACE_RGBA_BYTES)
+                    }
                 }),
             });
         }

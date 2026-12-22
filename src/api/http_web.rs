@@ -40,7 +40,7 @@ impl WebServeOptions {
 
 /// Protocol `ErrorBody` (`{ok:false, error:{code,message,retryable}}`) and its HTTP status.
 pub fn error_body(message: &str) -> (u16, String) {
-    let (status, code) = if message.contains("not found") {
+    let (status, code) = if message.contains("not found") || message.contains("unknown dispatch job") {
         (404, "NOT_FOUND")
     } else if message.contains("unavailable") {
         (503, "BACKEND_DOWN")
@@ -99,7 +99,95 @@ pub async fn api_route(
             Some(params) => rpc(tx, "web.search", params).await,
             None => Err("search body must be a JSON object".to_string()),
         },
-        (_, ["health" | "agents" | "search", ..]) => return (405, error_body("method not allowed").1),
+        ("GET", ["tools"]) => rpc(tx, "tool.list", JsonValue::obj([] as [(&str, JsonValue); 0])).await,
+        ("GET", ["tools", "status"]) => rpc(tx, "tool.status", JsonValue::obj([] as [(&str, JsonValue); 0])).await,
+        ("POST", ["tools", sub @ ("register" | "unregister" | "bind" | "unbind")]) => {
+            match std::str::from_utf8(body).ok().and_then(JsonValue::parse).filter(|v| matches!(v, JsonValue::Object(_))) {
+                Some(params) => rpc(tx, &format!("tool.{sub}"), params).await,
+                None => Err("body must be a JSON object".to_string()),
+            }
+        }
+        ("GET", ["director", "policy" | "history" | "rules"]) | ("POST", ["director", "policy", "pause" | "resume"]) => {
+            match super::http_director_learning::route(method, &segs, full_path) {
+                Some((m, params)) => rpc(tx, m, params).await,
+                None => Err("route not found".to_string()),
+            }
+        }
+        ("GET", ["director", "queue"]) => {
+            let mut p = Vec::new();
+            if let Some(f) = query_param(full_path, "filter") {
+                p.push(("filter", JsonValue::String(f.to_string())));
+            }
+            if let Some(v) = query_param(full_path, "include_snoozed") {
+                p.push(("include_snoozed", JsonValue::Bool(matches!(v, "true" | "1"))));
+            }
+            rpc(tx, "director.queue", JsonValue::obj(p)).await
+        }
+        ("POST", ["director", sub @ ("inspect" | "unblock" | "batch_unblock" | "snooze")]) => {
+            match std::str::from_utf8(body).ok().and_then(JsonValue::parse).filter(|v| matches!(v, JsonValue::Object(_))) {
+                Some(params) => rpc(tx, &format!("director.{sub}"), params).await,
+                None => Err("body must be a JSON object".to_string()),
+            }
+        }
+        ("POST", ["director", "advice"] | ["director", "advice", "set"]) => {
+            match std::str::from_utf8(body).ok().and_then(JsonValue::parse).filter(|v| matches!(v, JsonValue::Object(_))) {
+                Some(params) => rpc(tx, "director.advice.set", params).await,
+                None => Err("advice body must be a JSON object".to_string()),
+            }
+        }
+        ("DELETE", ["director", "advice"]) => {
+            match std::str::from_utf8(body).ok().and_then(JsonValue::parse).filter(|v| matches!(v, JsonValue::Object(_))) {
+                Some(params) => rpc(tx, "director.advice.clear", params).await,
+                None => Err("advice body must be a JSON object".to_string()),
+            }
+        }
+        ("POST", ["director", "advice", "request"]) => {
+            match std::str::from_utf8(body).ok().and_then(JsonValue::parse).filter(|v| matches!(v, JsonValue::Object(_))) {
+                Some(params) => rpc(tx, "director.advice.request", params).await,
+                None => Err("advice request body must be a JSON object".to_string()),
+            }
+        }
+        ("POST", ["dispatch", "spawn"]) => {
+            match std::str::from_utf8(body).ok().and_then(JsonValue::parse) {
+                Some(params) => rpc(tx, "pane.spawn", params).await,
+                None => Err("dispatch spawn body must be a JSON object".to_string()),
+            }
+        }
+        ("POST", ["dispatch", "batch"]) => match std::str::from_utf8(body) {
+            Ok(text) if text.trim_start().starts_with('{') => match JsonValue::parse(text.trim()) {
+                Some(params) => rpc(tx, "dispatch.batch", params).await,
+                None => Err("dispatch batch body must be valid JSON or TOML".to_string()),
+            },
+            Ok(text) => {
+                rpc(tx, "dispatch.batch", JsonValue::obj([("spec", JsonValue::String(text.to_string()))])).await
+            }
+            Err(_) => Err("dispatch batch body must be UTF-8".to_string()),
+        },
+        ("GET", ["dispatch"]) => {
+            rpc(tx, "dispatch.list", JsonValue::obj([] as [(&str, JsonValue); 0])).await
+        }
+        ("GET", ["dispatch", id]) => {
+            rpc(tx, "dispatch.status", JsonValue::obj([("job_id", JsonValue::String((*id).to_string()))])).await
+        }
+        ("DELETE", ["dispatch", id]) => {
+            let signal_only = query_param(full_path, "signal")
+                .or_else(|| query_param(full_path, "signal_only"))
+                .is_some_and(|v| matches!(v, "1" | "true" | "yes"));
+            rpc(
+                tx,
+                "dispatch.cancel",
+                JsonValue::obj([
+                    ("job_id", JsonValue::String((*id).to_string())),
+                    ("signal_only", JsonValue::Bool(signal_only)),
+                ]),
+            )
+            .await
+        }
+        (_, ["tools"] | ["tools", "status" | "register" | "unregister" | "bind" | "unbind"]
+            | ["director", "queue" | "inspect" | "unblock" | "batch_unblock" | "snooze"]
+            | ["director", "advice", ..]
+            | ["director", "policy" | "history" | "rules"] | ["director", "policy", "pause" | "resume"]) => return (405, error_body("method not allowed").1),
+        (_, ["health" | "agents" | "search" | "dispatch", ..]) => return (405, error_body("method not allowed").1),
         _ => Err("route not found".to_string()),
     };
     match result {
@@ -150,4 +238,62 @@ pub async fn upgrade(
     };
     // The handshake was counted on the HTTP channel; frames are counted on `ws:web-N`.
     serve_ws(stream.into_inner(), ctx).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn dispatch_http_routes_cover_spawn_batch_list_status_delete_and_errors() {
+        let (tx, mut rx) = mpsc::channel::<RpcRequest>(16);
+        let server = tokio::spawn(async move {
+            let mut plane = AutomationControlPlane::new_headless(24, 80);
+            while let Some(req) = rx.recv().await {
+                let resp = plane.handle_jsonrpc_line(&req.line);
+                let _ = req.reply.send(resp);
+            }
+        });
+
+        let (code, body) = api_route(
+            &tx,
+            "POST",
+            "/api/dispatch/spawn",
+            br#"{"job_id":"h1","kind":"build","command":"echo ok"}"#,
+        )
+        .await;
+        assert_eq!(code, 200, "{body}");
+        assert!(body.contains(r#""job_id":"h1""#), "{body}");
+
+        let (code, body) = api_route(
+            &tx,
+            "POST",
+            "/api/dispatch/batch",
+            b"version = 1\n[[jobs]]\njob_id = \"h2\"\nkind = \"build\"\n",
+        )
+        .await;
+        assert_eq!(code, 200, "{body}");
+        assert!(body.contains(r#""job_id":"h2""#), "{body}");
+
+        let (code, body) = api_route(&tx, "GET", "/api/dispatch", &[]).await;
+        assert_eq!(code, 200, "{body}");
+        assert!(body.contains("h1") && body.contains("h2"), "{body}");
+
+        let (code, body) = api_route(&tx, "GET", "/api/dispatch/h1", &[]).await;
+        assert_eq!(code, 200, "{body}");
+        assert!(body.contains(r#""job_id":"h1""#), "{body}");
+
+        let (code, body) = api_route(&tx, "GET", "/api/dispatch/missing", &[]).await;
+        assert_eq!(code, 404, "{body}");
+
+        let (code, body) = api_route(&tx, "DELETE", "/api/dispatch/h1?signal=true", &[]).await;
+        assert_eq!(code, 200, "{body}");
+        assert!(body.contains(r#""state":"cancelled""#), "{body}");
+
+        let (code, _) = api_route(&tx, "PATCH", "/api/dispatch/h1", &[]).await;
+        assert_eq!(code, 405);
+
+        drop(tx);
+        let _ = server.await;
+    }
 }

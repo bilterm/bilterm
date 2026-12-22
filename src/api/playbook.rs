@@ -60,6 +60,35 @@ pub enum AutomationEvent {
         detail: String,
         count: usize,
     },
+    /// Blocked pane detected by the Director scanner (Spec 3 Path A advisor trigger).
+    DirectorBlockerDetected {
+        origin: String,
+        session: String,
+        pane_id: usize,
+        tool_id: Option<String>,
+        blocker_kind: String,
+    },
+    /// Completion of a dispatched build or agent job (`iwq-dispatch`).
+    DispatchCompleted {
+        job_id: String,
+        batch_id: String,
+        pane_id: usize,
+        pane_key: String,
+        state: String,
+        exit_code: Option<i32>,
+    },
+    /// Director executed an auto-unblock under `[director] auto_approve` policy (Spec 4).
+    DirectorAutoUnblocked {
+        origin: String,
+        session: String,
+        pane_id: usize,
+        tool_id: String,
+        blocker_kind: String,
+        action: String,
+        rule_id: String,
+        confidence_bps: u16,
+        reason: String,
+    },
 }
 
 impl AutomationEvent {
@@ -156,6 +185,66 @@ impl AutomationEvent {
                 ("kind", JsonValue::String(kind.clone())),
                 ("detail", JsonValue::String(detail.clone())),
                 ("count", JsonValue::Number(*count as i64)),
+            ]),
+            Self::DirectorBlockerDetected {
+                origin,
+                session,
+                pane_id,
+                tool_id,
+                blocker_kind,
+            } => JsonValue::obj([
+                ("type", JsonValue::String("director_blocker_detected".to_string())),
+                ("origin", JsonValue::String(origin.clone())),
+                ("session", JsonValue::String(session.clone())),
+                ("pane_id", JsonValue::Number(*pane_id as i64)),
+                (
+                    "tool_id",
+                    tool_id
+                        .as_ref()
+                        .map_or(JsonValue::Null, |t| JsonValue::String(t.clone())),
+                ),
+                ("blocker_kind", JsonValue::String(blocker_kind.clone())),
+            ]),
+            Self::DispatchCompleted {
+                job_id,
+                batch_id,
+                pane_id,
+                pane_key,
+                state,
+                exit_code,
+            } => JsonValue::obj([
+                ("type", JsonValue::String("dispatch_completed".to_string())),
+                ("job_id", JsonValue::String(job_id.clone())),
+                ("batch_id", JsonValue::String(batch_id.clone())),
+                ("pane_id", JsonValue::Number(*pane_id as i64)),
+                ("pane_key", JsonValue::String(pane_key.clone())),
+                ("state", JsonValue::String(state.clone())),
+                (
+                    "exit_code",
+                    exit_code.map_or(JsonValue::Null, |c| JsonValue::Number(i64::from(c))),
+                ),
+            ]),
+            Self::DirectorAutoUnblocked {
+                origin,
+                session,
+                pane_id,
+                tool_id,
+                blocker_kind,
+                action,
+                rule_id,
+                confidence_bps,
+                reason,
+            } => JsonValue::obj([
+                ("type", JsonValue::String("director_auto_unblocked".to_string())),
+                ("origin", JsonValue::String(origin.clone())),
+                ("session", JsonValue::String(session.clone())),
+                ("pane_id", JsonValue::Number(*pane_id as i64)),
+                ("tool_id", JsonValue::String(tool_id.clone())),
+                ("blocker_kind", JsonValue::String(blocker_kind.clone())),
+                ("action", JsonValue::String(action.clone())),
+                ("rule_id", JsonValue::String(rule_id.clone())),
+                ("confidence_bps", JsonValue::Number(i64::from(*confidence_bps))),
+                ("reason", JsonValue::String(reason.clone())),
             ]),
         }
     }
@@ -293,6 +382,9 @@ impl AutomationControlPlane {
                 row,
                 line,
             });
+        }
+        for ev in self.wm.poll_dispatch_completions() {
+            self.push_event(ev);
         }
         Ok(())
     }
@@ -760,5 +852,32 @@ path = "pb.ppm"
         let resp = plane.handle_jsonrpc_line(&req);
         assert!(!resp.contains("error"), "expected success: {resp}");
         assert!(plane.wm.fleet().nodes.contains_key("good_node"));
+    }
+
+    #[test]
+    fn director_blocker_detected_serializes_expected_json() {
+        let ev = AutomationEvent::DirectorBlockerDetected {
+            origin: "local".to_string(),
+            session: "build".to_string(),
+            pane_id: 12,
+            tool_id: Some("grok-build".to_string()),
+            blocker_kind: "ToolApproval".to_string(),
+        };
+        let j = ev.to_json();
+        assert_eq!(j.get("type").and_then(JsonValue::as_str), Some("director_blocker_detected"));
+        assert_eq!(j.get("origin").and_then(JsonValue::as_str), Some("local"));
+        assert_eq!(j.get("session").and_then(JsonValue::as_str), Some("build"));
+        assert_eq!(j.get("pane_id").and_then(JsonValue::as_usize), Some(12));
+        assert_eq!(j.get("tool_id").and_then(JsonValue::as_str), Some("grok-build"));
+        assert_eq!(j.get("blocker_kind").and_then(JsonValue::as_str), Some("ToolApproval"));
+
+        let no_tool = AutomationEvent::DirectorBlockerDetected {
+            origin: "daemon:om1".to_string(),
+            session: "s1".to_string(),
+            pane_id: 3,
+            tool_id: None,
+            blocker_kind: "YesNo".to_string(),
+        };
+        assert!(matches!(no_tool.to_json().get("tool_id"), Some(JsonValue::Null)));
     }
 }

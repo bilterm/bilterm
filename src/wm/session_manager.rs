@@ -556,9 +556,7 @@ impl WindowManager {
             }
             "switch" | "open" => {
                 let Some(&name) = parts.get(1) else {
-                    let msg = "Usage: :session switch <name>".to_string();
-                    self.record_automation_error_msg(msg.clone());
-                    self.active_pane_mut().set_status_message(Some(msg));
+                    self.open_session_list();
                     return true;
                 };
                 let msg = match self.switch_or_create_session(name) {

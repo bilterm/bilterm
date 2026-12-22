@@ -34,7 +34,7 @@ const PATH_CAP: usize = 256;
 
 /// Disk candidates for Session or History; adds secret-looking lines to the cache's masked count.
 pub fn candidates(wm: &WindowManager, kind: FindKind, cache: &mut DiskCache) -> Vec<FindRow> {
-    if kind == FindKind::Agent {
+    if matches!(kind, FindKind::Agent | FindKind::Dir) {
         return Vec::new();
     }
     if cache.is_loaded(kind) {
@@ -44,7 +44,7 @@ pub fn candidates(wm: &WindowManager, kind: FindKind, cache: &mut DiskCache) -> 
     let rows = match kind {
         FindKind::Session => session_rows(wm),
         FindKind::History => history_rows(wm, &mut masked),
-        FindKind::Agent => Vec::new(),
+        FindKind::Agent | FindKind::Dir => Vec::new(),
     };
     cache.add_masked(masked);
     cache.store(kind, rows.clone());

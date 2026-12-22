@@ -28,6 +28,9 @@ pub const TRAY_BINDINGS: &[(KeyModifiers, KeyCode, Op)] = &[
 
 /// Pure key-to-action translation while the tray captures input.
 pub fn tray_action(wm: &WindowManager, key: KeyEvent) -> Option<Action> {
+    if wm.tray().menu.is_some() && key.code == KeyCode::Esc {
+        return Some(Action::Tray(Op::MenuClose));
+    }
     let len = wm.tray().items.len();
     let cursor = wm.tray().cursor;
     let mods = match key.code {

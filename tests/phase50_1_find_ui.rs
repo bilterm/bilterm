@@ -127,8 +127,8 @@ fn find_tracer_row_shows_label_highlight_and_source_tag() {
     let buf = buffer(&wm, 100, 30);
     let frame = text(&buf);
     let line = line_with(&frame, "claude-main");
-    assert!(line.contains("[live]"), "{line}");
-    let after_tag = &line[line.find("[live]").unwrap() + "[live]".len()..];
+    assert!(line.contains("[ACTIVE]"), "{line}");
+    let after_tag = &line[line.find("[ACTIVE]").unwrap() + "[ACTIVE]".len()..];
     assert!(after_tag.chars().all(|c| matches!(c, ' ' | '║' | '│' | '|')), "tag must be right-aligned: {line}");
     // The first two label cells carry the bold modifier; the third does not.
     let (y, x) = (0..30u16)
@@ -150,7 +150,7 @@ fn every_row_shows_its_source_tag() {
             FindKind::Agent,
             vec![agent_row(1, "alpha", AgentState::Idle, 0, vec![])],
             "alpha",
-            "[live]",
+            "[ACTIVE]",
         ),
         (
             FindKind::Session,
@@ -160,13 +160,13 @@ fn every_row_shows_its_source_tag() {
                 pane_row("build-box", Transport::Ssh, Some("prod"), false),
             ],
             "old",
-            "[saved:old]",
+            "[SAVED]",
         ),
         (
             FindKind::History,
             vec![history_row("git status", Some(0), Origin::HistoryLog, Some("/state/history.log"))],
             "git status",
-            "[log:work]",
+            "[HIST]",
         ),
     ];
     for (kind, rows, probe, tag) in cases {
@@ -175,7 +175,11 @@ fn every_row_shows_its_source_tag() {
         open(&mut wm, kind, "", results(kind, rows, 0));
         let frame = text(&buffer(&wm, 100, 30));
         assert!(line_with(&frame, probe).contains(tag), "kind {kind:?}:\n{frame}");
-        let tags = frame.matches("[live]").count() + frame.matches("[saved:").count() + frame.matches("[log:").count();
+        let tags = frame.matches("[ACTIVE]").count()
+            + frame.matches("[PARKED]").count()
+            + frame.matches("[DAEMON:").count()
+            + frame.matches("[SAVED]").count()
+            + frame.matches("[HIST]").count();
         assert!(tags >= n, "expected {n} tags, got {tags}:\n{frame}");
     }
 }
@@ -189,7 +193,7 @@ fn source_tag_survives_when_the_label_is_truncated() {
     open(&mut wm, FindKind::History, "", results(FindKind::History, vec![row], 0));
     let narrow = text(&buffer(&wm, 60, 30));
     let line = line_with(&narrow, "xxxx");
-    assert!(line.contains("[log:a-rather-long-session-name]"), "{line}");
+    assert!(line.contains("[HIST]"), "{line}");
     assert!(line.contains('…') || line.contains('~'), "label should be truncated: {line}");
 }
 
@@ -213,7 +217,7 @@ fn row_text_and_transport_words() {
     assert!(line_with(&frame, "editor").contains("tmux"), "{frame}");
     assert!(line_with(&frame, "editor").contains("label-only"), "{frame}");
     assert!(line_with(&frame, "deploy").contains("ssh-tmux"), "{frame}");
-    assert!(line_with(&frame, " work ").contains("(also saved:work)"), "{frame}");
+    assert!(line_with(&frame, "work  2 panes").contains("(also saved:work)"), "{frame}");
 }
 
 #[test]
@@ -390,7 +394,7 @@ fn gui_surface_draws_same_cells() {
         }
     }
     let all: String = grid.iter().map(|r| r.iter().collect::<String>()).collect::<Vec<_>>().join("\n");
-    for needle in ["FIND", "[saved:old]", "2 masked"] {
+    for needle in ["FIND", "[SAVED]", "2 masked"] {
         assert!(all.contains(needle), "GUI glyphs miss {needle:?}:\n{all}");
     }
 }

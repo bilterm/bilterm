@@ -324,7 +324,11 @@ pub fn assert_sock_path_fits(p: &Path) {
 /// Short parent for temp dirs that will hold Unix sockets: `/tmp` on Unix (macOS's per-user
 /// `$TMPDIR` plus a socket name overflows the 104-byte `sun_path`), `temp_dir()` elsewhere.
 pub fn short_root() -> PathBuf {
-    if cfg!(unix) && Path::new("/tmp").is_dir() {
+    let tmp = Path::new("/tmp");
+    if cfg!(unix)
+        && tmp.is_dir()
+        && tempfile::Builder::new().prefix(".w").tempdir_in(tmp).is_ok()
+    {
         PathBuf::from("/tmp")
     } else {
         std::env::temp_dir()

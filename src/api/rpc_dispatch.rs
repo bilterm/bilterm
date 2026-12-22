@@ -17,7 +17,7 @@ use crate::wm::traffic::{TrafficEndpoint, TrafficKind};
 
 /// Methods that deliver bytes to a pane's shell/PTY: refused on a daemon without `--host-ptys`.
 const PTY_REQUIRED_METHODS: &[&str] =
-    &["pane.exec", "pane.send_keys", "pane.send", "find.send", "agent.prompt", "agent.approve", "agent.interrupt", "swarm.run", "swarm.spawn"];
+    &["pane.exec", "pane.spawn", "pane.send_keys", "pane.send", "find.send", "agent.prompt", "agent.approve", "agent.interrupt", "swarm.run", "swarm.spawn", "quick.cd", "dispatch.batch", "director.unblock", "director.batch_unblock", "director.auto.eval"];
 
 impl AutomationControlPlane {
     /// Dispatches a JSON-RPC 2.0 control plane method against the workspace.
@@ -261,6 +261,17 @@ impl AutomationControlPlane {
                 };
                 let action = parse_colon_command(&normalized)
                     .ok_or_else(|| format!("not a valid :colon command: {normalized}"))??;
+                if matches!(
+                    action,
+                    crate::action::Action::Dispatch(
+                        crate::wm::dispatch::DispatchOp::Spawn(_)
+                            | crate::wm::dispatch::DispatchOp::Batch(_)
+                            | crate::wm::dispatch::DispatchOp::Cancel { signal_only: true, .. }
+                    )
+                ) && let Some(err) = self.no_pty_error("wm.command")
+                {
+                    return Err(err);
+                }
                 let app_action = self
                     .apply_with_policy(action, SnapshotPolicy::Confined)
                     .map_err(|e| format!("action execution error: {e}"))?;
@@ -293,6 +304,10 @@ impl AutomationControlPlane {
             }
             "events.poll" => {
                 self.drain_watchdog_events();
+                self.drain_director_blocker_events();
+                for ev in self.wm.poll_dispatch_completions() {
+                    self.push_event(ev);
+                }
                 let drain = params
                     .get("drain")
                     .and_then(JsonValue::as_bool)
@@ -501,6 +516,7 @@ impl AutomationControlPlane {
             "find.agents" => self.find_rpc(FindKind::Agent, params),
             "find.sessions" => self.find_rpc(FindKind::Session, params),
             "find.history" => self.find_rpc(FindKind::History, params),
+            "find.dirs" => self.find_rpc(FindKind::Dir, params),
             "find.locate" | "find.focus" | "find.send" | "find.beep" | "find.flash" | "find.select" => self.dispatch_session_find(method, params),
             "sem.resolve" => self.dispatch_semantic(params),
             "sem.alias" => self.dispatch_sem_alias(params),
@@ -512,6 +528,7 @@ impl AutomationControlPlane {
             "window.rename" => self.handle_window_rename(params),
             "window.reorder" => self.handle_window_reorder(params),
             "window.place" => self.handle_window_place(params),
+            "window.float" => self.handle_window_float(params),
             "session.move" | "session.reorder" => self.handle_session_move(params),
             "session.rename" => self.handle_session_rename(params),
             "window.list" => self.handle_window_list(),
@@ -541,9 +558,14 @@ impl AutomationControlPlane {
             "agent.replay" => self.rpc_agent_replay(params),
             "agent.watchdog" => self.rpc_agent_watchdog(params),
             "pane.list" => self.rpc_pane_list(),
+            "pane.spawn" => self.rpc_pane_spawn(params),
             "pane.split" => self.rpc_pane_split(params),
             "pane.focus" => self.rpc_pane_focus(params),
             "pane.zoom" => self.rpc_pane_zoom(params),
+            "dispatch.batch" => self.rpc_dispatch_batch(params),
+            "dispatch.status" => self.rpc_dispatch_status(params),
+            "dispatch.list" => self.rpc_dispatch_list(params),
+            "dispatch.cancel" => self.rpc_dispatch_cancel(params),
             "ui.repaint" => self.rpc_ui_repaint(),
             "pane.send" => self.rpc_pane_send(params),
             "remote.status" => self.rpc_remote_status(params),
@@ -584,6 +606,8 @@ impl AutomationControlPlane {
             "quick.toggle" => self.rpc_quick_toggle(params),
             "quick.size" => self.rpc_quick_size(params),
             "quick.state" => self.rpc_quick_state(params),
+            "quick.cwds" => self.rpc_quick_cwds(params),
+            "quick.cd" => self.rpc_quick_cd(params),
             "coords.resolve" => self.rpc_coords_resolve(params),
             "coords.format" => self.rpc_coords_format(params),
             "context.set" => self.rpc_context_set(params),
@@ -616,6 +640,11 @@ impl AutomationControlPlane {
             "video.open" => self.rpc_video_open(params),
             "video.control" => self.rpc_video_control(params),
             "video.state" => self.rpc_video_state(params),
+            "tool.register" | "tool.unregister" | "tool.list" | "tool.bind" | "tool.unbind" | "tool.status" | "director.queue" | "director.inspect" | "director.unblock" | "director.batch_unblock" | "director.snooze" => self.rpc_tool_or_director(method, params),
+            "director.advice.set" => self.rpc_director_advice_set(params),
+            "director.advice.clear" => self.rpc_director_advice_clear(params),
+            "director.advice.request" => self.rpc_director_advice_request(params),
+            "director.policy" | "director.auto.pause" | "director.auto.resume" | "director.auto.eval" | "director.history" | "director.rules" | "director.rules.approve" | "director.rules.reject" => self.rpc_director_learning(method, params),
             _ => Err(format!("Method not found: {method}")),
         }
     }
@@ -623,15 +652,15 @@ impl AutomationControlPlane {
     /// `find.agents|sessions|history`: read-only registry search (FND-R04). Same JSON as the
     /// `:find` data; no modal, no focus change, no command data (same exposure class as `pane.read`).
     fn find_rpc(&mut self, kind: FindKind, params: &JsonValue) -> std::result::Result<JsonValue, String> {
-        let query = match params.get("query") {
-            None | Some(JsonValue::Null) => String::new(),
-            Some(v) => v.as_str().ok_or_else(|| "invalid 'query' parameter".to_string())?.to_string(),
-        };
+        let (extra_filter, query) = super::rpc_find::registry_filter_from_params(params)?;
+        let opts = super::rpc_find::find_options_from_params(params)?;
         let limit = match params.get("limit") {
             None | Some(JsonValue::Null) => FIND_DEFAULT_LIMIT,
             Some(v) => v.as_usize().ok_or_else(|| "invalid 'limit' parameter".to_string())?,
         };
-        let results = self.wm.run_find(kind, &cap_query(&query), limit);
+        let results =
+            self.wm
+                .run_find_with_filter(kind, &cap_query(&query), &extra_filter, limit, opts);
         Ok(find_results_json(&results))
     }
 
