@@ -65,6 +65,9 @@ fn parse_tool(parts: &[&str], rest: &str) -> Result<ToolRegistryOp, String> {
 }
 
 fn parse_director(parts: &[&str]) -> Result<DirectorOp, String> {
+    if let Some(res) = super::parse_director_learning::parse_learning(parts) {
+        return res;
+    }
     match parts.get(1).copied() {
         None | Some("toggle") => Ok(DirectorOp::Toggle),
         Some("open" | "show") => Ok(DirectorOp::Open),

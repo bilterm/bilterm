@@ -35,6 +35,7 @@ pub mod find_ui;
 pub mod session_list_ui;
 pub mod tmux_manager_ui;
 pub mod director_console;
+pub mod director_views;
 pub mod fonts_window_ui;
 mod prompt_popup_ui;
 pub mod gui_font;

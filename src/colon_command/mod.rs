@@ -60,6 +60,7 @@ pub mod parse_speech;
 pub mod parse_voice;
 mod parse_visual;
 pub mod parse_director;
+mod parse_director_learning;
 pub mod parse_dos;
 pub mod parse_web;
 pub mod parse_window;

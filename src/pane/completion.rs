@@ -784,7 +784,7 @@ const COLON_COMMANDS: &[(&str, &[&str])] = &[
     (":speak", &["stop", "status", "voices", "--voice ", "--speed ", "--pitch ", "--wav "]),
     (":tts", &["stop", "status", "voices", "--voice ", "--speed ", "--pitch ", "--wav "]),
     (":tool", &["register ", "unregister ", "list", "bind ", "unbind ", "status"]),
-    (":director", &["open", "close", "toggle", "status", "queue", "inspect ", "unblock ", "snooze "]),
+    (":director", &["open", "close", "toggle", "status", "queue", "inspect ", "unblock ", "snooze ", "policy", "auto ", "history ", "rules "]),
     (":unblock", &["open", "close", "toggle", "status", "queue", "unblock ", "snooze "]),
     (":quit", &["--end"]),
     (":quit!", &[]),

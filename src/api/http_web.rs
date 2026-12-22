@@ -107,6 +107,12 @@ pub async fn api_route(
                 None => Err("body must be a JSON object".to_string()),
             }
         }
+        ("GET", ["director", "policy" | "history" | "rules"]) | ("POST", ["director", "policy", "pause" | "resume"]) => {
+            match super::http_director_learning::route(method, &segs, full_path) {
+                Some((m, params)) => rpc(tx, m, params).await,
+                None => Err("route not found".to_string()),
+            }
+        }
         ("GET", ["director", "queue"]) => {
             let mut p = Vec::new();
             if let Some(f) = query_param(full_path, "filter") {
@@ -167,7 +173,8 @@ pub async fn api_route(
         }
         (_, ["tools"] | ["tools", "status" | "register" | "unregister" | "bind" | "unbind"]
             | ["director", "queue" | "inspect" | "unblock" | "batch_unblock" | "snooze"]
-            | ["director", "advice", "set"]) => return (405, error_body("method not allowed").1),
+            | ["director", "advice", "set"]
+            | ["director", "policy" | "history" | "rules"] | ["director", "policy", "pause" | "resume"]) => return (405, error_body("method not allowed").1),
         (_, ["health" | "agents" | "search" | "dispatch", ..]) => return (405, error_body("method not allowed").1),
         _ => Err("route not found".to_string()),
     };
