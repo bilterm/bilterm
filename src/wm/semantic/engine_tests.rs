@@ -212,8 +212,10 @@ fn ambiguous_list_is_capped() {
 
 #[test]
 fn target_cap_keeps_lowest_ids() {
-    let mut facts: Vec<Facts> = (0..300).map(|i| f(i, "", &[], &["other"])).collect();
-    facts.push(f(1000, "", &[], &["needle"]));
+    let mut facts: Vec<Facts> = (0..MAX_TARGETS as u64 + 44)
+        .map(|i| f(i, "", &[], &["other"]))
+        .collect();
+    facts.push(f(MAX_TARGETS as u64 + 100, "", &[], &["needle"]));
     assert_eq!(resolve(&facts, "needle", &c()), Outcome::None);
     facts[10] = f(10, "", &[], &["needle"]);
     assert_eq!(unique(resolve(&facts, "needle", &c())).id, 10);

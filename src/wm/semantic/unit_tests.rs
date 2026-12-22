@@ -124,6 +124,7 @@ mod collect_tests {
             foreground: &fg,
             profiles: &[],
             alias: Some("my\u{1b}[31mbox"),
+            ..Default::default()
         });
         assert!(!f.alias.contains('\u{1b}') && f.alias.contains("box"));
         assert_eq!(f.cwd, ["w", "bilterm", "src"]);

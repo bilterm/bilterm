@@ -8,7 +8,7 @@ use super::ColonCommand;
 use crate::action::Action;
 use crate::wm::find_cmd::{FindKind, FindOp, cap_query};
 
-const FINDER_USAGE: &str = "Usage: :finder kind <agent|session|history|next|prev> | query [text] | move <+n|-n|top|bottom> | select <n> | enter | prefill | close";
+const FINDER_USAGE: &str = "Usage: :finder kind <agent|session|history|next|prev> | query [text] | move <+n|-n|top|bottom> | select <n> | enter | prefill | unblock | close";
 
 fn find(op: FindOp) -> Option<Result<ColonCommand, String>> {
     Some(Ok(Action::Find(op)))
@@ -63,6 +63,7 @@ fn parse_finder(args: &[&str]) -> Option<Result<ColonCommand, String>> {
         },
         (Some("enter"), 1) => find(FindOp::Activate),
         (Some("prefill"), 1) => find(FindOp::Prefill),
+        (Some("unblock"), 1) => find(FindOp::JumpDirector),
         (Some("close"), 1) => find(FindOp::Close),
         _ => usage(),
     }

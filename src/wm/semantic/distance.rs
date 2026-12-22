@@ -11,6 +11,9 @@ pub fn max_edits(len: usize) -> usize {
 
 /// Distance between `a` and `b` if it is `<= max`, else `None`. Transposition counts as one edit.
 pub fn bounded_dl(a: &str, b: &str, max: usize) -> Option<usize> {
+    if a.is_ascii() && b.is_ascii() && a.len().abs_diff(b.len()) > max {
+        return None;
+    }
     let a: Vec<char> = a.chars().collect();
     let b: Vec<char> = b.chars().collect();
     if a.len().abs_diff(b.len()) > max {
