@@ -2969,7 +2969,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 566,
+          "line_count": 666,
           "name": "redact"
         },
         {
@@ -3042,7 +3042,7 @@
       "file_count": 47,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 16777,
+      "line_count": 16877,
       "name": "pane",
       "soft_warnings": [
         {
@@ -4464,7 +4464,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 641,
+          "line_count": 690,
           "name": "scan"
         },
         {
@@ -4500,7 +4500,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 562,
+          "line_count": 609,
           "name": "tests"
         },
         {
@@ -4539,9 +4539,14 @@
       "file_count": 22,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 9384,
+      "line_count": 9613,
       "name": "vt",
-      "soft_warnings": []
+      "soft_warnings": [
+        {
+          "file": "src/vt/mod.rs",
+          "lines": 1082
+        }
+      ]
     },
     {
       "child_modules": [
@@ -4572,13 +4577,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 201,
+          "line_count": 258,
           "name": "agent_ident"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 206,
+          "line_count": 312,
           "name": "agent_ident_tests"
         },
         {
@@ -4614,25 +4619,25 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 312,
+          "line_count": 315,
           "name": "agent_resume"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 103,
+          "line_count": 120,
           "name": "agent_resume_tests"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 168,
+          "line_count": 246,
           "name": "agent_scrape"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 61,
+          "line_count": 95,
           "name": "agent_scrape_tests"
         },
         {
@@ -4854,7 +4859,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 321,
+          "line_count": 475,
           "name": "fg_probe"
         },
         {
@@ -4908,7 +4913,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 242,
+          "line_count": 295,
           "name": "host_journal_tests"
         },
         {
@@ -4968,7 +4973,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 1100,
+          "line_count": 1164,
           "name": "layout_profile"
         },
         {
@@ -5022,7 +5027,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 185,
+          "line_count": 189,
           "name": "pane_activity"
         },
         {
@@ -5178,7 +5183,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 387,
+          "line_count": 425,
           "name": "restore_final_tests"
         },
         {
@@ -5190,7 +5195,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 803,
+          "line_count": 809,
           "name": "restore_run"
         },
         {
@@ -5232,7 +5237,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 132,
+          "line_count": 139,
           "name": "restore_ui"
         },
         {
@@ -5280,7 +5285,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 971,
+          "line_count": 990,
           "name": "session"
         },
         {
@@ -5636,12 +5641,12 @@
       "file_count": 245,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 75253,
+      "line_count": 75893,
       "name": "wm",
       "soft_warnings": [
         {
           "file": "src/wm/layout_profile.rs",
-          "lines": 1100
+          "lines": 1164
         },
         {
           "file": "src/wm/mod.rs",
@@ -5717,8 +5722,12 @@
       "lines": 1060
     },
     {
+      "file": "src/vt/mod.rs",
+      "lines": 1082
+    },
+    {
       "file": "src/wm/layout_profile.rs",
-      "lines": 1100
+      "lines": 1164
     },
     {
       "file": "src/wm/mod.rs",
@@ -5735,7 +5744,7 @@
     "file_count": 918,
     "hard_violation_count": 0,
     "module_count": 43,
-    "soft_warning_count": 18,
-    "total_lines": 265753
+    "soft_warning_count": 19,
+    "total_lines": 266722
   }
 }

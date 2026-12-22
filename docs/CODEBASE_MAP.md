@@ -118,9 +118,9 @@ Enforced invariants:
 | --- | ---: |
 | Top-level modules | 43 |
 | Rust source files (`src/**/*.rs`) | 918 |
-| Total lines of code | 265,753 |
+| Total lines of code | 266,722 |
 | Cross-module dependency edges (`crate::`) | 282 |
-| Soft-limit warnings (`> 1000` LOC) | 18 |
+| Soft-limit warnings (`> 1000` LOC) | 19 |
 | Hard-limit violations (`> 1200` LOC) | 0 |
 | Layer-DAG violations | 0 |
 
@@ -155,7 +155,7 @@ Enforced invariants:
 | `lib` | file | `src/lib.rs` | 1 | 42 | 0 | OK | 0 | 0 |
 | `main` | file | `src/main.rs` | 1 | 1,061 | 0 | WARN (1) | 0 | 0 |
 | `mcp_console` | dir | `src/mcp_console/mod.rs` | 1 | 811 | 0 | OK | 3 | 3 |
-| `pane` | dir | `src/pane/mod.rs` | 47 | 16,777 | 32 | WARN (2) | 11 | 14 |
+| `pane` | dir | `src/pane/mod.rs` | 47 | 16,877 | 32 | WARN (2) | 11 | 14 |
 | `pty` | dir | `src/pty/mod.rs` | 13 | 2,701 | 12 | OK | 4 | 11 |
 | `remote` | dir | `src/remote/mod.rs` | 1 | 575 | 0 | OK | 2 | 8 |
 | `remote_cli` | file | `src/remote_cli.rs` | 1 | 513 | 0 | OK | 5 | 1 |
@@ -169,8 +169,8 @@ Enforced invariants:
 | `ui` | dir | `src/ui/mod.rs` | 113 | 38,889 | 89 | WARN (3) | 20 | 12 |
 | `url_open` | file | `src/url_open.rs` | 1 | 323 | 0 | OK | 1 | 4 |
 | `version_info` | file | `src/version_info.rs` | 1 | 76 | 0 | OK | 0 | 6 |
-| `vt` | dir | `src/vt/mod.rs` | 22 | 9,384 | 21 | OK | 4 | 11 |
-| `wm` | dir | `src/wm/mod.rs` | 245 | 75,253 | 173 | WARN (3) | 27 | 17 |
+| `vt` | dir | `src/vt/mod.rs` | 22 | 9,613 | 21 | WARN (1) | 4 | 11 |
+| `wm` | dir | `src/wm/mod.rs` | 245 | 75,893 | 173 | WARN (3) | 27 | 17 |
 
 ### Directory & Paired Submodule Breakdown
 
@@ -210,11 +210,12 @@ Enforced invariants:
 | `src/colon_command/execute_wm.rs` | 1,190 | WARN (> 1000) |
 | `src/pane/mod.rs` | 1,183 | WARN (> 1000) |
 | `src/wm/mod.rs` | 1,178 | WARN (> 1000) |
+| `src/wm/layout_profile.rs` | 1,164 | WARN (> 1000) |
 | `src/api/mcp.rs` | 1,139 | WARN (> 1000) |
 | `src/tmux/mod.rs` | 1,112 | WARN (> 1000) |
-| `src/wm/layout_profile.rs` | 1,100 | WARN (> 1000) |
 | `src/pane/completion.rs` | 1,088 | WARN (> 1000) |
 | `src/ui/help_catalog.rs` | 1,083 | WARN (> 1000) |
+| `src/vt/mod.rs` | 1,082 | WARN (> 1000) |
 | `src/input/mouse_wm.rs` | 1,081 | WARN (> 1000) |
 | `src/input/mouse.rs` | 1,065 | WARN (> 1000) |
 | `src/main.rs` | 1,061 | WARN (> 1000) |
