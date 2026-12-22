@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Token-cheap verification runner. Prints ONE line; details live in files.
-#   scripts/verify.sh              full: clippy, unit, every tests/*.rs (fmt is opt-in: --only fmt; repo has legacy drift)
+#   scripts/verify.sh              full: clippy, unit, dos, bridge, arch, every tests/*.rs (fmt is opt-in: --only fmt; repo has legacy drift)
 #   scripts/verify.sh --quick      clippy, unit
 #   scripts/verify.sh --failed     re-run only stages that failed last run
 #   scripts/verify.sh --integration every tests/*.rs, without clippy/unit (CI runs those in the quick job)
@@ -76,7 +76,7 @@ USE_XVFB=false
 tier_name=""
 
 all_stages() {
-  echo clippy; echo unit; echo dos; echo bridge
+  echo clippy; echo unit; echo dos; echo bridge; echo arch
   local f; for f in tests/*.rs; do echo "t:$(basename "$f" .rs)"; done
 }
 quick_stages() { echo clippy; echo unit; }
@@ -170,7 +170,7 @@ tier_stages() {
 
 group_stages() {
   case "$1" in
-    g:lint)     printf '%s\n' clippy unit dos bridge ;;
+    g:lint)     printf '%s\n' clippy unit dos bridge arch ;;
     g:ui)       printf '%s\n' t:composite_pane_snapshots t:phase4_retro_aesthetics t:slide_out_drawer_and_telemetry t:itermcolors_and_paste_fixes t:linux_session_regression_and_gui_scaling t:high_res_pixel_and_ssh_canvas ;;
     g:vt)       printf '%s\n' t:vt_worker_and_snapshot_seam t:pty_lifecycle t:vttest_esctest_fuzz_torture t:font_scaling_and_dec_line_attrs t:tektronix_and_graphical_canvas t:v040_v050_gpu_ghostty_tmux_graphics ;;
     g:wm)       printf '%s\n' t:phase2_prompt_ergonomics t:phase3_window_manager t:phase5_tmux_and_platform t:layout_profiles_and_autosave t:live_daemon_detach_attach t:smooth_and_mainframe_page_scrolling t:tab_completion_and_streaming ;;
@@ -206,6 +206,7 @@ cmd_for() {
     unit)   echo "cargo test -q --lib --bins --no-fail-fast$extra" ;;
     dos)    echo "cargo clippy -q --features dos --lib --bins -- -D warnings && cargo test -q --features dos --lib dos:: --no-fail-fast" ;;
     bridge) echo "cargo clippy -q --features chat-bridge --lib --bins --test cb1_chat_bridge -- -D warnings && cargo test -q --features chat-bridge --lib bridge:: --no-fail-fast && cargo test -q --features chat-bridge --test cb1_chat_bridge --no-fail-fast" ;;
+    arch)   echo "python3 scripts/arch-check.py --check" ;;
     semgrep|cargo-audit|cargo-deny) echo "bash scripts/sec-tool.sh $1" ;;
     t:*)    echo "cargo test -q --test ${1#t:} --no-fail-fast$extra" ;;
     *)      return 1 ;;
