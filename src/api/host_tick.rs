@@ -90,7 +90,23 @@ impl AutomationControlPlane {
         #[cfg(not(unix))]
         let transferred = false;
         let housekeeping = self.wm.ui_housekeeping_tick(Instant::now());
+        if self.wm.config().director.enabled {
+            if self.advisor_worker.is_none()
+                && !self.wm.config().director.advisor_cmd.is_empty()
+                && self.wm.config().director.validate().is_ok()
+                && tokio::runtime::Handle::try_current().is_ok()
+            {
+                self.advisor_worker = crate::wm::director::advisor_worker::AdvisorWorker::spawn(
+                    &self.wm.config().director,
+                );
+            }
+            if let Some(worker) = self.advisor_worker.as_mut() {
+                crate::wm::director::advisor_worker::pump_advisor_requests(&mut self.wm, worker);
+                crate::wm::director::advisor_worker::drain_advisor_outcomes(&mut self.wm, worker);
+            }
+        }
         let changed = self.wm.poll_all_ptys() | drained | resized | transferred | housekeeping;
+        self.drain_director_blocker_events();
         let composed = self.compose_publish();
         self.attach_publish();
         let changed = changed | composed;
@@ -156,6 +172,7 @@ impl AutomationControlPlane {
         if let Some(p) = self.host_persist.take() {
             remove_host_state(&p.path);
         }
+        self.advisor_worker = None;
     }
 
     /// `daemon.host_state`: read-only report of a host's persisted state, lowered through
@@ -239,5 +256,18 @@ mod tests {
         assert!(p.maybe_write(st("t19"), t0 + Duration::from_millis(600)));
         assert_eq!(crate::daemon::host::read_host_state(&path).unwrap().panes[0].title, "t19");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn host_tick_skips_advisor_worker_when_director_disabled() {
+        let mut plane = AutomationControlPlane::new_headless(24, 80);
+        plane.wm.config_mut().director.enabled = false;
+        plane.wm.config_mut().director.advisor_cmd = vec![
+            "sh".to_string(),
+            "-c".to_string(),
+            "cat >/dev/null && printf '{\"proposals\":[]}'".to_string(),
+        ];
+        plane.host_tick();
+        assert!(plane.advisor_worker.is_none());
     }
 }

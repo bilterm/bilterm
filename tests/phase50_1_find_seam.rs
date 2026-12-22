@@ -234,27 +234,32 @@ fn find_results_json_has_source_and_masked() {
     assert_eq!(also[0].get("kind").and_then(JsonValue::as_str), Some("history-log"));
     // Every Origin and Transport has a stable wire name and label.
     assert_eq!(source(Origin::Live).label(), "live");
+    assert_eq!(source(Origin::LiveParked).label(), "parked:dev");
     assert_eq!(source(Origin::SavedSession).label(), "saved:dev");
     assert_eq!(source(Origin::HistoryLog).label(), "log:dev");
     assert_eq!(Transport::SshTmux.as_str(), "ssh-tmux");
-    assert!(Origin::Live.priority() < Origin::SavedSession.priority());
+    assert!(Origin::Live.priority() < Origin::LiveParked.priority());
+    assert!(Origin::LiveParked.priority() < Origin::Daemon.priority());
+    assert!(Origin::Daemon.priority() < Origin::SavedSession.priority());
     assert!(Origin::SavedSession.priority() < Origin::HistoryLog.priority());
 }
 
 #[test]
 fn caps_match_contract() {
-    assert_eq!(CMD_RING_CAP, 2048);
+    assert_eq!(CMD_RING_CAP, 8192);
     assert_eq!(CMD_CAP, 512);
     assert_eq!(NAME_CAP, 64);
-    assert_eq!(FIND_RESULTS_CAP, 200);
+    assert_eq!(FIND_RESULTS_CAP, 500);
     assert_eq!(FIND_DEFAULT_LIMIT, 50);
     assert_eq!(FIND_QUERY_CAP, 128);
     assert_eq!(FIND_HISTORY_READ_CAP, 20_000);
     assert_eq!(HISTORY_LOG_BYTES_CAP, 16 * 1024 * 1024);
-    assert_eq!(SAVED_SESSIONS_CAP, 64);
+    assert_eq!(SAVED_SESSIONS_CAP, 512);
     assert_eq!(SAVED_FILE_BYTES_CAP, 2 * 1024 * 1024);
     assert_eq!(PANES_PER_SESSION_CAP, 64);
     assert_eq!(PANE_OUTBOX_CAP, 64);
+    let opts = bilterm::wm::registry::FindOptions::default();
+    assert!(opts.include_parked && opts.include_daemons && opts.include_all_history);
 }
 
 #[test]

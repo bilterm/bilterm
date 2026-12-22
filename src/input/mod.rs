@@ -27,6 +27,7 @@ pub mod find_modal;
 pub mod session_list_modal;
 pub mod tmux_manager_keys;
 pub mod director_console;
+pub mod director_learning_keys;
 pub mod daemon_window;
 pub mod fonts_window;
 pub mod fonts_window_keys;

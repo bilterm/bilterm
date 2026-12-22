@@ -58,6 +58,7 @@ fn random_facts(r: &mut Rng, id: u64) -> Facts {
         } else {
             String::new()
         },
+        ..Facts::default()
     }
 }
 

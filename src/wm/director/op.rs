@@ -16,6 +16,15 @@ pub enum DirectorOp {
     BatchUnblock { keys: Vec<PaneTargetKey>, choice: String },
     Snooze { key: PaneTargetKey, secs: Option<u64> },
     SetAdvice { target: PaneTargetKey, prompt_hash: u64, proposals: Vec<AdviceProposal> },
+    ClearAdvice { target: PaneTargetKey },
+    RequestAdvice {
+        /// `None` targets the currently selected console row (used by keybinding `g`).
+        target: Option<PaneTargetKey>,
+    },
+    AcceptTopAdvice,
+    CopyTopAdviceToReply,
+    /// Decision learning / auto-orchestration ops (Spec 4, `learning_ops.rs`).
+    Learning(super::learning_ops::LearningOp),
 }
 
 fn advice_eq(a: &AdviceProposal, b: &AdviceProposal) -> bool {
@@ -64,6 +73,11 @@ impl PartialEq for DirectorOp {
                     && p1.len() == p2.len()
                     && p1.iter().zip(p2.iter()).all(|(a, b)| advice_eq(a, b))
             }
+            (Self::ClearAdvice { target: t1 }, Self::ClearAdvice { target: t2 }) => t1 == t2,
+            (Self::RequestAdvice { target: t1 }, Self::RequestAdvice { target: t2 }) => t1 == t2,
+            (Self::AcceptTopAdvice, Self::AcceptTopAdvice)
+            | (Self::CopyTopAdviceToReply, Self::CopyTopAdviceToReply) => true,
+            (Self::Learning(a), Self::Learning(b)) => a == b,
             _ => false,
         }
     }
@@ -74,11 +88,21 @@ impl Eq for DirectorOp {}
 impl DirectorOp {
     pub fn colon_form(&self) -> String {
         match self {
-            Self::Open => ":director".to_string(),
+            Self::Open => ":director open".to_string(),
             Self::Close => ":director close".to_string(),
             Self::Toggle => ":unblock".to_string(),
             Self::Status => ":director status".to_string(),
-            Self::Queue { .. } => ":director queue".to_string(),
+            Self::Queue { filter, include_snoozed } => {
+                let mut cmd = ":director queue".to_string();
+                if *include_snoozed {
+                    cmd.push_str(" --all");
+                }
+                if let Some(f) = filter.as_deref().filter(|s| !s.is_empty()) {
+                    cmd.push(' ');
+                    cmd.push_str(f);
+                }
+                cmd
+            }
             Self::Inspect { key } => format!(":director inspect {}:{}:{}", key.0, key.1, key.2),
             Self::Unblock { key, choice, .. } => match choice {
                 Some(c) => format!(":director unblock {}:{}:{} {c}", key.0, key.1, key.2),
@@ -86,7 +110,16 @@ impl DirectorOp {
             },
             Self::BatchUnblock { .. } => ":director batch".to_string(),
             Self::Snooze { key, secs } => format!(":director snooze {}:{}:{} {}", key.0, key.1, key.2, secs.unwrap_or(300)),
-            Self::SetAdvice { target, .. } => format!(":director advice {}:{}:{}", target.0, target.1, target.2),
+            Self::SetAdvice { target, prompt_hash, proposals } => {
+                let json = serde_json::to_string(proposals).unwrap_or_else(|_| "[]".to_string());
+                format!(":director advice set {}:{}:{} {prompt_hash} {json}", target.0, target.1, target.2)
+            }
+            Self::ClearAdvice { target } => format!(":director advice clear {}:{}:{}", target.0, target.1, target.2),
+            Self::RequestAdvice { target: Some(t) } => format!(":director advice request {}:{}:{}", t.0, t.1, t.2),
+            Self::RequestAdvice { target: None } => ":director advice request".to_string(),
+            Self::AcceptTopAdvice => ":director advice accept".to_string(),
+            Self::CopyTopAdviceToReply => ":director advice copy".to_string(),
+            Self::Learning(op) => op.colon_form(),
         }
     }
 }

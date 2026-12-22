@@ -321,6 +321,7 @@ fn finder_colon_form(op: &FindOp) -> String {
         FindOp::Close => ":finder close".into(),
         FindOp::Activate => ":finder enter".into(),
         FindOp::Prefill => ":finder prefill".into(),
+        FindOp::JumpDirector => ":finder unblock".into(),
         FindOp::CycleKind(true) => ":finder kind next".into(),
         FindOp::CycleKind(false) => ":finder kind prev".into(),
         FindOp::Move(i16::MIN) => ":finder move top".into(),

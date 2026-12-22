@@ -247,6 +247,16 @@ pub const RPC_METHODS: &[&str] = &[
     "director.batch_unblock",
     "director.snooze",
     "director.advice.set",
+    "director.advice.clear",
+    "director.advice.request",
+    "director.policy",
+    "director.auto.pause",
+    "director.auto.resume",
+    "director.auto.eval",
+    "director.history",
+    "director.rules",
+    "director.rules.approve",
+    "director.rules.reject",
 ];
 
 /// Stateful automation control plane wrapping a `WindowManager` and an event subscription ring buffer.
@@ -273,6 +283,8 @@ pub struct AutomationControlPlane {
     /// Accepts live session transfers from other hosts (`host-<name>.xfer.sock`, unix, hosts only).
     #[cfg(unix)]
     pub(super) transfer_listener: Option<crate::daemon::transfer::TransferListener>,
+    /// Optional debounced headless advisor subprocess worker (`[director] advisor_cmd`, Spec 3).
+    pub(super) advisor_worker: Option<crate::wm::director::advisor_worker::AdvisorWorker>,
     /// SO_PEERCRED pid of the Unix connection currently being dispatched. Never taken from JSON.
     pub(super) rpc_peer: Option<u32>,
 }
@@ -331,6 +343,7 @@ impl AutomationControlPlane {
             no_pty_daemon: None,
             #[cfg(unix)]
             transfer_listener: None,
+            advisor_worker: None,
             rpc_peer: None,
         }
     }

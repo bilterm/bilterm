@@ -128,7 +128,8 @@ pub fn choose_gui(args: &[String], gui_ui_mode: &str) -> UiChoice {
 /// arguments, or just `-G`/`--gui` and/or `-c/--config FILE`) reads `gui_ui_mode`: `"thin"` /
 /// `"in-process"` (case and surrounding blanks ignored) pin it; empty, missing or unknown values fall
 /// back to `default` without a warning. Any other argument (session flags such as `-s`, `new`,
-/// `--fresh`, also `--remote`/`--socket`, which the thin GUI does not take yet) keeps the in-process GUI.
+/// `--fresh`, also `--socket`/`--session`/`--window`/`--pane`, which the thin GUI takes only with an
+/// explicit `--thin-gui`) keeps the in-process GUI.
 pub fn choose_gui_with_default(args: &[String], gui_ui_mode: &str, default: UiChoice) -> UiChoice {
     if has(args, "--in-process") {
         return UiChoice::InProcess;

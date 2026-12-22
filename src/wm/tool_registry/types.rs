@@ -98,6 +98,7 @@ pub enum RiskClass {
     ShellExec,
     Destructive,
     SecretInput,
+    Unknown,
 }
 
 impl RiskClass {
@@ -108,7 +109,7 @@ impl RiskClass {
             "shell_exec" | "shellexec" | "exec" => Self::ShellExec,
             "destructive" | "danger" => Self::Destructive,
             "secret_input" | "secretinput" | "secret" => Self::SecretInput,
-            _ => Self::WorkspaceWrite,
+            _ => Self::Unknown,
         }
     }
 
@@ -119,6 +120,7 @@ impl RiskClass {
             Self::ShellExec => "shell_exec",
             Self::Destructive => "destructive",
             Self::SecretInput => "secret_input",
+            Self::Unknown => "unknown",
         }
     }
 }

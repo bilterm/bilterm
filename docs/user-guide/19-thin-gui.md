@@ -17,7 +17,8 @@ available as the fallback for at least two releases after the flip.
 | `bilterm --thin-gui` (alone or with `-c FILE`, any `gui_ui_mode`) | thin GUI |
 | `bilterm -G`, `bilterm --gui`, `bilterm -G -c FILE`, `BILTERM_GUI=1 bilterm`, a desktop launcher (bare GUI launch) | `gui_ui_mode` from `config.toml`: `"thin"` = thin GUI, `"in-process"` = in-process GUI; empty, missing or any other value = the in-process GUI (today's default), with no warning |
 | `bilterm -G --in-process`, `bilterm --thin-gui --in-process` | in-process GUI, whatever `gui_ui_mode` says (`--in-process` always wins) |
-| `bilterm -G` with a session flag or subcommand (`-s NAME`, `new`, `-n`, `-B`, `-a`, `--fresh`, ...) or with `--remote` / `--socket` | in-process GUI, as before |
+| `bilterm --thin-gui` with `--socket PATH`, `--session NAME`, `--window wN:SESSION`, `--pane LIST` and/or `--ro` | thin GUI attached to that host socket and limited to that scope (section 1.1) |
+| `bilterm -G` with a session flag or subcommand (`-s NAME`, `new`, `-n`, `-B`, `-a`, `--fresh`, ...) or with `--remote` / `--socket` (without `--thin-gui`) | in-process GUI, as before |
 | `bilterm`, `bilterm --tui` | the terminal UI (`ui_mode`, chapter 15); `gui_ui_mode` never changes it |
 
 To make the thin GUI permanent for desktop launches and `-G`, put this in `config.toml`:
@@ -35,6 +36,22 @@ its own: when it cannot reach the host, finds a host that is too old, or cannot 
 says why on stderr and exits non-zero (1, or 3 for a host that is too old or refuses the client).
 When the thin GUI was picked by `gui_ui_mode`, that message also names the `--in-process` fallback.
 A desktop launcher has no visible stderr; run the same command from a terminal to read it.
+
+### 1.1 Scoped and read-only windows
+
+With `--thin-gui`, the scope flags of `bilterm attach` and the terminal thin client (chapter 15)
+work in the window too: `--session NAME` shows one session, `--window wN:SESSION` one window,
+`--pane LIST` (with `--session`) only those panes, and `--ro` attaches read-only. The host checks
+the scope, so the window cannot reach anything outside it. `--socket PATH` attaches to that host
+socket instead of finding or starting host `main` (nothing is started for you).
+
+```sh
+bilterm --thin-gui --session ops            # one session in its own window
+bilterm --thin-gui --window w1:ops --ro     # watch one window, no input
+```
+
+A bad combination (`--pane` with `--window`, a missing value) and `--remote` are usage errors (exit
+2); for a remote host use the terminal thin client.
 
 ## 2. Platforms
 
@@ -125,8 +142,8 @@ host-upgrade prompt is not shown in the thin GUI yet; it shows the plain skew no
 - **Live resize**: on macOS the window does not repaint while you drag its edge (AppKit's resize
   loop holds the event loop); the picture catches up when you let go. A follow-up is in progress.
 - **Per-pane and per-panel font scale**: one font size per window (section 4).
-- **No `--remote` / `--socket`**: the thin GUI attaches to this machine's host only. For a remote
-  host use the terminal thin client (`bilterm --remote HOST`).
+- **No `--remote`**: the thin GUI attaches to a host on this machine only (`main`, or another one
+  with `--socket`). For a remote host use the terminal thin client (`bilterm --remote HOST`).
 - On macOS the `Option` key follows this machine's key profile, not the host's.
 - The default for GUI launches is still the in-process GUI. It flips only after the opt-in soak and
   with the maintainer's approval; `--in-process` stays for at least two releases after that.

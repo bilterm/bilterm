@@ -3,9 +3,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+use super::advisor;
 use super::op::DirectorOp;
-use super::types::{BlockerSnapshot, PaneTargetKey};
-use super::{DirectorState, ScanOutcome};
+use super::types::{AdviceAction, BlockerSnapshot, PaneTargetKey};
+use super::{DirectorState, RiskClass, ScanOutcome};
 use crate::pane::{CompositePane, PaneId};
 use crate::wm::tool_registry::op::ToolRegistryOp;
 use crate::wm::{Modal, WindowManager};
@@ -63,10 +64,13 @@ fn scan_entry(
         ScanOutcome::Unchanged => false,
         ScanOutcome::Blocked(snap) => {
             let changed = director.snapshots.get(&key) != Some(&snap);
-            director.snapshots.insert(key, snap);
+            director.upsert_snapshot(snap);
             changed
         }
-        ScanOutcome::Cleared => director.snapshots.remove(&key).is_some(),
+        ScanOutcome::Cleared => {
+            director.emitted_blockers.remove(&key);
+            director.snapshots.remove(&key).is_some()
+        }
     }
 }
 
@@ -126,8 +130,43 @@ impl WindowManager {
         self.director.tools.remove_pane(id);
         let key = ("local".to_string(), session, id);
         self.director.snapshots.remove(&key);
+        self.director.emitted_blockers.remove(&key);
         self.director.scanner.forget_key(&key);
+        self.director.advice_requests.remove(&key);
         self.director.console.multi_select.remove(&key);
+    }
+
+    pub fn take_director_blocker_events(&mut self) -> Vec<super::DirectorBlockerEvent> {
+        std::mem::take(&mut self.director.pending_blocker_events)
+    }
+
+    /// Builds `AdviceRecentContext` from the target pane's last OSC-133 command block (if local).
+    pub fn director_recent_context(&self, target: &PaneTargetKey) -> advisor::AdviceRecentContext {
+        if target.0 != "local" {
+            return advisor::AdviceRecentContext::default();
+        }
+        let pane = if target.1 == self.config.history_session {
+            self.panes.get(&target.2)
+        } else {
+            self.window_manage
+                .background_sessions
+                .get(&target.1)
+                .and_then(|bg| bg.panes.get(&target.2))
+        };
+        let Some(pane) = pane else {
+            return advisor::AdviceRecentContext::default();
+        };
+        let last_command = pane
+            .vt()
+            .command_blocks()
+            .last()
+            .map(|b| b.command.clone())
+            .filter(|s| !s.is_empty());
+        advisor::AdviceRecentContext {
+            last_command,
+            cwd: None,
+            git_branch: None,
+        }
     }
 
     pub fn tick_director(&mut self, _now: Instant) -> bool {
@@ -210,6 +249,9 @@ impl WindowManager {
         if force_all {
             self.director
                 .snapshots
+                .retain(|k, _| k.0 != "local" || live_local.contains(k));
+            self.director
+                .emitted_blockers
                 .retain(|k, _| k.0 != "local" || live_local.contains(k));
             self.director
                 .scanner
@@ -301,8 +343,12 @@ impl WindowManager {
             DirectorOp::Queue { filter, include_snoozed } => {
                 self.refresh_director_snapshots(true);
                 let f = filter.unwrap_or_default();
-                let items: Vec<&BlockerSnapshot> =
-                    self.director.queue_sorted(&f, now_ms, include_snoozed);
+                let items: Vec<BlockerSnapshot> = self
+                    .director
+                    .queue_sorted(&f, now_ms, include_snoozed)
+                    .into_iter()
+                    .map(advisor::redact_inspect_snapshot)
+                    .collect();
                 serde_json::to_string(&serde_json::json!({
                     "items": items,
                     "daemons": self.director.daemon_health,
@@ -313,9 +359,12 @@ impl WindowManager {
                 let snap = self.director.snapshots.get(&key).ok_or_else(|| {
                     format!("snapshot not found for {}:{}:{}", key.0, key.1, key.2)
                 })?;
-                serde_json::to_string(snap).map_err(|e| e.to_string())?
+                let ctx = self.director_recent_context(&key);
+                let val = advisor::redacted_inspect_json(snap, ctx);
+                serde_json::to_string(&val).map_err(|e| e.to_string())?
             }
             DirectorOp::Unblock { key, choice, text, force_echo_lock } => {
+                let learn_label = super::learning_ops::unblock_label(choice.as_deref(), text.as_deref());
                 let payload = match (text, choice) {
                     (Some(t), _) => {
                         if t.contains('\0') {
@@ -329,6 +378,7 @@ impl WindowManager {
                     (None, None) => return Err("unblock requires 'choice' or 'text'".to_string()),
                 };
                 self.send_unblock_payload(&key, payload.as_bytes(), force_echo_lock)?;
+                self.learning_record_unblock(&key, &learn_label);
                 serde_json::json!({ "status": "sent", "origin": key.0, "session": key.1, "pane_id": key.2 }).to_string()
             }
             DirectorOp::BatchUnblock { keys, choice } => {
@@ -351,7 +401,10 @@ impl WindowManager {
                         }
                     };
                     match self.send_unblock_payload(&k, payload.as_bytes(), false) {
-                        Ok(()) => sent.push(format!("{}:{}:{}", k.0, k.1, k.2)),
+                        Ok(()) => {
+                            self.learning_record_unblock(&k, &format!("choice:{choice}"));
+                            sent.push(format!("{}:{}:{}", k.0, k.1, k.2));
+                        }
                         Err(e) => refused.push(format!("{}:{}:{}: {e}", k.0, k.1, k.2)),
                     }
                 }
@@ -369,9 +422,101 @@ impl WindowManager {
                 serde_json::json!({ "status": "snoozed", "secs": dur }).to_string()
             }
             DirectorOp::SetAdvice { target, prompt_hash, proposals } => {
-                self.director.set_advice(&target, prompt_hash, proposals)?;
-                serde_json::json!({ "status": "advice_attached" }).to_string()
+                let attached = self.director.set_advice(&target, prompt_hash, proposals)?;
+                let (status, msg) = if attached {
+                    ("advice_attached", "advice attached")
+                } else {
+                    ("stale_advice_ignored", "stale advice ignored")
+                };
+                self.director.console.last_message = Some(msg.to_string());
+                serde_json::json!({ "status": status, "attached": attached }).to_string()
             }
+            DirectorOp::ClearAdvice { target } => {
+                self.director.clear_advice(&target)?;
+                self.director.console.last_message = Some("advice cleared".to_string());
+                serde_json::json!({ "status": "advice_cleared" }).to_string()
+            }
+            DirectorOp::RequestAdvice { target } => {
+                let target = target
+                    .or_else(|| self.director.selected_target())
+                    .ok_or_else(|| "no blocker selected for advice request".to_string())?;
+                let queued = self.director.request_advice(&target)?;
+                let (status, msg) = if queued {
+                    ("queued", "advice requested")
+                } else {
+                    ("skipped_echo_lock", "!ECHO locked: advice skipped")
+                };
+                self.director.console.last_message = Some(msg.to_string());
+                serde_json::json!({ "status": status, "queued": queued }).to_string()
+            }
+            DirectorOp::AcceptTopAdvice => {
+                let target = self
+                    .director
+                    .selected_target()
+                    .ok_or_else(|| "no blocker selected".to_string())?;
+                let snap = self.director.snapshots.get(&target).cloned().ok_or_else(|| {
+                    format!("snapshot not found for {}:{}:{}", target.0, target.1, target.2)
+                })?;
+                let prop = advisor::top_proposal(&snap)
+                    .cloned()
+                    .ok_or_else(|| "no advice proposal attached".to_string())?;
+                if advisor::can_auto_accept(&snap, &prop) {
+                    match prop.action {
+                        AdviceAction::SendChoice(ref choice) => {
+                            let payload = resolve_choice_payload(Some(&snap), choice)?;
+                            self.send_unblock_payload(&target, payload.as_bytes(), false)?;
+                        }
+                        AdviceAction::SendText(ref text) => {
+                            if text.contains('\0') {
+                                return Err("refused: text contains NUL byte".to_string());
+                            }
+                            let payload = format!("{text}\r");
+                            self.send_unblock_payload(&target, payload.as_bytes(), false)?;
+                        }
+                        AdviceAction::Interrupt => {
+                            self.send_unblock_payload(&target, b"\x03", false)?;
+                        }
+                        AdviceAction::EscalateHuman => unreachable!("excluded by can_auto_accept"),
+                    }
+                    self.director.console.last_message = Some("advice accepted".to_string());
+                    serde_json::json!({ "status": "accepted", "id": prop.id }).to_string()
+                } else {
+                    let warning = if snap.password_locked {
+                        "!ECHO locked"
+                    } else if snap.read_only {
+                        "read-only PROT"
+                    } else if prop.risk_class == RiskClass::Destructive {
+                        "warning: confirm manually (destructive)"
+                    } else if prop.risk_class == RiskClass::SecretInput {
+                        "warning: confirm manually (secret input)"
+                    } else if prop.risk_class == RiskClass::Unknown {
+                        "warning: confirm manually (unknown risk)"
+                    } else {
+                        "escalated to human"
+                    };
+                    self.director.console.reply_open = true;
+                    self.director.console.reply_text = prop.payload.clone();
+                    self.director.console.last_message = Some(warning.to_string());
+                    serde_json::json!({ "status": "review_required", "warning": warning, "id": prop.id }).to_string()
+                }
+            }
+            DirectorOp::CopyTopAdviceToReply => {
+                let target = self
+                    .director
+                    .selected_target()
+                    .ok_or_else(|| "no blocker selected".to_string())?;
+                let snap = self.director.snapshots.get(&target).ok_or_else(|| {
+                    format!("snapshot not found for {}:{}:{}", target.0, target.1, target.2)
+                })?;
+                let prop = advisor::top_proposal(snap)
+                    .ok_or_else(|| "no advice proposal attached".to_string())?;
+                let payload = prop.payload.clone();
+                self.director.console.reply_open = true;
+                self.director.console.reply_text = payload;
+                self.director.console.last_message = Some("advice copied to reply".to_string());
+                serde_json::json!({ "status": "copied" }).to_string()
+            }
+            DirectorOp::Learning(op) => self.director_learning_apply(op)?,
         };
         self.set_command_data(out.clone());
         Ok(out)
