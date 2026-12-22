@@ -171,6 +171,8 @@ pub enum DrawerRowKind {
     FleetNode(String),
     /// A linked machine (`:hosts connect`), SOS phase 2. Read-only.
     HostLink(String),
+    /// A session on a linked machine. Read-only.
+    RemoteSession { host: String, name: String },
     /// A pane running on a linked machine. Read-only.
     RemotePane { host: String, id: i64 },
 }
@@ -253,11 +255,23 @@ impl DrawerRow {
                 }
                 line
             }
+            DrawerRowKind::RemoteSession { .. } => {
+                let mut line = format!("{gutter} {}{}", self.connector, self.title);
+                if !self.cmd_badge.is_empty() {
+                    line.push(' ');
+                    line.push_str(&self.cmd_badge);
+                }
+                line
+            }
             DrawerRowKind::RemotePane { .. } => {
                 let mut line = format!("{gutter} {}{}", self.connector, self.title);
                 if !self.activity.is_empty() {
                     line.push(' ');
                     line.push_str(&self.activity);
+                }
+                for t in &self.transport_badges {
+                    line.push(' ');
+                    line.push_str(t);
                 }
                 line
             }

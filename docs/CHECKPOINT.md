@@ -1,54 +1,91 @@
 ---
-status: COMPLETE
-next: nothing pending for restore; New Chat after this checkpoint (or `/compact`). Fresh work needs a user-named task.
+status: IN_PROGRESS
+next: merge feat/sos-phase2 (after fixing pre-existing clippy cast in tests/focus_dim.rs) or begin SOS Phase 3 (cross-host control).
 depends: []
 ---
 
-# Checkpoint — restore stack + trial3 N1/N2 on main — 2026-12-12
+# Checkpoint — SOS Phase 2 complete on feat/sos-phase2 — 2026-12-21
 
-**Status:** COMPLETE  
-**Branch tip:** `origin/main` @ `347cd56` (merge of #302).  
-**This worktree:** `/datanapps/worktrees/bilterm-restore-r7` still on `fix/restore-review` (merged); source of truth is `main`.
+**Status:** Phase 2 implementation complete; ready for PR / full local CI on another machine.  
+**Branch:** `feat/sos-phase2` (tracking `origin/feat/sos-phase2`)  
+**Previous checkpoint:** restore stack #291–#297, N2 #300, N1 #302 merged on `origin/main` @ `347cd56` (2026-12-12).
 
 ## 1. Goal & Context
 
-Finish the restore review stack, land trial3 leftovers (N2 host-journal agent relaunch, N1 safe-mode status), merge to `main`, then compact/hand off.
+Complete Swarm of Swarms (SOS) Phase 2 ("Persist and show") from `docs/plans/swarm-of-swarms.md` on `feat/sos-phase2`, then hand off cleanly via commit & push to resume in a new session on a different computer.
 
 ## 2. Done (With Evidence)
 
-- **Merged to `main` (bottom-up):** #291 → #297 (restore R1–R6 + review fixes), then #300 (N2), then #302 (N1).
-  - Tip: `347cd56` Merge #302; N1 commit `a49150d`; N2 commit `03f60a4`; review tip before merges was `e896cdb` / `6b383fb`.
-- **PR #297 body** updated for trial2 + trial3 before merge.
-- **N2:** host journal synthesizes `running_command` from `SavedAgent` when attach/raw never set the prompt; recover relaunches agents. Worktree `/datanapps/worktrees/bilterm-restore-n2`, branch `fix/restore-host-journal-rc`. Verify quick PASS local + om1.
-- **N1:** `:restore status` shows `safe mode: N unclean start(s)` + JSON `safe_mode` / `unclean_starts`. Worktree `/datanapps/worktrees/bilterm-restore-n1`, branch `fix/restore-safe-mode-status`. Verify `PASS 2/2` local + om1.
-- **Trial reports:** `/datanapps/restore-trial/review/fix-report.md` has `DONE` / `DONE2` / `DONE_N2` / `DONE_N1`. Trial3: `trial3-claude.md`, `trial3-crash.md`.
+Prior commits on `feat/sos-phase2` (from `origin/main` @ `2409dc04`):
+- `2677cfa5` — `[hosts] autoconnect` starts host links with the session host
+- `47ea2d34` — OIA status-line `SOS n/m` segment (links up/total)
+- `41af5f25` — drawer rows for linked machines and their panes; `host` field on `workspace.status`
+- `423fb432` — merged `origin/main` into `feat/sos-phase2`
+- `0fffb749` — F9 inspector `HOST LINKS` section; plan status
 
-## 3. Failed / Blocked (With Root Cause)
+Completed this session:
+- **RPC metadata:** Added `session` and `sessions` (`live_session_names()`) to `workspace.status` in `src/api/rpc.rs`, and `host` to `agents.list` in `src/api/rpc_agents.rs`.
+- **Remote sessions level in drawer (`HostLink -> RemoteSession -> RemotePane`):**
+  - `src/hosts/mod.rs`: added `RemoteSession`, `MAX_DRAWER_SESSIONS = 16`, `remote_sessions()` (tolerates missing fields and junk JSON; keeps active session when capping).
+  - `src/wm/drawer.rs`: added `DrawerRowKind::RemoteSession { host, name }` and `formatted_line()` arms for `RemoteSession` and `RemotePane`.
+  - `src/wm/drawer/host_rows.rs`: emits `HostLink -> RemoteSession -> RemotePane`, falling back to flat `HostLink -> RemotePane` for older remotes that omit session metadata.
+  - Updated `src/wm/drawer/navigator.rs`, `src/wm/drawer/ops.rs`, `src/wm/drawer/preview.rs`, and `src/ui/drawer.rs`.
+- **`[R:host]` badge on link-backed drawer panes:** Added `[R:<host>]` on `RemotePane` rows (`transport_badges`, `formatted_line`, classic two-line rows, navigator ribbon).
+- **Real binary `rpc-proxy` e2e test:** Added `tests/rpc_proxy_e2e.rs` mirroring `tests/attach_proxy_e2e.rs` (`rpc_proxy_relays_workspace_status_and_leaves_host_running`, `rpc_proxy_no_start_without_a_host_is_exit_io_and_silent_on_stdout`, `rpc_proxy_bad_host_name_is_a_usage_error`).
+- **Plan updated:** `docs/plans/swarm-of-swarms.md` Phase 2 status updated to complete.
 
-- **cvm N2 run:** first attempt died after workspace copy; retry killed after host fix landed (`CVM_EXIT=1`). Leave dirty `~/src/ai/projects/cvm` alone.
-- No open restore findings from trial3.
+Verification run (2026-12-21):
+- `cargo test -q --lib hosts::` → **19 passed; 0 failed**
+- `cargo test -q --lib host_rows::` → **2 passed; 0 failed**
+- `cargo test -q --test v030_features` → **4 passed; 0 failed**
+- `cargo test -q --test rpc_proxy_e2e` (with unix socket access outside sandbox) → **3 passed; 0 failed** (1.90s)
 
-## 4. Bugs Fixed This Session (Do Not Reintroduce)
+## 3. Failed / Blocked / Open Findings (With Root Cause)
 
-- Host journal recover must queue agents when only `agent` (no typed `running_command`) is present — `SavedPaneState::effective_command`.
-- Safe-mode park must be visible in `:restore status`; keep `safe_wave_unclean` while parked jobs remain (do not clear on a later non-safe `restore_begin` that leaves jobs).
+1. **Pre-existing `clippy` failure in `tests/focus_dim.rs`** (not touched by this branch's Phase 2 edits):
+   - `tests/focus_dim.rs:70:19`: `error: casting to the same type is unnecessary (usize -> usize)`
+   - `tests/focus_dim.rs:119:15`: `error: casting to the same type is unnecessary (usize -> usize)`
+   - Fix before merging: remove those redundant `as usize` casts (in a separate commit or on the PR if appropriate).
+2. **Full `scripts/verify.sh` was NOT completed green in this sandboxed environment:**
+   - The `unit` stage failed 5 socket/loopback tests due to sandbox restrictions (`wm::director::federation::tests::{forward_peer_rpc_performs_auth_login_handshake_when_token_configured, poll_peer_queue_rejects_unsafe_remote_tool_id, polls_mock_unix_socket_and_reports_unreachable_without_panicking}` and `wm::dispatch::notify::tests::{loopback_webhook_reassembles_fragmented_status_line, loopback_webhook_receives_completion_post}`), and hung >60s in `wm::dispatch::notify::tests::cancel_finalizes_status_file_and_emits_dispatch_completed_event`.
+   - Re-run `scripts/verify.sh` / `scripts/ci-local.sh` on an unrestricted host before merging to `main`.
+3. **Phase 2 `[R:host]` scope note:**
+   - Attach-through (hosting a remote pane inside a local `CompositePane`) is SOS Phase 5. In Phase 2, link-backed panes exist as `DrawerRowKind::RemotePane` rows (now showing `[R:<host>]`). `OriginKind::RemoteDaemon` already exists in `src/wm/pane_origin.rs` for future local link-backed panes.
+4. **`tests/rpc_proxy_e2e.rs` diagnostics note:**
+   - On `n == 0` when reading the JSON-RPC reply line, the assertion could also dump `child.stderr` to speed up debugging if the daemon fails to start.
+   - Like `tests/attach_proxy_e2e.rs`, `Sandbox::tagged_pids()` reads `/proc` (Linux); on macOS it gracefully no-ops and cleanup relies on `daemon stop main --force`.
+
+## 4. Bugs / Gotchas (Do Not Reintroduce)
+
+- **Backward compatibility for `remote_sessions()`:** Older remote bilterms omit `session`/`sessions` from `workspace.status`. Keep the flat `HostLink -> RemotePane` fallback in `src/wm/drawer/host_rows.rs` when `remote_sessions()` is empty.
+- **Untrusted remote text:** All remote host names, session names, pane titles, labels, and ssh stderr strings MUST pass through `crate::vt::sanitize_display(..., cap)`.
+- **Security boundary:** `rpc-proxy` and `HostLinks` must never bypass `validate_safe_name` / peer UID checks or expose listeners beyond SSH.
+- **Tests needing Unix sockets:** `tests/rpc_proxy_e2e.rs` binds/connects to a real Unix domain socket; run outside restrictive network/socket sandboxes.
 
 ## 5. State That May Have Changed
 
-- `CARGO_TARGET_DIR`: r7 → `/datanapps/cargo-target/bilterm-r7`; n1/n2 under `/datanapps/cargo-target/bilterm-restore-n{1,2}`. Never `/tmp`.
-- Worktrees still on disk: `bilterm-restore-r7`, `-n1`, `-n2`, plus older restore-r1…r6 / design.
-- Stacked restore feature branches were merged; local branch delete for #291 failed earlier because worktrees still hold those refs — harmless.
-- `#290` (`docs/restore-design`) was left open (not part of the merge request).
+- Working branch: `feat/sos-phase2` pushed to `origin/feat/sos-phase2`.
+- All changes are uncommitted-free after this checkpoint commit (verify with `git status`).
+- `scripts/verify.sh` artifacts in `target/verify/` are local and ignored by git.
 
 ## 6. Explicit Authorizations & Scope
 
-- User asked: update #297, fix N2 (worktrees/PRs/cvm), merge stack then #300, then fix N1, then merge #302, then checkpoint for compact.
-- No further restore push/PR unless asked.
-- No paid cvm run without named task + budget + network.
+- User asked to update `CHECKPOINT`, commit, and push `feat/sos-phase2` to resume on another computer.
+- Do not push to `main` or merge automatically; run local CI gate (`scripts/ci-local.sh`) before merging.
 
 ## 7. Next Steps (Exact Commands In Order)
 
-1. Shrink this chat: Grok Build **`/compact`** or **New Chat** (checkpoint is this file).
-2. Optional cleanup later: `git -C /home/bill/src/ai/bilterm fetch origin && git checkout main && git pull --ff-only` (main checkout).
-3. Optional: close or merge #290 docs PR if still wanted; remove stale restore worktrees when convenient.
-4. Stop. Next feature work needs a new user task.
+On the new computer:
+```bash
+git fetch origin
+git checkout feat/sos-phase2
+git pull --ff-only
+```
+1. Fix the pre-existing clippy errors in `tests/focus_dim.rs:70` and `tests/focus_dim.rs:119`.
+2. Run the full local verification gate:
+   ```bash
+   scripts/ci-local.sh --quick   # or full scripts/ci-local.sh before merge
+   ```
+3. (Optional) In `tests/rpc_proxy_e2e.rs`, print captured `stderr` when `read_line` returns `0` bytes.
+4. Open/update PR for `feat/sos-phase2` → `main` and merge once green.
+5. Begin **SOS Phase 3 — Cross-host control** (`--on NAME|@tag`, async `hosts.call` tickets + `hosts.result` polling, tag fan-out, `host:w1:p2` selectors; see `docs/plans/swarm-of-swarms.md`).

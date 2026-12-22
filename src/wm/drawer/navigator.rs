@@ -252,8 +252,15 @@ impl WindowManager {
             ));
         }
         rows.extend(self.host_link_rows().into_iter().map(|mut r| {
-            let child = matches!(r.kind, DrawerRowKind::RemotePane { .. });
-            r.navigator = Some(NavigatorRowMeta { depth: u8::from(child), ..other_meta() });
+            let depth = match r.kind {
+                DrawerRowKind::HostLink(_) => 0,
+                DrawerRowKind::RemoteSession { .. } => 1,
+                DrawerRowKind::RemotePane { .. } => {
+                    if r.connector.starts_with("│") || r.connector.starts_with("   ") { 2 } else { 1 }
+                }
+                _ => 0,
+            };
+            r.navigator = Some(NavigatorRowMeta { depth, ..other_meta() });
             r
         }));
         rows

@@ -111,6 +111,46 @@ pub fn validate_method(m: &str) -> Result<(), String> {
 
 /// Most remote panes one host row lists in the drawer.
 pub const MAX_DRAWER_PANES: usize = 32;
+/// Most remote sessions one host row lists in the drawer.
+pub const MAX_DRAWER_SESSIONS: usize = 16;
+
+/// One session of a linked host, from its cached `workspace.status`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemoteSession {
+    pub name: String,
+    pub active: bool,
+}
+
+/// Sessions listed in a remote `workspace.status` (first [`MAX_DRAWER_SESSIONS`]).
+/// If the remote emits `session` without `sessions`, returns that one active session.
+/// Older remotes that emit neither return an empty vector.
+pub fn remote_sessions(status_json: &str) -> Vec<RemoteSession> {
+    use crate::api::json::JsonValue;
+    let Some(v) = JsonValue::parse(status_json) else { return Vec::new() };
+    let active = v.get("session").and_then(JsonValue::as_str);
+    let mut out = Vec::new();
+    if let Some(JsonValue::Array(list)) = v.get("sessions") {
+        for item in list {
+            let Some(name) = item.as_str() else { continue };
+            if !name.is_empty() && !out.iter().any(|s: &RemoteSession| s.name == name) {
+                out.push(RemoteSession { name: name.to_string(), active: active == Some(name) });
+            }
+            if out.len() >= MAX_DRAWER_SESSIONS {
+                break;
+            }
+        }
+    }
+    if let Some(act) = active
+        && !act.is_empty()
+        && !out.iter().any(|s| s.name == act)
+    {
+        if out.len() >= MAX_DRAWER_SESSIONS {
+            out.pop();
+        }
+        out.insert(0, RemoteSession { name: act.to_string(), active: true });
+    }
+    out
+}
 
 /// One pane of a linked host, from its cached `workspace.status`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -159,6 +199,33 @@ mod drawer_tests {
         assert!(remote_panes("{}").is_empty());
         let many = format!("{{\"panes\":[{}]}}", (0..100).map(|i| format!("{{\"id\":{i}}}")).collect::<Vec<_>>().join(","));
         assert_eq!(remote_panes(&many).len(), MAX_DRAWER_PANES);
+    }
+
+    #[test]
+    fn remote_sessions_reads_cached_status_and_handles_missing_and_caps() {
+        let j = r#"{"session":"work","sessions":["main","work","logs"]}"#;
+        let s = remote_sessions(j);
+        assert_eq!(s.len(), 3);
+        assert_eq!((s[0].name.as_str(), s[0].active), ("main", false));
+        assert_eq!((s[1].name.as_str(), s[1].active), ("work", true));
+        assert_eq!((s[2].name.as_str(), s[2].active), ("logs", false));
+
+        // Remote emitting only `session` still yields that active session.
+        let only_act = remote_sessions(r#"{"session":"solo"}"#);
+        assert_eq!(only_act, vec![RemoteSession { name: "solo".into(), active: true }]);
+
+        // Older remote emitting neither yields empty.
+        assert!(remote_sessions(r#"{"panes":[{"id":1}]}"#).is_empty());
+        assert!(remote_sessions("not json").is_empty());
+
+        // Caps at MAX_DRAWER_SESSIONS while keeping active session present.
+        let many = format!(
+            "{{\"session\":\"s99\",\"sessions\":[{}]}}",
+            (0..30).map(|i| format!("\"s{i}\"")).collect::<Vec<_>>().join(",")
+        );
+        let capped = remote_sessions(&many);
+        assert_eq!(capped.len(), MAX_DRAWER_SESSIONS);
+        assert!(capped.iter().any(|r| r.name == "s99" && r.active));
     }
 }
 

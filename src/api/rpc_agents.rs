@@ -86,6 +86,10 @@ impl AutomationControlPlane {
             None => {}
         }
         let mut out = self.run_agents_command(cmd)?;
+        out.push((
+            "host",
+            self.wm.host_name().map_or(JsonValue::Null, |n| JsonValue::String(n.to_string())),
+        ));
         let s = self.wm.agents_list_summary();
         out.push((
             "agents_list",

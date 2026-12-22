@@ -175,9 +175,12 @@ impl WindowManager {
                 DrawerRowKind::LayoutGroup(_) => {
                     self.toggle_layout_mode();
                 }
-                DrawerRowKind::HostLink(name) | DrawerRowKind::RemotePane { host: name, .. } => {
+                DrawerRowKind::HostLink(name)
+                | DrawerRowKind::RemoteSession { host: name, .. }
+                | DrawerRowKind::RemotePane { host: name, .. } => {
                     let msg = match &row.kind {
                         DrawerRowKind::RemotePane { id, .. } => format!("Pane #{id} runs on '{name}' (remote panes are view-only; use :hosts call {name} ...)"),
+                        DrawerRowKind::RemoteSession { name: sess, .. } => format!("Session '{sess}' runs on '{name}' (remote sessions are view-only; use :hosts call {name} ...)"),
                         _ => format!("Host link '{name}' {} (:hosts reconnect {name})", row.cmd_badge),
                     };
                     self.active_pane_mut().set_status_message(Some(msg));
