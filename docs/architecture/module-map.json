@@ -1,0 +1,5666 @@
+{
+  "dag_violations": [],
+  "hard_violations": [],
+  "layer_rules": {
+    "config_root_file": "src/config/mod.rs",
+    "config_root_forbidden": [
+      "traffic"
+    ],
+    "forbidden_imports": {
+      "pane": [
+        "api",
+        "config",
+        "ui",
+        "wm"
+      ],
+      "pty": [
+        "api",
+        "pane",
+        "ui",
+        "vt",
+        "wm"
+      ],
+      "vt": [
+        "api",
+        "pane",
+        "ui",
+        "wm"
+      ]
+    },
+    "leaf_modules": [
+      "traffic"
+    ]
+  },
+  "limits": {
+    "hard_lines": 1200,
+    "soft_lines": 1000
+  },
+  "modules": [
+    {
+      "child_modules": [],
+      "depended_by": [
+        "action_tests",
+        "api",
+        "attach",
+        "colon_command",
+        "command_registry",
+        "hosts",
+        "input",
+        "thin",
+        "ui",
+        "wm"
+      ],
+      "depends_on": [
+        "action_keys",
+        "colon_command",
+        "config",
+        "daemon",
+        "editor",
+        "hosts",
+        "pane",
+        "speech",
+        "stt",
+        "ui",
+        "wm"
+      ],
+      "entry": "src/action.rs",
+      "file_count": 1,
+      "hard_violations": [],
+      "kind": "file",
+      "line_count": 788,
+      "name": "action",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [],
+      "depended_by": [
+        "action"
+      ],
+      "depends_on": [],
+      "entry": "src/action_keys.rs",
+      "file_count": 1,
+      "hard_violations": [],
+      "kind": "file",
+      "line_count": 79,
+      "name": "action_keys",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [],
+      "depended_by": [],
+      "depends_on": [
+        "action",
+        "api",
+        "colon_command",
+        "config",
+        "editor",
+        "hosts",
+        "input",
+        "pane",
+        "pty",
+        "ui",
+        "wm"
+      ],
+      "entry": "src/action_tests.rs",
+      "file_count": 1,
+      "hard_violations": [],
+      "kind": "file",
+      "line_count": 980,
+      "name": "action_tests",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [],
+      "depended_by": [
+        "api",
+        "wm"
+      ],
+      "depends_on": [
+        "secure_fs"
+      ],
+      "entry": "src/agent_guide.rs",
+      "file_count": 1,
+      "hard_violations": [],
+      "kind": "file",
+      "line_count": 185,
+      "name": "agent_guide",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 203,
+          "name": "agent_events"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 253,
+          "name": "agent_wait"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 162,
+          "name": "agents_hud_json"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 145,
+          "name": "client_view"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 414,
+          "name": "explorer_http"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 790,
+          "name": "host_compose"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 163,
+          "name": "host_gui_pixels"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 243,
+          "name": "host_tick"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 588,
+          "name": "http"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 280,
+          "name": "http_web"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 156,
+          "name": "instance_registry"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 422,
+          "name": "json"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 174,
+          "name": "live"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 1108,
+          "name": "mcp"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 344,
+          "name": "mcp_resources"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 77,
+          "name": "metered"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 237,
+          "name": "output_ring"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 795,
+          "name": "playbook"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 621,
+          "name": "rpc"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 472,
+          "name": "rpc_agent_ctl"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 121,
+          "name": "rpc_agent_hud"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 23,
+          "name": "rpc_agent_session"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 166,
+          "name": "rpc_agents"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 269,
+          "name": "rpc_attach"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 308,
+          "name": "rpc_clipboard"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 123,
+          "name": "rpc_context"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 50,
+          "name": "rpc_coords"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 236,
+          "name": "rpc_daemon"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 264,
+          "name": "rpc_director"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 435,
+          "name": "rpc_director_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 942,
+          "name": "rpc_dispatch"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 292,
+          "name": "rpc_dispatch_jobs"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 129,
+          "name": "rpc_dos"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 97,
+          "name": "rpc_editor"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 97,
+          "name": "rpc_explorer"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 76,
+          "name": "rpc_find"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 37,
+          "name": "rpc_group_view"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 197,
+          "name": "rpc_handlers"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 67,
+          "name": "rpc_hosts"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 86,
+          "name": "rpc_keys"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 76,
+          "name": "rpc_link"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 277,
+          "name": "rpc_media"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 35,
+          "name": "rpc_pane_mail"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 142,
+          "name": "rpc_quick"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 15,
+          "name": "rpc_remote_status"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 66,
+          "name": "rpc_restore"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 94,
+          "name": "rpc_semantic"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 109,
+          "name": "rpc_session_map"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 75,
+          "name": "rpc_speech"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 48,
+          "name": "rpc_swarm"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 121,
+          "name": "rpc_tmux"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 152,
+          "name": "rpc_traffic"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 88,
+          "name": "rpc_tray"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 131,
+          "name": "rpc_voice"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 251,
+          "name": "rpc_web"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 379,
+          "name": "rpc_window"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 158,
+          "name": "selector"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 771,
+          "name": "server"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 289,
+          "name": "stable_socket"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 216,
+          "name": "static_serve"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 542,
+          "name": "tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 248,
+          "name": "view_model"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 178,
+          "name": "web_surface"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 546,
+          "name": "ws"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 279,
+          "name": "ws_codec"
+        }
+      ],
+      "depended_by": [
+        "action_tests",
+        "app",
+        "attach",
+        "bridge",
+        "cli",
+        "colon_command",
+        "daemon",
+        "dos",
+        "editor",
+        "hosts",
+        "input",
+        "integration",
+        "wm"
+      ],
+      "depends_on": [
+        "action",
+        "agent_guide",
+        "app",
+        "attach",
+        "clipboard_image",
+        "colon_command",
+        "command_registry",
+        "daemon",
+        "editor",
+        "error",
+        "hosts",
+        "input",
+        "pane",
+        "pty",
+        "remote",
+        "secure_fs",
+        "stt",
+        "traffic",
+        "ui",
+        "version_info",
+        "vt",
+        "wm"
+      ],
+      "entry": "src/api/mod.rs",
+      "file_count": 66,
+      "hard_violations": [],
+      "kind": "dir",
+      "line_count": 17030,
+      "name": "api",
+      "soft_warnings": [
+        {
+          "file": "src/api/mcp.rs",
+          "lines": 1108
+        }
+      ]
+    },
+    {
+      "child_modules": [
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 147,
+          "name": "pacing"
+        }
+      ],
+      "depended_by": [
+        "api",
+        "attach",
+        "ui",
+        "wm"
+      ],
+      "depends_on": [
+        "api",
+        "error",
+        "input",
+        "pane",
+        "pty",
+        "tmux",
+        "traffic",
+        "ui",
+        "wm"
+      ],
+      "entry": "src/app.rs",
+      "file_count": 2,
+      "hard_violations": [],
+      "kind": "paired",
+      "line_count": 638,
+      "name": "app",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [
+        {
+          "file_count": 7,
+          "kind": "dir",
+          "line_count": 1878,
+          "name": "client"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 310,
+          "name": "compose"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 262,
+          "name": "compose_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 995,
+          "name": "conn"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 101,
+          "name": "conn_compose"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 316,
+          "name": "conn_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 133,
+          "name": "diff"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 340,
+          "name": "frame"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 234,
+          "name": "frame_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 92,
+          "name": "golden_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 247,
+          "name": "gui_layer"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 229,
+          "name": "gui_pixel_route_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 59,
+          "name": "handshake"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 99,
+          "name": "host"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 514,
+          "name": "hub"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 192,
+          "name": "input"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 542,
+          "name": "input_route_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 224,
+          "name": "input_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 160,
+          "name": "kick_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 63,
+          "name": "layout"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 259,
+          "name": "limits"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 225,
+          "name": "listener"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 343,
+          "name": "msg"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 256,
+          "name": "msg_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 162,
+          "name": "outq"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 244,
+          "name": "proxy"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 322,
+          "name": "registry"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 523,
+          "name": "scope"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 107,
+          "name": "screen_grid"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 222,
+          "name": "screen_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 271,
+          "name": "session"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 458,
+          "name": "sideband"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 244,
+          "name": "sideband_route_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 311,
+          "name": "sideband_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 192,
+          "name": "size_owner"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 157,
+          "name": "size_owner_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 143,
+          "name": "stream"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 302,
+          "name": "stream_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 199,
+          "name": "surface_route_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 237,
+          "name": "url_route_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 397,
+          "name": "v2_conn_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 135,
+          "name": "v2_golden_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 53,
+          "name": "view"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 373,
+          "name": "view_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 468,
+          "name": "wire_grid"
+        }
+      ],
+      "depended_by": [
+        "api",
+        "colon_command",
+        "daemon",
+        "input",
+        "pty",
+        "thin",
+        "ui",
+        "wm"
+      ],
+      "depends_on": [
+        "action",
+        "api",
+        "app",
+        "clipboard_image",
+        "colon_command",
+        "daemon",
+        "error",
+        "input",
+        "pane",
+        "secure_fs",
+        "thin",
+        "ui",
+        "url_open",
+        "version_info",
+        "vt",
+        "wm"
+      ],
+      "entry": "src/attach/mod.rs",
+      "file_count": 52,
+      "hard_violations": [],
+      "kind": "dir",
+      "line_count": 13664,
+      "name": "attach",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 194,
+          "name": "audit"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 287,
+          "name": "cli"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 452,
+          "name": "config"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 331,
+          "name": "engine"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 337,
+          "name": "gate"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 354,
+          "name": "parse"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 357,
+          "name": "resolve"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 67,
+          "name": "rpc"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 206,
+          "name": "secrets"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 198,
+          "name": "transport"
+        }
+      ],
+      "depended_by": [],
+      "depends_on": [
+        "api",
+        "cli",
+        "daemon",
+        "secure_fs",
+        "wm"
+      ],
+      "entry": "src/bridge/mod.rs",
+      "file_count": 11,
+      "hard_violations": [],
+      "kind": "dir",
+      "line_count": 2811,
+      "name": "bridge",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 126,
+          "name": "agent_cmd"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 40,
+          "name": "coords_cmd"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 499,
+          "name": "daemon_cmd"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 283,
+          "name": "director_cmd"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 235,
+          "name": "dispatch_cmd"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 614,
+          "name": "dispatch_watch"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 56,
+          "name": "editor_cmd"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 39,
+          "name": "find_cmd"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 138,
+          "name": "leading_opts"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 66,
+          "name": "sem_cmd"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 82,
+          "name": "tmux_cmd"
+        }
+      ],
+      "depended_by": [
+        "bridge"
+      ],
+      "depends_on": [
+        "api",
+        "daemon",
+        "error",
+        "secure_fs",
+        "thin",
+        "wm"
+      ],
+      "entry": "src/cli/mod.rs",
+      "file_count": 12,
+      "hard_violations": [],
+      "kind": "dir",
+      "line_count": 2654,
+      "name": "cli",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [],
+      "depended_by": [
+        "clipboard_image",
+        "colon_command",
+        "editor",
+        "input",
+        "pane",
+        "thin",
+        "ui",
+        "wm"
+      ],
+      "depends_on": [
+        "traffic"
+      ],
+      "entry": "src/clipboard.rs",
+      "file_count": 1,
+      "hard_violations": [],
+      "kind": "file",
+      "line_count": 740,
+      "name": "clipboard",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 229,
+          "name": "detect"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 387,
+          "name": "source"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 250,
+          "name": "store"
+        }
+      ],
+      "depended_by": [
+        "api",
+        "attach",
+        "config",
+        "input",
+        "pane",
+        "thin"
+      ],
+      "depends_on": [
+        "clipboard",
+        "secure_fs"
+      ],
+      "entry": "src/clipboard_image/mod.rs",
+      "file_count": 4,
+      "hard_violations": [],
+      "kind": "dir",
+      "line_count": 1221,
+      "name": "clipboard_image",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 538,
+          "name": "execute"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 68,
+          "name": "execute_agent_mail"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 304,
+          "name": "execute_agents"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 49,
+          "name": "execute_agents_hud"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 39,
+          "name": "execute_agents_list"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 182,
+          "name": "execute_agents_topology"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 11,
+          "name": "execute_command_window"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 111,
+          "name": "execute_config"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 145,
+          "name": "execute_context"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 67,
+          "name": "execute_coords"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 292,
+          "name": "execute_daemon"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 88,
+          "name": "execute_daemon_host"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 88,
+          "name": "execute_daemon_transfer"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 52,
+          "name": "execute_director"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 168,
+          "name": "execute_dos"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 42,
+          "name": "execute_explorer"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 368,
+          "name": "execute_find"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 12,
+          "name": "execute_group_view"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 94,
+          "name": "execute_hosts"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 72,
+          "name": "execute_keys"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 88,
+          "name": "execute_link"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 287,
+          "name": "execute_media"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 84,
+          "name": "execute_speech"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 120,
+          "name": "execute_swarm"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 118,
+          "name": "execute_tmux"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 197,
+          "name": "execute_voice"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 192,
+          "name": "execute_web"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 36,
+          "name": "execute_window"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 1190,
+          "name": "execute_wm"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 885,
+          "name": "parse"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 182,
+          "name": "parse_agent_mail"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 155,
+          "name": "parse_agent_queue"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 254,
+          "name": "parse_agents"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 87,
+          "name": "parse_agents_hud"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 109,
+          "name": "parse_agents_list"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 196,
+          "name": "parse_clipboard"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 52,
+          "name": "parse_command_window"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 35,
+          "name": "parse_config"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 58,
+          "name": "parse_context"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 35,
+          "name": "parse_coords"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 228,
+          "name": "parse_daemon"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 244,
+          "name": "parse_director"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 160,
+          "name": "parse_dispatch"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 138,
+          "name": "parse_dos"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 74,
+          "name": "parse_explorer"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 97,
+          "name": "parse_find"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 76,
+          "name": "parse_focus"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 110,
+          "name": "parse_group_view"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 108,
+          "name": "parse_keys"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 37,
+          "name": "parse_link"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 165,
+          "name": "parse_media"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 40,
+          "name": "parse_pane_mail"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 100,
+          "name": "parse_quick"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 47,
+          "name": "parse_restore"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 114,
+          "name": "parse_script"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 107,
+          "name": "parse_semantic"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 101,
+          "name": "parse_session_map"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 59,
+          "name": "parse_speech"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 123,
+          "name": "parse_tmux"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 145,
+          "name": "parse_traffic"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 140,
+          "name": "parse_tray"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 1059,
+          "name": "parse_visual"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 55,
+          "name": "parse_voice"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 76,
+          "name": "parse_web"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 401,
+          "name": "parse_window"
+        }
+      ],
+      "depended_by": [
+        "action",
+        "action_tests",
+        "api",
+        "attach",
+        "command_registry",
+        "hosts",
+        "input",
+        "ui",
+        "wm"
+      ],
+      "depends_on": [
+        "action",
+        "api",
+        "attach",
+        "clipboard",
+        "config",
+        "daemon",
+        "dos",
+        "editor",
+        "error",
+        "ext_browser",
+        "hosts",
+        "input",
+        "pane",
+        "remote",
+        "secure_fs",
+        "speech",
+        "stt",
+        "swarm",
+        "thin",
+        "tmux",
+        "traffic",
+        "ui",
+        "version_info",
+        "vt",
+        "wm"
+      ],
+      "entry": "src/colon_command/mod.rs",
+      "file_count": 66,
+      "hard_violations": [],
+      "kind": "dir",
+      "line_count": 11373,
+      "name": "colon_command",
+      "soft_warnings": [
+        {
+          "file": "src/colon_command/execute_wm.rs",
+          "lines": 1190
+        },
+        {
+          "file": "src/colon_command/parse_visual.rs",
+          "lines": 1059
+        }
+      ]
+    },
+    {
+      "child_modules": [],
+      "depended_by": [
+        "api"
+      ],
+      "depends_on": [
+        "action",
+        "colon_command",
+        "pane",
+        "ui"
+      ],
+      "entry": "src/command_registry.rs",
+      "file_count": 1,
+      "hard_violations": [],
+      "kind": "file",
+      "line_count": 722,
+      "name": "command_registry",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 264,
+          "name": "agents"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 85,
+          "name": "browser"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 91,
+          "name": "clipboard"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 43,
+          "name": "coords"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 26,
+          "name": "director"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 366,
+          "name": "dotted"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 191,
+          "name": "keys"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 34,
+          "name": "quick_terminal"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 80,
+          "name": "restore"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 52,
+          "name": "session_empty"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 62,
+          "name": "tools"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 57,
+          "name": "traffic"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 61,
+          "name": "tray"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 83,
+          "name": "ui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 21,
+          "name": "windows"
+        }
+      ],
+      "depended_by": [
+        "action",
+        "action_tests",
+        "colon_command",
+        "error",
+        "input",
+        "remote_cli",
+        "thin",
+        "ui",
+        "wm"
+      ],
+      "depends_on": [
+        "clipboard_image",
+        "error",
+        "input",
+        "pane",
+        "remote",
+        "secure_fs",
+        "stt",
+        "traffic",
+        "ui",
+        "url_open",
+        "vt",
+        "wm"
+      ],
+      "entry": "src/config/mod.rs",
+      "file_count": 16,
+      "hard_violations": [],
+      "kind": "dir",
+      "line_count": 2327,
+      "name": "config",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 233,
+          "name": "auto_reattach"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 121,
+          "name": "create"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 239,
+          "name": "host"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 115,
+          "name": "host_adopt"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 126,
+          "name": "host_inspect"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 310,
+          "name": "hostlog"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 783,
+          "name": "limits"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 286,
+          "name": "list_view"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 184,
+          "name": "liveness"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 246,
+          "name": "process"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 63,
+          "name": "quit_handoff"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 470,
+          "name": "registry"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 260,
+          "name": "restart_live"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 247,
+          "name": "restart_policy"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 153,
+          "name": "rss"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 984,
+          "name": "supervise"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 841,
+          "name": "supervisor"
+        },
+        {
+          "file_count": 2,
+          "kind": "dir",
+          "line_count": 466,
+          "name": "transfer"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 151,
+          "name": "types"
+        }
+      ],
+      "depended_by": [
+        "action",
+        "api",
+        "attach",
+        "bridge",
+        "cli",
+        "colon_command",
+        "launcher",
+        "mcp_console",
+        "thin",
+        "ui",
+        "wm"
+      ],
+      "depends_on": [
+        "api",
+        "attach",
+        "pane",
+        "pty",
+        "secure_fs",
+        "thin",
+        "version_info",
+        "wm"
+      ],
+      "entry": "src/daemon/mod.rs",
+      "file_count": 21,
+      "hard_violations": [],
+      "kind": "dir",
+      "line_count": 7021,
+      "name": "daemon",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [
+        {
+          "file_count": 11,
+          "kind": "dir",
+          "line_count": 3230,
+          "name": "backend"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 617,
+          "name": "cli"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 373,
+          "name": "doctor"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 267,
+          "name": "download"
+        },
+        {
+          "file_count": 17,
+          "kind": "dir",
+          "line_count": 3793,
+          "name": "image"
+        },
+        {
+          "file_count": 3,
+          "kind": "paired",
+          "line_count": 1325,
+          "name": "launch"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 230,
+          "name": "manifest"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 75,
+          "name": "ops"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 214,
+          "name": "paths"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 119,
+          "name": "status"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 167,
+          "name": "verify"
+        }
+      ],
+      "depended_by": [
+        "colon_command",
+        "wm"
+      ],
+      "depends_on": [
+        "api",
+        "secure_fs",
+        "vt"
+      ],
+      "entry": "src/dos/mod.rs",
+      "file_count": 40,
+      "hard_violations": [],
+      "kind": "dir",
+      "line_count": 10428,
+      "name": "dos",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 419,
+          "name": "artifact"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 293,
+          "name": "buffer"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 169,
+          "name": "highlight"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 204,
+          "name": "io"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 324,
+          "name": "keys"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 291,
+          "name": "menu"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 194,
+          "name": "menu_render"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 172,
+          "name": "op"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 1019,
+          "name": "preview"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 365,
+          "name": "render"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 709,
+          "name": "studio_web"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 365,
+          "name": "tests"
+        }
+      ],
+      "depended_by": [
+        "action",
+        "action_tests",
+        "api",
+        "colon_command",
+        "input",
+        "pane",
+        "ui",
+        "wm"
+      ],
+      "depends_on": [
+        "api",
+        "clipboard",
+        "secure_fs",
+        "wm"
+      ],
+      "entry": "src/editor/mod.rs",
+      "file_count": 13,
+      "hard_violations": [],
+      "kind": "dir",
+      "line_count": 5153,
+      "name": "editor",
+      "soft_warnings": [
+        {
+          "file": "src/editor/preview.rs",
+          "lines": 1019
+        }
+      ]
+    },
+    {
+      "child_modules": [],
+      "depended_by": [
+        "api",
+        "app",
+        "attach",
+        "cli",
+        "colon_command",
+        "config",
+        "input",
+        "pane",
+        "pty",
+        "remote",
+        "remote_cli",
+        "thin",
+        "tmux",
+        "ui",
+        "vt",
+        "wm"
+      ],
+      "depends_on": [
+        "config",
+        "input"
+      ],
+      "entry": "src/error.rs",
+      "file_count": 1,
+      "hard_violations": [],
+      "kind": "file",
+      "line_count": 202,
+      "name": "error",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [],
+      "depended_by": [
+        "colon_command",
+        "url_open"
+      ],
+      "depends_on": [],
+      "entry": "src/ext_browser.rs",
+      "file_count": 1,
+      "hard_violations": [],
+      "kind": "file",
+      "line_count": 148,
+      "name": "ext_browser",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 422,
+          "name": "link"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 95,
+          "name": "op"
+        }
+      ],
+      "depended_by": [
+        "action",
+        "action_tests",
+        "api",
+        "colon_command",
+        "wm"
+      ],
+      "depends_on": [
+        "action",
+        "api",
+        "colon_command",
+        "remote_cli",
+        "thin"
+      ],
+      "entry": "src/hosts/mod.rs",
+      "file_count": 3,
+      "hard_violations": [],
+      "kind": "dir",
+      "line_count": 602,
+      "name": "hosts",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 201,
+          "name": "agents_hud"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 163,
+          "name": "agents_list"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 91,
+          "name": "agents_list_keys"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 278,
+          "name": "agents_window"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 199,
+          "name": "browser_keys"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 361,
+          "name": "chord"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 190,
+          "name": "client_event"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 219,
+          "name": "clipboard_window"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 122,
+          "name": "clipboard_window_keys"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 142,
+          "name": "command_window"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 74,
+          "name": "command_window_keys"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 659,
+          "name": "containment_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 489,
+          "name": "copy_mode_keys"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 25,
+          "name": "daemon_window"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 329,
+          "name": "director_console"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 425,
+          "name": "director_console_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 48,
+          "name": "drawer_drag"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 67,
+          "name": "drawer_hover"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 100,
+          "name": "drawer_hover_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 323,
+          "name": "drawer_navigator"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 55,
+          "name": "editor_keys"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 239,
+          "name": "encode"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 134,
+          "name": "find_modal"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 87,
+          "name": "focus_keys"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 118,
+          "name": "fonts_window"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 81,
+          "name": "fonts_window_keys"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 63,
+          "name": "group_view_keys"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 128,
+          "name": "group_view_mouse"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 89,
+          "name": "gui_route"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 98,
+          "name": "image_paste"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 605,
+          "name": "keyconflict"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 295,
+          "name": "keyconflict_data"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 142,
+          "name": "keyenv"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 25,
+          "name": "keyhint_window"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 635,
+          "name": "keymap"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 740,
+          "name": "keymap_tables"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 490,
+          "name": "keyprofile"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 113,
+          "name": "keyprofile_ops"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 95,
+          "name": "keyprofile_tables"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 130,
+          "name": "link_mouse"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 101,
+          "name": "menu_keys"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 422,
+          "name": "modal"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 521,
+          "name": "modal_palette"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 1065,
+          "name": "mouse"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 83,
+          "name": "mouse_focus"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 165,
+          "name": "mouse_media"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 242,
+          "name": "mouse_select"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 1081,
+          "name": "mouse_wm"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 137,
+          "name": "overlay_capture"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 204,
+          "name": "prompt_popup"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 48,
+          "name": "quit_keys"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 41,
+          "name": "restore_mouse"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 153,
+          "name": "script_studio"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 196,
+          "name": "script_studio_keys"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 76,
+          "name": "scrollbar_mouse"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 61,
+          "name": "session_list_modal"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 295,
+          "name": "session_map"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 89,
+          "name": "session_map_keys"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 35,
+          "name": "tab_bar_mouse"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 696,
+          "name": "tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 172,
+          "name": "tmux_manager_keys"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 137,
+          "name": "traffic_monitor"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 98,
+          "name": "traffic_monitor_keys"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 62,
+          "name": "tray_keys"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 106,
+          "name": "tray_mouse"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 113,
+          "name": "url_mouse"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 213,
+          "name": "url_mouse_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 110,
+          "name": "window_mode"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 200,
+          "name": "window_mode_tables"
+        }
+      ],
+      "depended_by": [
+        "action_tests",
+        "api",
+        "app",
+        "attach",
+        "colon_command",
+        "config",
+        "error",
+        "pane",
+        "thin",
+        "ui",
+        "wm"
+      ],
+      "depends_on": [
+        "action",
+        "api",
+        "attach",
+        "clipboard",
+        "clipboard_image",
+        "colon_command",
+        "config",
+        "editor",
+        "error",
+        "mcp_console",
+        "pane",
+        "pty",
+        "secure_fs",
+        "tmux",
+        "traffic",
+        "ui",
+        "vt",
+        "wm"
+      ],
+      "entry": "src/input/mod.rs",
+      "file_count": 70,
+      "hard_violations": [],
+      "kind": "dir",
+      "line_count": 16791,
+      "name": "input",
+      "soft_warnings": [
+        {
+          "file": "src/input/mod.rs",
+          "lines": 1002
+        },
+        {
+          "file": "src/input/mouse.rs",
+          "lines": 1065
+        },
+        {
+          "file": "src/input/mouse_wm.rs",
+          "lines": 1081
+        }
+      ]
+    },
+    {
+      "child_modules": [
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 126,
+          "name": "files"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 59,
+          "name": "hook"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 139,
+          "name": "json"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 144,
+          "name": "tests"
+        }
+      ],
+      "depended_by": [],
+      "depends_on": [
+        "api",
+        "secure_fs",
+        "wm"
+      ],
+      "entry": "src/integration/mod.rs",
+      "file_count": 5,
+      "hard_violations": [],
+      "kind": "dir",
+      "line_count": 802,
+      "name": "integration",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [],
+      "depended_by": [
+        "thin",
+        "ui"
+      ],
+      "depends_on": [
+        "daemon",
+        "launcher_terminal",
+        "secure_fs",
+        "thin"
+      ],
+      "entry": "src/launcher.rs",
+      "file_count": 1,
+      "hard_violations": [],
+      "kind": "file",
+      "line_count": 384,
+      "name": "launcher",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [],
+      "depended_by": [
+        "launcher"
+      ],
+      "depends_on": [],
+      "entry": "src/launcher_terminal.rs",
+      "file_count": 1,
+      "hard_violations": [],
+      "kind": "file",
+      "line_count": 331,
+      "name": "launcher_terminal",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [],
+      "depended_by": [],
+      "depends_on": [],
+      "entry": "src/lib.rs",
+      "file_count": 1,
+      "hard_violations": [],
+      "kind": "file",
+      "line_count": 42,
+      "name": "lib",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [],
+      "depended_by": [],
+      "depends_on": [],
+      "entry": "src/main.rs",
+      "file_count": 1,
+      "hard_violations": [],
+      "kind": "file",
+      "line_count": 1061,
+      "name": "main",
+      "soft_warnings": [
+        {
+          "file": "src/main.rs",
+          "lines": 1061
+        }
+      ]
+    },
+    {
+      "child_modules": [],
+      "depended_by": [
+        "input",
+        "ui",
+        "wm"
+      ],
+      "depends_on": [
+        "daemon",
+        "ui",
+        "wm"
+      ],
+      "entry": "src/mcp_console/mod.rs",
+      "file_count": 1,
+      "hard_violations": [],
+      "kind": "dir",
+      "line_count": 811,
+      "name": "mcp_console",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 123,
+          "name": "activity"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 17,
+          "name": "alias"
+        },
+        {
+          "file_count": 13,
+          "kind": "dir",
+          "line_count": 4251,
+          "name": "browser_canvas"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 867,
+          "name": "canvas_scene"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 150,
+          "name": "capture"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 1088,
+          "name": "completion"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 177,
+          "name": "content_pane"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 192,
+          "name": "copy_motion"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 59,
+          "name": "copy_search"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 53,
+          "name": "editor_hooks"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 342,
+          "name": "exit_guard"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 271,
+          "name": "font_fetch"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 128,
+          "name": "fuzzy_history"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 168,
+          "name": "handover"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 225,
+          "name": "highlight"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 871,
+          "name": "history_store"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 533,
+          "name": "history_store_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 40,
+          "name": "host_info"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 15,
+          "name": "image_paste"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 30,
+          "name": "mail_name"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 992,
+          "name": "modes"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 67,
+          "name": "output_tap"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 51,
+          "name": "password_prompt"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 768,
+          "name": "prompt_editor"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 395,
+          "name": "prompt_selection"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 401,
+          "name": "redact"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 934,
+          "name": "scroll"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 201,
+          "name": "tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 70,
+          "name": "traffic_tap"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 152,
+          "name": "transport"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 868,
+          "name": "typography"
+        },
+        {
+          "file_count": 3,
+          "kind": "dir",
+          "line_count": 930,
+          "name": "video_canvas"
+        }
+      ],
+      "depended_by": [
+        "action",
+        "action_tests",
+        "api",
+        "app",
+        "attach",
+        "colon_command",
+        "command_registry",
+        "config",
+        "daemon",
+        "input",
+        "remote",
+        "tmux",
+        "ui",
+        "wm"
+      ],
+      "depends_on": [
+        "clipboard",
+        "clipboard_image",
+        "editor",
+        "error",
+        "input",
+        "pty",
+        "remote",
+        "secure_fs",
+        "tmux",
+        "traffic",
+        "vt"
+      ],
+      "entry": "src/pane/mod.rs",
+      "file_count": 47,
+      "hard_violations": [],
+      "kind": "dir",
+      "line_count": 16612,
+      "name": "pane",
+      "soft_warnings": [
+        {
+          "file": "src/pane/completion.rs",
+          "lines": 1088
+        },
+        {
+          "file": "src/pane/mod.rs",
+          "lines": 1183
+        }
+      ]
+    },
+    {
+      "child_modules": [
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 83,
+          "name": "child_watch"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 67,
+          "name": "client_env"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 86,
+          "name": "exit_report"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 99,
+          "name": "fdpass"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 254,
+          "name": "handover"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 303,
+          "name": "line_discipline"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 49,
+          "name": "master_writer"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 193,
+          "name": "reader"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 321,
+          "name": "shell_integration"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 77,
+          "name": "wake"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 325,
+          "name": "writer"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 223,
+          "name": "writer_tests"
+        }
+      ],
+      "depended_by": [
+        "action_tests",
+        "api",
+        "app",
+        "daemon",
+        "input",
+        "pane",
+        "thin",
+        "tmux",
+        "ui",
+        "vt",
+        "wm"
+      ],
+      "depends_on": [
+        "attach",
+        "error",
+        "secure_fs",
+        "traffic"
+      ],
+      "entry": "src/pty/mod.rs",
+      "file_count": 13,
+      "hard_violations": [],
+      "kind": "dir",
+      "line_count": 2701,
+      "name": "pty",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [],
+      "depended_by": [
+        "api",
+        "colon_command",
+        "config",
+        "pane",
+        "remote_cli",
+        "thin",
+        "tmux",
+        "wm"
+      ],
+      "depends_on": [
+        "error",
+        "pane"
+      ],
+      "entry": "src/remote/mod.rs",
+      "file_count": 1,
+      "hard_violations": [],
+      "kind": "dir",
+      "line_count": 575,
+      "name": "remote",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [],
+      "depended_by": [
+        "hosts"
+      ],
+      "depends_on": [
+        "config",
+        "error",
+        "remote",
+        "secure_fs",
+        "thin"
+      ],
+      "entry": "src/remote_cli.rs",
+      "file_count": 1,
+      "hard_violations": [],
+      "kind": "file",
+      "line_count": 513,
+      "name": "remote_cli",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 213,
+          "name": "private_secret"
+        }
+      ],
+      "depended_by": [
+        "agent_guide",
+        "api",
+        "attach",
+        "bridge",
+        "cli",
+        "clipboard_image",
+        "colon_command",
+        "config",
+        "daemon",
+        "dos",
+        "editor",
+        "input",
+        "integration",
+        "launcher",
+        "pane",
+        "pty",
+        "remote_cli",
+        "speech",
+        "stt",
+        "swarm",
+        "thin",
+        "ui",
+        "vt",
+        "wm"
+      ],
+      "depends_on": [],
+      "entry": "src/secure_fs.rs",
+      "file_count": 2,
+      "hard_violations": [],
+      "kind": "paired",
+      "line_count": 1046,
+      "name": "secure_fs",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 239,
+          "name": "cli"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 91,
+          "name": "detmath"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 79,
+          "name": "fx"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 139,
+          "name": "klatt"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 143,
+          "name": "phoneme"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 207,
+          "name": "player"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 138,
+          "name": "prosody"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 166,
+          "name": "render"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 274,
+          "name": "rules"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 316,
+          "name": "rules_data"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 330,
+          "name": "service"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 181,
+          "name": "text"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 209,
+          "name": "track"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 132,
+          "name": "voice"
+        }
+      ],
+      "depended_by": [
+        "action",
+        "colon_command",
+        "wm"
+      ],
+      "depends_on": [
+        "secure_fs",
+        "stt"
+      ],
+      "entry": "src/speech/mod.rs",
+      "file_count": 15,
+      "hard_violations": [],
+      "kind": "dir",
+      "line_count": 2735,
+      "name": "speech",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 356,
+          "name": "audio"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 253,
+          "name": "config"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 513,
+          "name": "provider"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 207,
+          "name": "wav"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 415,
+          "name": "worker"
+        }
+      ],
+      "depended_by": [
+        "action",
+        "api",
+        "colon_command",
+        "config",
+        "speech",
+        "wm"
+      ],
+      "depends_on": [
+        "secure_fs",
+        "traffic"
+      ],
+      "entry": "src/stt/mod.rs",
+      "file_count": 6,
+      "hard_violations": [],
+      "kind": "dir",
+      "line_count": 2013,
+      "name": "stt",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 193,
+          "name": "dag"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 226,
+          "name": "heal"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 136,
+          "name": "ops"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 135,
+          "name": "review"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 147,
+          "name": "worktree"
+        }
+      ],
+      "depended_by": [
+        "colon_command",
+        "wm"
+      ],
+      "depends_on": [
+        "secure_fs"
+      ],
+      "entry": "src/swarm/mod.rs",
+      "file_count": 6,
+      "hard_violations": [],
+      "kind": "dir",
+      "line_count": 1081,
+      "name": "swarm",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 194,
+          "name": "blit"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 186,
+          "name": "connect"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 213,
+          "name": "ensure"
+        },
+        {
+          "file_count": 7,
+          "kind": "dir",
+          "line_count": 1757,
+          "name": "gui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 301,
+          "name": "gui_paint"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 493,
+          "name": "gui_paint_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 138,
+          "name": "imgup"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 157,
+          "name": "relay"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 200,
+          "name": "screen"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 356,
+          "name": "session"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 471,
+          "name": "session_core"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 182,
+          "name": "session_core_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 109,
+          "name": "skew"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 245,
+          "name": "surfaces"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 157,
+          "name": "term"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 406,
+          "name": "translate"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 321,
+          "name": "transport"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 189,
+          "name": "upgrade"
+        }
+      ],
+      "depended_by": [
+        "attach",
+        "cli",
+        "colon_command",
+        "daemon",
+        "hosts",
+        "launcher",
+        "remote_cli",
+        "ui"
+      ],
+      "depends_on": [
+        "action",
+        "attach",
+        "clipboard",
+        "clipboard_image",
+        "config",
+        "daemon",
+        "error",
+        "input",
+        "launcher",
+        "pty",
+        "remote",
+        "secure_fs",
+        "tmux",
+        "ui",
+        "url_open",
+        "version_info",
+        "vt",
+        "wm"
+      ],
+      "entry": "src/thin/mod.rs",
+      "file_count": 25,
+      "hard_violations": [],
+      "kind": "dir",
+      "line_count": 6742,
+      "name": "thin",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 164,
+          "name": "decode"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 366,
+          "name": "hydrate"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 257,
+          "name": "inventory"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 357,
+          "name": "link"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 91,
+          "name": "list_panes"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 164,
+          "name": "pane_state"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 385,
+          "name": "reconnect"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 260,
+          "name": "splitter"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 279,
+          "name": "transport"
+        }
+      ],
+      "depended_by": [
+        "app",
+        "colon_command",
+        "input",
+        "pane",
+        "thin",
+        "wm"
+      ],
+      "depends_on": [
+        "error",
+        "pane",
+        "pty",
+        "remote",
+        "traffic",
+        "vt",
+        "wm"
+      ],
+      "entry": "src/tmux/mod.rs",
+      "file_count": 10,
+      "hard_violations": [],
+      "kind": "dir",
+      "line_count": 3435,
+      "name": "tmux",
+      "soft_warnings": [
+        {
+          "file": "src/tmux/mod.rs",
+          "lines": 1112
+        }
+      ]
+    },
+    {
+      "child_modules": [
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 219,
+          "name": "cell"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 189,
+          "name": "classify"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 319,
+          "name": "fixture"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 302,
+          "name": "group"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 746,
+          "name": "meter"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 250,
+          "name": "origin"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 199,
+          "name": "window"
+        }
+      ],
+      "depended_by": [
+        "api",
+        "app",
+        "clipboard",
+        "colon_command",
+        "config",
+        "input",
+        "pane",
+        "pty",
+        "stt",
+        "tmux",
+        "ui",
+        "vt",
+        "wm"
+      ],
+      "depends_on": [],
+      "entry": "src/traffic/mod.rs",
+      "file_count": 8,
+      "hard_violations": [],
+      "kind": "dir",
+      "line_count": 2271,
+      "name": "traffic",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 285,
+          "name": "agents_gui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 182,
+          "name": "agents_hud_ui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 355,
+          "name": "agents_list_ui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 458,
+          "name": "agents_ui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 100,
+          "name": "app_icon"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 155,
+          "name": "app_icon_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 108,
+          "name": "attention_ui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 455,
+          "name": "bitmap_font"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 490,
+          "name": "canvas_cache"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 256,
+          "name": "canvas_layer"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 822,
+          "name": "canvas_raster"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 427,
+          "name": "chrome"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 106,
+          "name": "chrome_gui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 47,
+          "name": "clipboard_window_gui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 302,
+          "name": "clipboard_window_ui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 222,
+          "name": "command_window_ui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 451,
+          "name": "contrast"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 52,
+          "name": "coord_badge"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 81,
+          "name": "copy_hints"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 733,
+          "name": "cursor"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 701,
+          "name": "cursor_cmd"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 302,
+          "name": "daemon_window_ui"
+        },
+        {
+          "file_count": 6,
+          "kind": "dir",
+          "line_count": 1259,
+          "name": "design"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 378,
+          "name": "director_console"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 211,
+          "name": "drag_zones"
+        },
+        {
+          "file_count": 6,
+          "kind": "paired",
+          "line_count": 2291,
+          "name": "drawer"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 322,
+          "name": "drawer_preview"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 222,
+          "name": "exit_guard_ui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 798,
+          "name": "file_browser"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 46,
+          "name": "find_flash"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 583,
+          "name": "find_ui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 32,
+          "name": "float_layer_ui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 243,
+          "name": "focus_dim"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 219,
+          "name": "fonts_window_ui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 103,
+          "name": "frame_sample"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 244,
+          "name": "glyphs"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 714,
+          "name": "graph_raster"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 107,
+          "name": "group_view_gui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 187,
+          "name": "group_view_ui"
+        },
+        {
+          "file_count": 10,
+          "kind": "dir",
+          "line_count": 4145,
+          "name": "gui_font"
+        },
+        {
+          "file_count": 4,
+          "kind": "paired",
+          "line_count": 1487,
+          "name": "gui_macos"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 232,
+          "name": "gui_macos_keys"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 744,
+          "name": "gui_window"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 1078,
+          "name": "help_catalog"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 302,
+          "name": "help_catalog_data"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 358,
+          "name": "hires_subcell"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 55,
+          "name": "kbd_badge"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 233,
+          "name": "lightcycle"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 498,
+          "name": "mcp_ui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 195,
+          "name": "media_canvas_gui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 239,
+          "name": "menu_model"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 859,
+          "name": "modals"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 146,
+          "name": "navigator"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 77,
+          "name": "occlusion"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 811,
+          "name": "oia"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 74,
+          "name": "pane_actions"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 370,
+          "name": "pane_frame"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 77,
+          "name": "pane_mail_ui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 171,
+          "name": "pane_scrollbar"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 200,
+          "name": "pane_scrollbar_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 867,
+          "name": "pixel_canvas"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 102,
+          "name": "prompt_popup_ui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 112,
+          "name": "quick_terminal_ui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 65,
+          "name": "quit_confirm_ui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 208,
+          "name": "rename_dialog_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 452,
+          "name": "rename_dialog_ui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 941,
+          "name": "renderer"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 377,
+          "name": "script_studio_ui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 334,
+          "name": "session_list_ui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 40,
+          "name": "session_map_gui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 257,
+          "name": "session_map_ui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 173,
+          "name": "shell"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 666,
+          "name": "status_bar"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 205,
+          "name": "surface_occlusion"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 213,
+          "name": "tab_bar"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 362,
+          "name": "theme"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 785,
+          "name": "theme_import"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 141,
+          "name": "tmux_manager_ui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 50,
+          "name": "traffic_monitor_gui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 288,
+          "name": "traffic_monitor_ui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 69,
+          "name": "tray_gui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 108,
+          "name": "tray_ui"
+        },
+        {
+          "file_count": 2,
+          "kind": "paired",
+          "line_count": 1026,
+          "name": "tui_media_gfx"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 728,
+          "name": "typography"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 132,
+          "name": "url_menu_ui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 717,
+          "name": "visual_style"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 445,
+          "name": "which_key_ui"
+        }
+      ],
+      "depended_by": [
+        "action",
+        "action_tests",
+        "api",
+        "app",
+        "attach",
+        "colon_command",
+        "command_registry",
+        "config",
+        "input",
+        "mcp_console",
+        "thin",
+        "wm"
+      ],
+      "depends_on": [
+        "action",
+        "app",
+        "attach",
+        "clipboard",
+        "colon_command",
+        "config",
+        "daemon",
+        "editor",
+        "error",
+        "input",
+        "launcher",
+        "mcp_console",
+        "pane",
+        "pty",
+        "secure_fs",
+        "thin",
+        "traffic",
+        "version_info",
+        "vt",
+        "wm"
+      ],
+      "entry": "src/ui/mod.rs",
+      "file_count": 111,
+      "hard_violations": [],
+      "kind": "dir",
+      "line_count": 38321,
+      "name": "ui",
+      "soft_warnings": [
+        {
+          "file": "src/ui/drawer/navigator.rs",
+          "lines": 1034
+        },
+        {
+          "file": "src/ui/help_catalog.rs",
+          "lines": 1078
+        },
+        {
+          "file": "src/ui/mod.rs",
+          "lines": 1058
+        }
+      ]
+    },
+    {
+      "child_modules": [],
+      "depended_by": [
+        "attach",
+        "config",
+        "thin",
+        "wm"
+      ],
+      "depends_on": [
+        "ext_browser"
+      ],
+      "entry": "src/url_open.rs",
+      "file_count": 1,
+      "hard_violations": [],
+      "kind": "file",
+      "line_count": 323,
+      "name": "url_open",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [],
+      "depended_by": [
+        "api",
+        "attach",
+        "colon_command",
+        "daemon",
+        "thin",
+        "ui"
+      ],
+      "depends_on": [],
+      "entry": "src/version_info.rs",
+      "file_count": 1,
+      "hard_violations": [],
+      "kind": "file",
+      "line_count": 76,
+      "name": "version_info",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 774,
+          "name": "backend"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 53,
+          "name": "bounded"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 79,
+          "name": "chunking_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 443,
+          "name": "codec"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 138,
+          "name": "cursor_shim"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 62,
+          "name": "derived"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 314,
+          "name": "detect"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 453,
+          "name": "framer"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 270,
+          "name": "garble_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 469,
+          "name": "ghostty_backend"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 265,
+          "name": "graphics"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 394,
+          "name": "recording"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 641,
+          "name": "scan"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 474,
+          "name": "scan_osc_dcs"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 724,
+          "name": "scrollback"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 235,
+          "name": "scrollback_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 452,
+          "name": "snapshot"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 578,
+          "name": "tektronix"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 562,
+          "name": "tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 272,
+          "name": "url_detect"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 783,
+          "name": "worker"
+        }
+      ],
+      "depended_by": [
+        "api",
+        "attach",
+        "colon_command",
+        "config",
+        "dos",
+        "input",
+        "pane",
+        "thin",
+        "tmux",
+        "ui",
+        "wm"
+      ],
+      "depends_on": [
+        "error",
+        "pty",
+        "secure_fs",
+        "traffic"
+      ],
+      "entry": "src/vt/mod.rs",
+      "file_count": 22,
+      "hard_violations": [],
+      "kind": "dir",
+      "line_count": 9384,
+      "name": "vt",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 107,
+          "name": "agent_ancestry"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 77,
+          "name": "agent_ancestry_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 263,
+          "name": "agent_events"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 137,
+          "name": "agent_guide"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 201,
+          "name": "agent_ident"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 206,
+          "name": "agent_ident_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 60,
+          "name": "agent_interrupt"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 602,
+          "name": "agent_mail"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 430,
+          "name": "agent_mail_apply"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 253,
+          "name": "agent_registry"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 69,
+          "name": "agent_report"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 312,
+          "name": "agent_resume"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 103,
+          "name": "agent_resume_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 168,
+          "name": "agent_scrape"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 61,
+          "name": "agent_scrape_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 607,
+          "name": "agent_state"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 272,
+          "name": "agent_watchdog"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 140,
+          "name": "agents_cmd"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 217,
+          "name": "agents_demo"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 403,
+          "name": "agents_geometry"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 459,
+          "name": "agents_hud"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 108,
+          "name": "agents_hud_cmd"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 329,
+          "name": "agents_hud_feed"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 511,
+          "name": "agents_list"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 107,
+          "name": "agents_list_cmd"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 267,
+          "name": "agents_list_geometry"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 231,
+          "name": "agents_topology"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 785,
+          "name": "agents_window"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 425,
+          "name": "agents_window_ops"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 73,
+          "name": "attach_resize"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 446,
+          "name": "attention"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 129,
+          "name": "browser_window"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 492,
+          "name": "chrome_style"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 50,
+          "name": "clipboard_image_ops"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 533,
+          "name": "clipboard_registry"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 903,
+          "name": "clipboard_window"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 452,
+          "name": "command_window"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 360,
+          "name": "context_bus"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 63,
+          "name": "context_queue_ops"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 415,
+          "name": "coordinates"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 185,
+          "name": "coordinates_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 581,
+          "name": "daemon_window"
+        },
+        {
+          "file_count": 7,
+          "kind": "dir",
+          "line_count": 2045,
+          "name": "director"
+        },
+        {
+          "file_count": 5,
+          "kind": "dir",
+          "line_count": 2945,
+          "name": "dispatch"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 90,
+          "name": "dos_jobs"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 140,
+          "name": "dos_pane"
+        },
+        {
+          "file_count": 9,
+          "kind": "paired",
+          "line_count": 3598,
+          "name": "drawer"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 131,
+          "name": "editor_menu"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 714,
+          "name": "editor_pane"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 98,
+          "name": "exit_handoff"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 152,
+          "name": "explorer_graph"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 321,
+          "name": "fg_probe"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 164,
+          "name": "find_cmd"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 264,
+          "name": "float_layer"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 443,
+          "name": "fonts_window"
+        },
+        {
+          "file_count": 5,
+          "kind": "dir",
+          "line_count": 1150,
+          "name": "group_view"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 96,
+          "name": "host_compose"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 435,
+          "name": "host_compose_scoped"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 284,
+          "name": "host_gui_pixels"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 438,
+          "name": "host_journal"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 242,
+          "name": "host_journal_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 61,
+          "name": "host_mode"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 116,
+          "name": "host_parity"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 230,
+          "name": "host_surfaces"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 141,
+          "name": "host_view"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 104,
+          "name": "host_view_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 471,
+          "name": "journal"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 181,
+          "name": "key_mode"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 506,
+          "name": "keyboard_focus"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 151,
+          "name": "layout_key"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 1100,
+          "name": "layout_profile"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 163,
+          "name": "lightcycle"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 43,
+          "name": "link_cmd"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 105,
+          "name": "media_tick"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 632,
+          "name": "mission_control_hud"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 88,
+          "name": "move_new_session"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 378,
+          "name": "move_picker_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 191,
+          "name": "overlays"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 327,
+          "name": "overlays_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 185,
+          "name": "pane_activity"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 192,
+          "name": "pane_activity_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 144,
+          "name": "pane_geometry"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 90,
+          "name": "pane_hold"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 112,
+          "name": "pane_input"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 106,
+          "name": "pane_key"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 223,
+          "name": "pane_mail"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 140,
+          "name": "pane_mail_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 282,
+          "name": "pane_names"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 295,
+          "name": "pane_names_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 217,
+          "name": "pane_origin"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 70,
+          "name": "pane_origin_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 82,
+          "name": "pane_rebind"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 359,
+          "name": "panel_dock"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 482,
+          "name": "prompt_popup"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 323,
+          "name": "prompt_popup_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 227,
+          "name": "prompt_queue"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 35,
+          "name": "pty_drain"
+        },
+        {
+          "file_count": 5,
+          "kind": "dir",
+          "line_count": 1277,
+          "name": "quick_terminal"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 112,
+          "name": "quit_confirm"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 77,
+          "name": "recording_cap"
+        },
+        {
+          "file_count": 7,
+          "kind": "dir",
+          "line_count": 1864,
+          "name": "registry"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 719,
+          "name": "rename_dialog"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 501,
+          "name": "resilience"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 145,
+          "name": "restore_calibration_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 167,
+          "name": "restore_final"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 387,
+          "name": "restore_final_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 69,
+          "name": "restore_guard"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 803,
+          "name": "restore_run"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 352,
+          "name": "restore_run_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 892,
+          "name": "restore_sched"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 431,
+          "name": "restore_sched_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 359,
+          "name": "restore_set"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 209,
+          "name": "restore_set_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 199,
+          "name": "restore_sys"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 132,
+          "name": "restore_ui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 191,
+          "name": "restore_ui_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 481,
+          "name": "script_studio"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 94,
+          "name": "script_studio_cmd"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 19,
+          "name": "scrollbar_ops"
+        },
+        {
+          "file_count": 18,
+          "kind": "dir",
+          "line_count": 2435,
+          "name": "semantic"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 320,
+          "name": "send_bytes"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 186,
+          "name": "send_bytes_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 970,
+          "name": "session"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 124,
+          "name": "session_empty"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 215,
+          "name": "session_end"
+        },
+        {
+          "file_count": 5,
+          "kind": "dir",
+          "line_count": 1169,
+          "name": "session_find"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 296,
+          "name": "session_list"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 850,
+          "name": "session_manager"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 399,
+          "name": "session_map"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 159,
+          "name": "session_order"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 349,
+          "name": "session_pack_layout"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 337,
+          "name": "session_transfer"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 547,
+          "name": "session_tree"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 19,
+          "name": "speech_ops"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 481,
+          "name": "split_tree"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 68,
+          "name": "startup_defaults"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 76,
+          "name": "startup_defaults_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 94,
+          "name": "stt_ops"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 270,
+          "name": "swarm_cmd"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 54,
+          "name": "swarm_surface"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 155,
+          "name": "tabbed"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 294,
+          "name": "tabbed_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 291,
+          "name": "tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 145,
+          "name": "tmux_flow"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 529,
+          "name": "tmux_io"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 821,
+          "name": "tmux_link"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 249,
+          "name": "tmux_manage"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 158,
+          "name": "tmux_manage_cmd"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 243,
+          "name": "tmux_manager"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 159,
+          "name": "tmux_manager_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 69,
+          "name": "tmux_remote"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 286,
+          "name": "tmux_slots"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 221,
+          "name": "tmux_tree"
+        },
+        {
+          "file_count": 6,
+          "kind": "dir",
+          "line_count": 1123,
+          "name": "tool_registry"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 332,
+          "name": "traffic"
+        },
+        {
+          "file_count": 2,
+          "kind": "paired",
+          "line_count": 840,
+          "name": "traffic_monitor"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 352,
+          "name": "traffic_monitor_geometry"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 139,
+          "name": "traffic_view"
+        },
+        {
+          "file_count": 5,
+          "kind": "dir",
+          "line_count": 1398,
+          "name": "tray"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 216,
+          "name": "turn_replay"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 282,
+          "name": "url_open"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 155,
+          "name": "url_open_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 1002,
+          "name": "v2_runtime"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 57,
+          "name": "which_key_state"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 234,
+          "name": "window_drag"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 92,
+          "name": "window_drag_place"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 180,
+          "name": "window_drag_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 980,
+          "name": "window_manage"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 621,
+          "name": "window_manage_bulk"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 648,
+          "name": "window_style"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 340,
+          "name": "wm_accessors"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 81,
+          "name": "wm_toggles"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 824,
+          "name": "z_stack"
+        }
+      ],
+      "depended_by": [
+        "action",
+        "action_tests",
+        "api",
+        "app",
+        "attach",
+        "bridge",
+        "cli",
+        "colon_command",
+        "config",
+        "daemon",
+        "editor",
+        "input",
+        "integration",
+        "mcp_console",
+        "thin",
+        "tmux",
+        "ui"
+      ],
+      "depends_on": [
+        "action",
+        "agent_guide",
+        "api",
+        "app",
+        "attach",
+        "clipboard",
+        "colon_command",
+        "config",
+        "daemon",
+        "dos",
+        "editor",
+        "error",
+        "hosts",
+        "input",
+        "mcp_console",
+        "pane",
+        "pty",
+        "remote",
+        "secure_fs",
+        "speech",
+        "stt",
+        "swarm",
+        "tmux",
+        "traffic",
+        "ui",
+        "url_open",
+        "vt"
+      ],
+      "entry": "src/wm/mod.rs",
+      "file_count": 237,
+      "hard_violations": [],
+      "kind": "dir",
+      "line_count": 68486,
+      "name": "wm",
+      "soft_warnings": [
+        {
+          "file": "src/wm/layout_profile.rs",
+          "lines": 1100
+        },
+        {
+          "file": "src/wm/mod.rs",
+          "lines": 1178
+        },
+        {
+          "file": "src/wm/v2_runtime.rs",
+          "lines": 1002
+        }
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "soft_warnings": [
+    {
+      "file": "src/api/mcp.rs",
+      "lines": 1108
+    },
+    {
+      "file": "src/colon_command/execute_wm.rs",
+      "lines": 1190
+    },
+    {
+      "file": "src/colon_command/parse_visual.rs",
+      "lines": 1059
+    },
+    {
+      "file": "src/editor/preview.rs",
+      "lines": 1019
+    },
+    {
+      "file": "src/input/mod.rs",
+      "lines": 1002
+    },
+    {
+      "file": "src/input/mouse.rs",
+      "lines": 1065
+    },
+    {
+      "file": "src/input/mouse_wm.rs",
+      "lines": 1081
+    },
+    {
+      "file": "src/main.rs",
+      "lines": 1061
+    },
+    {
+      "file": "src/pane/completion.rs",
+      "lines": 1088
+    },
+    {
+      "file": "src/pane/mod.rs",
+      "lines": 1183
+    },
+    {
+      "file": "src/tmux/mod.rs",
+      "lines": 1112
+    },
+    {
+      "file": "src/ui/drawer/navigator.rs",
+      "lines": 1034
+    },
+    {
+      "file": "src/ui/help_catalog.rs",
+      "lines": 1078
+    },
+    {
+      "file": "src/ui/mod.rs",
+      "lines": 1058
+    },
+    {
+      "file": "src/wm/layout_profile.rs",
+      "lines": 1100
+    },
+    {
+      "file": "src/wm/mod.rs",
+      "lines": 1178
+    },
+    {
+      "file": "src/wm/v2_runtime.rs",
+      "lines": 1002
+    }
+  ],
+  "summary": {
+    "cross_module_edge_count": 279,
+    "dag_violation_count": 0,
+    "file_count": 900,
+    "hard_violation_count": 0,
+    "module_count": 43,
+    "soft_warning_count": 17,
+    "total_lines": 255302
+  }
+}
