@@ -111,6 +111,7 @@ mod editor_menu;
 mod editor_pane;
 pub mod session_empty;
 pub mod session_end;
+pub mod session_list;
 pub mod session_manager;
 pub mod explorer_graph;
 pub mod session_map;
@@ -235,6 +236,8 @@ pub enum Modal {
     ExitGuard(crate::pane::ExitGuardState),
     /// Unified registry Find window (`:find agent|session|history`, Phase 50.1).
     Find { kind: find_cmd::FindKind, query: String, selected: usize },
+    /// Selectable Session List popup (`:session list`, `:session switch`).
+    SessionList { query: String, selected: usize },
     /// Remote tmux manager window (`:tmux manager`, Ctrl+Alt+Q): remotes -> sessions -> windows.
     TmuxManager { selected: usize, confirm_kill: bool },
     /// Popup prompt editor (`:compose`); its state is `prompt_popup::PromptPopup`.
@@ -677,6 +680,7 @@ impl WindowManager {
             self.clear_director_reply();
         }
         self.modal = Modal::None;
+        self.window_manage.session_list_cache = None;
     }
     pub fn is_broadcast_input(&self) -> bool {
         self.broadcast_input

@@ -23,6 +23,8 @@ pub enum DirectorOp {
     },
     AcceptTopAdvice,
     CopyTopAdviceToReply,
+    /// Decision learning / auto-orchestration ops (Spec 4, `learning_ops.rs`).
+    Learning(super::learning_ops::LearningOp),
 }
 
 fn advice_eq(a: &AdviceProposal, b: &AdviceProposal) -> bool {
@@ -75,6 +77,7 @@ impl PartialEq for DirectorOp {
             (Self::RequestAdvice { target: t1 }, Self::RequestAdvice { target: t2 }) => t1 == t2,
             (Self::AcceptTopAdvice, Self::AcceptTopAdvice)
             | (Self::CopyTopAdviceToReply, Self::CopyTopAdviceToReply) => true,
+            (Self::Learning(a), Self::Learning(b)) => a == b,
             _ => false,
         }
     }
@@ -116,6 +119,7 @@ impl DirectorOp {
             Self::RequestAdvice { target: None } => ":director advice request".to_string(),
             Self::AcceptTopAdvice => ":director advice accept".to_string(),
             Self::CopyTopAdviceToReply => ":director advice copy".to_string(),
+            Self::Learning(op) => op.colon_form(),
         }
     }
 }

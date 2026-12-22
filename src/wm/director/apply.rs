@@ -364,6 +364,7 @@ impl WindowManager {
                 serde_json::to_string(&val).map_err(|e| e.to_string())?
             }
             DirectorOp::Unblock { key, choice, text, force_echo_lock } => {
+                let learn_label = super::learning_ops::unblock_label(choice.as_deref(), text.as_deref());
                 let payload = match (text, choice) {
                     (Some(t), _) => {
                         if t.contains('\0') {
@@ -377,6 +378,7 @@ impl WindowManager {
                     (None, None) => return Err("unblock requires 'choice' or 'text'".to_string()),
                 };
                 self.send_unblock_payload(&key, payload.as_bytes(), force_echo_lock)?;
+                self.learning_record_unblock(&key, &learn_label);
                 serde_json::json!({ "status": "sent", "origin": key.0, "session": key.1, "pane_id": key.2 }).to_string()
             }
             DirectorOp::BatchUnblock { keys, choice } => {
@@ -399,7 +401,10 @@ impl WindowManager {
                         }
                     };
                     match self.send_unblock_payload(&k, payload.as_bytes(), false) {
-                        Ok(()) => sent.push(format!("{}:{}:{}", k.0, k.1, k.2)),
+                        Ok(()) => {
+                            self.learning_record_unblock(&k, &format!("choice:{choice}"));
+                            sent.push(format!("{}:{}:{}", k.0, k.1, k.2));
+                        }
                         Err(e) => refused.push(format!("{}:{}:{}: {e}", k.0, k.1, k.2)),
                     }
                 }
@@ -509,6 +514,7 @@ impl WindowManager {
                 self.director.console.last_message = Some("advice copied to reply".to_string());
                 serde_json::json!({ "status": "copied" }).to_string()
             }
+            DirectorOp::Learning(op) => self.director_learning_apply(op)?,
         };
         self.set_command_data(out.clone());
         Ok(out)

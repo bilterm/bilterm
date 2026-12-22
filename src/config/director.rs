@@ -33,6 +33,8 @@ pub struct DirectorConfig {
     pub advisor_debounce_ms: u64,
     /// Hard timeout per `advisor_cmd` invocation before PGID `SIGKILL` (`1..=300` s, default `20`).
     pub advisor_timeout_secs: u64,
+    #[serde(flatten)]
+    pub auto: super::director_auto::DirectorAutoConfig,
 }
 
 impl Default for DirectorConfig {
@@ -47,6 +49,7 @@ impl Default for DirectorConfig {
             max_concurrent_advisor: DEFAULT_MAX_CONCURRENT_ADVISOR,
             advisor_debounce_ms: DEFAULT_ADVISOR_DEBOUNCE_MS,
             advisor_timeout_secs: DEFAULT_ADVISOR_TIMEOUT_SECS,
+            auto: Default::default(),
         }
     }
 }

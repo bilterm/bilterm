@@ -180,7 +180,7 @@ pub const HELP_LINES: &[(&str, &str)] = &[
     (":session shell [<prog> [args]]", "Inspect or set the shell program & arguments saved for the focused pane"),
     (":session cwd [<path>]", "Inspect or set the working directory saved for the focused pane"),
     (":session relaunch / :session info", "Relaunch saved pane commands or inspect all panes' shell/CWD/command"),
-    (":session list / :session tree", "List saved sessions or open SessionTree pop-up/push window"),
+    (":session list / :session tree", "Open selectable session list popup or SessionTree pop-up/push window"),
     (":session branch <parent>/<child>", "Branch a new child session under <parent>"),
     (":session graft <src> <dst>", "Re-parent session <src> under <dst>"),
     (":session detach-subtree <node>", "Promote <node> subtree to a top-level root session"),
@@ -299,4 +299,8 @@ pub const HELP_LINES: &[(&str, &str)] = &[
     (":script [open|run|step|reset|record|save|load]", "Interactive SCRIPT STUDIO window with debugger and live action recorder"),
     (":studio [open|run|step|reset|record|save|load]", "Alias of :script"),
     (":drawer preview [on|off|toggle|commit|auto] / :peek", "Floating Live Window Peek & Preview Pane beside the drawer (Alt+P / Ctrl+X P / v in drawer)"),
+    (":director policy [show|pause|resume] | auto pause|resume|eval", "Director auto-unblock policy ([director] auto_approve = off|allowlist|rule_match, default off). Pause halts it at once; resume and rule review are refused over RPC/HTTP/MCP; eval runs the gated policy over the blocker queue. Same as bilterm director policy, RPC director.policy|auto.*"),
+    (":director history [--auto] [--limit N]", "Recorded unblock decisions (redacted, 0600 decisions.jsonl); --auto shows only Director auto-unblocks. Same as bilterm director history, RPC director.history"),
+    (":director rules [list|candidates|approve <id> [allow|deny|ask]|reject <id>]", "Learned rule candidates (>= rule_promote_min_hits identical approvals, no denials): approve pins a rule, reject drops it. Same as bilterm director rules, RPC director.rules*"),
+    ("Director console tabs", "Q queue, R rules, H history; Rules: j/k select, p approve (allow), x reject; History: f toggles auto-only; P or Ctrl+C pause/resume auto-unblock; click a tab name in the title bar"),
 ];

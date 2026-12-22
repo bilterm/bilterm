@@ -77,6 +77,18 @@ pub enum AutomationEvent {
         state: String,
         exit_code: Option<i32>,
     },
+    /// Director executed an auto-unblock under `[director] auto_approve` policy (Spec 4).
+    DirectorAutoUnblocked {
+        origin: String,
+        session: String,
+        pane_id: usize,
+        tool_id: String,
+        blocker_kind: String,
+        action: String,
+        rule_id: String,
+        confidence_bps: u16,
+        reason: String,
+    },
 }
 
 impl AutomationEvent {
@@ -211,6 +223,28 @@ impl AutomationEvent {
                     "exit_code",
                     exit_code.map_or(JsonValue::Null, |c| JsonValue::Number(i64::from(c))),
                 ),
+            ]),
+            Self::DirectorAutoUnblocked {
+                origin,
+                session,
+                pane_id,
+                tool_id,
+                blocker_kind,
+                action,
+                rule_id,
+                confidence_bps,
+                reason,
+            } => JsonValue::obj([
+                ("type", JsonValue::String("director_auto_unblocked".to_string())),
+                ("origin", JsonValue::String(origin.clone())),
+                ("session", JsonValue::String(session.clone())),
+                ("pane_id", JsonValue::Number(*pane_id as i64)),
+                ("tool_id", JsonValue::String(tool_id.clone())),
+                ("blocker_kind", JsonValue::String(blocker_kind.clone())),
+                ("action", JsonValue::String(action.clone())),
+                ("rule_id", JsonValue::String(rule_id.clone())),
+                ("confidence_bps", JsonValue::Number(i64::from(*confidence_bps))),
+                ("reason", JsonValue::String(reason.clone())),
             ]),
         }
     }

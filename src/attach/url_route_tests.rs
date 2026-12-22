@@ -147,7 +147,7 @@ impl Rig {
             browsers: browsers.iter().map(|b| b.to_string()).collect(),
         };
         p.send(&ClientMsg::ClientInfo { info }).await;
-        p.send(&ClientMsg::Attach { session: SCREEN_SESSION.into(), role: Role::Rw, cols: COLS, rows: ROWS, pane_filter: None }).await;
+        p.send(&ClientMsg::Attach { session: SCREEN_SESSION.into(), role: Role::Rw, cols: COLS, rows: ROWS, pane_filter: None, scope: None, window: None }).await;
         tokio::time::sleep(Duration::from_millis(30)).await;
         p
     }

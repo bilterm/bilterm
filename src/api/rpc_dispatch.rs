@@ -17,7 +17,7 @@ use crate::wm::traffic::{TrafficEndpoint, TrafficKind};
 
 /// Methods that deliver bytes to a pane's shell/PTY: refused on a daemon without `--host-ptys`.
 const PTY_REQUIRED_METHODS: &[&str] =
-    &["pane.exec", "pane.spawn", "pane.send_keys", "pane.send", "find.send", "agent.prompt", "agent.approve", "agent.interrupt", "swarm.run", "swarm.spawn", "quick.cd", "dispatch.batch", "director.unblock", "director.batch_unblock"];
+    &["pane.exec", "pane.spawn", "pane.send_keys", "pane.send", "find.send", "agent.prompt", "agent.approve", "agent.interrupt", "swarm.run", "swarm.spawn", "quick.cd", "dispatch.batch", "director.unblock", "director.batch_unblock", "director.auto.eval"];
 
 impl AutomationControlPlane {
     /// Dispatches a JSON-RPC 2.0 control plane method against the workspace.
@@ -644,6 +644,7 @@ impl AutomationControlPlane {
             "director.advice.set" => self.rpc_director_advice_set(params),
             "director.advice.clear" => self.rpc_director_advice_clear(params),
             "director.advice.request" => self.rpc_director_advice_request(params),
+            "director.policy" | "director.auto.pause" | "director.auto.resume" | "director.auto.eval" | "director.history" | "director.rules" | "director.rules.approve" | "director.rules.reject" => self.rpc_director_learning(method, params),
             _ => Err(format!("Method not found: {method}")),
         }
     }

@@ -2,6 +2,7 @@ pub mod agents;
 pub mod tools;
 pub mod director;
 pub use director::DirectorConfig;
+pub mod director_auto;
 pub mod browser;
 pub use browser::BrowserConfig;
 pub mod quick_terminal;

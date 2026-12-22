@@ -45,6 +45,8 @@ pub mod rpc_quick;
 pub mod rpc_daemon;
 pub mod rpc_director;
 mod rpc_director_advice;
+mod rpc_director_learning;
+mod http_director_learning;
 mod rpc_dos;
 mod rpc_restore;
 mod rpc_editor;

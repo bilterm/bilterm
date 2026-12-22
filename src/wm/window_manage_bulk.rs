@@ -583,6 +583,7 @@ impl WindowManager {
         self.park_active_session();
 
         if self.activate_parked_session(target) {
+            self.sync_history_config();
             self.reflow_default_viewport();
             self.drawer.invalidate_saved_sessions();
             return Ok(self.panes.len());

@@ -117,6 +117,9 @@ pub fn handle_director_console_key(
         return Ok(Some(AppAction::Handled));
     }
 
+    if crate::input::director_learning_keys::handle_learning_console_key(wm, key) {
+        return Ok(Some(AppAction::Handled));
+    }
     if matches!(key.code, KeyCode::Char(_)) && has_chord_mod(key.modifiers) {
         return Ok(Some(AppAction::Handled));
     }
@@ -286,6 +289,9 @@ pub fn handle_director_console_mouse(
     mouse: MouseEvent,
     modal_outer: Rect,
 ) -> Option<AppAction> {
+    if let Some(a) = crate::input::director_learning_keys::handle_learning_console_mouse(wm, mouse, modal_outer) {
+        return Some(a);
+    }
     match mouse.kind {
         MouseEventKind::ScrollUp => {
             if !wm.director().console.reply_open {

@@ -111,7 +111,7 @@ fn hello(min: u16, max: u16, caps: &[&str]) -> ClientMsg {
 }
 
 fn attach(session: &str, role: Role) -> ClientMsg {
-    ClientMsg::Attach { session: session.into(), role, cols: 80, rows: 24, pane_filter: None }
+    ClientMsg::Attach { session: session.into(), role, cols: 80, rows: 24, pane_filter: None, scope: None, window: None }
 }
 
 fn key() -> ClientMsg {

@@ -108,7 +108,7 @@ impl Rig {
         let f = p.fr.push_all(&b[..n]).unwrap().remove(0);
         assert!(matches!(HostMsg::decode(&f).unwrap(), HostMsg::HelloOk { .. }));
         p.send(&ClientMsg::ClientInfo { info: info(surface) }).await;
-        p.send(&ClientMsg::Attach { session: SCREEN_SESSION.into(), role: Role::Rw, cols: 80, rows: 24, pane_filter: None }).await;
+        p.send(&ClientMsg::Attach { session: SCREEN_SESSION.into(), role: Role::Rw, cols: 80, rows: 24, pane_filter: None, scope: None, window: None }).await;
         tokio::time::sleep(Duration::from_millis(30)).await;
         p
     }
