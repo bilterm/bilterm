@@ -184,24 +184,26 @@ fn semantic_bonus_prepared(
         return None;
     }
     let mut best: Option<(u32, String)> = None;
-    let mut offer = |score: u32, why: String| {
-        let better = match &best {
+    let offer = |best: &mut Option<(u32, String)>, score: u32, why: String| {
+        let better = match best {
             None => true,
             Some((bs, bw)) => score > *bs || (score == *bs && why < *bw),
         };
         if better {
-            best = Some((score, why));
+            *best = Some((score, why));
         }
     };
     let need_phonetic = q_toks.iter().any(|(_, _, key, _, _)| !key.is_empty());
     let need_concepts = q_toks.iter().any(|(_, _, _, _, g)| !g.is_empty());
+    let mut matched_q = vec![false; q_toks.len()];
     for t_raw in &hay_toks {
         let t_len = if t_raw.is_ascii() { t_raw.len() } else { t_raw.chars().count() };
+        let t_has_digit = t_raw.bytes().any(|b| b.is_ascii_digit());
         let (t_stem, t_key, t_groups) = if let Some(hit) = sem_cache.get(t_raw) {
             hit
         } else {
             let st = stem(t_raw);
-            let key = if need_phonetic && t_len >= MIN_PHONETIC_LEN {
+            let key = if need_phonetic && !t_has_digit && t_len >= MIN_PHONETIC_LEN {
                 sem_key(t_raw)
             } else {
                 String::new()
@@ -213,21 +215,37 @@ fn semantic_bonus_prepared(
             };
             sem_cache.entry(t_raw.clone()).or_insert((st, key, groups))
         };
-        for (q, q_stem, q_key, q_len, q_groups) in q_toks {
+        for (qi, (q, q_stem, q_key, q_len, q_groups)) in q_toks.iter().enumerate() {
+            let q_has_digit = q.bytes().any(|b| b.is_ascii_digit());
             if t_stem == q_stem {
-                offer(400, format!("stem {q}~{t_raw}"));
+                matched_q[qi] = true;
+                offer(&mut best, 400, format!("stem {q}~{t_raw}"));
             } else if !q_groups.is_empty() && t_groups.iter().any(|g| q_groups.contains(g)) {
-                offer(400, format!("synonym {q}~{t_raw}"));
-            } else if !q_key.is_empty() && !t_key.is_empty() && t_key == q_key {
-                offer(300, format!("phonetic {q}~{t_raw}"));
-            } else if q_len.abs_diff(t_len) <= max_edits((*q_len).min(t_len))
+                matched_q[qi] = true;
+                offer(&mut best, 400, format!("synonym {q}~{t_raw}"));
+            } else if !q_has_digit
+                && !t_has_digit
+                && !q_key.is_empty()
+                && !t_key.is_empty()
+                && t_key == q_key
+            {
+                matched_q[qi] = true;
+                offer(&mut best, 300, format!("phonetic {q}~{t_raw}"));
+            } else if !q_has_digit
+                && !t_has_digit
+                && q_len.abs_diff(t_len) <= max_edits((*q_len).min(t_len))
                 && near(q, t_raw).is_some()
             {
-                offer(200, format!("edit {q}~{t_raw}"));
+                matched_q[qi] = true;
+                offer(&mut best, 200, format!("edit {q}~{t_raw}"));
             }
         }
     }
-    best
+    if matched_q.iter().all(|&m| m) {
+        best
+    } else {
+        None
+    }
 }
 
 fn score_row(
@@ -363,5 +381,15 @@ mod tests {
         assert_eq!(ids, vec!["live", "log"]);
         assert!(ranked.rows[0].score >= 400);
         assert!(ranked.rows[0].match_why.as_deref().unwrap_or("").contains("synonym"));
+    }
+
+    #[test]
+    fn semantic_fallback_requires_all_query_tokens_and_skips_digit_edit_distance() {
+        let exact = make_row("199", "echo b199", "echo b199", Origin::Live);
+        let other = make_row("136", "echo b136", "echo b136", Origin::Live);
+        let near_num = make_row("198", "echo b198", "echo b198", Origin::Live);
+        let ranked = search_filtered(vec![exact, other, near_num], "echo b199", 10);
+        let ids: Vec<&str> = ranked.rows.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, vec!["199"]);
     }
 }
