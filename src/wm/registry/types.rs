@@ -10,13 +10,13 @@ use crate::wm::agent_state::AgentState;
 pub use crate::wm::find_cmd::FindKind;
 
 /// Captured commands kept in memory.
-pub const CMD_RING_CAP: usize = 2048;
+pub const CMD_RING_CAP: usize = 8192;
 /// Characters per stored command (`sanitize_display`); one source with the pane outbox.
 pub const CMD_CAP: usize = crate::pane::capture::CMD_CAP;
 /// Characters per label / title / host.
 pub const NAME_CAP: usize = 64;
 /// Rows returned / rendered.
-pub const FIND_RESULTS_CAP: usize = 200;
+pub const FIND_RESULTS_CAP: usize = 500;
 /// RPC / MCP default row limit.
 pub const FIND_DEFAULT_LIMIT: usize = 50;
 /// Characters of a query.
@@ -26,7 +26,7 @@ pub const FIND_HISTORY_READ_CAP: usize = 20_000;
 /// Tail window read from `history.log`.
 pub const HISTORY_LOG_BYTES_CAP: u64 = 16 * 1024 * 1024;
 /// Session TOMLs / history dirs inspected.
-pub const SAVED_SESSIONS_CAP: usize = 64;
+pub const SAVED_SESSIONS_CAP: usize = 512;
 /// Bytes read per saved-session file.
 pub const SAVED_FILE_BYTES_CAP: u64 = 2 * 1024 * 1024;
 /// Panes inspected per saved session.
@@ -37,34 +37,38 @@ pub const PANE_OUTBOX_CAP: usize = crate::pane::capture::PANE_OUTBOX_CAP;
 /// D-U3 source kind of a result.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Origin {
-    /// Live in-memory workspace state.
+    /// Live in-memory active session state.
     Live,
+    /// Live in-memory parked session (`window_manage.background_sessions`).
+    LiveParked,
+    /// A background daemon instance (`DAEM-07` / Spec 1 federation).
+    Daemon,
     /// A saved session file on disk.
     SavedSession,
     /// A `history.log` on disk.
     HistoryLog,
-    /// A background daemon instance (`DAEM-07`).
-    Daemon,
 }
 
 impl Origin {
-    /// Wire name: `live`, `saved-session`, `history-log` or `daemon`.
+    /// Wire name: `live`, `live-parked`, `daemon`, `saved-session` or `history-log`.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Live => "live",
+            Self::LiveParked => "live-parked",
+            Self::Daemon => "daemon",
             Self::SavedSession => "saved-session",
             Self::HistoryLog => "history-log",
-            Self::Daemon => "daemon",
         }
     }
 
-    /// Sort priority; lower sorts first (`Live` < `Daemon` < `SavedSession` < `HistoryLog`, P-05).
+    /// Sort priority; lower sorts first (`Live` < `LiveParked` < `Daemon` < `SavedSession` < `HistoryLog`).
     pub fn priority(self) -> u8 {
         match self {
             Self::Live => 0,
-            Self::Daemon => 1,
-            Self::SavedSession => 2,
-            Self::HistoryLog => 3,
+            Self::LiveParked => 1,
+            Self::Daemon => 2,
+            Self::SavedSession => 3,
+            Self::HistoryLog => 4,
         }
     }
 }
@@ -85,18 +89,42 @@ impl ResultSource {
         Self { origin: Origin::Live, name: name.into(), path: None }
     }
 
+    /// A live-parked source for background session `name`.
+    pub fn live_parked(name: impl Into<String>) -> Self {
+        Self { origin: Origin::LiveParked, name: name.into(), path: None }
+    }
+
     /// A daemon source for daemon `name`.
     pub fn daemon(name: impl Into<String>) -> Self {
         Self { origin: Origin::Daemon, name: name.into(), path: None }
     }
 
-    /// UI tag: `live`, `daemon:<name>`, `saved:<name>` or `log:<name>`.
+    /// UI tag: `live`, `parked:<name>`, `daemon:<name>`, `saved:<name>` or `log:<name>`.
     pub fn label(&self) -> String {
         match self.origin {
             Origin::Live => "live".to_string(),
+            Origin::LiveParked => format!("parked:{}", self.name),
             Origin::Daemon => format!("daemon:{}", self.name),
             Origin::SavedSession => format!("saved:{}", self.name),
             Origin::HistoryLog => format!("log:{}", self.name),
+        }
+    }
+}
+
+/// Source-scope toggles shared across RPC, MCP, CLI, and `WindowManager::run_find_with_options`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FindOptions {
+    pub include_parked: bool,
+    pub include_daemons: bool,
+    pub include_all_history: bool,
+}
+
+impl Default for FindOptions {
+    fn default() -> Self {
+        Self {
+            include_parked: true,
+            include_daemons: true,
+            include_all_history: true,
         }
     }
 }
@@ -267,6 +295,13 @@ pub struct FindRow {
     pub score: u32,
     /// Char indices into `label`, set by `rank::search`.
     pub matched: Vec<u32>,
+    /// Director / haystack metadata fields populated by providers (optional).
+    pub tool_id: Option<String>,
+    pub agent_state: Option<AgentState>,
+    pub blocker_kind: Option<String>,
+    pub match_why: Option<String>,
+    pub snippet: Option<String>,
+    pub daemon_name: Option<String>,
 }
 
 impl FindRow {
@@ -325,6 +360,12 @@ impl FindRow {
             order: 0,
             score: 0,
             matched: Vec::new(),
+            tool_id: None,
+            agent_state: None,
+            blocker_kind: None,
+            match_why: None,
+            snippet: None,
+            daemon_name: None,
         }
     }
 }

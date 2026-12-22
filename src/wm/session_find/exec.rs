@@ -42,12 +42,19 @@ fn match_json(m: &Match) -> JsonValue {
     let f = &m.facts;
     JsonValue::obj([
         ("pane", JsonValue::Number(f.pane as i64)),
+        ("origin", JsonValue::String(f.origin.clone())),
         ("session", JsonValue::String(m.session.clone())),
         ("coord", opt_s(&m.coord)),
         ("title", JsonValue::String(f.title.clone())),
         ("tty", opt_s(&f.tty)),
         ("cwd", opt_s(&f.pane_cwd)),
         ("fg_pgid", opt_n(f.fg_pgid)),
+        ("tool_id", opt_s(&f.tool_id)),
+        ("state", opt_s(&f.state)),
+        ("blocker_kind", opt_s(&f.blocker_kind)),
+        ("daemon", opt_s(&f.daemon)),
+        ("snippet", opt_s(&f.snippet)),
+        ("why", opt_s(&m.why)),
         ("shell", proc_json(&f.shell)),
         ("foreground", proc_json(&f.fg)),
         ("matched", JsonValue::Array(m.matched.iter().map(|s| JsonValue::String((*s).to_string())).collect())),
@@ -228,5 +235,48 @@ impl WindowManager {
             done.push(id);
         }
         Ok(done)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::wm::session_find::PaneFacts;
+
+    #[test]
+    fn outcome_json_includes_haystack_metadata_fields() {
+        let facts = PaneFacts {
+            pane: 7,
+            origin: "daemon:lab".into(),
+            title: "worker".into(),
+            tool_id: Some("grok-build".into()),
+            state: Some("blocked".into()),
+            blocker_kind: Some("tool_approval".into()),
+            daemon: Some("lab".into()),
+            snippet: Some("deploy auth-api".into()),
+            ..Default::default()
+        };
+        let outcome = Outcome {
+            matches: vec![Match {
+                facts,
+                session: "auth-api".into(),
+                coord: Some("D1:(W1,auth-api,Y7,P7)".into()),
+                matched: vec!["tool", "state"],
+                text_hits: 1,
+                why: Some("hist match in auth-api".into()),
+            }],
+            total: 1,
+            truncated: false,
+            degraded: vec![],
+        };
+        let v = outcome_json(&FindQuery::default(), &outcome);
+        let row = &v.get("rows").and_then(JsonValue::as_array).unwrap()[0];
+        assert_eq!(row.get("origin").and_then(JsonValue::as_str), Some("daemon:lab"));
+        assert_eq!(row.get("tool_id").and_then(JsonValue::as_str), Some("grok-build"));
+        assert_eq!(row.get("state").and_then(JsonValue::as_str), Some("blocked"));
+        assert_eq!(row.get("blocker_kind").and_then(JsonValue::as_str), Some("tool_approval"));
+        assert_eq!(row.get("daemon").and_then(JsonValue::as_str), Some("lab"));
+        assert_eq!(row.get("snippet").and_then(JsonValue::as_str), Some("deploy auth-api"));
+        assert_eq!(row.get("why").and_then(JsonValue::as_str), Some("hist match in auth-api"));
     }
 }

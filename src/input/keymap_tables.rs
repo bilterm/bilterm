@@ -615,6 +615,7 @@ pub const FIND_MODAL_BINDINGS: &[(KeyModifiers, KeyCode, Action)] = &[
     (KeyModifiers::NONE, KeyCode::Backspace, Action::Find(FindOp::Pop)),
     (KeyModifiers::CONTROL, KeyCode::Char('u'), Action::Find(FindOp::ClearQuery)),
     (KeyModifiers::CONTROL, KeyCode::Char('y'), Action::Find(FindOp::Prefill)),
+    (KeyModifiers::ALT, KeyCode::Char('u'), Action::Find(FindOp::JumpDirector)),
 ];
 
 /// Looks up `key` in [`FIND_MODAL_BINDINGS`]; a printable character without CONTROL/ALT becomes

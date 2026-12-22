@@ -538,7 +538,7 @@ const COLON_COMMANDS: &[(&str, &[&str])] = &[
     (":find-flash", &[]),
     (":find-select", &[]),
     (":find-prefill", &[]),
-    (":finder", &["kind ", "query ", "move ", "select ", "enter", "prefill", "close"]),
+    (":finder", &["kind ", "query ", "move ", "select ", "enter", "prefill", "unblock", "close"]),
     (
         ":copy",
         &[

@@ -287,6 +287,12 @@ fn matrix() -> Vec<Cap> {
             ],
         },
         Cap {
+            name: "jump director",
+            setup: Some(rows_agent),
+            colon: vec![":finder unblock"],
+            via: vec![key_via("Alt+U", KeyCode::Char('u'), KeyModifiers::ALT, true)],
+        },
+        Cap {
             name: "close",
             setup: Some(rows_agent),
             colon: vec![":finder close"],
@@ -397,6 +403,7 @@ fn matrix_row(op: &FindOp) -> &'static str {
         FindOp::Select(_) => "select a row",
         FindOp::Activate => "jump (selected row)",
         FindOp::Prefill => "prefill prompt",
+        FindOp::JumpDirector => "jump director",
         FindOp::Close => "close",
     }
 }
@@ -422,6 +429,7 @@ fn every_find_op_is_in_the_matrix() {
         FindOp::Select(1),
         FindOp::Activate,
         FindOp::Prefill,
+        FindOp::JumpDirector,
         FindOp::Close,
     ];
     for op in ops {
