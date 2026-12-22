@@ -1,6 +1,6 @@
 //! Scrape fallback for conversation ids (R4, `docs/plans/session-restore-resume.md` section 1):
-//! the newest conversation created after a pane's agent started, for `agy` and `cursor-agent`,
-//! and only for panes no better source (hook, pidfile, argv) could name.
+//! the newest conversation created after a pane's agent started, for `claude`, `agy` and
+//! `cursor-agent`, and only for panes no better source (hook, pidfile, argv) could name.
 //!
 //! A conversation is accepted only if exactly one pane claims it; otherwise the id stays unknown
 //! and the pane is parked on restore. Everything read is untrusted: directory walks and file reads
@@ -23,7 +23,7 @@ const META_CAP: u64 = 8 * 1024;
 
 /// Agents with a scrape fallback.
 pub fn supports(agent: &str) -> bool {
-    matches!(agent, "agy" | "cursor-agent")
+    matches!(agent, "claude" | "agy" | "cursor-agent")
 }
 
 /// A pane whose agent has no better id source.
@@ -46,18 +46,29 @@ pub struct Conversation {
 }
 
 /// A claimant is given an id only when exactly one conversation of its agent was created at or
-/// after its start in that claimant's directory. A file with no directory (agy) matches nothing.
+/// after its start in that claimant's directory. A file with no directory (`agy`) is assigned
+/// only when there is a single claimant for that agent and exactly one fresh unscoped file.
 /// Two files in the window, or the same id claimed by two panes, assign nothing. Ids in `taken`
 /// already belong to a pane.
 pub fn assign(claimants: &[Claimant], found: &BTreeMap<String, Vec<Conversation>>, taken: &BTreeSet<String>) -> Vec<(PaneId, String)> {
+    let mut agent_claimants: BTreeMap<&str, usize> = BTreeMap::new();
+    for c in claimants {
+        *agent_claimants.entry(c.agent.as_str()).or_default() += 1;
+    }
     let mut claims: BTreeMap<(&str, &str), Vec<PaneId>> = BTreeMap::new();
     for c in claimants {
-        let matches: Vec<&Conversation> = found
-            .get(&c.agent)
-            .into_iter()
-            .flatten()
+        let pool = found.get(&c.agent).into_iter().flatten();
+        let exact: Vec<&Conversation> = pool
+            .clone()
             .filter(|v| v.created_ms >= c.started_ms && v.cwd.as_deref() == Some(c.cwd.as_str()))
             .collect();
+        let matches = if !exact.is_empty() {
+            exact
+        } else if agent_claimants.get(c.agent.as_str()).copied().unwrap_or(0) == 1 {
+            pool.filter(|v| v.created_ms >= c.started_ms && v.cwd.is_none()).collect()
+        } else {
+            continue;
+        };
         if matches.len() != 1 {
             continue;
         }
@@ -150,10 +161,77 @@ fn read_meta(path: &Path) -> Option<serde_json::Value> {
     serde_json::from_str(&buf).ok()
 }
 
+fn encode_claude_project_dir(cwd: &str) -> String {
+    cwd.chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect()
+}
+
+/// `~/.claude/sessions/*.json` (`sessionId`, `cwd`, `startedAt`), falling back per claimant cwd
+/// to `~/.claude/projects/<encoded-cwd>/*.jsonl` (birthtime only) when no session json matched.
+fn claude_conversations(home: &Path, claimants: &[Claimant], since_ms: u64) -> Vec<Conversation> {
+    let mut out = Vec::new();
+    let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut reads = 0usize;
+    for p in entries(&home.join(".claude").join("sessions")).unwrap_or_default() {
+        if p.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        if reads >= MAX_META_READS {
+            return Vec::new();
+        }
+        reads += 1;
+        let Some(v) = read_meta(&p) else { continue };
+        let Some(id) = v.get("sessionId").and_then(serde_json::Value::as_str).filter(|s| valid_id(s)) else { continue };
+        let Some(created_ms) = v.get("startedAt").and_then(serde_json::Value::as_u64).filter(|t| *t >= since_ms) else { continue };
+        let Some(cwd) = v.get("cwd").and_then(serde_json::Value::as_str) else { continue };
+        if seen.insert((id.to_string(), cwd.to_string())) {
+            out.push(Conversation { id: id.to_string(), created_ms, cwd: Some(cwd.to_string()) });
+        }
+    }
+    let projects = home.join(".claude").join("projects");
+    let mut checked_cwds = BTreeSet::new();
+    for c in claimants.iter().filter(|c| c.agent == "claude") {
+        if !checked_cwds.insert(c.cwd.as_str()) {
+            continue;
+        }
+        let has_session = out.iter().any(|v| v.cwd.as_deref() == Some(c.cwd.as_str()) && v.created_ms >= c.started_ms);
+        if has_session {
+            continue;
+        }
+        let slash = c.cwd.replace('/', "-");
+        let slug = encode_claude_project_dir(&c.cwd);
+        let candidates: Vec<&str> = if slash == slug { vec![slash.as_str()] } else { vec![slash.as_str(), slug.as_str()] };
+        for encoded in candidates {
+            if reads >= MAX_META_READS {
+                return Vec::new();
+            }
+            for p in entries(&projects.join(encoded)).unwrap_or_default() {
+                if p.extension().and_then(|e| e.to_str()) != Some("jsonl") {
+                    continue;
+                }
+                let Some(id) = p.file_stem().and_then(|s| s.to_str()).filter(|s| valid_id(s)) else { continue };
+                let Some(t) = created_ms(&p).filter(|t| *t >= c.started_ms) else { continue };
+                reads += 1;
+                if reads > MAX_META_READS {
+                    return Vec::new();
+                }
+                if seen.insert((id.to_string(), c.cwd.clone())) {
+                    out.push(Conversation { id: id.to_string(), created_ms: t, cwd: Some(c.cwd.clone()) });
+                }
+            }
+        }
+    }
+    out
+}
+
 /// Reads the agents' conversation stores under `home` and assigns ids to `claimants`.
 pub fn scrape(home: &Path, claimants: &[Claimant], taken: &BTreeSet<String>) -> Vec<(PaneId, String)> {
     let since = |agent: &str| claimants.iter().filter(|c| c.agent == agent).map(|c| c.started_ms).min();
     let mut found = BTreeMap::new();
+    if let Some(t) = since("claude") {
+        found.insert("claude".to_string(), claude_conversations(home, claimants, t));
+    }
     if let Some(t) = since("agy") {
         found.insert("agy".to_string(), agy_conversations(home, t));
     }

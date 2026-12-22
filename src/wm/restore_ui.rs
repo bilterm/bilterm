@@ -112,6 +112,13 @@ impl WindowManager {
         if sum.parked > 0 {
             msg.push_str(&format!("; {} parked: click the \u{23f8} chip, Enter, or Ctrl+X Insert launches", sum.parked));
         }
+        if waiting == 0
+            && sum.parked == 1
+            && self.active_pane().prompt().manual_raw_override
+            && self.active_pane().status_message().is_some_and(|m| m.contains("parked"))
+        {
+            return;
+        }
         self.active_pane_mut().set_status_toast(msg, WAVE_TOAST_MS);
     }
 

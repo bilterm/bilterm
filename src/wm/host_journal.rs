@@ -34,7 +34,7 @@ pub const MAX_JOURNAL_READ_BYTES: u64 = 8 << 20;
 /// Most windows a journal may describe.
 pub const MAX_JOURNAL_PANES: usize = 256;
 /// Screen-tail lines kept per pane.
-pub const MAX_TAIL_LINES: usize = 200;
+pub const MAX_TAIL_LINES: usize = 400;
 /// Longest kept line / history entry / prompt text, in bytes.
 pub const MAX_LINE_BYTES: usize = 1024;
 /// Command-history entries kept per pane.

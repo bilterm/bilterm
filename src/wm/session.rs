@@ -472,15 +472,17 @@ impl WindowManager {
         agent_name: Option<String>,
         agent_name_auto: bool,
     ) -> SavedPaneState {
-        let (rows, _cols) = p.vt().size();
-        let mut scrollback_lines = Vec::new();
-        for r in 0..if p.window_kind() != crate::pane::WindowKind::Terminal { 0 } else { rows } {
-            let line = p.vt().row_text(r);
-            let trimmed = line.trim_end();
-            if !trimmed.is_empty() {
-                scrollback_lines.push(trimmed.to_string());
-            }
-        }
+        let scrollback_lines = if p.window_kind() != crate::pane::WindowKind::Terminal {
+            Vec::new()
+        } else {
+            let captured: Vec<String> = p
+                .vt()
+                .capture_history_and_screen(crate::wm::host_journal::MAX_TAIL_LINES)
+                .into_iter()
+                .filter(|line| !crate::wm::layout_profile::is_restore_banner_line(line))
+                .collect();
+            crate::pane::redact::redact_captured_lines(captured)
+        };
         let mut saved = SavedPaneState {
             id: p.id(),
             title: p.title().to_string(),
@@ -967,5 +969,22 @@ mod tests {
         std::fs::set_permissions(dir.join("play.toml"), std::fs::Permissions::from_mode(0o644)).unwrap();
         wm.save_session("play").unwrap();
         assert_eq!(mode_of(&dir.join("play.toml")), 0o600);
+    }
+
+    #[test]
+    fn restore_banner_is_deduped_and_redacts_secret_command() {
+        use crate::wm::layout_profile::{format_restore_banner, is_restore_banner_line};
+        assert!(is_restore_banner_line("─── [bilterm restored · session: s · agent: none · cmd: ls] ───"));
+        assert!(is_restore_banner_line("--- [bilterm restored | session: s | agent: none | cmd: ls] ---"));
+        assert!(!is_restore_banner_line("echo hello"));
+
+        let mut wm = WindowManager::new_headless(24, 80);
+        wm.active_pane_mut()
+            .prompt_mut()
+            .running_command = Some("export API_TOKEN=supersecretvalue12345".to_string());
+        let snap = wm.snapshot_session("sec");
+        let banner = format_restore_banner("sec", &snap.panes[0], false);
+        assert!(banner.contains("[REDACTED]"), "{banner}");
+        assert!(!banner.contains("supersecretvalue12345"), "{banner}");
     }
 }

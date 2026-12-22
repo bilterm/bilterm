@@ -385,3 +385,41 @@ fn a_normal_wave_reports_no_safe_mode() {
     let data = wm.take_command_data().unwrap();
     assert!(data.contains("\"safe_mode\":false") && data.contains("\"unclean_starts\":null"), "{data}");
 }
+
+#[test]
+fn restore_emits_context_banner_and_terminal_mode_parked_status() {
+    let dir = Dir::new();
+    let mut wm = empty_wm(&dir);
+    let a = wm.active_pane_id();
+    let p = wm.panes_mut().get_mut(&a).unwrap();
+    p.prompt_mut().manual_raw_override = true;
+    p.prompt_mut().running_command = Some("claude --model sonnet".into());
+    p.set_saved_agent(
+        Some(SavedAgent {
+            agent: "claude".into(),
+            session_id: None,
+            ..SavedAgent::default()
+        }),
+        Instant::now(),
+    );
+    p.process_pty_output(b"saved-line-one\r\n");
+    let snap = wm.snapshot_session("work-sess");
+    assert_eq!(snap.panes[0].raw_passthrough, Some(true));
+
+    let mut fresh = empty_wm(&dir);
+    fresh.apply_saved_session_snapshot(&snap);
+    let rp = fresh.panes().get(&a).unwrap();
+    let screen = rp.vt().contents();
+    assert!(screen.contains("─── [bilterm restored · session: work-sess · agent: claude (parked) · cmd: claude --model sonnet] ───"), "{screen}");
+    let status = rp.status_message().unwrap_or("");
+    assert!(status.contains("parked (terminal mode)") && status.contains(":restore now"), "{status}");
+
+    // ASCII glyph pack emits ASCII banner fallback and shows sid8 when known.
+    let mut ascii_wm = empty_wm(&dir);
+    ascii_wm.config_mut().glyphs = crate::ui::glyphs::GlyphPack::Ascii;
+    let mut snap2 = snap;
+    snap2.panes[0].agent.as_mut().unwrap().session_id = Some(SID.into());
+    ascii_wm.apply_saved_session_snapshot(&snap2);
+    let screen2 = ascii_wm.panes().get(&a).unwrap().vt().contents();
+    assert!(screen2.contains("--- [bilterm restored | session: work-sess | agent: claude (00000000) | cmd: claude --model sonnet] ---"), "{screen2}");
+}
