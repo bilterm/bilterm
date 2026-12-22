@@ -489,6 +489,8 @@ impl WindowManager {
                         "warning: confirm manually (destructive)"
                     } else if prop.risk_class == RiskClass::SecretInput {
                         "warning: confirm manually (secret input)"
+                    } else if prop.risk_class == RiskClass::Unknown {
+                        "warning: confirm manually (unknown risk)"
                     } else {
                         "escalated to human"
                     };

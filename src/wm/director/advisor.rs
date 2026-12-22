@@ -220,7 +220,10 @@ pub fn top_proposal(snapshot: &BlockerSnapshot) -> Option<&AdviceProposal> {
 pub fn can_auto_accept(snapshot: &BlockerSnapshot, proposal: &AdviceProposal) -> bool {
     !snapshot.password_locked
         && !snapshot.read_only
-        && !matches!(proposal.risk_class, RiskClass::Destructive | RiskClass::SecretInput)
+        && !matches!(
+            proposal.risk_class,
+            RiskClass::Destructive | RiskClass::SecretInput | RiskClass::Unknown
+        )
         && !matches!(proposal.action, AdviceAction::EscalateHuman)
 }
 
@@ -377,6 +380,9 @@ mod tests {
 
         let secret = safe_proposal(1, RiskClass::SecretInput, AdviceAction::SendText("token".into()), "token");
         assert!(!can_auto_accept(&snap, &secret));
+
+        let unknown = safe_proposal(1, RiskClass::Unknown, AdviceAction::SendText("cmd".into()), "cmd");
+        assert!(!can_auto_accept(&snap, &unknown));
 
         let esc = safe_proposal(1, RiskClass::SafeRead, AdviceAction::EscalateHuman, "");
         assert!(!can_auto_accept(&snap, &esc));

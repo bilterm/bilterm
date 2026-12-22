@@ -11,10 +11,13 @@ use crate::wm::director::advisor::{can_auto_accept, top_proposal};
 use crate::wm::director::{AdviceProposal, BlockerSnapshot, RiskClass};
 
 /// Returns true only when `a` may execute `prop` directly without manual reply-bar review.
-/// Layers explicit `Destructive` and `SecretInput` guards on top of `advisor::can_auto_accept`.
+/// Layers explicit `Destructive`, `SecretInput`, and `Unknown` guards on top of `advisor::can_auto_accept`.
 pub(crate) fn is_auto_accept_safe(snapshot: &BlockerSnapshot, prop: &AdviceProposal) -> bool {
     can_auto_accept(snapshot, prop)
-        && !matches!(prop.risk_class, RiskClass::Destructive | RiskClass::SecretInput)
+        && !matches!(
+            prop.risk_class,
+            RiskClass::Destructive | RiskClass::SecretInput | RiskClass::Unknown
+        )
 }
 
 /// Compact queue-row badge: `"[★]"` when a safe auto-acceptable proposal is attached, `"[!]"` on warning, `""` if none.
@@ -37,6 +40,7 @@ pub fn risk_badge(risk: &RiskClass) -> &'static str {
         RiskClass::ShellExec => "EXEC",
         RiskClass::Destructive => "DESTR!",
         RiskClass::SecretInput => "SECRET!",
+        RiskClass::Unknown => "UNKNOWN!",
     }
 }
 
@@ -175,6 +179,7 @@ mod tests {
         assert_eq!(advice_badge(&snap_with(RiskClass::ShellExec, false, false)), "[★]");
         assert_eq!(advice_badge(&snap_with(RiskClass::Destructive, false, false)), "[!]");
         assert_eq!(advice_badge(&snap_with(RiskClass::SecretInput, false, false)), "[!]");
+        assert_eq!(advice_badge(&snap_with(RiskClass::Unknown, false, false)), "[!]");
         assert_eq!(advice_badge(&snap_with(RiskClass::SafeRead, true, false)), "[!]");
         assert_eq!(advice_badge(&snap_with(RiskClass::SafeRead, false, true)), "[!]");
 
@@ -187,6 +192,7 @@ mod tests {
         assert_eq!(risk_badge(&RiskClass::ShellExec), "EXEC");
         assert_eq!(risk_badge(&RiskClass::Destructive), "DESTR!");
         assert_eq!(risk_badge(&RiskClass::SecretInput), "SECRET!");
+        assert_eq!(risk_badge(&RiskClass::Unknown), "UNKNOWN!");
 
         let backend = TestBackend::new(60, 5);
         let mut terminal = Terminal::new(backend).unwrap();
