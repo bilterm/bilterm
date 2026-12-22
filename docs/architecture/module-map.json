@@ -44,6 +44,7 @@
         "attach",
         "colon_command",
         "command_registry",
+        "config",
         "hosts",
         "input",
         "thin",
@@ -105,9 +106,14 @@
       "file_count": 1,
       "hard_violations": [],
       "kind": "file",
-      "line_count": 980,
+      "line_count": 1008,
       "name": "action_tests",
-      "soft_warnings": []
+      "soft_warnings": [
+        {
+          "file": "src/action_tests.rs",
+          "lines": 1008
+        }
+      ]
     },
     {
       "child_modules": [],
@@ -173,7 +179,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 243,
+          "line_count": 273,
           "name": "host_tick"
         },
         {
@@ -185,7 +191,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 280,
+          "line_count": 58,
+          "name": "http_director_learning"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 299,
           "name": "http_web"
         },
         {
@@ -209,8 +221,14 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 1108,
+          "line_count": 1139,
           "name": "mcp"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 13,
+          "name": "mcp_director"
         },
         {
           "file_count": 1,
@@ -233,13 +251,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 795,
+          "line_count": 883,
           "name": "playbook"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 621,
+          "line_count": 634,
           "name": "rpc"
         },
         {
@@ -299,8 +317,20 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 264,
+          "line_count": 246,
           "name": "rpc_director"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 446,
+          "name": "rpc_director_advice"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 71,
+          "name": "rpc_director_learning"
         },
         {
           "file_count": 1,
@@ -311,7 +341,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 942,
+          "line_count": 947,
           "name": "rpc_dispatch"
         },
         {
@@ -341,7 +371,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 76,
+          "line_count": 247,
           "name": "rpc_find"
         },
         {
@@ -407,7 +437,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 94,
+          "line_count": 200,
           "name": "rpc_semantic"
         },
         {
@@ -542,6 +572,7 @@
         "clipboard_image",
         "colon_command",
         "command_registry",
+        "config",
         "daemon",
         "editor",
         "error",
@@ -559,15 +590,15 @@
         "wm"
       ],
       "entry": "src/api/mod.rs",
-      "file_count": 66,
+      "file_count": 70,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 17030,
+      "line_count": 18067,
       "name": "api",
       "soft_warnings": [
         {
           "file": "src/api/mcp.rs",
-          "lines": 1108
+          "lines": 1139
         }
       ]
     },
@@ -1016,8 +1047,14 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 283,
+          "line_count": 377,
           "name": "director_cmd"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 79,
+          "name": "director_learning_cmd"
         },
         {
           "file_count": 1,
@@ -1040,7 +1077,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 39,
+          "line_count": 91,
           "name": "find_cmd"
         },
         {
@@ -1052,7 +1089,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 66,
+          "line_count": 139,
           "name": "sem_cmd"
         },
         {
@@ -1067,6 +1104,7 @@
       ],
       "depends_on": [
         "api",
+        "config",
         "daemon",
         "error",
         "secure_fs",
@@ -1074,10 +1112,10 @@
         "wm"
       ],
       "entry": "src/cli/mod.rs",
-      "file_count": 12,
+      "file_count": 13,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 2654,
+      "line_count": 3001,
       "name": "cli",
       "soft_warnings": []
     },
@@ -1246,7 +1284,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 368,
+          "line_count": 498,
           "name": "execute_find"
         },
         {
@@ -1396,8 +1434,14 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 244,
+          "line_count": 372,
           "name": "parse_director"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 107,
+          "name": "parse_director_learning"
         },
         {
           "file_count": 1,
@@ -1420,7 +1464,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 97,
+          "line_count": 98,
           "name": "parse_find"
         },
         {
@@ -1480,7 +1524,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 107,
+          "line_count": 324,
           "name": "parse_semantic"
         },
         {
@@ -1577,10 +1621,10 @@
         "wm"
       ],
       "entry": "src/colon_command/mod.rs",
-      "file_count": 66,
+      "file_count": 67,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 11373,
+      "line_count": 11957,
       "name": "colon_command",
       "soft_warnings": [
         {
@@ -1608,7 +1652,7 @@
       "file_count": 1,
       "hard_violations": [],
       "kind": "file",
-      "line_count": 722,
+      "line_count": 723,
       "name": "command_registry",
       "soft_warnings": []
     },
@@ -1641,8 +1685,14 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 26,
+          "line_count": 226,
           "name": "director"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 243,
+          "name": "director_auto"
         },
         {
           "file_count": 1,
@@ -1708,6 +1758,8 @@
       "depended_by": [
         "action",
         "action_tests",
+        "api",
+        "cli",
         "colon_command",
         "error",
         "input",
@@ -1717,6 +1769,7 @@
         "wm"
       ],
       "depends_on": [
+        "action",
         "clipboard_image",
         "error",
         "input",
@@ -1731,10 +1784,10 @@
         "wm"
       ],
       "entry": "src/config/mod.rs",
-      "file_count": 16,
+      "file_count": 17,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 2327,
+      "line_count": 2773,
       "name": "config",
       "soft_warnings": []
     },
@@ -2249,14 +2302,20 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 329,
+          "line_count": 354,
           "name": "director_console"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 425,
+          "line_count": 537,
           "name": "director_console_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 245,
+          "name": "director_learning_keys"
         },
         {
           "file_count": 1,
@@ -2297,7 +2356,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 134,
+          "line_count": 147,
           "name": "find_modal"
         },
         {
@@ -2375,7 +2434,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 740,
+          "line_count": 774,
           "name": "keymap_tables"
         },
         {
@@ -2611,15 +2670,15 @@
         "wm"
       ],
       "entry": "src/input/mod.rs",
-      "file_count": 70,
+      "file_count": 71,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 16791,
+      "line_count": 17221,
       "name": "input",
       "soft_warnings": [
         {
           "file": "src/input/mod.rs",
-          "lines": 1002
+          "lines": 1003
         },
         {
           "file": "src/input/mouse.rs",
@@ -2910,7 +2969,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 401,
+          "line_count": 566,
           "name": "redact"
         },
         {
@@ -2983,7 +3042,7 @@
       "file_count": 47,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 16612,
+      "line_count": 16777,
       "name": "pane",
       "soft_warnings": [
         {
@@ -3414,7 +3473,7 @@
         {
           "file_count": 7,
           "kind": "dir",
-          "line_count": 1757,
+          "line_count": 1834,
           "name": "gui"
         },
         {
@@ -3536,7 +3595,7 @@
       "file_count": 25,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 6742,
+      "line_count": 6820,
       "name": "thin",
       "soft_warnings": []
     },
@@ -3839,8 +3898,20 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 378,
+          "line_count": 436,
           "name": "director_console"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 226,
+          "name": "director_console_advice"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 204,
+          "name": "director_views"
         },
         {
           "file_count": 1,
@@ -3881,7 +3952,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 583,
+          "line_count": 652,
           "name": "find_ui"
         },
         {
@@ -3959,13 +4030,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 1078,
+          "line_count": 1083,
           "name": "help_catalog"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 302,
+          "line_count": 306,
           "name": "help_catalog_data"
         },
         {
@@ -4258,10 +4329,10 @@
         "wm"
       ],
       "entry": "src/ui/mod.rs",
-      "file_count": 111,
+      "file_count": 113,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 38321,
+      "line_count": 38889,
       "name": "ui",
       "soft_warnings": [
         {
@@ -4270,11 +4341,11 @@
         },
         {
           "file": "src/ui/help_catalog.rs",
-          "lines": 1078
+          "lines": 1083
         },
         {
           "file": "src/ui/mod.rs",
-          "lines": 1058
+          "lines": 1060
         }
       ]
     },
@@ -4727,9 +4798,9 @@
           "name": "daemon_window"
         },
         {
-          "file_count": 7,
+          "file_count": 13,
           "kind": "dir",
-          "line_count": 2045,
+          "line_count": 5344,
           "name": "director"
         },
         {
@@ -4789,7 +4860,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 164,
+          "line_count": 171,
           "name": "find_cmd"
         },
         {
@@ -5075,9 +5146,9 @@
           "name": "recording_cap"
         },
         {
-          "file_count": 7,
+          "file_count": 9,
           "kind": "dir",
-          "line_count": 1864,
+          "line_count": 3699,
           "name": "registry"
         },
         {
@@ -5191,7 +5262,7 @@
         {
           "file_count": 18,
           "kind": "dir",
-          "line_count": 2435,
+          "line_count": 3355,
           "name": "semantic"
         },
         {
@@ -5209,7 +5280,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 970,
+          "line_count": 971,
           "name": "session"
         },
         {
@@ -5227,7 +5298,7 @@
         {
           "file_count": 5,
           "kind": "dir",
-          "line_count": 1169,
+          "line_count": 1860,
           "name": "session_find"
         },
         {
@@ -5395,7 +5466,7 @@
         {
           "file_count": 6,
           "kind": "dir",
-          "line_count": 1123,
+          "line_count": 1125,
           "name": "tool_registry"
         },
         {
@@ -5497,7 +5568,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 340,
+          "line_count": 352,
           "name": "wm_accessors"
         },
         {
@@ -5562,10 +5633,10 @@
         "vt"
       ],
       "entry": "src/wm/mod.rs",
-      "file_count": 237,
+      "file_count": 245,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 68486,
+      "line_count": 75253,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5586,8 +5657,12 @@
   "schema_version": 1,
   "soft_warnings": [
     {
+      "file": "src/action_tests.rs",
+      "lines": 1008
+    },
+    {
       "file": "src/api/mcp.rs",
-      "lines": 1108
+      "lines": 1139
     },
     {
       "file": "src/colon_command/execute_wm.rs",
@@ -5603,7 +5678,7 @@
     },
     {
       "file": "src/input/mod.rs",
-      "lines": 1002
+      "lines": 1003
     },
     {
       "file": "src/input/mouse.rs",
@@ -5635,11 +5710,11 @@
     },
     {
       "file": "src/ui/help_catalog.rs",
-      "lines": 1078
+      "lines": 1083
     },
     {
       "file": "src/ui/mod.rs",
-      "lines": 1058
+      "lines": 1060
     },
     {
       "file": "src/wm/layout_profile.rs",
@@ -5655,12 +5730,12 @@
     }
   ],
   "summary": {
-    "cross_module_edge_count": 279,
+    "cross_module_edge_count": 282,
     "dag_violation_count": 0,
-    "file_count": 900,
+    "file_count": 918,
     "hard_violation_count": 0,
     "module_count": 43,
-    "soft_warning_count": 17,
-    "total_lines": 255302
+    "soft_warning_count": 18,
+    "total_lines": 265753
   }
 }
