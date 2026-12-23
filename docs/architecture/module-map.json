@@ -2173,6 +2173,7 @@
       "child_modules": [],
       "depended_by": [
         "colon_command",
+        "links",
         "url_open"
       ],
       "depends_on": [],
@@ -2802,17 +2803,31 @@
           "kind": "file",
           "line_count": 337,
           "name": "path_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 277,
+          "name": "safety"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 348,
+          "name": "safety_tests"
         }
       ],
       "depended_by": [
         "vt"
       ],
-      "depends_on": [],
+      "depends_on": [
+        "ext_browser"
+      ],
       "entry": "src/links/mod.rs",
-      "file_count": 3,
+      "file_count": 5,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 742,
+      "line_count": 1368,
       "name": "links",
       "soft_warnings": []
     },
@@ -5781,12 +5796,12 @@
     }
   ],
   "summary": {
-    "cross_module_edge_count": 287,
+    "cross_module_edge_count": 288,
     "dag_violation_count": 0,
-    "file_count": 923,
+    "file_count": 925,
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 268138
+    "total_lines": 268764
   }
 }
