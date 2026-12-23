@@ -140,14 +140,17 @@ fn ensure_started_uses_registry_when_lock_missing() {
     }
 }
 
+/// #289: the recorded PID does not own the answering socket, so it is not proven to be the daemon:
+/// nothing is signalled and the failure is loud and names the socket.
 #[test]
-fn stop_daemon_falls_back_to_registry_and_kills_live_pid() {
+fn stop_daemon_refuses_to_signal_an_unproven_pid() {
     let _guard = FD_INHERIT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let tmp = common::short_tempdir();
     let dir = tmp.path();
     let mut child = Command::new("sleep").arg("30").spawn().unwrap();
-    let sock = bilterm::daemon::process::session_daemon_socket_path_in(dir, "orphan").unwrap();
-    let _l = UnixListener::bind(&sock).unwrap();
+    // Not the daemon's own socket path, so only the recorded PID could prove who serves it.
+    let sock = bilterm::daemon::process::session_daemon_socket_path_in(dir, "orphan").unwrap().with_file_name("elsewhere.sock");
+    let listener = UnixListener::bind(&sock).unwrap();
     DaemonRegistry::register(
         dir,
         &DaemonRegistryEntry {
@@ -165,8 +168,18 @@ fn stop_daemon_falls_back_to_registry_and_kills_live_pid() {
         },
     )
     .unwrap();
-    assert!(stop_daemon(dir, "orphan", true).unwrap());
+    // The socket is served by this test process, not by the recorded PID.
+    let err = stop_daemon(dir, "orphan", true).expect_err("listed as running but not stoppable");
+    assert!(err.to_string().contains(&sock.display().to_string()), "{err}");
+    assert!(child.try_wait().unwrap().is_none(), "unproven PID must not be signalled");
+    assert!(sock.exists());
+    assert_eq!(DaemonRegistry::list_active(dir).len(), 1);
+
+    // Nobody answers any more, yet the record's PID lives: `list` still says running.
+    drop(listener);
+    let err = stop_daemon(dir, "orphan", true).expect_err("still listed as running");
+    assert!(err.to_string().contains(&sock.display().to_string()), "{err}");
+    assert!(child.try_wait().unwrap().is_none(), "unproven PID must not be signalled");
+    let _ = child.kill();
     let _ = child.wait();
-    assert!(!sock.exists());
-    assert!(DaemonRegistry::list_active(dir).is_empty());
 }
