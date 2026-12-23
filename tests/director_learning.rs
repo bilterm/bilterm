@@ -291,8 +291,8 @@ fn learned_rule_flow_precedents_promotion_and_reject_via_ops() {
     for t in 2..=3 {
         plane.wm.director_mut().record_decision(&snap, None, "choice:1", Some(true), "human:console", t);
     }
-    let precedents = plane.wm.director().precedent_strings_for(&snap, None);
-    assert!(precedents.first().is_some_and(|p| p.contains("3/3")), "{precedents:?}");
+    let precedents = plane.wm.director().advice_precedents_for(&snap, None);
+    assert!(precedents.first().is_some_and(|p| p.rationale.contains("3/3")), "{precedents:?}");
 
     let rules = plane.dispatch_method("director.rules", &JsonValue::parse(r#"{"candidates_only":true}"#).unwrap()).unwrap();
     let id = rules.get("rules").and_then(JsonValue::as_array).unwrap()[0]

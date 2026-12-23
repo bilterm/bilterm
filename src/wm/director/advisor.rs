@@ -28,7 +28,7 @@ pub struct AdviceRecentContext {
     pub git_branch: Option<String>,
 }
 
-/// Matching historical human decision injected by Spec 4 (always empty in Spec 3 standalone).
+/// Matching historical human decision from Spec 4's `RuleMemory` (`DirectorState::advice_precedents_for`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AdvicePrecedent {
     pub blocker_kind: String,

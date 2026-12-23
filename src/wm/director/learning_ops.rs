@@ -17,6 +17,7 @@ use super::learning_types::{
     compute_prompt_signature,
 };
 use super::policy::AutoPolicyEngine;
+use super::advisor::AdvicePrecedent;
 use super::{AdviceAction, AdviceProposal, BlockerSnapshot, DirectorState, PaneTargetKey};
 use crate::api::playbook::AutomationEvent;
 use crate::config::director_auto::{DirectorAutoConfig, RuleDecision};
@@ -120,6 +121,19 @@ fn advice_label(a: &AdviceProposal) -> String {
         AdviceAction::SendText(_) => "text".to_string(),
         AdviceAction::Interrupt => "interrupt".to_string(),
         AdviceAction::EscalateHuman => "escalate".to_string(),
+    }
+}
+
+/// Inverse of [`unblock_label`]; free text was never journaled, so `text` maps to an empty payload,
+/// and denials (`deny`, `snooze`, `escalate`, unknown) map to `EscalateHuman`.
+fn precedent_action(label: &str) -> (AdviceAction, String) {
+    if let Some(key) = label.strip_prefix("choice:") {
+        return (AdviceAction::SendChoice(key.to_string()), key.to_string());
+    }
+    match label {
+        "text" => (AdviceAction::SendText(String::new()), String::new()),
+        "interrupt" => (AdviceAction::Interrupt, String::new()),
+        _ => (AdviceAction::EscalateHuman, String::new()),
     }
 }
 
@@ -231,9 +245,23 @@ impl DirectorState {
         self.learning.memory.ingest(&sanitized);
     }
 
-    /// Up to 5 formatted precedents for the advisor's `AdviceBundle.precedents` (Plan 3 calls this).
-    pub fn precedent_strings_for(&self, snapshot: &BlockerSnapshot, cwd: Option<&str>) -> Vec<String> {
-        self.learning.memory.precedent_strings_for(snapshot, cwd)
+    /// Up to 5 past human decisions for the advisor's `AdviceBundle.precedents`.
+    pub fn advice_precedents_for(&self, snapshot: &BlockerSnapshot, cwd: Option<&str>) -> Vec<AdvicePrecedent> {
+        self.learning
+            .memory
+            .precedents_for(snapshot, cwd)
+            .into_iter()
+            .map(|p| {
+                let (action, payload) = precedent_action(&p.action);
+                AdvicePrecedent {
+                    blocker_kind: p.blocker_kind,
+                    tool_id: p.tool_id,
+                    action,
+                    payload,
+                    rationale: p.summary,
+                }
+            })
+            .collect()
     }
 
     /// Policy verdict for `target` without side effects.
@@ -565,15 +593,28 @@ mod tests {
     }
 
     #[test]
-    fn precedent_strings_come_from_rule_memory() {
+    fn advice_precedents_come_from_rule_memory() {
         let mut state = DirectorState::default();
         let snap = make_snap("grok-build", BlockerKind::YesNo, "Allow cargo test?");
         for _ in 0..3 {
             state.record_decision(&snap, Some("/srv/app"), "choice:1", Some(true), "human:console", 100);
         }
-        let prec = state.precedent_strings_for(&snap, Some("/srv/app"));
-        assert!(!prec.is_empty());
-        assert!(prec[0].contains("3/3"), "{prec:?}");
+        let prec = state.advice_precedents_for(&snap, Some("/srv/app"));
+        assert_eq!(prec.len(), 1);
+        assert_eq!(prec[0].action, AdviceAction::SendChoice("1".to_string()));
+        assert_eq!(prec[0].payload, "1");
+        assert_eq!(prec[0].tool_id.as_deref(), Some("grok-build"));
+        assert!(prec[0].rationale.contains("3/3"), "{prec:?}");
+    }
+
+    #[test]
+    fn precedent_action_maps_every_journal_label() {
+        assert_eq!(precedent_action("choice:y"), (AdviceAction::SendChoice("y".into()), "y".into()));
+        assert_eq!(precedent_action("text"), (AdviceAction::SendText(String::new()), String::new()));
+        assert_eq!(precedent_action("interrupt"), (AdviceAction::Interrupt, String::new()));
+        for label in ["deny", "snooze", "escalate", "unknown"] {
+            assert_eq!(precedent_action(label), (AdviceAction::EscalateHuman, String::new()), "{label}");
+        }
     }
 
     #[test]
