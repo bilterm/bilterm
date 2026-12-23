@@ -4,13 +4,13 @@ milestone: v4.0
 current_phase: 72
 current_phase_name: sos-phase-3-cross-host-control
 status: planning
-stopped_at: "Registered milestone v4.0 (Phases 72–79) and Backlog 999.1–999.11"
-last_updated: "2026-12-22T22:30:00Z"
-last_activity: 2026-12-22
-last_activity_desc: "Merged docs/plans and docs/superpowers into GSD: milestone v4.0 (Phases 72–79, 26 requirements) and Backlog (39 requirements)"
+stopped_at: "Inserted Phase 72.1 (safe link & path opening) ahead of 73"
+last_updated: "2026-12-23T07:15:00Z"
+last_activity: 2026-12-23
+last_activity_desc: "Inserted Phase 72.1 Safe Link & Path Opening (LINK-01..05) ahead of 73; milestone v4.0 now Phases 72–79 + 72.1 (31 requirements), Backlog 39"
 state_head: e513cd4
 progress:
-  total_phases: 79
+  total_phases: 80
   completed_phases: 71
   total_plans: 161
   completed_plans: 155
@@ -31,10 +31,10 @@ See: .planning/PROJECT.md (updated 2026-12-22)
 
 Phase: 72 (sos-phase-3-cross-host-control) — PLANNING (implementation in progress on `feat/sos-phase3`)
 Plan: —
-Status: Milestone v4.0 registered; Phases 72–79 open. Backlog 999.1–999.11 unsequenced.
+Status: Milestone v4.0 registered; Phases 72, 72.1, 73–79 open (72.1 inserted 2026-12-23 ahead of 73). Backlog 999.1–999.11 unsequenced.
 Last activity: 2026-12-22 — Milestone v4.0 started.
 
-Progress: [█████████░] 89% (71/79 Phases; Backlog excluded)
+Progress: [█████████░] 89% (71/80 Phases; Backlog excluded)
 
 ## Performance Metrics
 
@@ -102,5 +102,5 @@ Items acknowledged and carried forward:
 ## Session Continuity
 
 Last session: 2026-12-22T22:30:00Z
-Stopped at: Registered milestone v4.0 (Phases 72–79) and Backlog; next: plan Phase 72.
+Stopped at: Inserted Phase 72.1 (safe link & path opening) ahead of 73; next: plan Phase 72 (other session) and Phase 72.1.
 Resume file: None

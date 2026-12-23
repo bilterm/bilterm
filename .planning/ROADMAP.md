@@ -74,6 +74,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 70: Agent Mission Control HUD & Time-Travel (`HUD-01..04`)** - Mission Control HUD, replay scrubber, stall/loop watchdog, `UNI-R01` parity
 - [x] **Phase 71: Hierarchical Coordinate Addressing & Window Bar Coordinate Badge (`COORD-01..04`)** - 5-level `D:(W,S,Y,P)` addressing, universal parser/resolver, title-bar badge, `:coords`
 - [ ] **Phase 72: SOS Phase 3: Cross-Host Control** - Run one command on a named machine or a tag of machines and get per-host results (`--on`, tickets, host selectors)
+- [ ] **Phase 72.1: Safe Link & Path Opening (`LINK-01..05`) (INSERTED)** - Right click or keyboard hints on URLs, file paths and `OSC 8` hyperlinks open them safely (editor/pager pane, launchable files refused, remote paths never opened locally)
 - [ ] **Phase 73: Multi-OS-Window M0 Remainder: Contracts, Headless State & Fallback** - Detach/Gather model, wire additions, tickets, all surfaces and the in-window fallback
 - [ ] **Phase 74: Multi-OS-Window M1: Session Pop-Out & Gather (Unix)** - Pop a session into its own native window and gather it back with no PTY loss
 - [ ] **Phase 75: Multi-OS-Window M2: Pane Tear-Off** - Tear one pane into its own window and restore it to its exact slot
@@ -1358,7 +1359,7 @@ QT2, TR2, BW2 and DW2 (commit `5d67287`) and QT3 (commit `6028551`) are shipped 
 
 **Milestone Goal:** Sessions, panes and the Drawer can leave the primary window and come back with no PTY lost, and one bilterm can control and orchestrate others across hosts.
 
-**Order:** 72 first (already in progress), then 73 → 74 → 75 → 76 → 77. Phases 78 → 79 depend only on 72 and may be interleaved with 74-77.
+**Order:** 72 first (already in progress), then 72.1 (inserted by owner 2026-12-23, ahead of 73), then 73 → 74 → 75 → 76 → 77. Phases 78 → 79 depend only on 72 and may be interleaved with 74-77.
 
 **Locked** (multi-OS-window spec section 8, owner 2026-12-21): child `bilterm --thin-gui --detached-child` processes over scoped attach behind `WindowHostBackend`; detached close button = Gather; macOS children use `Accessory` activation; no UI mode (no `:ui mode`, badge or `ui.mode`); a torn-out pane collapses its split and remembers its `LeafSlot`; Window-mode keys `e`/`E`/`S`; Windows uses the in-window float fallback until M4; sessions, then panes, then the Drawer only.
 
@@ -1377,10 +1378,31 @@ QT2, TR2, BW2 and DW2 (commit `5d67287`) and QT3 (commit `6028551`) are shipped 
 
 **Plans**: TBD
 
+### Phase 72.1: Safe Link & Path Opening (INSERTED)
+
+**Goal**: A user can right click any URL, file path or `OSC 8` hyperlink on a pane canvas, or pick it from keyboard hints with no mouse (Linux console, Raspberry Pi), and open it without ever launching a program by accident or opening a remote path locally.
+**Depends on**: Nothing in v4.0 (independent of Phase 72; placed ahead of 73 by owner 2026-12-23); `URL-01` clickable URLs (shipped)
+**Requirements**: LINK-01, LINK-02, LINK-03, LINK-04, LINK-05
+**Today (baseline)**: Right click on a plain-text `http`/`https`/`file`/`mailto` URL opens a browser menu (`src/input/url_mouse.rs`, `src/wm/url_open.rs`). Hints (`Alt+F`/`F3`/leader `f`) find URLs and paths but only yank and insert. `OSC 8` URIs are recorded without cell positions. **Safety bug:** `file://` goes unchecked to `xdg-open`/`open`/`rundll32`, ignoring the URL host and the pane origin. Source: `docs/superpowers/specs/2026-12-23-safe-link-and-path-opening-design.md`.
+**Success Criteria** (what must be TRUE):
+
+  1. A launchable file (exec bit, `.desktop`, scripts, `.jar`, `.app`/`.command`, Windows script and installer types, symlinks to these) or a special file is never handed to the system opener from any surface, including `file://` URLs; the refusal names the rule; `file://host/...` opens only for an empty, `localhost` or local host.
+  2. Right click on an existing local path (absolute, `~/`, or relative to the pane cwd, with `:LINE[:COL]`) shows a menu whose default opens a new pane with `$VISUAL`/`$EDITOR` at the line (built-in editor if unset) or a pager; directories offer a new pane there and `cd` insert.
+  3. Hints mode defaults to Open: a label opens the link menu, `Shift`+label copies, `Tab` toggles to today's insert mode; it works on the Linux text console without `Ctrl+Alt` chords.
+  4. `OSC 8` link text is clickable and labelled; the menu shows the real URI first; a left click on a link whose text differs from its URI shows the menu instead of opening.
+  5. A path from an `Ssh` or `TmuxLink` pane offers Copy or open in a new pane on that same remote and never calls the local opener; other remote origins are Copy only; `--remote` thin clients are not offered App/Reveal.
+  6. `UNI-R01` paths: **Mouse** right click, menu rows, optional `path_click = "open"`; **Keys** hints label, `Shift`+label, `Tab`, menu keys; **Command** `:link-menu` (`:url-menu` alias), `:open-path`, `:hints open|insert`, palette and help; **API** `wm.command`, MCP `bilterm_colon_command`, `bilterm ctl`, with App/Reveal behind the `[api]` write gate.
+
+**Open decision**:
+
+- Whether `path_click = "open"` becomes the default after the first PR, and whether Windows needs an extra launchable list (e.g. `PATHEXT`).
+
+**Plans**: TBD (spec section 6 suggests 4 PRs: safety + local paths, hints open mode, `OSC 8` spans, remote + thin client)
+
 ### Phase 73: Multi-OS-Window M0 Remainder: Contracts, Headless State & Fallback
 
 **Goal**: Every detach and gather command exists, is safe and behaves predictably on every UI before any native window is spawned.
-**Depends on**: Nothing in v4.0 (sequenced after Phase 72 by owner priority); PR #351 (shipped)
+**Depends on**: Nothing in v4.0 (sequenced after Phases 72 and 72.1 by owner priority); PR #351 (shipped)
 **Requirements**: MOW-01, MOW-02, MOW-03
 **Today (baseline)**: Only the thin GUI scope flags exist. The M1 plan (`docs/superpowers/plans/2026-12-22-multi-os-window-m1.md`) Tasks 1, 3 and 4 (wire, WM model, action surfaces) overlap this phase; plan them here once and do not repeat them in Phase 74.
 **Success Criteria** (what must be TRUE):
@@ -1503,7 +1525,7 @@ Governed by swe-skills `orchestrating-subagents` (synced from `/home/bill/src/sw
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 (… 18) → 19 → 20 → 21 → 22 → 23 → 24 → 25 → 26 → 27 → 28 → 29 → 30 → 31 → 32 → 33 → 34 → 35 → 36 → 37 → 38 → 39 → 40 → 41 → 42 → 43 → 44 → 45 → 46 → 47 → 48 → 49 → 50 → 50.1 → 51 → 51.1 → 52 → 53 → 54 → 55 → 56 → 57 → 58 → 59 → 60 → 61 → 62 → 63 → 64 → 65 → 66 → 67 → 68 → 69 → 70 → 71 → 72 → 73 → 74 → 75 → 76 → 77 → 78 → 79
+Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 (… 18) → 19 → 20 → 21 → 22 → 23 → 24 → 25 → 26 → 27 → 28 → 29 → 30 → 31 → 32 → 33 → 34 → 35 → 36 → 37 → 38 → 39 → 40 → 41 → 42 → 43 → 44 → 45 → 46 → 47 → 48 → 49 → 50 → 50.1 → 51 → 51.1 → 52 → 53 → 54 → 55 → 56 → 57 → 58 → 59 → 60 → 61 → 62 → 63 → 64 → 65 → 66 → 67 → 68 → 69 → 70 → 71 → 72 → 72.1 → 73 → 74 → 75 → 76 → 77 → 78 → 79
 *(Note: Phase 35 and Phase 36 touch disjoint primary modules and can be executed sequentially or in parallel waves).*
 
 | Phase | Plans Complete | Status | Completed |
@@ -1583,6 +1605,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 (… 18) → 19 → 2
 | 70. Agent Mission Control HUD & Time-Travel (`HUD-01..04`) | 0/1 | Planned | - |
 | 71. Hierarchical Coordinate Addressing & Window Bar Coordinate Badge (`COORD-01..04`) | 0/1 | Planned | - |
 | 72. SOS Phase 3: Cross-Host Control | 0/TBD | In progress | - |
+| 72.1. Safe Link & Path Opening (INSERTED) | 0/TBD | Not started | - |
 | 73. Multi-OS-Window M0 Remainder: Contracts, Headless State & Fallback | 0/TBD | Not started | - |
 | 74. Multi-OS-Window M1: Session Pop-Out & Gather (Unix) | 0/TBD | Not started | - |
 | 75. Multi-OS-Window M2: Pane Tear-Off | 0/TBD | Not started | - |

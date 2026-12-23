@@ -128,6 +128,14 @@ Requirements for initial release. Each maps to roadmap phases.
 - [ ] **SOS-09**: Links can be nested, depth-limited and loop-detected by host id.
 - [ ] **SOS-10**: A remote pane can be opened inside the local UI by attach-through.
 
+### Safe Link & Path Opening (`LINK`, Phase 72.1)
+
+- [ ] **LINK-01**: Launchable or special files are never handed to the system opener from any surface (including `file://` URLs), refusals name the rule, and `file://host/...` opens only for an empty, `localhost` or local host.
+- [ ] **LINK-02**: Right click on an existing local path or directory (absolute, `~/`, cwd-relative, `:LINE[:COL]`) shows a link menu whose default opens an editor or pager pane; `:link-menu` / `:open-path` and the API reach the same actions.
+- [ ] **LINK-03**: Hints mode opens links from the keyboard (label = menu, `Shift`+label = copy, `Tab` = insert mode) and works on the Linux text console.
+- [ ] **LINK-04**: `OSC 8` hyperlink cells are tracked so link text is clickable and labelled, with the real URI shown before anything opens.
+- [ ] **LINK-05**: Paths from remote panes are copied or opened in a new pane on the same remote, never locally; `--remote` thin clients are not offered App/Reveal.
+
 ### Multi-OS-Window Detach & Gather (`MOW`)
 
 - [ ] **MOW-01**: Detach/gather state is a private registry driven by `Action::WindowHost` behind a `WindowHostBackend` trait, testable headless, with full surface parity and no UI mode.
@@ -537,6 +545,11 @@ Which phases cover which requirements. Updated during roadmap creation.
 | SOS-08 | Phase 78 | Planned |
 | SOS-09 | Phase 79 | Planned |
 | SOS-10 | Phase 79 | Planned |
+| LINK-01 | Phase 72.1 | Planned |
+| LINK-02 | Phase 72.1 | Planned |
+| LINK-03 | Phase 72.1 | Planned |
+| LINK-04 | Phase 72.1 | Planned |
+| LINK-05 | Phase 72.1 | Planned |
 | MOW-01 | Phase 73 | Planned |
 | MOW-02 | Phase 73 | Planned |
 | MOW-03 | Phase 73 | Planned |
@@ -595,10 +608,10 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 **Coverage:**
 
-- Total tracked requirements: 215 total (traceability table rows)
-- Mapped to phases: 215 (137 Complete, 12 Planned before v4.0; v4.0: 26 open; Backlog: 39)
+- Total tracked requirements: 220 total (traceability table rows)
+- Mapped to phases: 220 (137 Complete, 12 Planned before v4.0; v4.0: 31 open; Backlog: 39)
 - Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-10-19*
-*Last updated: 2026-12-22 for milestone v4.0 (Phases 72–79) and Backlog (999.1–999.11)*
+*Last updated: 2026-12-23: inserted Phase 72.1 (LINK-01..05); 2026-12-22 for milestone v4.0 (Phases 72–79) and Backlog (999.1–999.11)*
