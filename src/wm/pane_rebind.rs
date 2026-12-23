@@ -11,7 +11,7 @@ use crate::wm::layout_profile::sanitize_profile_name;
 use crate::wm::window_manage::{BackgroundSessionState, next_park_seq};
 use crate::wm::{PaneId, SavedWorkspaceSession, WindowManager, WorkspaceLayoutMode, ZStack};
 
-fn is_live(pane: &CompositePane) -> bool {
+pub(in crate::wm) fn is_live(pane: &CompositePane) -> bool {
     pane.child_pid().is_some() && !pane.has_exited()
 }
 
@@ -46,21 +46,34 @@ impl WindowManager {
         self.park_unmatched_live_panes(live)
     }
 
+    /// `<session>-kept[-N]`, the first such name no session in memory uses.
+    pub(in crate::wm) fn free_kept_name(&self, session: &str) -> String {
+        let base = format!("{}-kept", sanitize_profile_name(session));
+        let taken = |n: &str| {
+            self.config.history_session == n || self.window_manage.background_sessions.contains_key(n)
+        };
+        std::iter::once(base.clone())
+            .chain((2..).map(|i| format!("{base}-{i}")))
+            .find(|n| !taken(n))
+            .unwrap_or(base)
+    }
+
     /// Parks `panes` (live windows no restored slot took) as a new background session
     /// `<active>-kept[-N]`; returns the status note (`None` when there was nothing to park).
-    fn park_unmatched_live_panes(&mut self, panes: BTreeMap<PaneId, CompositePane>) -> Option<String> {
+    pub(in crate::wm) fn park_unmatched_live_panes(&mut self, panes: BTreeMap<PaneId, CompositePane>) -> Option<String> {
         if panes.is_empty() {
             return None;
         }
         let ids: Vec<PaneId> = panes.keys().copied().collect();
-        let base = format!("{}-kept", sanitize_profile_name(&self.config.history_session));
-        let taken = |n: &str| {
-            self.config.history_session == n || self.window_manage.background_sessions.contains_key(n)
-        };
-        let name = std::iter::once(base.clone())
-            .chain((2..).map(|i| format!("{base}-{i}")))
-            .find(|n| !taken(n))
-            .unwrap_or(base);
+        let name = self.free_kept_name(&self.config.history_session);
+        // Queued prompts, mail and a pending relaunch stay with their windows.
+        let mut pane_state = crate::wm::pane_state::PaneState::default();
+        let from = self.config.history_session.clone();
+        for &id in &ids {
+            self.prompt_queue.move_pane(id, &mut pane_state.prompts, id);
+            self.pane_mail.move_pane(id, &mut pane_state.mail, id);
+            self.restore_move_pane((&from, id), (&name, id));
+        }
         let state = BackgroundSessionState {
             split_tree: Self::build_balanced_split_tree(&ids),
             z_stack: ZStack::from_order_and_geometries(ids.clone(), BTreeMap::new()),
@@ -73,7 +86,7 @@ impl WindowManager {
             quick_terminal: None,
             tray: Default::default(),
             float_layer: Default::default(),
-            pane_state: Default::default(),
+            pane_state,
             panes,
         };
         self.window_manage.background_sessions.insert(name.clone(), state);

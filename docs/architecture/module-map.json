@@ -5156,7 +5156,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 83,
+          "line_count": 96,
           "name": "pane_rebind"
         },
         {
@@ -5540,6 +5540,12 @@
         {
           "file_count": 1,
           "kind": "file",
+          "line_count": 186,
+          "name": "topology_undo"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
           "line_count": 332,
           "name": "traffic"
         },
@@ -5618,19 +5624,19 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 873,
+          "line_count": 879,
           "name": "window_manage"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 632,
+          "line_count": 601,
           "name": "window_manage_bulk"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 173,
+          "line_count": 174,
           "name": "window_move"
         },
         {
@@ -5707,10 +5713,10 @@
         "vt"
       ],
       "entry": "src/wm/mod.rs",
-      "file_count": 250,
+      "file_count": 251,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 76551,
+      "line_count": 76726,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5810,10 +5816,10 @@
   "summary": {
     "cross_module_edge_count": 288,
     "dag_violation_count": 0,
-    "file_count": 929,
+    "file_count": 930,
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 269216
+    "total_lines": 269391
   }
 }

@@ -12,10 +12,12 @@ use crate::wm::z_stack::ZStack;
 use super::{BackgroundSessionState, next_park_seq};
 
 impl WindowManager {
-    /// Moves window `target_id` of the active session into the parked session `target_clean`.
+    /// Moves window `target_id` of the active session into the parked session `target_clean`,
+    /// as window `wanted` when that number is free there.
     pub(super) fn move_active_window_into_bg(
         &mut self,
         target_id: PaneId,
+        wanted: PaneId,
         target_clean: &str,
         switch: bool,
     ) -> Result<String, String> {
@@ -105,13 +107,12 @@ impl WindowManager {
 
         // Pane ids are only unique inside one session: a window already living under this id in
         // the target must not be overwritten (dropping it would kill its program).
-        let landed_id = if bg.panes.contains_key(&target_id) {
-            let free = bg.panes.keys().next_back().map_or(1, |max| max + 1);
-            pane.set_id(free);
-            free
+        let landed_id = if bg.panes.contains_key(&wanted) {
+            bg.panes.keys().next_back().map_or(1, |max| max + 1)
         } else {
-            target_id
+            wanted
         };
+        pane.set_id(landed_id);
 
         if bg.panes.is_empty() {
             bg.split_tree = SplitTree::new(landed_id);

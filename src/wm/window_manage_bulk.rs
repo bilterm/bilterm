@@ -389,7 +389,9 @@ impl WindowManager {
             }
         }
 
+        let windows = self.window_identities(&affected_sessions);
         let undo = WorkspaceTopologyUndo {
+            windows,
             description: desc.to_string(),
             timestamp: Instant::now(),
             active_session: cur_session,
@@ -402,39 +404,6 @@ impl WindowManager {
         if self.window_manage.undo_stack.len() > 20 {
             self.window_manage.undo_stack.remove(0);
         }
-    }
-
-    /// Reverts the last window or session management operation (`SES-04`).
-    pub fn undo_topology(&mut self) -> Result<String, String> {
-        let Some(entry) = self.window_manage.undo_stack.pop() else {
-            return Err("No operations to undo".to_string());
-        };
-
-        for (sess_name, snap) in entry.snapshot_before {
-            if sess_name == self.config.history_session {
-                self.apply_saved_session_snapshot_keeping_live(&snap);
-            } else {
-                self.layout_profiles_mem.insert(sess_name.clone(), snap.clone());
-                if self.window_manage.background_sessions.contains_key(&sess_name) {
-                    let cur = self.config.history_session.clone();
-                    self.park_active_session();
-                    if self.activate_parked_session(&sess_name) {
-                        let mut reuse = std::mem::take(&mut self.panes);
-                        self.apply_saved_session_snapshot_with(&snap, &mut reuse);
-                        self.park_active_session();
-                    }
-                    let _ = self.activate_parked_session(&cur);
-                }
-            }
-        }
-
-        self.window_manage.selected_windows = entry.selection_before;
-        if entry.active_session != self.config.history_session {
-            let _ = self.switch_to_session_preserving_panes(&entry.active_session);
-        }
-
-        self.drawer.invalidate_saved_sessions();
-        Ok(format!("Undid: {}", entry.description))
     }
 
     /// Renames a session with path validation and topology undo (`SES-02`).

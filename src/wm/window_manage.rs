@@ -19,6 +19,9 @@ mod bulk;
 #[path = "window_move.rs"]
 mod relocate;
 
+#[path = "topology_undo.rs"]
+mod topology_undo;
+
 /// Core operations for window management (`SES-01..04`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WindowManageOp {
@@ -199,6 +202,9 @@ pub struct WorkspaceTopologyUndo {
     pub affected_sessions: Vec<String>,
     pub snapshot_before: BTreeMap<String, SavedWorkspaceSession>,
     pub selection_before: BTreeSet<PaneId>,
+    /// Which pane was which window of each affected session (window number to spawn generation):
+    /// ids are per session and get reused, so they cannot tell an undo what to bring back.
+    pub windows: BTreeMap<String, BTreeMap<PaneId, u64>>,
 }
 
 /// Persistent window management state stored on `WindowManager` (`SES-01..05`).
@@ -523,7 +529,7 @@ impl WindowManager {
             if self.is_minimized(target_id) {
                 let _ = self.tray_restore_quiet(target_id);
             }
-            return self.move_active_window_into_bg(target_id, target_clean, switch);
+            return self.move_active_window_into_bg(target_id, target_id, target_clean, switch);
         }
 
         // Moving from a parked or saved-only session (`DW2`).
@@ -562,7 +568,7 @@ impl WindowManager {
         if self.is_minimized(target_id) {
             let _ = self.tray_restore_quiet(target_id);
         }
-        let res = self.move_active_window_into_bg(target_id, target_clean, false);
+        let res = self.move_active_window_into_bg(target_id, target_id, target_clean, false);
         if switch && res.is_ok() {
             self.switch_to_session_preserving_panes(target_clean)?;
         } else {
