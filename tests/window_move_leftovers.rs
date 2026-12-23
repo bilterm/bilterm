@@ -1,0 +1,95 @@
+//! Window moves between sessions must not lose windows, programs or per-window state: saved
+//! targets, bulk moves, the `window.move` reply, floated windows and the source's cleanup.
+
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use bilterm::wm::split_tree::SplitDirection;
+use bilterm::wm::{WindowManager};
+
+static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+fn isolated<T>(f: impl FnOnce(&Path) -> T) -> T {
+    let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = tempfile::tempdir().unwrap();
+    unsafe {
+        std::env::set_var("XDG_CONFIG_HOME", dir.path());
+        std::env::set_var("XDG_STATE_HOME", dir.path());
+    }
+    f(dir.path())
+}
+
+fn sessions_dir(dir: &Path) -> PathBuf {
+    dir.join("sessions")
+}
+
+fn headless(dir: &Path) -> WindowManager {
+    let mut wm = WindowManager::new_headless(24, 80);
+    wm.config_mut().session_dir = Some(sessions_dir(dir).to_string_lossy().into_owned());
+    wm
+}
+
+/// Sessions "default" (active) and "b", each with windows 1 and 2.
+fn two_sessions(dir: &Path) -> WindowManager {
+    let mut wm = headless(dir);
+    wm.split_focused(SplitDirection::Vertical).unwrap();
+    wm.create_new_session(Some("b"), false).unwrap();
+    wm.split_focused(SplitDirection::Vertical).unwrap();
+    wm.switch_to_session_preserving_panes("default").unwrap();
+    wm
+}
+
+fn mark(wm: &mut WindowManager, id: usize, text: &str) {
+    wm.pane_mut(id).unwrap().process_pty_output(format!("{text}\r\n").as_bytes());
+}
+
+fn shows(wm: &WindowManager, id: usize, text: &str) -> bool {
+    wm.pane(id).is_some_and(|p| p.vt().snapshot().contents().contains(text))
+}
+
+/// Writes a session file `name` this build refuses to read (newer format).
+fn save_unreadable_session(dir: &Path, name: &str) {
+    headless(dir).save_session(name).unwrap();
+    let path = sessions_dir(dir).join(format!("{name}.toml"));
+    let text = std::fs::read_to_string(&path).unwrap();
+    let version = text.lines().find(|l| l.starts_with("format_version")).unwrap();
+    std::fs::write(&path, text.replace(version, "format_version = 9999")).unwrap();
+}
+
+#[test]
+fn failed_restore_of_a_saved_target_keeps_every_live_window() {
+    isolated(|dir| {
+        save_unreadable_session(dir, "newer");
+        let mut wm = two_sessions(dir);
+        mark(&mut wm, 1, "LIVE_ONE");
+
+        assert!(wm.move_window_to_session(Some(1), "newer", true).is_err());
+        assert!(wm.move_window_from_session(Some(1), Some("b"), "newer", false).is_err());
+        assert_eq!(wm.config().history_session, "default");
+        assert_eq!(wm.pane_count(), 2);
+        assert!(shows(&wm, 1, "LIVE_ONE"));
+        assert_eq!(wm.window_manage().background_sessions["b"].panes.len(), 2);
+    });
+}
+
+/// A session saved under the name of one still waiting to be restored: the background restore
+/// must not rebuild over the running windows.
+#[test]
+fn background_restore_never_replaces_the_live_session() {
+    isolated(|dir| {
+        let mut wm = headless(dir);
+        let mut waiting = headless(dir).snapshot_session("work");
+        waiting.name = "work".to_string();
+        assert_eq!(wm.restore_adopt_pending(vec![waiting]), 1);
+        wm.save_and_activate_session(Some("work")).unwrap();
+        wm.split_focused(SplitDirection::Vertical).unwrap();
+        mark(&mut wm, 1, "LIVE_ONE");
+        wm.config_mut().restore.background = bilterm::config::restore::RestoreBackground::Trickle;
+
+        wm.restore_tick_ms(10);
+
+        assert_eq!(wm.config().history_session, "work");
+        assert_eq!(wm.pane_count(), 2, "running window was dropped");
+        assert!(shows(&wm, 1, "LIVE_ONE"), "running window was replaced");
+    });
+}

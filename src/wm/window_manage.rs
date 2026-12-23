@@ -710,6 +710,12 @@ impl WindowManager {
     /// restored through the normal restore path into a full [`BackgroundSessionState`], then the
     /// active session is put back. On any failure the active session is untouched.
     pub(in crate::wm) fn hydrate_saved_session(&mut self, target: &str) -> Result<(), String> {
+        // The active session is live by definition: rebuilding it from a layout would park the
+        // copy over the parked original and drop its running windows.
+        if target == self.config.history_session {
+            self.window_manage.pending_restore.remove(target);
+            return Ok(());
+        }
         if self
             .window_manage
             .background_sessions
