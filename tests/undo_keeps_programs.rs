@@ -123,3 +123,30 @@ fn undo_of_a_move_when_the_number_was_reused() {
     assert_eq!(pid(&wm, 2), pids[1]);
     assert!(reachable(&wm).contains(&newer), "the newer window is kept and reachable");
 }
+
+#[test]
+fn saving_under_a_running_session_name_is_refused() {
+    let (mut wm, _d, pids, _r) = two_sessions();
+
+    let err = wm.save_and_activate_session(Some("b")).unwrap_err().to_string();
+
+    assert!(err.contains("already running in the background"), "{err}");
+    assert_eq!(wm.config().history_session, "default");
+    wm.switch_to_session_preserving_panes("b").unwrap();
+    assert!(all_alive(&pids));
+    assert_eq!(pid(&wm, 1), pids[2]);
+}
+
+/// Last line of defence: whatever leaves two sessions under one name, parking keeps both.
+#[test]
+fn parking_never_overwrites_a_running_session() {
+    let (mut wm, _d, pids, _r) = two_sessions();
+    wm.config_mut().history_session = "b".to_string();
+
+    wm.switch_to_session_preserving_panes("elsewhere").unwrap();
+    let _fresh = Reap(vec![pid(&wm, 1)]);
+
+    assert!(all_alive(&pids), "a parked session was overwritten");
+    assert_eq!(parked_pid(&wm, "b", 1), Some(pids[0]));
+    assert_eq!(parked_pid(&wm, "b-kept", 1), Some(pids[2]));
+}

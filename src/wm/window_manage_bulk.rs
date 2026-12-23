@@ -445,6 +445,8 @@ impl WindowManager {
         if self.panes.is_empty() {
             return;
         }
+        // Last line of defence: replacing a parked entry would end its programs.
+        self.keep_parked_session_aside();
         let window_order = self.ordered_pane_ids();
         self.window_manage.window_order.clear();
         let pane_state = self.park_pane_state();

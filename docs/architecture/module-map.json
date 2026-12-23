@@ -2483,7 +2483,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 422,
+          "line_count": 421,
           "name": "modal"
         },
         {
@@ -2686,7 +2686,7 @@
       "file_count": 71,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 17229,
+      "line_count": 17228,
       "name": "input",
       "soft_warnings": [
         {
@@ -5156,7 +5156,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 96,
+          "line_count": 110,
           "name": "pane_rebind"
         },
         {
@@ -5348,7 +5348,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 990,
+          "line_count": 997,
           "name": "session"
         },
         {
@@ -5630,7 +5630,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 601,
+          "line_count": 603,
           "name": "window_manage_bulk"
         },
         {
@@ -5716,7 +5716,7 @@
       "file_count": 251,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 76726,
+      "line_count": 76749,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5820,6 +5820,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 269391
+    "total_lines": 269413
   }
 }

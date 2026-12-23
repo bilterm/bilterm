@@ -58,6 +58,20 @@ impl WindowManager {
             .unwrap_or(base)
     }
 
+    /// Renames a parked session that carries the active session's name, before parking takes it.
+    pub(in crate::wm) fn keep_parked_session_aside(&mut self) {
+        let name = self.config.history_session.clone();
+        if self.window_manage.background_sessions.get(&name).is_none_or(|s| s.panes.is_empty()) {
+            return;
+        }
+        let kept = self.free_kept_name(&name);
+        if let Some(state) = self.window_manage.background_sessions.remove(&name) {
+            self.restore_rename_session(&name, &kept);
+            self.window_manage.background_sessions.insert(kept, state);
+            self.drawer.invalidate_saved_sessions();
+        }
+    }
+
     /// Parks `panes` (live windows no restored slot took) as a new background session
     /// `<active>-kept[-N]`; returns the status note (`None` when there was nothing to park).
     pub(in crate::wm) fn park_unmatched_live_panes(&mut self, panes: BTreeMap<PaneId, CompositePane>) -> Option<String> {
