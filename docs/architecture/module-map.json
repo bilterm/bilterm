@@ -2176,12 +2176,14 @@
         "links",
         "url_open"
       ],
-      "depends_on": [],
+      "depends_on": [
+        "links"
+      ],
       "entry": "src/ext_browser.rs",
       "file_count": 1,
       "hard_violations": [],
       "kind": "file",
-      "line_count": 148,
+      "line_count": 150,
       "name": "ext_browser",
       "soft_warnings": []
     },
@@ -2795,6 +2797,18 @@
         {
           "file_count": 1,
           "kind": "file",
+          "line_count": 158,
+          "name": "fileurl"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 67,
+          "name": "fileurl_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
           "line_count": 402,
           "name": "path"
         },
@@ -2818,16 +2832,20 @@
         }
       ],
       "depended_by": [
-        "vt"
+        "ext_browser",
+        "url_open",
+        "vt",
+        "wm"
       ],
       "depends_on": [
-        "ext_browser"
+        "ext_browser",
+        "url_open"
       ],
       "entry": "src/links/mod.rs",
-      "file_count": 5,
+      "file_count": 7,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 1482,
+      "line_count": 1708,
       "name": "links",
       "soft_warnings": []
     },
@@ -4409,17 +4427,19 @@
       "depended_by": [
         "attach",
         "config",
+        "links",
         "thin",
         "wm"
       ],
       "depends_on": [
-        "ext_browser"
+        "ext_browser",
+        "links"
       ],
       "entry": "src/url_open.rs",
       "file_count": 1,
       "hard_violations": [],
       "kind": "file",
-      "line_count": 323,
+      "line_count": 324,
       "name": "url_open",
       "soft_warnings": []
     },
@@ -5576,13 +5596,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 282,
+          "line_count": 301,
           "name": "url_open"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 155,
+          "line_count": 212,
           "name": "url_open_tests"
         },
         {
@@ -5686,6 +5706,7 @@
         "error",
         "hosts",
         "input",
+        "links",
         "mcp_console",
         "pane",
         "pty",
@@ -5704,7 +5725,7 @@
       "file_count": 249,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 76453,
+      "line_count": 76529,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5802,12 +5823,12 @@
     }
   ],
   "summary": {
-    "cross_module_edge_count": 288,
+    "cross_module_edge_count": 292,
     "dag_violation_count": 0,
-    "file_count": 928,
+    "file_count": 930,
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 269113
+    "total_lines": 269418
   }
 }

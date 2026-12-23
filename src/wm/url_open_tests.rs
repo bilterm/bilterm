@@ -153,3 +153,60 @@ fn api_callers_need_the_write_gate_to_open_urls() {
     assert!(wm.apply_automation(open, Some(dir)).is_ok());
     assert_eq!(log.lock().unwrap().len(), 1);
 }
+
+#[cfg(unix)]
+#[test]
+fn file_urls_to_launchable_files_never_reach_the_opener() {
+    use std::os::unix::fs::PermissionsExt;
+    let (mut wm, log) = recording_wm();
+    let d = tempfile::tempdir().unwrap();
+    let desktop = d.path().join("x.desktop");
+    std::fs::write(&desktop, "[Desktop Entry]\nExec=id\n").unwrap();
+    let exe = d.path().join("run-me");
+    std::fs::write(&exe, "#!/bin/sh\n").unwrap();
+    std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+    for (path, rule) in [(&desktop, "extension .desktop"), (&exe, "executable bit")] {
+        let url = format!("file://{}", path.display());
+        wm.apply(Action::OpenUrl { url: Some(url.clone()), browser: None }).unwrap();
+        assert!(status(&wm).contains(rule), "{}", status(&wm));
+        wm.apply(Action::UrlMenu(UrlMenuOp::Open { url: Some(url.clone()), at: None })).unwrap();
+        wm.apply(Action::UrlMenu(UrlMenuOp::Pick(Some(0)))).unwrap();
+        assert!(status(&wm).contains(rule), "{}", status(&wm));
+        wm.apply(Action::WebOpenExternal { url: Some(url) }).unwrap();
+        assert!(status(&wm).contains(rule), "{}", status(&wm));
+    }
+    assert!(log.lock().unwrap().is_empty(), "opener must never be called");
+}
+
+#[cfg(unix)]
+#[test]
+fn file_urls_to_text_files_open_and_remote_hosts_or_panes_do_not() {
+    let (mut wm, log) = recording_wm();
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("n.txt");
+    std::fs::write(&f, "hi").unwrap();
+    let url = format!("file://{}", f.display());
+    wm.apply(Action::OpenUrl { url: Some(url.clone()), browser: None }).unwrap();
+    assert_eq!(log.lock().unwrap().len(), 1);
+    wm.apply(Action::OpenUrl { url: Some(format!("file://otherhost{}", f.display())), browser: None }).unwrap();
+    wm.active_pane_mut().set_remote_target(Some("u@box".into()));
+    wm.apply(Action::OpenUrl { url: Some(url.clone()), browser: None }).unwrap();
+    assert!(status(&wm).contains("remote"), "{}", status(&wm));
+    wm.apply(Action::WebOpenExternal { url: Some(url) }).unwrap();
+    assert!(status(&wm).contains("remote"), "{}", status(&wm));
+    assert_eq!(log.lock().unwrap().len(), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_menu_opened_on_a_remote_pane_stays_remote() {
+    let (mut wm, log) = recording_wm();
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("n.txt");
+    std::fs::write(&f, "hi").unwrap();
+    wm.active_pane_mut().set_remote_target(Some("u@box".into()));
+    wm.apply(Action::UrlMenu(UrlMenuOp::Open { url: Some(format!("file://{}", f.display())), at: None })).unwrap();
+    wm.active_pane_mut().set_remote_target(None);
+    wm.apply(Action::UrlMenu(UrlMenuOp::Pick(Some(0)))).unwrap();
+    assert!(log.lock().unwrap().is_empty());
+}
