@@ -1,0 +1,13 @@
+{
+  "source_path": "docs/plans/chat-bridge-discord-slack.md",
+  "type": "SPEC",
+  "confidence": "medium",
+  "manifest_override": true,
+  "title": "Chat bridge: native Discord and Slack integration - design and implementation plan",
+  "summary": "Design and phased plan for a feature-gated bilterm chat bridge to Discord and Slack, covering RPC additions, routing, guardrails and audit.",
+  "scope": ["chat bridge", "Discord", "Slack", "agent.interrupt RPC", "agent.events subscription", "pane_key identity", "egress redaction", "src/bridge modules"],
+  "cross_refs": [],
+  "locked": false,
+  "precedence": null,
+  "notes": "MANIFEST_TYPE=SPEC supplied by the manifest; type taken as authoritative. Content is a design/implementation plan with status markers and protocol/RPC contracts, consistent with SPEC."
+}

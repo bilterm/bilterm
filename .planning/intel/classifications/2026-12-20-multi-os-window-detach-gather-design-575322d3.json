@@ -1,0 +1,13 @@
+{
+  "source_path": "docs/superpowers/specs/2026-12-20-multi-os-window-detach-gather-design.md",
+  "type": "SPEC",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "Multi-OS-Window Detach, Floating Containment & Gather Design Specification",
+  "summary": "Specifies detaching sessions, panes and panels into native OS windows via scoped thin-GUI child processes, with Gather to re-dock them without PTY loss.",
+  "scope": ["multi-OS-window detach", "floating containment", "Gather", "scoped attach", "thin GUI child processes", "WindowHostBackend", "DetachedWindowRegistry", "WindowHostOp", "Window-mode keys", "TUI fallback to FloatLayer", "M0-M4 milestone plan"],
+  "cross_refs": ["docs/plans/milestones-index.md"],
+  "locked": false,
+  "precedence": 0,
+  "notes": ""
+}

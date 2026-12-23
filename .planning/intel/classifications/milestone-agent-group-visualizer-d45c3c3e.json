@@ -1,0 +1,12 @@
+{
+  "source_path": "docs/plans/milestone-agent-group-visualizer.md",
+  "type": "SPEC",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "Milestone: agent group visualizer (GROUPS window) - design and implementation plan",
+  "summary": "Design and phased implementation plan for the GROUPS window: a tree/graph view of agent groups with organize, fan-out control, status rollup and read-only ontology browsing.",
+  "scope": ["GROUPS window", "agent groups", "agent group visualizer", "AGENT TRAFFIC window", "agents topology", "drawer drag-and-drop", "window grip drag", "fan-out confirm modal", "keyboard focus", "dock panel", "RPC groupview.tree", "MCP bilterm_agents_list", "ontology browser", "ontology/index.json"],
+  "cross_refs": ["agent-groups-and-ontology.md", "milestones-index.md"],
+  "locked": false,
+  "precedence": null
+}

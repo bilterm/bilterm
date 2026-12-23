@@ -1,39 +1,40 @@
 ---
 gsd_state_version: "1.0"
-milestone: v3.3.0
-current_phase: 71
-current_phase_name: hierarchical-coordinates
-status: complete
-stopped_at: "Registered Milestone v3.3.0 (Phases 66–71, LIVE/HERDR/BEYOND/SWARM/HUD); Phases 61–65 marked Complete"
-last_updated: "2026-11-09T13:08:00Z"
-last_activity: 2026-11-09
-last_activity_desc: "Marked Phases 61–65 complete; registered Milestone v3.3.0 (Phases 66–71) with 24 requirements and 66–71 PLAN files"
-state_head: feat/phase-65-guardrails
+milestone: v4.0
+current_phase: 72
+current_phase_name: sos-phase-3-cross-host-control
+status: planning
+stopped_at: "Inserted Phase 72.1 (safe link & path opening) ahead of 73"
+last_updated: "2026-12-23T07:15:00Z"
+last_activity: 2026-12-23
+last_activity_desc: "Inserted Phase 72.1 Safe Link & Path Opening (LINK-01..05) ahead of 73; milestone v4.0 now Phases 72–79 + 72.1 (31 requirements), Backlog 39"
+state_head: e513cd4
 progress:
-  total_phases: 71
+  total_phases: 80
   completed_phases: 71
   total_plans: 161
   completed_plans: 155
-milestone_name: "Bilterm v3.3.0 — Live Foreground Agent Control Plane & Swarm Orchestration (Beyond Herdr)"
+  percent: 89
+milestone_name: "Multi-window & cross-host"
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-10-31)
+See: .planning/PROJECT.md (updated 2026-12-22)
 
 **Core value:** A responsive composite terminal pane (movable/resizable floating command prompt over a full-PTY output canvas that scrolls underneath) that can be split horizontally/vertically, stacked/shuffled in z-order via keyboard or mouse, styled with classic IBM 3270 mainframe & DOS Borland Turbo Vision or Non-Retro Modern Minimal / Liquid Glass aesthetics, and integrated seamlessly with `tmux` and the persistent `Bilterm` (`Herdr` + TRON `MCP`) multiplexer daemon.
-**Current focus (2026-11-09):** Milestone v3.3.0 registered (Phases 66–71): Live Foreground Agent Control Plane & Swarm Orchestration — Beyond Herdr. Phases 61–65 complete.
+**Current focus (2026-12-22):** Milestone v4.0 Multi-window & cross-host. Phase 72 (SOS phase 3) is in progress on `feat/sos-phase3` (not merged).
 
 ## Current Position
 
-Phase: 71 (hierarchical-coordinates) — COMPLETE (Phases 66–71 shipped in v3.3.0)
-Plan: 65/71 phases complete (155/161 plans complete).
-Status: 71/71 Phases complete.
-Last activity: 2026-11-09 — Marked Phases 61–65 Complete; registered Milestone v3.3.0 (Phases 66–71) and 66–71 PLAN files.
+Phase: 72 (sos-phase-3-cross-host-control) — PLANNING (implementation in progress on `feat/sos-phase3`)
+Plan: —
+Status: Milestone v4.0 registered; Phases 72, 72.1, 73–79 open (72.1 inserted 2026-12-23 ahead of 73). Backlog 999.1–999.11 unsequenced.
+Last activity: 2026-12-22 — Milestone v4.0 started.
 
-Progress: [██████████] 100% (71/71 Phases)
+Progress: [█████████░] 89% (71/80 Phases; Backlog excluded)
 
 ## Performance Metrics
 
@@ -77,13 +78,18 @@ Recent decisions affecting current work:
 - [Phases 61–65]: Marked COMPLETE (FIX-01..03, COPY-01..02, KEY-01..03, TRAF-01..04, GUARD-01..03).
 - [Milestone v3.3.0]: Registered Phases 66–71 (LIVE-01..04, HERDR-01..04, BEYOND-01..04, SWARM-01..04, HUD-01..04, COORD-01..04): always-on foreground RPC, agent/pane/workspace CLI with zero-polling wait, semantic introspection & context bus, worktree swarm DAG runner, Mission Control HUD, hierarchical coordinate addressing & title-bar badge.
 
+- [v4.0]: Multi-OS-window spec section 8 decisions are locked; locked decision 6 (float fallback) overrides the M1 plan's "refuse with a notice".
+- [v4.0]: Work between v3.4.0 and v3.10.0 was done outside GSD (ROADMAP.md "Shipped outside GSD").
+
 ### Pending Todos
 
 None.
 
 ### Blockers/Concerns
 
-None.
+- Phase 73: detached-window cap (8 vs 16) is undecided.
+- Backlog open decisions: export bundle format (999.11), linked-window sizing (999.10), BW4 drawing owner (999.2), OG6/AV split (999.4), 3D explorer bundle budget (999.1; blocks PRs #345/#346).
+- ROADMAP.md progress table still shows Phases 66–71 as Planned 0/1 while STATE/REQUIREMENTS mark them Complete (pre-existing).
 
 ## Deferred Items
 
@@ -95,6 +101,6 @@ Items acknowledged and carried forward:
 
 ## Session Continuity
 
-Last session: 2026-11-08T18:20:00Z
-Stopped at: Registered Milestone v3.3.0 (Phases 66–71) in roadmap, requirements, and state.
+Last session: 2026-12-22T22:30:00Z
+Stopped at: Inserted Phase 72.1 (safe link & path opening) ahead of 73; next: plan Phase 72 (other session) and Phase 72.1.
 Resume file: None
