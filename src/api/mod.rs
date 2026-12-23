@@ -13,6 +13,7 @@ mod host_gui_pixels;
 mod host_tick;
 mod rpc_attach;
 mod rpc_pane_mail;
+mod rpc_parked;
 mod rpc_remote_status;
 pub mod agents_hud_json;
 pub mod client_view;

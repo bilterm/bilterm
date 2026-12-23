@@ -130,6 +130,11 @@ impl AutomationControlPlane {
         self.wm.update_agent_states(std::time::Instant::now());
         let statuses = self.wm.agent_statuses();
         let titles = |id: PaneId| self.wm.pane(id).map(|p| p.title().to_string()).unwrap_or_default();
+        if let Selector::Pane { workspace: 1, pane } = sel
+            && self.wm.pane(pane).is_none()
+        {
+            return Err(self.pane_not_found(pane));
+        }
         let id = resolve_in(&sel, &statuses, &titles, self.wm.active_pane_id(), exclude)?;
         self.wm.pane(id).map(|_| id).ok_or_else(|| format!("pane #{id} not found"))
     }

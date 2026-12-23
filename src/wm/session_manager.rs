@@ -291,6 +291,18 @@ impl WindowManager {
         Ok(new_name)
     }
 
+    /// Refuses `new` when another live session has that name: taking it over would drop that
+    /// session's windows and end their programs.
+    pub(crate) fn refuse_live_session_name(&self, old: &str, new: &str) -> std::result::Result<(), String> {
+        let new = sanitize_profile_name(new);
+        let taken = self.live_session_names().iter().map(|n| sanitize_profile_name(n)).any(|n| n == new)
+            || self.window_manage.pending_restore.contains_key(&new);
+        if taken && sanitize_profile_name(old) != new {
+            return Err(format!("session '{new}' already exists; choose another name"));
+        }
+        Ok(())
+    }
+
     /// Renames `old_name_opt` (or the active session when `None`) to `new_raw`, preserving its slot in `session_order`.
     pub fn rename_session(
         &mut self,
@@ -308,6 +320,7 @@ impl WindowManager {
         if old_name == new_name {
             return Ok((old_name, new_name));
         }
+        self.refuse_live_session_name(&old_name, &new_name)?;
 
         let mut order = self.ordered_sessions_with_active();
         if let Some(pos) = order.iter().position(|x| x == &old_name) {

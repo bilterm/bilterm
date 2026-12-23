@@ -221,7 +221,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 1139,
+          "line_count": 1142,
           "name": "mcp"
         },
         {
@@ -257,7 +257,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 647,
+          "line_count": 648,
           "name": "rpc"
         },
         {
@@ -341,7 +341,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 947,
+          "line_count": 943,
           "name": "rpc_dispatch"
         },
         {
@@ -415,6 +415,12 @@
           "kind": "file",
           "line_count": 35,
           "name": "rpc_pane_mail"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 79,
+          "name": "rpc_parked"
         },
         {
           "file_count": 1,
@@ -497,7 +503,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 158,
+          "line_count": 163,
           "name": "selector"
         },
         {
@@ -590,15 +596,15 @@
         "wm"
       ],
       "entry": "src/api/mod.rs",
-      "file_count": 70,
+      "file_count": 71,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 18084,
+      "line_count": 18169,
       "name": "api",
       "soft_warnings": [
         {
           "file": "src/api/mcp.rs",
-          "lines": 1139
+          "lines": 1142
         }
       ]
     },
@@ -1115,7 +1121,7 @@
       "file_count": 13,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 3001,
+      "line_count": 3004,
       "name": "cli",
       "soft_warnings": []
     },
@@ -2159,13 +2165,15 @@
       ],
       "depends_on": [
         "config",
-        "input"
+        "input",
+        "launcher",
+        "secure_fs"
       ],
       "entry": "src/error.rs",
       "file_count": 1,
       "hard_violations": [],
       "kind": "file",
-      "line_count": 202,
+      "line_count": 236,
       "name": "error",
       "soft_warnings": []
     },
@@ -2747,6 +2755,7 @@
     {
       "child_modules": [],
       "depended_by": [
+        "error",
         "thin",
         "ui"
       ],
@@ -3138,7 +3147,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 254,
+          "line_count": 255,
           "name": "handover"
         },
         {
@@ -3207,7 +3216,7 @@
       "file_count": 13,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 2701,
+      "line_count": 2722,
       "name": "pty",
       "soft_warnings": []
     },
@@ -3277,6 +3286,7 @@
         "daemon",
         "dos",
         "editor",
+        "error",
         "input",
         "integration",
         "launcher",
@@ -5378,7 +5388,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 850,
+          "line_count": 863,
           "name": "session_manager"
         },
         {
@@ -5624,7 +5634,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 627,
+          "line_count": 628,
           "name": "window_manage_bulk"
         },
         {
@@ -5704,7 +5714,7 @@
       "file_count": 249,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 76453,
+      "line_count": 76467,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5730,7 +5740,7 @@
     },
     {
       "file": "src/api/mcp.rs",
-      "lines": 1139
+      "lines": 1142
     },
     {
       "file": "src/colon_command/execute_wm.rs",
@@ -5802,12 +5812,12 @@
     }
   ],
   "summary": {
-    "cross_module_edge_count": 288,
+    "cross_module_edge_count": 290,
     "dag_violation_count": 0,
-    "file_count": 928,
+    "file_count": 929,
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 269113
+    "total_lines": 269270
   }
 }
