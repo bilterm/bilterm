@@ -491,7 +491,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 379,
+          "line_count": 384,
           "name": "rpc_window"
         },
         {
@@ -593,7 +593,7 @@
       "file_count": 70,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 18084,
+      "line_count": 18089,
       "name": "api",
       "soft_warnings": [
         {
@@ -5618,14 +5618,20 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 1000,
+          "line_count": 873,
           "name": "window_manage"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 627,
+          "line_count": 632,
           "name": "window_manage_bulk"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 163,
+          "name": "window_move"
         },
         {
           "file_count": 1,
@@ -5648,7 +5654,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 824,
+          "line_count": 832,
           "name": "z_stack"
         }
       ],
@@ -5701,10 +5707,10 @@
         "vt"
       ],
       "entry": "src/wm/mod.rs",
-      "file_count": 249,
+      "file_count": 250,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 76453,
+      "line_count": 76502,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5804,10 +5810,10 @@
   "summary": {
     "cross_module_edge_count": 288,
     "dag_violation_count": 0,
-    "file_count": 928,
+    "file_count": 929,
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 269113
+    "total_lines": 269167
   }
 }

@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use bilterm::api::json::JsonValue;
 use bilterm::api::rpc::AutomationControlPlane;
 use bilterm::wm::split_tree::SplitDirection;
-use bilterm::wm::{WindowManager};
+use bilterm::wm::{FloatingWindowGeometry, WindowManager};
 
 static ENV_LOCK: Mutex<()> = Mutex::new(());
 
@@ -127,5 +127,42 @@ fn rpc_window_move_returns_the_number_the_window_landed_under() {
 
         assert_eq!(res.get("window_id").and_then(JsonValue::as_usize), Some(3));
         assert_eq!(res.get("previous_window_id").and_then(JsonValue::as_usize), Some(2));
+    });
+}
+
+#[test]
+fn floated_window_stays_floated_after_a_move() {
+    isolated(|dir| {
+        let mut wm = two_sessions(dir);
+        wm.float_window(2).unwrap();
+
+        wm.move_window_to_session(Some(2), "b", false).unwrap();
+
+        let bg = &wm.window_manage().background_sessions["b"];
+        assert!(bg.float_layer.contains(3), "moved window lost its float");
+        assert!(!bg.split_tree.contains(3), "floated window also tiled: {:?}", bg.split_tree);
+        assert!(!wm.is_floated(2));
+    });
+}
+
+#[test]
+fn custom_position_follows_the_moved_window() {
+    isolated(|dir| {
+        let mut wm = two_sessions(dir);
+        let place = FloatingWindowGeometry {
+            x_offset: Some(7),
+            y_offset: Some(3),
+            width: Some(33),
+            height: Some(9),
+            minimized: false,
+        };
+        let mut snap = wm.snapshot_session("default");
+        snap.z_geometries.insert("2".to_string(), place);
+        wm.apply_saved_session_snapshot(&snap);
+
+        wm.move_window_to_session(Some(2), "b", false).unwrap();
+
+        let bg = &wm.window_manage().background_sessions["b"];
+        assert_eq!(bg.z_stack.geometries().get(&3), Some(&place));
     });
 }
