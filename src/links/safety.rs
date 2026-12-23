@@ -33,6 +33,8 @@ pub enum LaunchRule {
     /// Listed in the user's `PATHEXT`, not in the built-in table.
     PathExt(String),
     MacBundle(&'static str),
+    /// The file starts like a program, whatever its name says.
+    Content(&'static str),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,6 +57,7 @@ impl std::fmt::Display for LaunchRule {
             Self::Extension(ext) => write!(f, "extension .{ext}"),
             Self::PathExt(ext) => write!(f, "extension .{ext} (PATHEXT)"),
             Self::MacBundle(ext) => write!(f, "application bundle .{ext}"),
+            Self::Content(what) => write!(f, "{what} content"),
         }
     }
 }
@@ -66,10 +69,17 @@ const LAUNCHABLE_EXTENSIONS: &[&str] = &[
     "bin", "exe", "com", "bat", "cmd", "ps1", "psm1", "vbs", "vbe", "js", "jse", "wsf", "wsh",
     "msi", "msp", "lnk", "url", "scr", "cpl", "hta", "reg", "app", "command", "tool", "workflow",
     "terminal", "scpt", "pkg", "mpkg",
+    // Run, install or redirect on open (approved additions to the plan's list).
+    "pif", "msc", "scf", "chm", "pyw", "pyz", "pyzw", "pyc", "application", "appref-ms",
+    "appinstaller", "msix", "appx", "settingcontent-ms", "diagcab", "xll", "ahk",
+    "library-ms", "search-ms", "inetloc", "fileloc", "webloc", "mobileconfig", "dmg",
+    "jnlp", "deb", "rpm", "flatpakref", "snap", "kdelnk", "csh", "ksh",
 ];
 
 /// Directories that macOS opens as a program, an installer or a workflow.
-const BUNDLE_EXTENSIONS: &[&str] = &["app", "workflow", "terminal", "pkg", "mpkg"];
+const BUNDLE_EXTENSIONS: &[&str] = &[
+    "app", "workflow", "terminal", "pkg", "mpkg", "prefpane", "saver", "action", "scptd", "service", "wdgt",
+];
 
 /// [`classify_with`] without `PATHEXT`. Callers outside tests use
 /// `classify_with(.., &current_pathext())`.
@@ -109,7 +119,7 @@ pub fn classify_with(
         EntryKind::File => {}
     }
     let text = is_text(&meta.head);
-    let rule = if let Some(ext) = listed(LAUNCHABLE_EXTENSIONS) {
+    let by_name = if let Some(ext) = listed(LAUNCHABLE_EXTENSIONS) {
         Some(LaunchRule::Extension(ext))
     } else if windows {
         pathext
@@ -117,10 +127,12 @@ pub fn classify_with(
             .find(|ext| extensions.contains(&ext.as_str()))
             .map(|ext| LaunchRule::PathExt(ext.clone()))
     } else {
+        // An unknown mode is refused like a set bit.
         meta.unix_mode
-            .is_some_and(|mode| mode & 0o111 != 0)
+            .is_none_or(|mode| mode & 0o111 != 0)
             .then_some(LaunchRule::ExecBit)
     };
+    let rule = by_name.or_else(|| program_content(&meta.head, text).map(LaunchRule::Content));
     match rule {
         Some(rule) => FileClass::Launchable { rule, text },
         None if text => FileClass::Text,
@@ -257,6 +269,34 @@ fn is_device_name(name: &str) -> bool {
         (number.next(), number.next()),
         (Some('0'..='9' | '\u{b9}' | '\u{b2}' | '\u{b3}'), None)
     )
+}
+
+/// Names the program format `head` starts with. Some openers pick the handler from the content, so
+/// a JAR named `report.txt` would reach `java -jar`.
+fn program_content(head: &[u8], text: bool) -> Option<&'static str> {
+    const MACH_O: [[u8; 4]; 5] = [
+        [0xfe, 0xed, 0xfa, 0xce],
+        [0xfe, 0xed, 0xfa, 0xcf],
+        [0xce, 0xfa, 0xed, 0xfe],
+        [0xcf, 0xfa, 0xed, 0xfe],
+        // Universal binaries; Java class files share this number.
+        [0xca, 0xfe, 0xba, 0xbe],
+    ];
+    if head.starts_with(b"\x7fELF") {
+        return Some("ELF program");
+    }
+    // Prose can start with "MZ"; a real header holds NUL bytes.
+    if head.starts_with(b"MZ") && !text {
+        return Some("Windows program");
+    }
+    if MACH_O.iter().any(|magic| head.starts_with(magic)) {
+        return Some("Mach-O or Java class");
+    }
+    // The first entry's name starts at byte 30 of a zip.
+    if head.starts_with(b"PK\x03\x04") && head.get(30..).is_some_and(|n| n.starts_with(b"META-INF/")) {
+        return Some("Java archive");
+    }
+    None
 }
 
 /// No NUL, and at most 5% of the characters are invalid UTF-8.

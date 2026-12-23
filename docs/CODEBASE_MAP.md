@@ -118,7 +118,7 @@ Enforced invariants:
 | --- | ---: |
 | Top-level modules | 44 |
 | Rust source files (`src/**/*.rs`) | 928 |
-| Total lines of code | 269,017 |
+| Total lines of code | 269,113 |
 | Cross-module dependency edges (`crate::`) | 288 |
 | Soft-limit warnings (`> 1000` LOC) | 19 |
 | Hard-limit violations (`> 1200` LOC) | 0 |
@@ -136,7 +136,7 @@ Enforced invariants:
 | `app` | paired | `src/app.rs` | 2 | 638 | 1 | OK | 9 | 4 |
 | `attach` | dir | `src/attach/mod.rs` | 52 | 13,664 | 45 | OK | 16 | 8 |
 | `bridge` | dir | `src/bridge/mod.rs` | 11 | 2,811 | 10 | OK | 5 | 0 |
-| `cli` | dir | `src/cli/mod.rs` | 13 | 3,019 | 12 | OK | 7 | 1 |
+| `cli` | dir | `src/cli/mod.rs` | 13 | 3,001 | 12 | OK | 7 | 1 |
 | `clipboard` | file | `src/clipboard.rs` | 1 | 740 | 0 | OK | 1 | 8 |
 | `clipboard_image` | dir | `src/clipboard_image/mod.rs` | 4 | 1,221 | 3 | OK | 2 | 6 |
 | `colon_command` | dir | `src/colon_command/mod.rs` | 67 | 11,957 | 66 | WARN (2) | 25 | 9 |
@@ -153,7 +153,7 @@ Enforced invariants:
 | `launcher` | file | `src/launcher.rs` | 1 | 384 | 0 | OK | 4 | 2 |
 | `launcher_terminal` | file | `src/launcher_terminal.rs` | 1 | 331 | 0 | OK | 0 | 1 |
 | `lib` | file | `src/lib.rs` | 1 | 43 | 0 | OK | 0 | 0 |
-| `links` | dir | `src/links/mod.rs` | 5 | 1,368 | 4 | OK | 1 | 1 |
+| `links` | dir | `src/links/mod.rs` | 5 | 1,482 | 4 | OK | 1 | 1 |
 | `main` | file | `src/main.rs` | 1 | 1,064 | 0 | WARN (1) | 0 | 0 |
 | `mcp_console` | dir | `src/mcp_console/mod.rs` | 1 | 811 | 0 | OK | 3 | 3 |
 | `pane` | dir | `src/pane/mod.rs` | 47 | 16,889 | 32 | WARN (2) | 11 | 14 |
@@ -191,7 +191,7 @@ Enforced invariants:
 | `hosts` | - | 2 | `link` (427) |
 | `input` | - | 70 | `mouse_wm` (1,081) |
 | `integration` | - | 4 | `tests` (144) |
-| `links` | - | 4 | `path` (402) |
+| `links` | - | 4 | `safety_tests` (422) |
 | `pane` | `browser_canvas` (13), `video_canvas` (3) | 30 | `browser_canvas` (4,251) |
 | `pty` | - | 12 | `writer` (325) |
 | `secure_fs` | - | 1 | `private_secret` (213) |

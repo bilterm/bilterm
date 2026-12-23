@@ -26,7 +26,11 @@ fn every_listed_extension_is_launchable_on_every_platform() {
     for ext in
         "desktop sh bash zsh fish py pl rb php jar appimage run bin exe com bat cmd ps1 psm1 \
                 vbs vbe js jse wsf wsh msi msp lnk url scr cpl hta reg app command tool workflow \
-                terminal scpt pkg mpkg"
+                terminal scpt pkg mpkg \
+                pif msc scf chm pyw pyz pyzw pyc application appref-ms appinstaller \
+                msix appx settingcontent-ms diagcab xll ahk library-ms search-ms \
+                inetloc fileloc webloc mobileconfig dmg jnlp deb rpm flatpakref snap \
+                kdelnk csh ksh"
             .split_whitespace()
     {
         for plat in [Linux, MacOs, Windows] {
@@ -144,6 +148,75 @@ fn sniffs_text_and_binary() {
     assert_eq!(class(&head), FileClass::Text);
 }
 
+fn zip(first_entry: &str) -> Vec<u8> {
+    let mut z = b"PK\x03\x04".to_vec();
+    z.resize(26, 0);
+    z.extend((first_entry.len() as u16).to_le_bytes());
+    z.extend([0, 0]);
+    z.extend(first_entry.as_bytes());
+    z
+}
+
+#[test]
+fn programs_are_recognised_by_content_under_any_name() {
+    let heads = [
+        b"\x7fELF\x02\x01\x01\0".to_vec(),
+        b"MZ\x90\0\x03\0\0\0".to_vec(),
+        vec![0xcf, 0xfa, 0xed, 0xfe, 7, 0, 0, 1],
+        vec![0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 2],
+        zip("META-INF/MANIFEST.MF"),
+    ];
+    for head in &heads {
+        for name in ["report", "report.txt", "report.docx", "report.dat"] {
+            for plat in [Linux, MacOs, Windows] {
+                let c = classify(Path::new(name), &file(0o644, head), plat);
+                assert!(
+                    matches!(c, FileClass::Launchable { rule: LaunchRule::Content(_), .. }),
+                    "{name} {plat:?} {c:?}"
+                );
+            }
+        }
+    }
+    let class = |head: &[u8]| classify(Path::new("report.docx"), &file(0o644, head), Linux);
+    assert_eq!(class(&zip("[Content_Types].xml")), FileClass::Binary);
+    assert_eq!(class(&zip("")), FileClass::Binary);
+    assert_eq!(class(b"MZ is how this sentence starts"), FileClass::Text);
+}
+
+#[test]
+fn installable_mac_bundles_are_launchable_directories() {
+    for name in ["x.prefPane", "x.saver", "x.action", "x.scptd", "x.service", "x.wdgt"] {
+        assert!(launchable(&classify(Path::new(name), &dir(), MacOs)), "{name}");
+    }
+    assert_eq!(classify(Path::new("x.d"), &dir(), MacOs), FileClass::Dir);
+}
+
+#[test]
+fn an_unknown_unix_mode_is_refused() {
+    let meta = FileMeta { unix_mode: None, ..file(0o644, b"hi") };
+    for plat in [Linux, MacOs] {
+        assert!(launchable(&classify(Path::new("x"), &meta, plat)));
+    }
+    assert_eq!(classify(Path::new("x"), &meta, Windows), FileClass::Text);
+}
+
+#[test]
+fn five_percent_invalid_characters_is_the_text_limit() {
+    let class = |bad: usize| {
+        let mut head = vec![b'a'; 100 - bad];
+        head.extend(vec![0xff; bad]);
+        classify(Path::new("x"), &file(0o644, &head), Linux)
+    };
+    assert_eq!(class(5), FileClass::Text);
+    assert_eq!(class(6), FileClass::Binary);
+}
+
+#[cfg(windows)]
+#[test]
+fn this_machines_pathext_is_read() {
+    assert!(current_pathext().contains(&"exe".to_string()));
+}
+
 #[test]
 fn only_the_last_extension_counts_and_dotfiles_have_one() {
     let class = |n: &str| classify(Path::new(n), &file(0o644, b"hi"), Linux);
@@ -223,6 +296,7 @@ fn rules_name_themselves() {
             "extension .foo (PATHEXT)",
         ),
         (LaunchRule::MacBundle("app"), "application bundle .app"),
+        (LaunchRule::Content("ELF program"), "ELF program content"),
     ] {
         assert_eq!(rule.to_string(), want);
     }

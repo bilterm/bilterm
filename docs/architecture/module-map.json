@@ -1059,7 +1059,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 253,
+          "line_count": 235,
           "name": "dispatch_cmd"
         },
         {
@@ -1115,7 +1115,7 @@
       "file_count": 13,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 3019,
+      "line_count": 3001,
       "name": "cli",
       "soft_warnings": []
     },
@@ -2807,13 +2807,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 277,
+          "line_count": 317,
           "name": "safety"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 348,
+          "line_count": 422,
           "name": "safety_tests"
         }
       ],
@@ -2827,7 +2827,7 @@
       "file_count": 5,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 1368,
+      "line_count": 1482,
       "name": "links",
       "soft_warnings": []
     },
@@ -5808,6 +5808,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 269017
+    "total_lines": 269113
   }
 }
