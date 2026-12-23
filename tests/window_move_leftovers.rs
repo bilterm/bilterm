@@ -4,6 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use bilterm::api::json::JsonValue;
+use bilterm::api::rpc::AutomationControlPlane;
 use bilterm::wm::split_tree::SplitDirection;
 use bilterm::wm::{WindowManager};
 
@@ -108,5 +110,22 @@ fn failed_bulk_move_leaves_no_trace() {
         assert_eq!(wm.pane_count(), 2);
         assert_eq!(wm.window_manage().selected_windows.len(), 2);
         assert_eq!(wm.window_manage().undo_stack.len(), undo, "a move that did nothing is undoable");
+    });
+}
+
+#[test]
+fn rpc_window_move_returns_the_number_the_window_landed_under() {
+    isolated(|dir| {
+        let wm = two_sessions(dir);
+        let mut cp = AutomationControlPlane::new(wm, ratatui::layout::Rect::new(0, 0, 80, 24));
+        let params = JsonValue::obj([
+            ("window_id", JsonValue::Number(2)),
+            ("target_session", JsonValue::String("b".to_string())),
+        ]);
+
+        let res = cp.dispatch_method("window.move", &params).unwrap();
+
+        assert_eq!(res.get("window_id").and_then(JsonValue::as_usize), Some(3));
+        assert_eq!(res.get("previous_window_id").and_then(JsonValue::as_usize), Some(2));
     });
 }

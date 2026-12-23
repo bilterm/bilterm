@@ -43,6 +43,7 @@ impl AutomationControlPlane {
             }
         });
 
+        self.wm.window_manage_mut().last_move = None;
         self.apply_with_policy(
             Action::WindowManage(WindowManageOp::Move {
                 window_id,
@@ -53,9 +54,13 @@ impl AutomationControlPlane {
             SnapshotPolicy::Trusted,
         )?;
 
+        // The window is renumbered when its number is taken in the target.
+        let (moved, landed) = self.wm.window_manage_mut().last_move.take().unwrap_or((wid, wid));
+
         Ok(JsonValue::obj([
             ("status", JsonValue::String("ok".to_string())),
-            ("window_id", JsonValue::Number(wid as i64)),
+            ("window_id", JsonValue::Number(landed as i64)),
+            ("previous_window_id", JsonValue::Number(moved as i64)),
             ("source_session", JsonValue::String(src_session)),
             ("target_session", JsonValue::String(target_session)),
         ]))

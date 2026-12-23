@@ -219,6 +219,8 @@ pub struct WindowManageState {
     pub tray: crate::wm::tray::TrayState,
     /// Per-window float layer of the active session (`BW2`).
     pub float_layer: crate::wm::float_layer::FloatLayer,
+    /// `(number it had, number it landed under)` of the last window moved between sessions.
+    pub(crate) last_move: Option<(PaneId, PaneId)>,
     /// Cached snapshot backing the open `Modal::SessionList` popup (cleared on close).
     pub(crate) session_list_cache: Option<Vec<crate::wm::session_list::SessionListEntry>>,
 }
@@ -691,6 +693,7 @@ impl WindowManager {
             bg.pane_chrome.insert(landed_id, style);
         }
         self.move_pane_state(target_id, target_clean, landed_id);
+        self.window_manage.last_move = Some((target_id, landed_id));
 
         if switch {
             self.switch_to_session_preserving_panes(target_clean)?;
