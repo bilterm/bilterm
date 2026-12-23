@@ -102,7 +102,7 @@ impl WindowManager {
             WindowBulkOp::Move { target_session } => {
                 let target_clean = target_session.trim();
                 validate_session_path(target_clean)?;
-                let cur_session = self.config.history_session.trim();
+                let cur_session = self.config.history_session.trim().to_string();
                 if target_clean == cur_session {
                     return Err(format!(
                         "Cannot bulk move to current active session '{cur_session}'"
@@ -111,18 +111,27 @@ impl WindowManager {
                 if !self.session_exists(target_clean) {
                     return Err(format!("Target session '{target_clean}' not found"));
                 }
+                // Everything that can refuse a move is checked before the first window leaves.
+                if let Some(id) = selected.iter().find(|id| self.panes[*id].empty_placeholder) {
+                    return Err(format!("Window {id} not found in active session"));
+                }
+                self.hydrate_saved_session(target_clean)?;
 
                 self.capture_topology_undo(
                     &format!(
                         "bulk move {} window(s) to '{target_clean}'",
                         selected.len()
                     ),
-                    vec![cur_session.to_string(), target_clean.to_string()],
+                    vec![cur_session, target_clean.to_string()],
                 );
 
-                for &id in &selected {
-                    let _ = self.move_window_to_session(Some(id), target_clean, false)?;
-                }
+                // The entry above covers the whole move: the ones each window records are dropped.
+                let history = std::mem::take(&mut self.window_manage.undo_stack);
+                let moved = selected
+                    .iter()
+                    .try_for_each(|&id| self.move_window_to_session(Some(id), target_clean, false).map(drop));
+                self.window_manage.undo_stack = history;
+                moved?;
                 self.window_manage.selected_windows.clear();
                 self.drawer.invalidate_saved_sessions();
                 Ok(format!(
@@ -384,7 +393,9 @@ impl WindowManager {
             }
         }
 
+        let windows = self.window_identities(&affected_sessions);
         let undo = WorkspaceTopologyUndo {
+            windows,
             description: desc.to_string(),
             timestamp: Instant::now(),
             active_session: cur_session,
@@ -397,39 +408,6 @@ impl WindowManager {
         if self.window_manage.undo_stack.len() > 20 {
             self.window_manage.undo_stack.remove(0);
         }
-    }
-
-    /// Reverts the last window or session management operation (`SES-04`).
-    pub fn undo_topology(&mut self) -> Result<String, String> {
-        let Some(entry) = self.window_manage.undo_stack.pop() else {
-            return Err("No operations to undo".to_string());
-        };
-
-        for (sess_name, snap) in entry.snapshot_before {
-            if sess_name == self.config.history_session {
-                self.apply_saved_session_snapshot_keeping_live(&snap);
-            } else {
-                self.layout_profiles_mem.insert(sess_name.clone(), snap.clone());
-                if self.window_manage.background_sessions.contains_key(&sess_name) {
-                    let cur = self.config.history_session.clone();
-                    self.park_active_session();
-                    if self.activate_parked_session(&sess_name) {
-                        let mut reuse = std::mem::take(&mut self.panes);
-                        self.apply_saved_session_snapshot_with(&snap, &mut reuse);
-                        self.park_active_session();
-                    }
-                    let _ = self.activate_parked_session(&cur);
-                }
-            }
-        }
-
-        self.window_manage.selected_windows = entry.selection_before;
-        if entry.active_session != self.config.history_session {
-            let _ = self.switch_to_session_preserving_panes(&entry.active_session);
-        }
-
-        self.drawer.invalidate_saved_sessions();
-        Ok(format!("Undid: {}", entry.description))
     }
 
     /// Renames a session with path validation and topology undo (`SES-02`).
@@ -466,6 +444,8 @@ impl WindowManager {
         if self.panes.is_empty() {
             return;
         }
+        // Last line of defence: replacing a parked entry would end its programs.
+        self.keep_parked_session_aside();
         let window_order = self.ordered_pane_ids();
         self.window_manage.window_order.clear();
         let pane_state = self.park_pane_state();

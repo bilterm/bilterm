@@ -193,6 +193,14 @@ impl ZStack {
         self.geometries.remove(&pane_id);
     }
 
+    /// Gives `pane_id` the position/size override `geometry`, or none.
+    pub(crate) fn set_geometry(&mut self, pane_id: PaneId, geometry: Option<FloatingWindowGeometry>) {
+        match geometry {
+            Some(g) => self.geometries.insert(pane_id, g),
+            None => self.geometries.remove(&pane_id),
+        };
+    }
+
     /// Clears any custom position/size override for a single pane (`BW2`).
     pub fn clear_geometry(&mut self, pane_id: PaneId) {
         self.geometries.remove(&pane_id);

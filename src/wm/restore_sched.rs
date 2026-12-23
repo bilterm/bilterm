@@ -588,6 +588,15 @@ impl RestoreScheduler {
         self.jobs.values().any(|j| j.spec.session == session && matches!(j.state, JobState::Retrying { .. } | JobState::Starting))
     }
 
+    /// Re-keys the job of a window that moved to `session`.
+    pub fn rekey(&mut self, old: PaneId, new: PaneId, session: &str) {
+        if let Some(mut j) = self.jobs.remove(&old) {
+            j.spec.pane = new;
+            j.spec.session = session.to_string();
+            self.jobs.insert(new, j);
+        }
+    }
+
     pub fn rename_session(&mut self, old: &str, new: &str) {
         for j in self.jobs.values_mut().filter(|j| j.spec.session == old) {
             j.spec.session = new.to_string();

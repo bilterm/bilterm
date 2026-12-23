@@ -117,8 +117,8 @@ Enforced invariants:
 | Metric | Value |
 | --- | ---: |
 | Top-level modules | 44 |
-| Rust source files (`src/**/*.rs`) | 931 |
-| Total lines of code | 269,790 |
+| Rust source files (`src/**/*.rs`) | 933 |
+| Total lines of code | 270,118 |
 | Cross-module dependency edges (`crate::`) | 296 |
 | Soft-limit warnings (`> 1000` LOC) | 19 |
 | Hard-limit violations (`> 1200` LOC) | 0 |
@@ -132,7 +132,7 @@ Enforced invariants:
 | `action_keys` | file | `src/action_keys.rs` | 1 | 79 | 0 | OK | 0 | 1 |
 | `action_tests` | file | `src/action_tests.rs` | 1 | 1,008 | 0 | WARN (1) | 11 | 0 |
 | `agent_guide` | file | `src/agent_guide.rs` | 1 | 185 | 0 | OK | 1 | 2 |
-| `api` | dir | `src/api/mod.rs` | 71 | 18,171 | 70 | WARN (1) | 23 | 13 |
+| `api` | dir | `src/api/mod.rs` | 71 | 18,179 | 70 | WARN (1) | 23 | 13 |
 | `app` | paired | `src/app.rs` | 2 | 638 | 1 | OK | 9 | 4 |
 | `attach` | dir | `src/attach/mod.rs` | 52 | 13,689 | 45 | OK | 17 | 8 |
 | `bridge` | dir | `src/bridge/mod.rs` | 11 | 2,811 | 10 | OK | 5 | 0 |
@@ -142,13 +142,13 @@ Enforced invariants:
 | `colon_command` | dir | `src/colon_command/mod.rs` | 67 | 11,957 | 66 | WARN (2) | 25 | 9 |
 | `command_registry` | file | `src/command_registry.rs` | 1 | 723 | 0 | OK | 4 | 1 |
 | `config` | dir | `src/config/mod.rs` | 18 | 2,845 | 17 | OK | 14 | 12 |
-| `daemon` | dir | `src/daemon/mod.rs` | 21 | 7,116 | 19 | OK | 8 | 11 |
+| `daemon` | dir | `src/daemon/mod.rs` | 21 | 7,117 | 19 | OK | 8 | 11 |
 | `dos` | dir | `src/dos/mod.rs` | 40 | 10,428 | 11 | OK | 3 | 2 |
 | `editor` | dir | `src/editor/mod.rs` | 13 | 5,153 | 12 | WARN (1) | 4 | 8 |
 | `error` | file | `src/error.rs` | 1 | 236 | 0 | OK | 4 | 16 |
 | `ext_browser` | file | `src/ext_browser.rs` | 1 | 150 | 0 | OK | 1 | 3 |
 | `hosts` | dir | `src/hosts/mod.rs` | 3 | 847 | 2 | OK | 8 | 6 |
-| `input` | dir | `src/input/mod.rs` | 71 | 17,229 | 70 | WARN (3) | 18 | 11 |
+| `input` | dir | `src/input/mod.rs` | 71 | 17,228 | 70 | WARN (3) | 18 | 11 |
 | `integration` | dir | `src/integration/mod.rs` | 5 | 802 | 4 | OK | 3 | 0 |
 | `launcher` | file | `src/launcher.rs` | 1 | 384 | 0 | OK | 4 | 3 |
 | `launcher_terminal` | file | `src/launcher_terminal.rs` | 1 | 331 | 0 | OK | 0 | 1 |
@@ -171,7 +171,7 @@ Enforced invariants:
 | `url_open` | file | `src/url_open.rs` | 1 | 324 | 0 | OK | 2 | 5 |
 | `version_info` | file | `src/version_info.rs` | 1 | 76 | 0 | OK | 0 | 6 |
 | `vt` | dir | `src/vt/mod.rs` | 22 | 9,592 | 21 | WARN (1) | 5 | 12 |
-| `wm` | dir | `src/wm/mod.rs` | 249 | 76,583 | 174 | WARN (3) | 28 | 17 |
+| `wm` | dir | `src/wm/mod.rs` | 251 | 76,903 | 176 | WARN (3) | 28 | 17 |
 
 ### Directory & Paired Submodule Breakdown
 
@@ -203,7 +203,7 @@ Enforced invariants:
 | `traffic` | - | 7 | `meter` (746) |
 | `ui` | `design` (6), `drawer` (6), `gui_font` (10), `gui_macos` (4), `tui_media_gfx` (2) | 84 | `gui_font` (4,145) |
 | `vt` | - | 21 | `worker` (783) |
-| `wm` | `director` (13), `dispatch` (5), `drawer` (12), `group_view` (5), `quick_terminal` (5), `registry` (9), `semantic` (18), `session_find` (5), `tool_registry` (6), `traffic_monitor` (2), `tray` (5) | 163 | `director` (5,432) |
+| `wm` | `director` (13), `dispatch` (5), `drawer` (12), `group_view` (5), `quick_terminal` (5), `registry` (9), `semantic` (18), `session_find` (5), `tool_registry` (6), `traffic_monitor` (2), `tray` (5) | 165 | `director` (5,432) |
 
 ### Line-Budget Watchlist (`> 1000` / `> 1200` LOC)
 

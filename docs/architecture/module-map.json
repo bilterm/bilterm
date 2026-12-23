@@ -419,7 +419,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 79,
+          "line_count": 82,
           "name": "rpc_parked"
         },
         {
@@ -497,7 +497,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 379,
+          "line_count": 384,
           "name": "rpc_window"
         },
         {
@@ -599,7 +599,7 @@
       "file_count": 71,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 18171,
+      "line_count": 18179,
       "name": "api",
       "soft_warnings": [
         {
@@ -1907,7 +1907,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 884,
+          "line_count": 885,
           "name": "supervisor"
         },
         {
@@ -1950,7 +1950,7 @@
       "file_count": 21,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 7116,
+      "line_count": 7117,
       "name": "daemon",
       "soft_warnings": []
     },
@@ -2494,7 +2494,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 422,
+          "line_count": 421,
           "name": "modal"
         },
         {
@@ -2697,7 +2697,7 @@
       "file_count": 71,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 17229,
+      "line_count": 17228,
       "name": "input",
       "soft_warnings": [
         {
@@ -5190,13 +5190,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 83,
+          "line_count": 110,
           "name": "pane_rebind"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 81,
+          "line_count": 82,
           "name": "pane_state"
         },
         {
@@ -5292,7 +5292,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 809,
+          "line_count": 838,
           "name": "restore_run"
         },
         {
@@ -5304,7 +5304,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 892,
+          "line_count": 901,
           "name": "restore_sched"
         },
         {
@@ -5382,7 +5382,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 990,
+          "line_count": 997,
           "name": "session"
         },
         {
@@ -5412,7 +5412,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 868,
+          "line_count": 874,
           "name": "session_manager"
         },
         {
@@ -5574,6 +5574,12 @@
         {
           "file_count": 1,
           "kind": "file",
+          "line_count": 186,
+          "name": "topology_undo"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
           "line_count": 332,
           "name": "traffic"
         },
@@ -5610,7 +5616,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 305,
+          "line_count": 313,
           "name": "url_open"
         },
         {
@@ -5652,14 +5658,20 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 1000,
+          "line_count": 879,
           "name": "window_manage"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 622,
+          "line_count": 602,
           "name": "window_manage_bulk"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 180,
+          "name": "window_move"
         },
         {
           "file_count": 1,
@@ -5682,7 +5694,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 824,
+          "line_count": 832,
           "name": "z_stack"
         }
       ],
@@ -5736,10 +5748,10 @@
         "vt"
       ],
       "entry": "src/wm/mod.rs",
-      "file_count": 249,
+      "file_count": 251,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 76583,
+      "line_count": 76903,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5839,10 +5851,10 @@
   "summary": {
     "cross_module_edge_count": 296,
     "dag_violation_count": 0,
-    "file_count": 931,
+    "file_count": 933,
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 269790
+    "total_lines": 270118
   }
 }
