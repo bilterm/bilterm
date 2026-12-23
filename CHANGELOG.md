@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `pane.list` and `workspace.status` list the panes of sessions that are not active under `parked_panes`, and `pane.read` (RPC, MCP `bilterm_inspect_pane`) and `bilterm pane read` take a session (`--session NAME`). A read that misses in the active session names the sessions that have that pane (#350).
+- Panic reports are appended to `crash.log` in the log directory, so a window started from a desktop leaves a trace when it crashes (#350).
+
+### Changed
+- `file://` links are checked before they reach a system app, on every surface (click, URL menu, `:open-url`, `:web external`, RPC, MCP, thin clients). Programs, scripts, installers, shortcuts and special files are refused, by name and by content. File links from remote panes are refused, and only a thin client on the host's own machine (not `--remote` or `--socket`) may open files.
+- `daemon stop` fails, and names the socket, when a daemon that `daemon list` shows as running cannot be proven to be the process it would signal. `daemon list` shows the PID from the socket's peer credentials, or `unknown`.
+- `window.move` returns the number the window has in the target session as `window_id`, and the old one as `previous_window_id`.
+
+### Fixed
+- An exited program in a session that is not active no longer stays as a zombie process until that session is opened again (#350).
+- Renaming a session to the name of another running session is refused. It replaced that session and ended its programs.
+- `daemon stop` stops a daemon that holds no lock record, instead of reporting that it "was not running" (#289).
+- Moving a window between sessions: queued prompts, mail, agent state and a pending relaunch follow the window; floated windows stay floated and custom positions are kept; moving the only tiled window leaves no empty slot; the source session's layout is saved.
+- A background restore no longer rebuilds the live session over its running windows after it was saved under the name of a session still waiting to be restored.
+- The navigator drawer keeps its scroll position when you click a row, resize, or a row above goes away.
+- Quitting names the sessions whose programs cannot be kept because the session has an exited or remote window. They were closed without a word (#211).
+- The takeover socket's readiness check is no longer logged as a refused offer.
+
 ## [3.11.0] - 2026-12-23
 
 ### Added
