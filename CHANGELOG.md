@@ -7,12 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.11.0] - 2026-12-23
+
 ### Added
+- Director (`:director`, `Modal::DirectorConsole`, RPC/MCP `director.*`, `bilterm director`): finds agent panes that are blocked on a prompt, across active, parked and linked sessions, using a registry of known tools (`[tools.*]`, `[agents.*]`). The console shows the prompt tail (secrets masked) and lets you answer, interrupt, snooze or escalate.
+- Director advisor: proposes an answer for a blocked prompt, validated against the tool's risk class; you review and accept it in the console. Proposals for destructive, secret-input or unknown-risk prompts are never accepted automatically. The advisor now also sees up to 5 learned precedents for the same tool.
+- Director learning: an append-only decision journal and learned rules. Auto-unblocking is off by default (`[director] auto_approve = "off" | "allowlist" | "rule_match"`, `auto_min_confidence`, `[[director.allowlist]]`, `[[director.rules]]`) and never answers destructive, secret-input or unknown-risk prompts.
+- Batch dispatch (`dispatch.batch|status|list|cancel`, parameterised `pane.spawn`, `bilterm dispatch watch`): run a TOML or JSON batch of agent jobs in panes and follow them to completion, with notifications when they finish.
+- Scoped attach: `bilterm attach --session NAME`, `--window`, `--pane` attach to part of a host; a scoped client cannot act outside its scope. `bilterm --thin-gui` now honours `--socket`, `--session`, `--window`, `--pane` and `--ro`.
+- Cross-session search: the Find window and `find.*` search every session's history with `key:value` filters and fuzzy, stemmed and phonetic fallbacks.
+- Linked machines (SOS phase 2): `[hosts] autoconnect`, an `SOS n/m` segment on the status line, a `HOST LINKS` section in the F9 inspector, linked machines with their sessions and panes in the drawer, and a `host` field on `workspace.status` and `agents.list`.
+- Quick terminal: per-session presets and tray surfaces (QT3), and a directory picker for its working directory (QT2). Minimised windows show badges in the tray and drawer, with Minimise others / Restore all (TR2). Windows can float above the tiles (`[windows] float_mode`, BW2) and be dragged to parked sessions (DW2).
 - `explorer.graph` and `explorer.focus` (RPC, MCP `bilterm_window_manage` actions `explorer` and `explorer_focus`, `bilterm ctl`) and `:explorer list | focus`: every session with its windows, parked sessions included, and a one-call, checked switch-and-focus across sessions. Groundwork for the 3D explorer (plan `docs/plans/milestone-3d-explorer.md`, phase 3X1).
 - `explorer.open` / `:explorer open [--external]` / MCP `explorer_open`: opens a text view of the sessions and windows in a browser window, served by an on-demand loopback-only server with a one-time nonce, a scoped token (only `explorer.graph` and `explorer.focus`), a strict CSP and no CORS (phase 3X2). The explorer window is locked to its own origin: the nav bar, `:browser open` and `browser.control` refuse other URLs, and the browser session sends the page back to `about:blank` if the main frame leaves it. The lock follows the window's URL, so it also holds after a session restore. The 3D viewer is not in yet.
 - Homebrew packaging: a formula template, `scripts/homebrew-formula.sh` and `scripts/homebrew-publish.sh`, and `docs/homebrew.md`. The tap `bilterm/homebrew-tap` is published with 3.10.0 (`brew install bilterm/tap/bilterm`); only Linux x86_64 is tested.
 
+### Changed
+- `:session list`, `:sessions`, bare `:session` and bare `:session switch` open a selectable popup listing every session, unsaved and parked ones included, instead of a status-line message.
+- `scripts/verify.sh` has an `arch` stage (`scripts/arch-check.py`): file-size budgets and module dependency rules, with the map in `docs/CODEBASE_MAP.md`.
+
 ### Fixed
+- Agents (Claude, agy and others started through a wrapper) are restarted after a session restore again, and the restored pane keeps its scrollback across clear-scrollback, reset, alternate-screen and resize sequences. Multi-line private keys are masked in captured scrollback and restore banners.
 - `scripts/install.sh` downloads the musl archive on ARM64 Linux (it asked for a `gnu` archive that is not released, so the install failed).
 - `scripts/install.sh --uninstall` removes every installed icon size and the SVG, not only the 256px icon.
 
