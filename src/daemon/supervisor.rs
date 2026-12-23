@@ -696,7 +696,8 @@ pub fn kill_daemon_process(pid: SignalablePid, force: bool) -> io::Result<()> {
 }
 
 /// Stops daemon `name`. Returns `Ok(true)` when a live daemon was stopped, `Ok(false)` when
-/// none was running (a crashed daemon's leftovers are cleared). The lockfile is never unlinked.
+/// none was running (a crashed daemon's leftovers are cleared). `Err` when `daemon list` shows it
+/// running but it could not be stopped. The lockfile is never unlinked.
 pub fn stop_daemon(runtime_dir: &Path, name: &str, force: bool) -> io::Result<bool> {
     validate_safe_name(name)
         .map_err(|e| io::Error::new(ErrorKind::InvalidInput, format!("invalid daemon name: {e}")))?;
@@ -717,13 +718,10 @@ pub fn stop_daemon(runtime_dir: &Path, name: &str, force: bool) -> io::Result<bo
         }
     };
 
-    match lock_liveness(&lock_path) {
+    let crashed = match lock_liveness(&lock_path) {
         DaemonLiveness::Running(rec) => {
             if rec.pid == std::process::id() {
-                return Err(io::Error::new(
-                    ErrorKind::InvalidInput,
-                    format!("daemon '{name}' is this process (PID {}); stop it from another instance", rec.pid),
-                ));
+                return Err(is_this_process(name, rec.pid));
             }
             // The lock is held, so the recorded PID is the daemon and not a reused PID.
             if let Ok(sig_pid) = SignalablePid::try_from(i64::from(rec.pid)) {
@@ -732,41 +730,86 @@ pub fn stop_daemon(runtime_dir: &Path, name: &str, force: bool) -> io::Result<bo
             if clear_stale_record(&lock_path, Duration::from_millis(1000)) {
                 let _ = crate::daemon::process::probe_or_cleanup_stale_socket(&rec.socket_path);
                 unregister();
+            } else if matches!(lock_liveness(&lock_path), DaemonLiveness::Running(r) if r.pid == rec.pid) {
+                crate::daemon::supervise::clear_stop_request(runtime_dir, name);
+                return Err(io::Error::other(format!(
+                    "daemon '{name}' (PID {}, socket {}) is still running",
+                    rec.pid,
+                    rec.socket_path.display()
+                )));
             }
-            Ok(true)
+            return Ok(true);
         }
         DaemonLiveness::Crashed(rec) => {
             clear_stale_record(&lock_path, Duration::ZERO);
             let _ = crate::daemon::process::probe_or_cleanup_stale_socket(&rec.socket_path);
-            unregister();
-            Ok(false)
+            Some(rec)
         }
-        DaemonLiveness::Stopped => {
-            // No lock record: fall back to the registry (json / synthesized) for a live daemon.
-            let mut stopped = false;
-            let sock = crate::daemon::process::session_daemon_socket_path_in(runtime_dir, name)?;
-            if let Some(e) = crate::daemon::registry::DaemonRegistry::list_active(runtime_dir)
-                .into_iter()
-                .find(|e| e.name == name)
-            {
-                if let Ok(sig_pid) = SignalablePid::try_from(i64::from(e.pid))
-                    && sig_pid.as_raw() != std::process::id()
-                    && check_signalable_pid_alive(sig_pid)
-                    && crate::daemon::process::probe_or_cleanup_stale_socket(&e.socket_path)
-                {
-                    kill_daemon_process(sig_pid, force)?;
-                    stopped = true;
-                    // The process we just stopped was the one answering on this socket.
-                    let _ = std::fs::remove_file(&e.socket_path);
-                }
-                let _ = crate::daemon::process::probe_or_cleanup_stale_socket(&e.socket_path);
-            }
-            clear_stale_record(&lock_path, Duration::ZERO);
-            let _ = crate::daemon::process::probe_or_cleanup_stale_socket(&sock);
-            unregister();
-            Ok(stopped)
+        DaemonLiveness::Stopped => None,
+    };
+
+    // No held lock, but `daemon list` may still show it (registry record or answering socket).
+    let stopped = match stop_unlocked(runtime_dir, name, force, crashed.map(|r| r.pid)) {
+        Ok(stopped) => stopped,
+        Err(e) => {
+            crate::daemon::supervise::clear_stop_request(runtime_dir, name);
+            return Err(e);
         }
+    };
+    clear_stale_record(&lock_path, Duration::ZERO);
+    unregister();
+    Ok(stopped)
+}
+
+fn is_this_process(name: &str, pid: u32) -> io::Error {
+    io::Error::new(
+        ErrorKind::InvalidInput,
+        format!("daemon '{name}' is this process (PID {pid}); stop it from another instance"),
+    )
+}
+
+/// Stops a listed daemon that holds no lock. A PID is signalled only when the kernel says it
+/// serves the daemon's socket, and that socket is the daemon's own path or the PID is the recorded
+/// one. `crashed_pid` is the PID of a lock record nobody holds (its registry record is stale).
+fn stop_unlocked(runtime_dir: &Path, name: &str, force: bool, crashed_pid: Option<u32>) -> io::Result<bool> {
+    use crate::daemon::process::{probe_or_cleanup_stale_socket, session_daemon_socket_path_in, socket_owner_pid};
+    let own_sock = session_daemon_socket_path_in(runtime_dir, name)?;
+    let entry = crate::daemon::registry::DaemonRegistry::list_active(runtime_dir)
+        .into_iter()
+        .find(|e| e.name == name);
+    let recorded = entry.as_ref().map(|e| e.socket_path.clone());
+    let live = recorded.iter().chain([&own_sock]).find(|p| probe_or_cleanup_stale_socket(p));
+    let Some(sock) = live else {
+        return match entry {
+            Some(e) if Some(e.pid) != crashed_pid && check_pid_alive(e.pid) => Err(io::Error::other(format!(
+                "daemon '{name}' is listed as running (PID {}) but nothing answers on its socket {}; \
+                 the PID is unproven, so it was not signalled",
+                e.pid,
+                e.socket_path.display()
+            ))),
+            _ => Ok(false),
+        };
+    };
+    let owner = socket_owner_pid(sock)
+        .filter(|p| *sock == own_sock || entry.as_ref().is_some_and(|e| e.pid == *p));
+    let Some(pid) = owner.and_then(|p| SignalablePid::try_from(i64::from(p)).ok()) else {
+        return Err(io::Error::other(format!(
+            "daemon '{name}' is running (socket {}) but its process cannot be identified, so nothing \
+             was signalled; end it by hand",
+            sock.display()
+        )));
+    };
+    if pid.as_raw() == std::process::id() {
+        return Err(is_this_process(name, pid.as_raw()));
     }
+    kill_daemon_process(pid, force)?;
+    for _ in 0..50 {
+        if !probe_or_cleanup_stale_socket(sock) {
+            return Ok(true);
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    Err(io::Error::other(format!("daemon '{name}' (PID {}) still answers on {}", pid.as_raw(), sock.display())))
 }
 
 #[cfg(test)]

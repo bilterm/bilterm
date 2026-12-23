@@ -55,7 +55,7 @@ fn test_daemon_surface_parity() {
     let sock_path = bilterm::daemon::process::session_daemon_socket_path_in(&runtime_dir, "default").unwrap();
     let mut lock = Some(bilterm::daemon::supervisor::acquire_lock(&runtime_dir, "default", sock_path.clone()).unwrap());
     #[cfg(unix)]
-    let _listener = std::os::unix::net::UnixListener::bind(&sock_path).ok();
+    let mut listener = std::os::unix::net::UnixListener::bind(&sock_path).ok();
 
     let matrix = vec![
         (
@@ -113,9 +113,11 @@ fn test_daemon_surface_parity() {
     let mut cp = AutomationControlPlane::new_headless(24, 80);
 
     for (name, colon, chord_str, subchord_code, rpc_method, mcp_action, canonical_action) in matrix {
-        // A daemon refuses to stop its own process, so release the in-process lock first.
+        // A daemon refuses to stop its own process, so release the in-process lock and socket first.
         if name == "stop" {
             lock.take();
+            #[cfg(unix)]
+            listener.take();
         }
         // 1. Colon command parsing parity
         let parsed = parse_colon_command(colon)
