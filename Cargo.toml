@@ -1,6 +1,6 @@
 [package]
 name = "bilterm"
-version = "3.10.0"
+version = "3.11.0"
 edition = "2024"
 rust-version = "1.88"
 description = "IBM 3270 & Borland Turbo Vision inspired TUI multiplexer and composite-pane shell wrapper"
