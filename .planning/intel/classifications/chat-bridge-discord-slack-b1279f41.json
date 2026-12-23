@@ -1,5 +1,5 @@
 {
-  "source_path": "/datanapps/worktrees/bilterm-gsd-revive/docs/plans/chat-bridge-discord-slack.md",
+  "source_path": "docs/plans/chat-bridge-discord-slack.md",
   "type": "SPEC",
   "confidence": "medium",
   "manifest_override": true,
