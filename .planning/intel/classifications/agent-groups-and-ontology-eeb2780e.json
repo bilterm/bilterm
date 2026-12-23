@@ -1,0 +1,13 @@
+{
+  "source_path": "/datanapps/worktrees/bilterm-gsd-revive/docs/plans/agent-groups-and-ontology.md",
+  "type": "SPEC",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "Agent groups, teams and the bilterm domain ontology - design and implementation plan",
+  "summary": "Design and phased implementation plan for agent groups, teams with roles, fan-out write safety, surfaces, persistence, and a 4-tier realist ontology with export.",
+  "scope": ["agent groups", "teams", "roles", "grouping session", "selectors", "fan-out safety", "persistence", "ontology", "RPC/MCP/CLI surfaces", "export (JSON, JSON-LD, Turtle, Cypher)"],
+  "cross_refs": ["../../ontology/README.md", "ontology/", "scripts/ontology-check.py", "scripts/verify.sh"],
+  "locked": false,
+  "precedence": null,
+  "notes": ""
+}

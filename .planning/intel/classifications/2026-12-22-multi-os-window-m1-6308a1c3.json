@@ -1,0 +1,23 @@
+{
+  "source_path": "/datanapps/worktrees/bilterm-gsd-revive/docs/superpowers/plans/2026-12-22-multi-os-window-m1.md",
+  "type": "SPEC",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "Multi-OS-Window M1: On-Demand Attach Listener + Session Pop-Out & Gather — Implementation Plan",
+  "summary": "Implementation plan for popping sessions out into native OS windows and gathering them back, covering wire, client, WM model, surfaces, listener, and tests.",
+  "scope": ["attach listener", "session pop-out", "session gather", "DetachedWindowRegistry", "thin GUI detached child", "attach wire protocol", "WindowManager actions", "Drawer UI", "restart --live"],
+  "cross_refs": [
+    "docs/superpowers/specs/2026-12-20-multi-os-window-detach-gather-design.md",
+    "AGENTS.md",
+    "docs/agent-guide.md",
+    "docs/CHECKPOINT.md",
+    "docs/user-guide/19-thin-gui.md",
+    "src/wm/url_open.rs",
+    "src/wm/host_compose_scoped.rs",
+    "src/wm/session_manager.rs",
+    "src/daemon/restart_live.rs"
+  ],
+  "locked": false,
+  "precedence": 0,
+  "notes": "Manifest declared type SPEC with precedence 0; heuristic and content classification skipped. Cross-refs are spec link plus file and doc paths named in the body."
+}

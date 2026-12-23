@@ -1,0 +1,13 @@
+{
+  "source_path": "/datanapps/worktrees/bilterm-gsd-revive/docs/plans/milestone-session-quick-terminal.md",
+  "type": "SPEC",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "Milestone: per-session quick (Quake-style) terminal - design and implementation plan",
+  "summary": "Design and phased plan (QT1-QT4) for a per-session Quake-style quick terminal with cwd-aware picker, sizing presets, safety gates, and session-host behaviour.",
+  "scope": ["quick terminal", "session ownership", "sizing presets", "cwd collection", "directory picker", "password prompts", "API write gate", "session persistence", "session host", "daemon restart and transfer"],
+  "cross_refs": ["milestones-index.md", "docs/user-guide/03-window-manager-and-z-stack.md"],
+  "locked": false,
+  "precedence": null,
+  "notes": "MANIFEST_TYPE provided as SPEC; heuristic and content classification skipped. Document also contains owner decisions (section 10) and endpoint/surface tables, consistent with SPEC."
+}

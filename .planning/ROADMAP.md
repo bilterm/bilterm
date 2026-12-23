@@ -73,6 +73,14 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 69: Ephemeral Worktree Swarm & DAG Runner (`SWARM-01..04`)** - Worktree agent spawner, DAG wave orchestrator, diff/merge, self-healing verify retry
 - [x] **Phase 70: Agent Mission Control HUD & Time-Travel (`HUD-01..04`)** - Mission Control HUD, replay scrubber, stall/loop watchdog, `UNI-R01` parity
 - [x] **Phase 71: Hierarchical Coordinate Addressing & Window Bar Coordinate Badge (`COORD-01..04`)** - 5-level `D:(W,S,Y,P)` addressing, universal parser/resolver, title-bar badge, `:coords`
+- [ ] **Phase 72: SOS Phase 3: Cross-Host Control** - Run one command on a named machine or a tag of machines and get per-host results (`--on`, tickets, host selectors)
+- [ ] **Phase 73: Multi-OS-Window M0 Remainder: Contracts, Headless State & Fallback** - Detach/Gather model, wire additions, tickets, all surfaces and the in-window fallback
+- [ ] **Phase 74: Multi-OS-Window M1: Session Pop-Out & Gather (Unix)** - Pop a session into its own native window and gather it back with no PTY loss
+- [ ] **Phase 75: Multi-OS-Window M2: Pane Tear-Off** - Tear one pane into its own window and restore it to its exact slot
+- [ ] **Phase 76: Multi-OS-Window M3: Drawer Pop-Out** - The Drawer (only) in its own window, with Gather controls
+- [ ] **Phase 77: Multi-OS-Window M4: Drag-Out, Saved Bounds, Scoped Pixels & Windows** - Drag past the window edge, remembered positions, graphics in detached windows, native Windows
+- [ ] **Phase 78: SOS Phase 4: Cross-Host Orchestration** - Playbooks and swarm plans place work on named hosts; broadcast, gather and remote events
+- [ ] **Phase 79: SOS Phase 5: Nesting & Attach-Through** - Links of links, and remote panes opened inside the local UI
 
 ## Phase Details
 
@@ -1328,6 +1336,155 @@ Plans:
 - Plan: `.planning/phases/71-hierarchical-coordinate-addressing-and-badges/71-PLAN.md`
 - Status: **PLANNED**
 
+## Shipped outside GSD (v3.4.0-v3.10.0)
+
+Work tracked only in `docs/plans/` and `docs/superpowers/` after v3.3.0 (baseline `main` @ `e513cd4`, v3.10.0). It has no GSD phase numbers and is not open work.
+
+- Director plans 1-4
+- SOS (swarm of swarms) phases 1-2 (PR #356)
+- Thin client and session-host attach, including the thin GUI scope flags (PR #351, the one shipped piece of multi-OS-window M0)
+- Haystack session search
+- Browser window BW1-BW2
+- Agent group visualizer AV0; groups ontology data OG0
+- Chat bridge CB0-CB1
+- Minimize tray TR1-TR2
+- Per-session quick terminal QT1-QT3
+- Drag window to session DW1-DW2
+- 3D explorer 3X1-3X2
+
+QT2, TR2, BW2 and DW2 (commit `5d67287`) and QT3 (commit `6028551`) are shipped although their plan documents still read as open; their status lines need updating.
+
+## Milestone v4.0 — Multi-window & cross-host (Phases 72–79) 🚧 ACTIVE
+
+**Milestone Goal:** Sessions, panes and the Drawer can leave the primary window and come back with no PTY lost, and one bilterm can control and orchestrate others across hosts.
+
+**Order:** 72 first (already in progress), then 73 → 74 → 75 → 76 → 77. Phases 78 → 79 depend only on 72 and may be interleaved with 74-77.
+
+**Locked** (multi-OS-window spec section 8, owner 2026-12-21): child `bilterm --thin-gui --detached-child` processes over scoped attach behind `WindowHostBackend`; detached close button = Gather; macOS children use `Accessory` activation; no UI mode (no `:ui mode`, badge or `ui.mode`); a torn-out pane collapses its split and remembers its `LeafSlot`; Window-mode keys `e`/`E`/`S`; Windows uses the in-window float fallback until M4; sessions, then panes, then the Drawer only.
+
+### Phase 72: SOS Phase 3: Cross-Host Control
+
+**Goal**: An operator or agent can direct any control command at a named machine or a tag of machines and see an honest result per host.
+**Depends on**: Phase 71; SOS phases 1-2 (shipped outside GSD, PR #356)
+**Requirements**: SOS-01, SOS-02, SOS-03, SOS-04, SOS-05
+**Today (baseline)**: In progress on `feat/sos-phase3` (`7f89fdf`: host-prefixed selectors, async calls and `@tag` fan-out, `--on` routing); not merged, no PR. Plan the remainder as verification and gap closing, not a rewrite. Source: `docs/plans/swarm-of-swarms.md`.
+**Success Criteria** (what must be TRUE):
+
+  1. `bilterm ctl|agent|pane|say --on NAME|@tag`, and the RPC/MCP `on` param, run on the chosen host(s); selectors such as `monster:w1:p2` and `@gpu` resolve, an unknown host prefix gives a clear local error, down links still count as hosts, and a tag matching no host is reported as an empty match.
+  2. A slow call returns a ticket that `hosts.result` polls (bounded pending calls); a tag fan-out returns one result per host and a partial failure is a normal result, not an error.
+  3. API/MCP callers without `[api] allow_config_write` cannot make cross-host calls; transport stays ssh only with no new listener.
+  4. `UNI-R01` paths: **Command** `:hosts call <name|@tag> <method> [json]` and CLI `--on`; **API** `hosts.call`/`hosts.result`, `on` on RPC/MCP; **Mouse** and **Keys**: not specified in the source plan, so planning must add a host-row action in the drawer SOS tree with a key, or record a `uniformity_exceptions` entry with a reason.
+
+**Plans**: TBD
+
+### Phase 73: Multi-OS-Window M0 Remainder: Contracts, Headless State & Fallback
+
+**Goal**: Every detach and gather command exists, is safe and behaves predictably on every UI before any native window is spawned.
+**Depends on**: Nothing in v4.0 (sequenced after Phase 72 by owner priority); PR #351 (shipped)
+**Requirements**: MOW-01, MOW-02, MOW-03
+**Today (baseline)**: Only the thin GUI scope flags exist. The M1 plan (`docs/superpowers/plans/2026-12-22-multi-os-window-m1.md`) Tasks 1, 3 and 4 (wire, WM model, action surfaces) overlap this phase; plan them here once and do not repeat them in Phase 74.
+**Success Criteria** (what must be TRUE):
+
+  1. A private detach registry, `Action::WindowHost(WindowHostOp)` and a `WindowHostBackend` trait with a headless fake backend let detach, list and gather be tested with no display on Linux, macOS and a Windows compile.
+  2. Tickets are random 128-bit, `0600`, single-use, expire in about 10 s and never appear in argv or logs; new wire messages leave existing golden vectors byte-identical; the detached-window cap refuses cleanly.
+  3. In the terminal UI and in the Windows GUI, detach falls back to the in-window float (a whole session uses an overlay or the Tabbed view) with a status notice, and gather re-docks it. This follows locked decision 6 and overrides the M1 plan's "refuse with a notice"; amend that plan.
+  4. `UNI-R01` paths: **Mouse** drawer session-row "Pop out to OS window" and `[Gather]`; **Keys** Window mode `S` (pop out session), `E` (gather all); **Command** `:session popout [name]`, `:gather [all]`, `:window os-list`, palette and help; **API** `window.detach`, `window.gather`, `window.detached.list`, MCP via `bilterm_colon_command`, `bilterm ctl`.
+
+**Open decision**:
+
+- **Detached-window cap:** the spec (section 5.7) says `MAX_DETACHED_WINDOWS` 16 separate from remote slots (or 32 attach clients with 16 reserved); the M1 plan says 8 inside `MAX_ATTACH_CLIENTS` (16), which lets tear-offs use remote operators' slots. Choose one and update the other document before this phase is planned.
+
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 74: Multi-OS-Window M1: Session Pop-Out & Gather (Unix)
+
+**Goal**: A user can pop a whole session into its own native window, keep working in it and bring it back without any terminal being affected.
+**Depends on**: Phase 73
+**Requirements**: MOW-04, MOW-05, MOW-06, MOW-07, MOW-08
+**Plan source**: `docs/superpowers/plans/2026-12-22-multi-os-window-m1.md` (written; owner-confirmed decisions 2026-12-22)
+**Success Criteria** (what must be TRUE):
+
+  1. From the in-process GUI (listener started on demand, scoped attaches only, nothing bound before the first pop-out) and from a thin GUI on a session host, a session opens in its own X11 or Cocoa window and accepts typing and resize.
+  2. Gather, child close, child crash and host shutdown never kill, respawn or signal a shell (PID unchanged); the child exits and never reconnects; `restart --live` gathers first.
+  3. Popping out the only session is refused; switching the primary into a detached session is refused with a `:gather` hint (`explorer.focus` reports the same refusal); `:gather session X` switches the primary to X while `:gather all` and child close leave it alone; a `--remote` thin client is refused.
+  4. `UNI-R01` paths: **Mouse** drawer session-row menu, gather chip, child window close button; **Keys** Window mode `S`, `E`; **Command** `:session popout [name]`, `:gather session <name>|win <id>|all`, `:window os-list`; **API** `window.detach`, `window.gather`, `window.detached.list`, MCP `bilterm_colon_command`, `bilterm ctl`.
+
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 75: Multi-OS-Window M2: Pane Tear-Off
+
+**Goal**: A user can tear one pane into its own window and get it back exactly where it was.
+**Depends on**: Phase 74
+**Requirements**: MOW-09, MOW-10, MOW-11
+**Success Criteria** (what must be TRUE):
+
+  1. A torn-out pane stays owned by its session; the parent split collapses and gather restores the same slot, focus and z-order; a sole pane leaves a `[DETACHED]` placeholder and no new shell.
+  2. Only the detached window sizes that pane's PTY, so parent and child never fight over size; internal floats in the parent session are unchanged.
+  3. Detaching an already detached target raises its window; scroll, copy and search work in the torn-out window, and nothing outside its scope is reachable.
+  4. `UNI-R01` paths: **Mouse** titlebar `[↗]`, drawer "Pop out window", close button; **Keys** Window mode `e`, `E`; **Command** `:detach-window [wN:session|pane]`, `:gather win <id>`, `:window os-focus <id>`; **API** `window.detach` (`kind: "window"`), `window.gather`, `window.detached.focus`, MCP, `bilterm ctl`.
+
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 76: Multi-OS-Window M3: Drawer Pop-Out
+
+**Goal**: A user can keep the Drawer in its own window and drive the workspace from it. No other panel is in scope.
+**Depends on**: Phase 75
+**Requirements**: MOW-12, MOW-13
+**Success Criteria** (what must be TRUE):
+
+  1. The popped-out Drawer is fully usable by click and key, and its scope cannot send shell input or reach other panels.
+  2. Gather panels brings it back docked and open.
+  3. `UNI-R01` paths: **Mouse** Drawer header `[↗]` and `[Gather]`, close button; **Keys** a Drawer-local pop-out key (chosen at planning) and Window mode `E`; **Command** `:panel popout drawer`, `:gather panels`; **API** `panel.popout`, `window.gather` (`scope: "panels"`), MCP, `bilterm ctl`.
+
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 77: Multi-OS-Window M4: Drag-Out, Saved Bounds, Scoped Pixels & Windows
+
+**Goal**: Tear-off feels native: drag to detach, windows reopen where they were, graphics render in them, and Windows has parity.
+**Depends on**: Phase 76
+**Requirements**: MOW-14, MOW-15, MOW-16
+**Success Criteria** (what must be TRUE):
+
+  1. Dragging a pane past the OS window edge shows a ghost outline and opens a detached window at the cursor (GUI only; recorded `uniformity_exceptions` entry for terminal UIs).
+  2. Saved window positions are restored across monitors, and canvas, browser and 3D pixel scenes render in detached windows.
+  3. Native Windows pop-out and gather work over a named-pipe attach transport, replacing the float fallback.
+  4. `UNI-R01` paths: **Mouse** drag-out; **Keys** `e`/`E`/`S`; **Command** `:detach-window`, `:session popout`, `:gather`; **API** `window.detach`, `window.gather` (same paths as drag-out).
+
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 78: SOS Phase 4: Cross-Host Orchestration
+
+**Goal**: One plan or prompt can place and follow agent work across several machines.
+**Depends on**: Phase 72
+**Requirements**: SOS-06, SOS-07, SOS-08
+**Success Criteria** (what must be TRUE):
+
+  1. A playbook or `:swarm` node with `host:` spawns its agent and worktree on that machine, and an unreachable host fails visibly.
+  2. A prompt sent to a tag can be awaited across hosts, with one aggregated verdict listing each host.
+  3. Remote agent state changes arrive as events over the link instead of heartbeat polling.
+  4. `UNI-R01` paths: **Command** `:swarm run` / playbook steps and `--on @tag`; **API** RPC/MCP `on` and an event method; **Mouse** and **Keys**: not specified in the source plan; define them at planning or record `uniformity_exceptions`.
+
+**Plans**: TBD
+
+### Phase 79: SOS Phase 5: Nesting & Attach-Through
+
+**Goal**: A swarm can contain swarms, and a remote pane can be used from inside the local UI.
+**Depends on**: Phase 78
+**Requirements**: SOS-09, SOS-10
+**Success Criteria** (what must be TRUE):
+
+  1. A bilterm can link to one that has its own links; depth is limited and a loop is refused by host id.
+  2. A remote pane opens as a local window by attach-through, and closing it leaves the remote terminal running.
+  3. `UNI-R01` paths: **Mouse** drawer SOS tree "Open here"; **Keys** a key on that row (chosen at planning); **Command** a `:hosts` open verb; **API** the matching `hosts.*` method and MCP (names chosen at planning).
+
+**Plans**: TBD
+**UI hint**: yes
+
 ## UI Modernization Execution Model (Phases 43–48, subagent orchestration)
 
 Governed by swe-skills `orchestrating-subagents` (synced from `/home/bill/src/swe-skills-2`, identical to `~/.claude/skills`). Rules: full task text per dispatch, terse report (status · files · verify output · blockers ≤10 lines), one writer per file, **subagents never commit — the orchestrator (Claude Code) reviews diffs, runs the verify command, and commits**, one worktree per concurrent agent (`git worktree add ../bilterm-<task> -b <branch>`), merge serially.
@@ -1346,7 +1503,7 @@ Governed by swe-skills `orchestrating-subagents` (synced from `/home/bill/src/sw
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 (… 18) → 19 → 20 → 21 → 22 → 23 → 24 → 25 → 26 → 27 → 28 → 29 → 30 → 31 → 32 → 33 → 34 → 35 → 36 → 37 → 38 → 39 → 40 → 41 → 42 → 43 → 44 → 45 → 46 → 47 → 48 → 49 → 50 → 50.1 → 51 → 51.1 → 52 → 53 → 54 → 55 → 56 → 57 → 58 → 59 → 60 → 61 → 62 → 63 → 64 → 65 → 66 → 67 → 68 → 69 → 70 → 71
+Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 (… 18) → 19 → 20 → 21 → 22 → 23 → 24 → 25 → 26 → 27 → 28 → 29 → 30 → 31 → 32 → 33 → 34 → 35 → 36 → 37 → 38 → 39 → 40 → 41 → 42 → 43 → 44 → 45 → 46 → 47 → 48 → 49 → 50 → 50.1 → 51 → 51.1 → 52 → 53 → 54 → 55 → 56 → 57 → 58 → 59 → 60 → 61 → 62 → 63 → 64 → 65 → 66 → 67 → 68 → 69 → 70 → 71 → 72 → 73 → 74 → 75 → 76 → 77 → 78 → 79
 *(Note: Phase 35 and Phase 36 touch disjoint primary modules and can be executed sequentially or in parallel waves).*
 
 | Phase | Plans Complete | Status | Completed |
@@ -1425,3 +1582,145 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 (… 18) → 19 → 2
 | 69. Ephemeral Worktree Swarm & DAG Runner (`SWARM-01..04`) | 0/1 | Planned | - |
 | 70. Agent Mission Control HUD & Time-Travel (`HUD-01..04`) | 0/1 | Planned | - |
 | 71. Hierarchical Coordinate Addressing & Window Bar Coordinate Badge (`COORD-01..04`) | 0/1 | Planned | - |
+| 72. SOS Phase 3: Cross-Host Control | 0/TBD | In progress | - |
+| 73. Multi-OS-Window M0 Remainder: Contracts, Headless State & Fallback | 0/TBD | Not started | - |
+| 74. Multi-OS-Window M1: Session Pop-Out & Gather (Unix) | 0/TBD | Not started | - |
+| 75. Multi-OS-Window M2: Pane Tear-Off | 0/TBD | Not started | - |
+| 76. Multi-OS-Window M3: Drawer Pop-Out | 0/TBD | Not started | - |
+| 77. Multi-OS-Window M4: Drag-Out, Saved Bounds, Scoped Pixels & Windows | 0/TBD | Not started | - |
+| 78. SOS Phase 4: Cross-Host Orchestration | 0/TBD | Not started | - |
+| 79. SOS Phase 5: Nesting & Attach-Through | 0/TBD | Not started | - |
+
+## Backlog
+
+Unsequenced; promote with `/gsd-review-backlog`. Every user-facing item carries the `UNI-R01` surface rule when promoted.
+
+### Phase 999.1: 3D Session Explorer Finish (3X3-3X5) (BACKLOG)
+
+**Goal:** 3X3 viewer and 3X4 WebGL/click-to-focus are in PRs #345/#346, waiting on manual checks #329/#330; then 3X5 polish. 3X1-3X2 are merged.
+**Source:** `docs/plans/milestone-3d-explorer.md`
+**Requirements:** XPL-03, XPL-04, XPL-05
+**Open decision:**
+
+- **Bundle budget:** the plan and spike S5 require at most 450 KB minified / 150 KB brotli (measured: fail); the 3X3 branch enforces 600 / 160 KB. Owner: accept about 600 KB (keep three.js) or drop three.js. PRs #345/#346 should not merge before this.
+
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (promote with /gsd-review-backlog when ready)
+
+### Phase 999.2: Browser Window BW3-BW5 (BACKLOG)
+
+**Goal:** Region pins, above-session layer, Windows/macOS polish.
+**Source:** `docs/plans/milestone-browser-window.md`
+**Requirements:** BW-03, BW-04, BW-05
+**Open decision:**
+
+- **Who draws the above-session layer with detached OS windows (BW4):** neither spec says which window draws and sizes a pinned-above window (for example, primary only). Decide before BW4.
+
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (promote with /gsd-review-backlog when ready)
+
+### Phase 999.3: Agent Groups & Teams Core (OG1-OG5) (BACKLOG)
+
+**Goal:** Model, mutations and persistence, rollup and events, teams, plan-then-confirm fan-out.
+**Source:** `docs/plans/agent-groups-and-ontology.md`
+**Requirements:** OG-01, OG-02, OG-03, OG-04, OG-05
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (promote with /gsd-review-backlog when ready)
+
+### Phase 999.4: Groups UI & Visualizer (OG6, AV1-AV6) (BACKLOG)
+
+**Goal:** Depends on 999.3. Suggested order inside: OG5 → AV4 → OG6.
+**Source:** `docs/plans/milestone-agent-group-visualizer.md`
+**Requirements:** OG-06, AV-01, AV-02, AV-03, AV-04, AV-05, AV-06
+**Open decision:**
+
+- **OG6 vs AV tree-view split:** both specs claim the tree view, drag-to-group and confirm modal. The unconfirmed recommendation (AV DECISION 1) gives the tree/graph view, drop rule and confirm modal to the GROUPS window and trims OG6 to the drawer Groups section. Confirm before planning.
+
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (promote with /gsd-review-backlog when ready)
+
+### Phase 999.5: Groups Export, Bridge Targets & Cross-Daemon (OG7-OG9) (BACKLOG)
+
+**Goal:** OG7 depends on 999.3; OG8 also on CB3 (999.6); OG9 on fleet links.
+**Source:** `docs/plans/agent-groups-and-ontology.md`
+**Requirements:** OG-07, OG-08, OG-09
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (promote with /gsd-review-backlog when ready)
+
+### Phase 999.6: Chat Bridge CB2-CB5 (BACKLOG)
+
+**Goal:** Outbound alerts, Discord inbound, Slack inbound, hardening. CB0-CB1 shipped.
+**Source:** `docs/plans/chat-bridge-discord-slack.md`
+**Requirements:** CB-02, CB-03, CB-04, CB-05
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (promote with /gsd-review-backlog when ready)
+
+### Phase 999.7: Quick Terminal Host Behaviour (QT4) (BACKLOG)
+
+**Goal:** Lazy spawn on hosts, read-only clients, PTY hand-over.
+**Source:** `docs/plans/milestone-session-quick-terminal.md`
+**Requirements:** QT-04
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (promote with /gsd-review-backlog when ready)
+
+### Phase 999.8: Minimize Tray TR3-TR4 (BACKLOG)
+
+**Goal:** TR3 above-layer items depend on BW4 (999.2); TR4 is optional.
+**Source:** `docs/plans/milestone-minimize-tray.md`
+**Requirements:** TR-03, TR-04
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (promote with /gsd-review-backlog when ready)
+
+### Phase 999.9: Cross-Host Window Move (DW3, deferred) (BACKLOG)
+
+**Goal:** Unix only; Windows refuses.
+**Source:** `docs/plans/research-drag-window-to-session.md`
+**Requirements:** DW-03
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (promote with /gsd-review-backlog when ready)
+
+### Phase 999.10: Multi-Session Window Links (L0-L4) (BACKLOG)
+
+**Goal:** A window has a home session and can be linked into others. L2 precedes export E2 (999.11).
+**Source:** `docs/plans/multi-session-window-links.md`
+**Requirements:** LNK-00, LNK-01, LNK-02, LNK-03, LNK-04
+**Open decision:**
+
+- **Linked-window sizing with detached sessions:** the links plan assumes one active session per host and that parked sessions never resize; multi-OS-window renders and resizes parked sessions per detached window, so a window linked into both would have two size owners. Define size ownership, or refuse the combination, before links ship.
+
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (promote with /gsd-review-backlog when ready)
+
+### Phase 999.11: Workspace Export/Import (E1-E5) (BACKLOG)
+
+**Goal:** E1 (repository records) is independent and useful alone; E5 is a separate decision.
+**Source:** `docs/plans/workspace-export-import.md`
+**Requirements:** WSX-01, WSX-02, WSX-03, WSX-04, WSX-05
+**Open decision:**
+
+- **Export bundle format:** the export plan lists repo panes by id with no uid or links; the links plan (section 7) requires `uid`, `links`, `linked_view` and uid pane lists from `bundle_version = 1`, with links L2 before E2. Choose one before E2.
+
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (promote with /gsd-review-backlog when ready)

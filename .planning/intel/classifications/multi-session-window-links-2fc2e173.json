@@ -1,0 +1,13 @@
+{
+  "source_path": "/datanapps/worktrees/bilterm-gsd-revive/docs/plans/multi-session-window-links.md",
+  "type": "PRD",
+  "confidence": "medium",
+  "manifest_override": true,
+  "title": "Windows in more than one session (home + links)",
+  "summary": "Proposal for letting one window belong to a home session and be linked into other sessions, covering ownership, id migration, close/delete behaviour, restore, surfaces and phasing.",
+  "scope": ["window linking", "sessions", "pane ids", "close/kill semantics", "restore", "export/import", "picker", "RPC", "MCP", "drawer", "session map"],
+  "cross_refs": ["docs/plans/workspace-export-import.md"],
+  "locked": false,
+  "precedence": null,
+  "notes": "MANIFEST_TYPE PRD supplied; type applied as authoritative. Document is a PROPOSED design with decision table, so content is closer to SPEC/PRD mix; PRD kept per manifest. Status is PROPOSED, so no ADR locking applies."
+}

@@ -1,0 +1,13 @@
+{
+  "source_path": "/datanapps/worktrees/bilterm-gsd-revive/docs/plans/milestone-browser-window.md",
+  "type": "SPEC",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "Milestone: the web browser as a distinct window - design and implementation plan",
+  "summary": "Design and phased plan (BW1-BW5) for making the browser a first-class window that can tile, tab, float, pin to a region, or pin above sessions.",
+  "scope": ["browser window", "WindowKind", "float layer", "region pins", "above-session layer", "thin client surfaces", "GUI z-order", "window manage operations", "session persistence", "CDP browser canvas"],
+  "cross_refs": ["milestones-index.md", ".planning/phases/59-browser-and-video-canvas-spike/", "docs/user-guide/14-browser-canvas.md", "docs/user-guide/03-window-manager-and-z-stack.md"],
+  "locked": false,
+  "precedence": null,
+  "notes": ""
+}

@@ -1,0 +1,13 @@
+{
+  "source_path": "/datanapps/worktrees/bilterm-gsd-revive/docs/plans/milestone-minimize-tray.md",
+  "type": "SPEC",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "Milestone: minimize tray inside the session window - design and implementation plan",
+  "summary": "Design and phased plan (TR1-TR4) for a minimize tray in the session window, with restore hints, rendering, interaction surfaces, persistence and verification hosts.",
+  "scope": ["minimize tray", "session window", "window restore hints", "tray rendering TUI and GUI", "keyboard and mouse interaction", "session persistence", "quick terminal", "above-session windows", "UNI-R01 surfaces"],
+  "cross_refs": ["milestones-index.md", "docs/user-guide/03-window-manager-and-z-stack.md"],
+  "locked": false,
+  "precedence": null,
+  "notes": "Type set by MANIFEST_TYPE=SPEC. Status line reads TR1 DONE, TR2..TR4 not started; the plan is a design spec, not an accepted ADR, so locked is false."
+}

@@ -1,0 +1,30 @@
+# GSD revive (2026-12-22): active planning docs only. Shipped or stale-status plans are excluded.
+docs:
+  - path: docs/superpowers/specs/2026-12-20-multi-os-window-detach-gather-design.md
+    type: SPEC
+    precedence: 0
+  - path: docs/superpowers/plans/2026-12-22-multi-os-window-m1.md
+    type: SPEC
+    precedence: 0
+  - path: docs/plans/swarm-of-swarms.md
+    type: SPEC
+  - path: docs/plans/milestone-browser-window.md
+    type: SPEC
+  - path: docs/plans/agent-groups-and-ontology.md
+    type: SPEC
+  - path: docs/plans/milestone-agent-group-visualizer.md
+    type: SPEC
+  - path: docs/plans/chat-bridge-discord-slack.md
+    type: SPEC
+  - path: docs/plans/milestone-minimize-tray.md
+    type: SPEC
+  - path: docs/plans/milestone-session-quick-terminal.md
+    type: SPEC
+  - path: docs/plans/research-drag-window-to-session.md
+    type: SPEC
+  - path: docs/plans/milestone-3d-explorer.md
+    type: SPEC
+  - path: docs/plans/multi-session-window-links.md
+    type: PRD
+  - path: docs/plans/workspace-export-import.md
+    type: PRD

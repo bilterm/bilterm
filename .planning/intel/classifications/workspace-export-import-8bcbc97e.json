@@ -1,0 +1,13 @@
+{
+  "source_path": "/datanapps/worktrees/bilterm-gsd-revive/docs/plans/workspace-export-import.md",
+  "type": "PRD",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "Workspace export, import and repository records",
+  "summary": "Proposal to export, import and record git repositories for a bilterm workspace setup, with privacy profiles and phased delivery.",
+  "scope": ["workspace export", "workspace import", "bundle format", "git repository records", "export profiles", "import safety", "CLI", "TUI", "RPC", "MCP"],
+  "cross_refs": [],
+  "locked": false,
+  "precedence": null,
+  "notes": ""
+}
