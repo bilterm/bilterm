@@ -5630,13 +5630,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 603,
+          "line_count": 607,
           "name": "window_manage_bulk"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 174,
+          "line_count": 180,
           "name": "window_move"
         },
         {
@@ -5716,7 +5716,7 @@
       "file_count": 251,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 76749,
+      "line_count": 76759,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5820,6 +5820,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 269413
+    "total_lines": 269423
   }
 }

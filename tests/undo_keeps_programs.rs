@@ -168,3 +168,14 @@ fn parking_never_overwrites_a_running_session() {
     assert_eq!(parked_pid(&wm, "b", 1), Some(pids[0]));
     assert_eq!(parked_pid(&wm, "b-kept", 1), Some(pids[2]));
 }
+
+#[test]
+fn closing_the_only_tiled_window_leaves_no_ghost_leaf() {
+    let (mut wm, _d, pids, _r) = two_sessions();
+    wm.float_window(2).unwrap();
+
+    assert!(wm.remove_pane(1));
+
+    assert_eq!(wm.split_tree().leaves(), vec![2], "the layout still names a closed window");
+    assert!(all_alive(&pids[1..]));
+}

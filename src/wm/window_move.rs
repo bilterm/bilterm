@@ -57,14 +57,8 @@ impl WindowManager {
         let mut pane = self.panes.remove(&target_id).expect("pane exists");
         let chrome = self.pane_chrome.remove(&target_id);
         self.float_layer_forget(target_id);
-        let _ = self.split_tree.remove_leaf(target_id);
         self.z_stack.remove(target_id);
-        // The last leaf cannot be removed: a floated or minimized window takes its place.
-        if self.split_tree.contains(target_id)
-            && let Some(stand_in) = self.z_stack.top().or_else(|| self.panes.keys().next().copied())
-        {
-            self.split_tree = SplitTree::new(stand_in);
-        }
+        self.detach_leaf(target_id);
         self.window_manage.window_order.retain(|&i| i != target_id);
         if self.zoomed_pane == Some(target_id) {
             self.zoomed_pane = None;
@@ -169,6 +163,18 @@ impl WindowManager {
             Ok(format!(
                 "Moved window {target_id} to session '{target_clean}' as window {landed_id} (id {target_id} was taken there)"
             ))
+        }
+    }
+
+    /// Takes window `gone` out of the split tree. The last leaf cannot be removed: a floated or
+    /// minimized window takes its place, so the layout never names a window that left.
+    pub(in crate::wm) fn detach_leaf(&mut self, gone: PaneId) {
+        if self.split_tree.remove_leaf(gone) || !self.split_tree.contains(gone) {
+            return;
+        }
+        let top = self.z_stack.order().iter().rev().copied().find(|&id| id != gone);
+        if let Some(stand_in) = top.or_else(|| self.panes.keys().copied().find(|&id| id != gone)) {
+            self.split_tree = SplitTree::new(stand_in);
         }
     }
 }
