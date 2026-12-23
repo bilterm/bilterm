@@ -117,8 +117,8 @@ Enforced invariants:
 | Metric | Value |
 | --- | ---: |
 | Top-level modules | 44 |
-| Rust source files (`src/**/*.rs`) | 925 |
-| Total lines of code | 268,764 |
+| Rust source files (`src/**/*.rs`) | 926 |
+| Total lines of code | 268,930 |
 | Cross-module dependency edges (`crate::`) | 288 |
 | Soft-limit warnings (`> 1000` LOC) | 19 |
 | Hard-limit violations (`> 1200` LOC) | 0 |
@@ -136,7 +136,7 @@ Enforced invariants:
 | `app` | paired | `src/app.rs` | 2 | 638 | 1 | OK | 9 | 4 |
 | `attach` | dir | `src/attach/mod.rs` | 52 | 13,664 | 45 | OK | 16 | 8 |
 | `bridge` | dir | `src/bridge/mod.rs` | 11 | 2,811 | 10 | OK | 5 | 0 |
-| `cli` | dir | `src/cli/mod.rs` | 13 | 3,001 | 12 | OK | 7 | 1 |
+| `cli` | dir | `src/cli/mod.rs` | 13 | 3,019 | 12 | OK | 7 | 1 |
 | `clipboard` | file | `src/clipboard.rs` | 1 | 740 | 0 | OK | 1 | 8 |
 | `clipboard_image` | dir | `src/clipboard_image/mod.rs` | 4 | 1,221 | 3 | OK | 2 | 6 |
 | `colon_command` | dir | `src/colon_command/mod.rs` | 67 | 11,957 | 66 | WARN (2) | 25 | 9 |
@@ -171,7 +171,7 @@ Enforced invariants:
 | `url_open` | file | `src/url_open.rs` | 1 | 323 | 0 | OK | 1 | 4 |
 | `version_info` | file | `src/version_info.rs` | 1 | 76 | 0 | OK | 0 | 6 |
 | `vt` | dir | `src/vt/mod.rs` | 22 | 9,592 | 21 | WARN (1) | 5 | 12 |
-| `wm` | dir | `src/wm/mod.rs` | 246 | 76,202 | 173 | WARN (3) | 27 | 17 |
+| `wm` | dir | `src/wm/mod.rs` | 247 | 76,350 | 174 | WARN (3) | 27 | 17 |
 
 ### Directory & Paired Submodule Breakdown
 
@@ -203,7 +203,7 @@ Enforced invariants:
 | `traffic` | - | 7 | `meter` (746) |
 | `ui` | `design` (6), `drawer` (6), `gui_font` (10), `gui_macos` (4), `tui_media_gfx` (2) | 84 | `gui_font` (4,145) |
 | `vt` | - | 21 | `worker` (783) |
-| `wm` | `director` (13), `dispatch` (5), `drawer` (10), `group_view` (5), `quick_terminal` (5), `registry` (9), `semantic` (18), `session_find` (5), `tool_registry` (6), `traffic_monitor` (2), `tray` (5) | 162 | `director` (5,431) |
+| `wm` | `director` (13), `dispatch` (5), `drawer` (10), `group_view` (5), `quick_terminal` (5), `registry` (9), `semantic` (18), `session_find` (5), `tool_registry` (6), `traffic_monitor` (2), `tray` (5) | 163 | `director` (5,432) |
 
 ### Line-Budget Watchlist (`> 1000` / `> 1200` LOC)
 
@@ -211,7 +211,7 @@ Enforced invariants:
 | --- | ---: | --- |
 | `src/colon_command/execute_wm.rs` | 1,190 | WARN (> 1000) |
 | `src/pane/mod.rs` | 1,186 | WARN (> 1000) |
-| `src/wm/mod.rs` | 1,183 | WARN (> 1000) |
+| `src/wm/mod.rs` | 1,184 | WARN (> 1000) |
 | `src/wm/layout_profile.rs` | 1,164 | WARN (> 1000) |
 | `src/api/mcp.rs` | 1,139 | WARN (> 1000) |
 | `src/tmux/mod.rs` | 1,112 | WARN (> 1000) |

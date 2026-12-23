@@ -672,7 +672,7 @@ impl WindowManager {
                 .rev()
                 .copied()
                 .find(|id| tiled(id) && leaves.contains(id))
-                .or_else(|| leaves.iter().copied().find(|id| tiled(id)));
+                .or_else(|| leaves.iter().copied().find(tiled));
             match anchor {
                 Some(anchor) => {
                     let _ = bg.split_tree.remove_leaf(landed_id);

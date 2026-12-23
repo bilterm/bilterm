@@ -1059,7 +1059,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 235,
+          "line_count": 253,
           "name": "dispatch_cmd"
         },
         {
@@ -1115,7 +1115,7 @@
       "file_count": 13,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 3001,
+      "line_count": 3019,
       "name": "cli",
       "soft_warnings": []
     },
@@ -4862,13 +4862,13 @@
         {
           "file_count": 13,
           "kind": "dir",
-          "line_count": 5431,
+          "line_count": 5432,
           "name": "director"
         },
         {
           "file_count": 5,
           "kind": "dir",
-          "line_count": 2945,
+          "line_count": 2962,
           "name": "dispatch"
         },
         {
@@ -5120,7 +5120,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 223,
+          "line_count": 231,
           "name": "pane_mail"
         },
         {
@@ -5156,8 +5156,14 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 82,
+          "line_count": 83,
           "name": "pane_rebind"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 81,
+          "name": "pane_state"
         },
         {
           "file_count": 1,
@@ -5180,7 +5186,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 227,
+          "line_count": 235,
           "name": "prompt_queue"
         },
         {
@@ -5210,7 +5216,7 @@
         {
           "file_count": 9,
           "kind": "dir",
-          "line_count": 3699,
+          "line_count": 3700,
           "name": "registry"
         },
         {
@@ -5324,7 +5330,7 @@
         {
           "file_count": 18,
           "kind": "dir",
-          "line_count": 3355,
+          "line_count": 3357,
           "name": "semantic"
         },
         {
@@ -5360,7 +5366,7 @@
         {
           "file_count": 5,
           "kind": "dir",
-          "line_count": 1860,
+          "line_count": 1861,
           "name": "session_find"
         },
         {
@@ -5396,7 +5402,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 321,
+          "line_count": 322,
           "name": "session_transfer"
         },
         {
@@ -5612,13 +5618,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 980,
+          "line_count": 1000,
           "name": "window_manage"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 621,
+          "line_count": 627,
           "name": "window_manage_bulk"
         },
         {
@@ -5695,10 +5701,10 @@
         "vt"
       ],
       "entry": "src/wm/mod.rs",
-      "file_count": 246,
+      "file_count": 247,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 76202,
+      "line_count": 76350,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5707,7 +5713,7 @@
         },
         {
           "file": "src/wm/mod.rs",
-          "lines": 1183
+          "lines": 1184
         },
         {
           "file": "src/wm/v2_runtime.rs",
@@ -5788,7 +5794,7 @@
     },
     {
       "file": "src/wm/mod.rs",
-      "lines": 1183
+      "lines": 1184
     },
     {
       "file": "src/wm/v2_runtime.rs",
@@ -5798,10 +5804,10 @@
   "summary": {
     "cross_module_edge_count": 288,
     "dag_violation_count": 0,
-    "file_count": 925,
+    "file_count": 926,
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 268764
+    "total_lines": 268930
   }
 }
