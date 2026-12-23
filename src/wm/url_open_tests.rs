@@ -91,7 +91,7 @@ fn open_url_without_argument_uses_the_url_under_the_copy_cursor() {
 #[test]
 fn client_target_queues_for_the_client_and_never_opens_locally() {
     let (mut wm, log) = recording_wm();
-    wm.set_url_open_target(UrlOpenTarget::Client { browsers: vec!["firefox".into()], can_open: true });
+    wm.set_url_open_target(UrlOpenTarget::Client { browsers: vec!["firefox".into()], can_open: true, local_files: true });
     wm.apply(Action::OpenUrl { url: Some("https://a.b/1".into()), browser: Some("firefox".into()) }).unwrap();
     wm.apply(Action::OpenUrl { url: Some("https://a.b/2".into()), browser: Some("chrome".into()) }).unwrap();
     assert!(status(&wm).contains("not installed on the client"));
@@ -99,7 +99,7 @@ fn client_target_queues_for_the_client_and_never_opens_locally() {
     assert!(wm.take_client_url_opens().is_empty());
     assert!(log.lock().unwrap().is_empty());
 
-    wm.set_url_open_target(UrlOpenTarget::Client { browsers: vec![], can_open: false });
+    wm.set_url_open_target(UrlOpenTarget::Client { browsers: vec![], can_open: false, local_files: true });
     wm.apply(Action::OpenUrl { url: Some("https://a.b/3".into()), browser: None }).unwrap();
     assert!(status(&wm).contains("cannot open URLs"));
     assert!(wm.take_client_url_opens().is_empty());
@@ -108,7 +108,7 @@ fn client_target_queues_for_the_client_and_never_opens_locally() {
 #[test]
 fn menu_lists_client_browsers_and_copy_and_picks() {
     let (mut wm, log) = recording_wm();
-    wm.set_url_open_target(UrlOpenTarget::Client { browsers: vec!["firefox".into(), "chrome".into()], can_open: true });
+    wm.set_url_open_target(UrlOpenTarget::Client { browsers: vec!["firefox".into(), "chrome".into()], can_open: true, local_files: true });
     wm.apply(Action::UrlMenu(UrlMenuOp::Open { url: Some("https://m.example".into()), at: Some((3, 4)) })).unwrap();
     let items = wm.url_menu().unwrap().items.clone();
     assert_eq!(items, vec![UrlMenuItem::Open(None), UrlMenuItem::Open(Some("firefox".into())), UrlMenuItem::Open(Some("chrome".into())), UrlMenuItem::Copy]);
@@ -132,7 +132,7 @@ fn menu_lists_client_browsers_and_copy_and_picks() {
 #[test]
 fn mailto_menu_offers_default_and_copy_only() {
     let mut wm = WindowManager::new_headless(24, 80);
-    wm.set_url_open_target(UrlOpenTarget::Client { browsers: vec!["firefox".into()], can_open: true });
+    wm.set_url_open_target(UrlOpenTarget::Client { browsers: vec!["firefox".into()], can_open: true, local_files: true });
     wm.apply(Action::UrlMenu(UrlMenuOp::Open { url: Some("mailto:a@b.c".into()), at: None })).unwrap();
     assert_eq!(wm.url_menu().unwrap().items, vec![UrlMenuItem::Open(None), UrlMenuItem::Copy]);
     wm.apply(Action::UrlMenu(UrlMenuOp::Close)).unwrap();
@@ -209,4 +209,22 @@ fn a_menu_opened_on_a_remote_pane_stays_remote() {
     wm.active_pane_mut().set_remote_target(None);
     wm.apply(Action::UrlMenu(UrlMenuOp::Pick(Some(0)))).unwrap();
     assert!(log.lock().unwrap().is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn file_urls_need_a_local_client() {
+    let (mut wm, _log) = recording_wm();
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(d.path().join("n.txt"), "hi").unwrap();
+    let url = crate::links::fileurl::file_url_for(&d.path().join("n.txt"));
+    wm.set_url_open_target(UrlOpenTarget::Client { browsers: vec![], can_open: true, local_files: false });
+    wm.apply(Action::OpenUrl { url: Some(url.clone()), browser: None }).unwrap();
+    assert!(status(&wm).contains("local"), "{}", status(&wm));
+    wm.apply(Action::WebOpenExternal { url: Some(url.clone()) }).unwrap();
+    assert!(status(&wm).contains("local"), "{}", status(&wm));
+    assert!(wm.take_client_url_opens().is_empty());
+    wm.set_url_open_target(UrlOpenTarget::Client { browsers: vec![], can_open: true, local_files: true });
+    wm.apply(Action::OpenUrl { url: Some(url), browser: None }).unwrap();
+    assert_eq!(wm.take_client_url_opens().len(), 1);
 }

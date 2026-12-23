@@ -203,6 +203,7 @@ async fn announce<S: WindowSink>(target: &GuiTarget, link: &mut ThinLink, st: &m
 
 async fn drive<S: WindowSink>(target: &mut GuiTarget, screen: &mut Screen, link: &mut ThinLink, io: &mut WindowIo<S>, next_upload: &mut u64, first_notice: Option<String>) -> Drive {
     let mut st = LinkState::new(link.info.caps.iter().any(|c| c == CAP_IMAGE_UPLOAD), first_notice);
+    st.local_files = target.opts.extra_caps.iter().any(|c| c == crate::attach::sideband::CAP_OPEN_PATH_LOCAL);
     let lim = SurfaceLimits::for_gui_pixels(link.info.caps.iter().any(|c| c == CAP_GUI_PIXELS));
     let mut tick = tokio::time::interval(TICK);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);

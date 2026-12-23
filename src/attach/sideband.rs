@@ -25,6 +25,9 @@ pub const CAP_IMAGE_UPLOAD: &str = "image_upload";
 /// The host asks "are you sure?" when a GUI client forwards its window close as `Super+Q`.
 pub const CAP_QUIT_CONFIRM: &str = "quit_confirm";
 pub const CAP_OPEN_URL: &str = "open_url";
+/// Capability: the client runs on the host's own machine, so `file://` URLs and local paths mean
+/// the same thing on both sides. Sent only over the local transport.
+pub const CAP_OPEN_PATH_LOCAL: &str = "open_path_local";
 
 /// One pixel placement on the composed screen. `data_b64` (RGBA, `px_w * px_h * 4` bytes) is
 /// absent when the client already holds the pixels for `(id, rev)`.

@@ -167,7 +167,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 790,
+          "line_count": 792,
           "name": "host_compose"
         },
         {
@@ -593,7 +593,7 @@
       "file_count": 70,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 18084,
+      "line_count": 18086,
       "name": "api",
       "soft_warnings": [
         {
@@ -827,7 +827,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 458,
+          "line_count": 461,
           "name": "sideband"
         },
         {
@@ -875,7 +875,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 237,
+          "line_count": 259,
           "name": "url_route_tests"
         },
         {
@@ -928,6 +928,7 @@
         "daemon",
         "error",
         "input",
+        "links",
         "pane",
         "secure_fs",
         "thin",
@@ -941,7 +942,7 @@
       "file_count": 52,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 13664,
+      "line_count": 13689,
       "name": "attach",
       "soft_warnings": []
     },
@@ -2832,7 +2833,9 @@
         }
       ],
       "depended_by": [
+        "attach",
         "ext_browser",
+        "thin",
         "url_open",
         "vt",
         "wm"
@@ -3546,7 +3549,7 @@
         {
           "file_count": 7,
           "kind": "dir",
-          "line_count": 1834,
+          "line_count": 1838,
           "name": "gui"
         },
         {
@@ -3582,19 +3585,19 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 356,
+          "line_count": 359,
           "name": "session"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 471,
+          "line_count": 478,
           "name": "session_core"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 182,
+          "line_count": 198,
           "name": "session_core_tests"
         },
         {
@@ -3624,7 +3627,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 321,
+          "line_count": 342,
           "name": "transport"
         },
         {
@@ -3654,6 +3657,7 @@
         "error",
         "input",
         "launcher",
+        "links",
         "pty",
         "remote",
         "secure_fs",
@@ -3668,7 +3672,7 @@
       "file_count": 25,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 6820,
+      "line_count": 6873,
       "name": "thin",
       "soft_warnings": []
     },
@@ -5596,13 +5600,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 301,
+          "line_count": 305,
           "name": "url_open"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 212,
+          "line_count": 230,
           "name": "url_open_tests"
         },
         {
@@ -5725,7 +5729,7 @@
       "file_count": 249,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 76529,
+      "line_count": 76551,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5823,12 +5827,12 @@
     }
   ],
   "summary": {
-    "cross_module_edge_count": 292,
+    "cross_module_edge_count": 294,
     "dag_violation_count": 0,
     "file_count": 930,
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 269418
+    "total_lines": 269520
   }
 }

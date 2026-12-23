@@ -28,9 +28,10 @@ pub enum UrlOpenTarget {
     /// This process's machine (in-process UI, GUI, local RPC).
     #[default]
     Local,
-    /// The thin client whose input is being applied; `browsers` are the ids it detected and
-    /// `can_open` is false for an older client that cannot open URLs.
-    Client { browsers: Vec<String>, can_open: bool },
+    /// The thin client whose input is being applied; `browsers` are the ids it detected,
+    /// `can_open` is false for an older client that cannot open URLs and `local_files` is true
+    /// only for a client on this machine, the one case where a `file://` URL may be opened.
+    Client { browsers: Vec<String>, can_open: bool, local_files: bool },
 }
 
 /// One row of the URL menu.
@@ -220,6 +221,9 @@ impl WindowManager {
         }
         if self.pane_origin(self.active_pane_id()).is_remote() {
             return Err("refusing to open a file:// URL from a remote pane".to_string());
+        }
+        if matches!(self.url_open.target, UrlOpenTarget::Client { local_files: false, .. }) {
+            return Err("only a local client may open files".to_string());
         }
         crate::links::fileurl::gate_file_url(url)
     }
