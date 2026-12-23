@@ -4,17 +4,17 @@ milestone: v4.0
 current_phase: 72
 current_phase_name: sos-phase-3-cross-host-control
 status: planning
-stopped_at: "Inserted Phase 72.1 (safe link & path opening) ahead of 73"
-last_updated: "2026-12-23T07:15:00Z"
+stopped_at: "Inserted Phase 72.2 (stable drawer & guarded session moves) after 72.1"
+last_updated: "2026-12-23T16:30:00Z"
 last_activity: 2026-12-23
-last_activity_desc: "Inserted Phase 72.1 Safe Link & Path Opening (LINK-01..05) ahead of 73; milestone v4.0 now Phases 72–79 + 72.1 (31 requirements), Backlog 39"
+last_activity_desc: "Inserted Phase 72.2 Stable Drawer & Guarded Session Moves (STAB-01..05) after 72.1; milestone v4.0 now Phases 72–79 + 72.1 + 72.2 (36 requirements), Backlog 39"
 state_head: e513cd4
 progress:
-  total_phases: 80
+  total_phases: 81
   completed_phases: 71
   total_plans: 161
   completed_plans: 155
-  percent: 89
+  percent: 88
 milestone_name: "Multi-window & cross-host"
 ---
 
@@ -31,10 +31,10 @@ See: .planning/PROJECT.md (updated 2026-12-22)
 
 Phase: 72 (sos-phase-3-cross-host-control) — PLANNING (implementation in progress on `feat/sos-phase3`)
 Plan: —
-Status: Milestone v4.0 registered; Phases 72, 72.1, 73–79 open (72.1 inserted 2026-12-23 ahead of 73). Backlog 999.1–999.11 unsequenced.
+Status: Milestone v4.0 registered; Phases 72, 72.1, 72.2, 73–79 open (72.1 and 72.2 inserted 2026-12-23 ahead of 73; 72.2 in progress on `review/arch-ui-uniformity`). Backlog 999.1–999.11 unsequenced.
 Last activity: 2026-12-22 — Milestone v4.0 started.
 
-Progress: [█████████░] 89% (71/80 Phases; Backlog excluded)
+Progress: [█████████░] 88% (71/81 Phases; Backlog excluded)
 
 ## Performance Metrics
 
@@ -102,5 +102,5 @@ Items acknowledged and carried forward:
 ## Session Continuity
 
 Last session: 2026-12-22T22:30:00Z
-Stopped at: Inserted Phase 72.1 (safe link & path opening) ahead of 73; next: plan Phase 72 (other session) and Phase 72.1.
+Stopped at: Inserted Phase 72.2 (stable drawer & guarded session moves) after 72.1; next: plan Phase 72 (other session), Phase 72.1 (other session), execute Phase 72.2.
 Resume file: None

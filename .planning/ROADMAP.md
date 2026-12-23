@@ -75,6 +75,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 71: Hierarchical Coordinate Addressing & Window Bar Coordinate Badge (`COORD-01..04`)** - 5-level `D:(W,S,Y,P)` addressing, universal parser/resolver, title-bar badge, `:coords`
 - [ ] **Phase 72: SOS Phase 3: Cross-Host Control** - Run one command on a named machine or a tag of machines and get per-host results (`--on`, tickets, host selectors)
 - [ ] **Phase 72.1: Safe Link & Path Opening (`LINK-01..05`) (INSERTED)** - Right click or keyboard hints on URLs, file paths and `OSC 8` hyperlinks open them safely (editor/pager pane, launchable files refused, remote paths never opened locally)
+- [ ] **Phase 72.2: Stable Drawer & Guarded Session Moves (`STAB-01..05`) (INSERTED)** - Clicking in the navigator drawer never makes its rows jump, and a window changes session only on a clear request (drag threshold, confirmed cross-session drop, working undo)
 - [ ] **Phase 73: Multi-OS-Window M0 Remainder: Contracts, Headless State & Fallback** - Detach/Gather model, wire additions, tickets, all surfaces and the in-window fallback
 - [ ] **Phase 74: Multi-OS-Window M1: Session Pop-Out & Gather (Unix)** - Pop a session into its own native window and gather it back with no PTY loss
 - [ ] **Phase 75: Multi-OS-Window M2: Pane Tear-Off** - Tear one pane into its own window and restore it to its exact slot
@@ -1359,7 +1360,7 @@ QT2, TR2, BW2 and DW2 (commit `5d67287`) and QT3 (commit `6028551`) are shipped 
 
 **Milestone Goal:** Sessions, panes and the Drawer can leave the primary window and come back with no PTY lost, and one bilterm can control and orchestrate others across hosts.
 
-**Order:** 72 first (already in progress), then 72.1 (inserted by owner 2026-12-23, ahead of 73), then 73 → 74 → 75 → 76 → 77. Phases 78 → 79 depend only on 72 and may be interleaved with 74-77.
+**Order:** 72 first (already in progress), then 72.1 (inserted by owner 2026-12-23, ahead of 73), 72.2 (inserted by owner 2026-12-23; independent, may run beside 72 and 72.1), then 73 → 74 → 75 → 76 → 77. Phases 78 → 79 depend only on 72 and may be interleaved with 74-77.
 
 **Locked** (multi-OS-window spec section 8, owner 2026-12-21): child `bilterm --thin-gui --detached-child` processes over scoped attach behind `WindowHostBackend`; detached close button = Gather; macOS children use `Accessory` activation; no UI mode (no `:ui mode`, badge or `ui.mode`); a torn-out pane collapses its split and remembers its `LeafSlot`; Window-mode keys `e`/`E`/`S`; Windows uses the in-window float fallback until M4; sessions, then panes, then the Drawer only.
 
@@ -1398,6 +1399,23 @@ QT2, TR2, BW2 and DW2 (commit `5d67287`) and QT3 (commit `6028551`) are shipped 
 - Whether `path_click = "open"` becomes the default after the first PR, and whether Windows needs an extra launchable list (e.g. `PATHEXT`).
 
 **Plans**: TBD (spec section 6 suggests 4 PRs: safety + local paths, hints open mode, `OSC 8` spans, remote + thin client)
+
+### Phase 72.2: Stable Drawer & Guarded Session Moves (INSERTED)
+
+**Goal**: Clicking in the navigator drawer never makes its rows jump, and a window changes session only when the user clearly asked for it.
+**Depends on**: Nothing in v4.0 (independent of Phases 72 and 72.1; inserted by owner 2026-12-23). `STAB-05` waits for the `fix/window-move-state` branch (`docs/bug-window-move-between-sessions.md`) to land, because it changes the same move code.
+**Requirements**: STAB-01, STAB-02, STAB-03, STAB-04, STAB-05
+**Today (baseline)**: The navigator keeps no scroll position: `WorkspaceDrawer::effective_scroll` (`src/wm/drawer.rs`) is re-derived from the selection on every frame, so a click in a scrolled list re-places the rows. A drawer press both activates the row and starts a drag; one cell of movement arms it and the release drops on the last row index seen, with no confirmation (`src/wm/drawer/drag.rs`). A window-grip drag onto the drawer behaves the same (`src/wm/window_drag.rs`). The move picker preselects the first session and always refuses for a parked session's window (`src/wm/rename_dialog.rs`). Undo of a cross-session move starts a fresh shell instead of returning the program (`src/wm/layout_profile.rs`). The Classic drawer style also reorders its list on a session switch; it is out of scope by owner decision (2026-12-23) and its snapshots stay unchanged.
+**Success Criteria** (what must be TRUE):
+
+  1. In the navigator style, clicking a visible row moves no row while the set of rows is unchanged, and the clicked row keeps its screen line when the set changes. The view scrolls only by wheel or page keys, or by the minimum needed to show a newly selected row. Holds for one- and two-line rows and every dock side.
+  2. A press in the drawer becomes a drag only after the pointer has moved 2 or more cells. The dragged window and the drop target are tracked by identity and resolved at the release position; `Esc` or a release outside the drawer cancels.
+  3. Dropping a window on another session, from a drawer drag or a window-grip drag, asks for confirmation that names the window and the target session. Reordering inside a session stays immediate.
+  4. The move-to-session picker opens with no session selected, and it works for a window that belongs to a parked session.
+  5. Undo of a cross-session move brings the same live program back; nothing is respawned or killed.
+  6. `UNI-R01` paths: no new capability is added. **Mouse** and **Keys**: the confirmation is answerable by click, `Enter` and `Esc`. **Command** and **API**: `:window move`, `:window undo` and `window.move` are explicit requests and stay unconfirmed.
+
+**Plans**: TBD (2 PRs: navigator stability; move guards and undo)
 
 ### Phase 73: Multi-OS-Window M0 Remainder: Contracts, Headless State & Fallback
 
@@ -1525,7 +1543,7 @@ Governed by swe-skills `orchestrating-subagents` (synced from `/home/bill/src/sw
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 (… 18) → 19 → 20 → 21 → 22 → 23 → 24 → 25 → 26 → 27 → 28 → 29 → 30 → 31 → 32 → 33 → 34 → 35 → 36 → 37 → 38 → 39 → 40 → 41 → 42 → 43 → 44 → 45 → 46 → 47 → 48 → 49 → 50 → 50.1 → 51 → 51.1 → 52 → 53 → 54 → 55 → 56 → 57 → 58 → 59 → 60 → 61 → 62 → 63 → 64 → 65 → 66 → 67 → 68 → 69 → 70 → 71 → 72 → 72.1 → 73 → 74 → 75 → 76 → 77 → 78 → 79
+Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 (… 18) → 19 → 20 → 21 → 22 → 23 → 24 → 25 → 26 → 27 → 28 → 29 → 30 → 31 → 32 → 33 → 34 → 35 → 36 → 37 → 38 → 39 → 40 → 41 → 42 → 43 → 44 → 45 → 46 → 47 → 48 → 49 → 50 → 50.1 → 51 → 51.1 → 52 → 53 → 54 → 55 → 56 → 57 → 58 → 59 → 60 → 61 → 62 → 63 → 64 → 65 → 66 → 67 → 68 → 69 → 70 → 71 → 72 → 72.1 → 72.2 → 73 → 74 → 75 → 76 → 77 → 78 → 79
 *(Note: Phase 35 and Phase 36 touch disjoint primary modules and can be executed sequentially or in parallel waves).*
 
 | Phase | Plans Complete | Status | Completed |
@@ -1606,6 +1624,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 (… 18) → 19 → 2
 | 71. Hierarchical Coordinate Addressing & Window Bar Coordinate Badge (`COORD-01..04`) | 0/1 | Planned | - |
 | 72. SOS Phase 3: Cross-Host Control | 0/TBD | In progress | - |
 | 72.1. Safe Link & Path Opening (INSERTED) | 0/TBD | Not started | - |
+| 72.2. Stable Drawer & Guarded Session Moves (INSERTED) | 0/TBD | In progress | - |
 | 73. Multi-OS-Window M0 Remainder: Contracts, Headless State & Fallback | 0/TBD | Not started | - |
 | 74. Multi-OS-Window M1: Session Pop-Out & Gather (Unix) | 0/TBD | Not started | - |
 | 75. Multi-OS-Window M2: Pane Tear-Off | 0/TBD | Not started | - |
