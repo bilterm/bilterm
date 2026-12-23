@@ -2785,8 +2785,35 @@
       "file_count": 1,
       "hard_violations": [],
       "kind": "file",
-      "line_count": 42,
+      "line_count": 43,
       "name": "lib",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 220,
+          "name": "path"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 133,
+          "name": "path_tests"
+        }
+      ],
+      "depended_by": [
+        "vt"
+      ],
+      "depends_on": [],
+      "entry": "src/links/mod.rs",
+      "file_count": 3,
+      "hard_violations": [],
+      "kind": "dir",
+      "line_count": 356,
+      "name": "links",
       "soft_warnings": []
     },
     {
@@ -4441,7 +4468,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 314,
+          "line_count": 293,
           "name": "detect"
         },
         {
@@ -4545,6 +4572,7 @@
       ],
       "depends_on": [
         "error",
+        "links",
         "pty",
         "secure_fs",
         "traffic"
@@ -4553,7 +4581,7 @@
       "file_count": 22,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 9613,
+      "line_count": 9592,
       "name": "vt",
       "soft_warnings": [
         {
@@ -5753,12 +5781,12 @@
     }
   ],
   "summary": {
-    "cross_module_edge_count": 286,
+    "cross_module_edge_count": 287,
     "dag_violation_count": 0,
-    "file_count": 920,
+    "file_count": 923,
     "hard_violation_count": 0,
-    "module_count": 43,
+    "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 267416
+    "total_lines": 267752
   }
 }

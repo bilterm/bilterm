@@ -23,6 +23,7 @@ pub mod input;
 pub mod integration;
 pub mod launcher;
 pub mod launcher_terminal;
+pub mod links;
 pub mod mcp_console;
 pub mod pane;
 pub mod pty;
