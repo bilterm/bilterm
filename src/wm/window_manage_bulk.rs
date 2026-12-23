@@ -473,7 +473,9 @@ impl WindowManager {
         }
         let window_order = self.ordered_pane_ids();
         self.window_manage.window_order.clear();
+        let pane_state = self.park_pane_state();
         let state = BackgroundSessionState {
+            pane_state,
             window_order,
             panes: std::mem::take(&mut self.panes),
             split_tree: self.split_tree.clone(),
@@ -519,6 +521,7 @@ impl WindowManager {
         self.window_manage.float_layer = bg.float_layer;
         self.config.history_session = name.to_string();
         self.config.active_layout_profile = name.to_string();
+        self.activate_pane_state(bg.pane_state);
         true
     }
 
@@ -578,7 +581,10 @@ impl WindowManager {
         if !target_is_live {
             // A session built below restarts its pane ids: names, queued prompts and fleet
             // references of the outgoing panes must not carry over to it.
+            // Queued prompts stay with the outgoing session, which is parked, not replaced.
+            let prompts = std::mem::take(&mut self.prompt_queue);
             self.forget_all_pane_ids_before_replace();
+            self.prompt_queue = prompts;
         }
         self.park_active_session();
 

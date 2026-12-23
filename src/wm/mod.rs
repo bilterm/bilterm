@@ -9,6 +9,7 @@ pub mod restore_sys;
 pub mod swarm_cmd;
 mod agent_mail_apply;
 pub mod pane_mail;
+pub mod pane_state;
 pub mod pane_origin;
 pub mod pane_names;
 pub mod agent_ancestry;

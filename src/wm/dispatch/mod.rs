@@ -137,6 +137,23 @@ impl DispatchRegistry {
             .is_some_and(|j| j.state == DispatchState::Running)
     }
 
+    /// Re-keys the job bound to a window that moved between sessions.
+    pub(crate) fn move_pane(&mut self, from: (&str, PaneId), to: (&str, PaneId), pane_key: Option<String>) {
+        let Some(job_id) = self.by_pane.remove(&(from.0.to_string(), from.1)) else {
+            return;
+        };
+        if let Some(job) = self.jobs.get_mut(&job_id) {
+            job.session = to.0.to_string();
+            job.pane_id = to.1;
+            if let Some(key) = pane_key {
+                job.pane_key = key;
+            }
+            // The old coordinates point at the source session.
+            job.coords.clear();
+        }
+        self.by_pane.insert((to.0.to_string(), to.1), job_id);
+    }
+
     pub fn insert(&mut self, job: DispatchJob) {
         if let Some(prev) = self.jobs.insert(job.job_id.clone(), job.clone()) {
             let prev_key = (prev.session, prev.pane_id);

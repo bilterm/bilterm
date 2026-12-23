@@ -73,6 +73,7 @@ impl WindowManager {
             quick_terminal: None,
             tray: Default::default(),
             float_layer: Default::default(),
+            pane_state: Default::default(),
             panes,
         };
         self.window_manage.background_sessions.insert(name.clone(), state);

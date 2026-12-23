@@ -322,6 +322,7 @@ fn tick_director_respects_parked_cadence_and_reports_in_place_updates() {
         quick_terminal: None,
         tray: crate::wm::tray::TrayState::default(),
         float_layer: crate::wm::float_layer::FloatLayer::default(),
+        pane_state: Default::default(),
     };
     wm.window_manage
         .background_sessions

@@ -164,6 +164,8 @@ pub struct BackgroundSessionState {
     pub tray: crate::wm::tray::TrayState,
     /// Per-window float layer of this session (`BW2`).
     pub float_layer: crate::wm::float_layer::FloatLayer,
+    /// Queued prompts and pane mail, keyed by this session's window numbers.
+    pub pane_state: crate::wm::pane_state::PaneState,
 }
 
 /// Monotonic stamp for [`BackgroundSessionState::parked_seq`].
@@ -573,6 +575,8 @@ impl WindowManager {
         target_clean: &str,
         switch: bool,
     ) -> Result<String, String> {
+        // Each pane carries its own agent name; bring those copies up to date first.
+        self.sync_pane_names();
 
         // Ensure source session is never left empty
         if self.panes.len() <= 1 {
@@ -641,6 +645,7 @@ impl WindowManager {
                     quick_terminal: None,
                     tray: Default::default(),
                     float_layer: Default::default(),
+                    pane_state: Default::default(),
                 }
             });
 
@@ -655,12 +660,26 @@ impl WindowManager {
         };
 
         if !bg.panes.is_empty() {
-            let top_id = bg.z_stack.top().unwrap_or(landed_id);
-            bg.split_tree.split_leaf(
-                top_id,
-                landed_id,
-                SplitDirection::Horizontal,
-            );
+            // Floated windows are in the z order but not in the split tree: anchor on a tiled one.
+            let tiled = |id: &PaneId| {
+                *id != landed_id && bg.panes.contains_key(id) && !bg.float_layer.contains(*id)
+            };
+            let leaves = bg.split_tree.leaves();
+            let anchor = bg
+                .z_stack
+                .order()
+                .iter()
+                .rev()
+                .copied()
+                .find(|id| tiled(id) && leaves.contains(id))
+                .or_else(|| leaves.iter().copied().find(|id| tiled(id)));
+            match anchor {
+                Some(anchor) => {
+                    let _ = bg.split_tree.remove_leaf(landed_id);
+                    bg.split_tree.split_leaf(anchor, landed_id, SplitDirection::Horizontal);
+                }
+                None => bg.split_tree = SplitTree::new(landed_id),
+            }
             bg.z_stack.push(landed_id);
         } else {
             bg.split_tree = SplitTree::new(landed_id);
@@ -671,6 +690,7 @@ impl WindowManager {
         if let Some(style) = chrome {
             bg.pane_chrome.insert(landed_id, style);
         }
+        self.move_pane_state(target_id, target_clean, landed_id);
 
         if switch {
             self.switch_to_session_preserving_panes(target_clean)?;
