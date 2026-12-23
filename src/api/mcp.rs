@@ -226,7 +226,10 @@ impl AutomationControlPlane {
             Self::mcp_tool_schema(
                 "bilterm_inspect_pane",
                 "Read visible terminal lines, cursor coordinates, OSC 133 command blocks, 3270 field hints (URLs, paths, IPs, SHAs), and notifications.",
-                &[("pane_id", "integer", "Optional target pane ID (defaults to active pane)")],
+                &[
+                    ("pane_id", "integer", "Optional target pane ID (defaults to active pane)"),
+                    ("session", "string", "Session of the pane when it is not the active one (see parked_panes in bilterm_workspace_status)"),
+                ],
             ),
             Self::mcp_tool_schema(
                 "bilterm_send_keys",

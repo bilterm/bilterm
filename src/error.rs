@@ -174,10 +174,32 @@ impl TerminalRestoreGuard {
         let guard = self.clone();
         std::panic::set_hook(Box::new(move |panic_info| {
             guard.restore();
-            eprintln!("{}", panic_hook.panic_report(panic_info));
+            let report = panic_hook.panic_report(panic_info).to_string();
+            eprintln!("{report}");
+            // A window started from a desktop has no terminal to show the report in.
+            let _ = append_crash_log(&crate::launcher::resolve_log_directory(), &report);
         }));
         Ok(())
     }
+}
+
+/// Name of the file in the log directory that keeps panic reports.
+pub const CRASH_LOG: &str = "crash.log";
+
+/// Appends a panic report to [`CRASH_LOG`] in `dir`, starting over once the file is over 1 MiB.
+fn append_crash_log(dir: &std::path::Path, report: &str) -> io::Result<()> {
+    const MAX_BYTES: u64 = 1 << 20;
+    let path = dir.join(CRASH_LOG);
+    let full = std::fs::metadata(&path).is_ok_and(|m| m.len() > MAX_BYTES);
+    let mut open = crate::secure_fs::private_open_options();
+    if full {
+        open.write(true).truncate(true);
+    } else {
+        open.append(true);
+    }
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let mut file = open.create(true).open(path)?;
+    writeln!(file, "--- bilterm {} pid {} unix time {secs}\n{report}\n", env!("CARGO_PKG_VERSION"), std::process::id())
 }
 
 impl Drop for TerminalRestoreGuard {
@@ -189,6 +211,18 @@ impl Drop for TerminalRestoreGuard {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn crash_reports_are_appended_and_bounded() {
+        let dir = tempfile::tempdir().unwrap();
+        let read = || std::fs::read_to_string(dir.path().join(CRASH_LOG)).unwrap();
+        append_crash_log(dir.path(), "first").unwrap();
+        append_crash_log(dir.path(), "second").unwrap();
+        assert!(read().contains("first") && read().contains("second"));
+        append_crash_log(dir.path(), &"x".repeat(2 << 20)).unwrap();
+        append_crash_log(dir.path(), "after").unwrap();
+        assert!(read().contains("after") && read().len() < 1000);
+    }
 
     #[test]
     fn guard_restore_is_idempotent() {

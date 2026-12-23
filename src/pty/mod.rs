@@ -162,6 +162,9 @@ pub struct PtySession {
     current_size: Mutex<(u16, u16)>,
     sigwinch_count: Arc<AtomicUsize>,
     child_pid: Option<u32>,
+    /// Exit code of a child already waited for. Its `Child` handle is gone by then, so the pid,
+    /// which the system may give to another process, is never signalled again.
+    reaped: Mutex<Option<i32>>,
     traffic: crate::traffic::TrafficTap,
     #[cfg(unix)]
     master_fd: Option<std::os::fd::RawFd>,
@@ -278,6 +281,7 @@ impl PtySession {
             current_size: Mutex::new((initial_rows, initial_cols)),
             sigwinch_count: Arc::new(AtomicUsize::new(0)),
             child_pid,
+            reaped: Mutex::new(None),
             traffic,
             #[cfg(unix)]
             master_fd,
@@ -389,6 +393,19 @@ impl PtySession {
         self.watch.as_ref().map(|w| w.poll())
     }
 
+    /// Waits for our own child without blocking; its exit code once it is gone. Without this an
+    /// exited child stays a zombie for as long as its pane is kept.
+    fn try_reap(&self) -> Option<i32> {
+        let mut reaped = self.reaped.lock().ok()?;
+        if reaped.is_none() {
+            let mut child = self.child.lock().ok()?;
+            let status = child.as_mut()?.try_wait().ok()??;
+            *reaped = Some(i32::try_from(status.exit_code()).unwrap_or(i32::MAX));
+            *child = None;
+        }
+        *reaped
+    }
+
     /// Child exit code, polled (`try_wait` every 2 ms) for at most `patience`.
     ///
     /// `None` while the child is still running after `patience`, or when the child handle is
@@ -396,9 +413,12 @@ impl PtySession {
     pub fn exit_code(&self, patience: std::time::Duration) -> Option<i32> {
         let deadline = std::time::Instant::now() + patience;
         loop {
+            if let Some(code) = self.try_reap() {
+                return Some(code);
+            }
             {
-                let mut guard = self.child.lock().ok()?;
-                let Some(child) = guard.as_mut() else {
+                let guard = self.child.lock().ok()?;
+                if guard.is_none() {
                     drop(guard);
                     #[cfg(unix)]
                     {
@@ -415,9 +435,6 @@ impl PtySession {
                     }
                     thread::sleep(std::time::Duration::from_millis(2).min(deadline - now));
                     continue;
-                };
-                if let Ok(Some(status)) = child.try_wait() {
-                    return Some(i32::try_from(status.exit_code()).unwrap_or(i32::MAX));
                 }
             }
             let now = std::time::Instant::now();
@@ -462,6 +479,9 @@ impl PtySession {
         let failure = if drained_all && !self.exit_reported { self.writer.failure() } else { None };
         if exit_report::settle(&mut events, &mut self.exit_reported, failure.as_deref()) {
             tracing::warn!(error = ?failure, pid = ?self.child_pid, "PTY write failed; reporting the pane as exited");
+        }
+        if self.exit_reported {
+            self.try_reap();
         }
         #[cfg(unix)]
         if let Some(w) = self.watch.clone() {

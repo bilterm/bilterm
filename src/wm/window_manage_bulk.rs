@@ -446,17 +446,12 @@ impl WindowManager {
         if old == clean {
             return Ok((old.to_string(), clean.to_string()));
         }
+        self.refuse_live_session_name(old, clean)?;
 
         self.capture_topology_undo(
             &format!("rename session '{old}' to '{clean}'"),
             vec![old.to_string(), clean.to_string()],
         );
-
-        if let Some(bg) = self.window_manage.background_sessions.remove(old) {
-            self.window_manage
-                .background_sessions
-                .insert(clean.to_string(), bg);
-        }
 
         let res = self.rename_session(Some(old), clean);
         self.drawer.invalidate_saved_sessions();
