@@ -102,7 +102,7 @@ impl WindowManager {
             WindowBulkOp::Move { target_session } => {
                 let target_clean = target_session.trim();
                 validate_session_path(target_clean)?;
-                let cur_session = self.config.history_session.trim();
+                let cur_session = self.config.history_session.trim().to_string();
                 if target_clean == cur_session {
                     return Err(format!(
                         "Cannot bulk move to current active session '{cur_session}'"
@@ -111,13 +111,18 @@ impl WindowManager {
                 if !self.session_exists(target_clean) {
                     return Err(format!("Target session '{target_clean}' not found"));
                 }
+                // Everything that can refuse a move is checked before the first window leaves.
+                if let Some(id) = selected.iter().find(|id| self.panes[*id].empty_placeholder) {
+                    return Err(format!("Window {id} not found in active session"));
+                }
+                self.hydrate_saved_session(target_clean)?;
 
                 self.capture_topology_undo(
                     &format!(
                         "bulk move {} window(s) to '{target_clean}'",
                         selected.len()
                     ),
-                    vec![cur_session.to_string(), target_clean.to_string()],
+                    vec![cur_session, target_clean.to_string()],
                 );
 
                 for &id in &selected {

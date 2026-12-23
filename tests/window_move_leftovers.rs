@@ -93,3 +93,20 @@ fn background_restore_never_replaces_the_live_session() {
         assert!(shows(&wm, 1, "LIVE_ONE"), "running window was replaced");
     });
 }
+
+#[test]
+fn failed_bulk_move_leaves_no_trace() {
+    isolated(|dir| {
+        save_unreadable_session(dir, "newer");
+        let mut wm = two_sessions(dir);
+        wm.window_manage_mut().selected_windows.extend([1, 2]);
+        let undo = wm.window_manage().undo_stack.len();
+
+        let op = bilterm::wm::window_manage::WindowBulkOp::Move { target_session: "newer".to_string() };
+        assert!(wm.apply_bulk_op(&op).is_err());
+
+        assert_eq!(wm.pane_count(), 2);
+        assert_eq!(wm.window_manage().selected_windows.len(), 2);
+        assert_eq!(wm.window_manage().undo_stack.len(), undo, "a move that did nothing is undoable");
+    });
+}
