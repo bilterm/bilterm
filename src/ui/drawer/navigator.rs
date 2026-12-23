@@ -27,6 +27,7 @@ use crate::ui::visual_style::{
 };
 use crate::wm::agent_state::{AgentCounts, AgentState};
 use crate::vt::sanitize_display;
+use crate::wm::drawer::viewport::row_key;
 use crate::wm::drawer::{BRAILLE_SPINNER_FRAMES, CommsIndicator, NavigatorLevel, NavigatorMenuEntry};
 use crate::wm::{DrawerLayoutMode, DrawerRow, DrawerRowKind, WindowManager, inset_window_frame};
 
@@ -69,19 +70,6 @@ fn place_rows(heights: &[u16], scroll: usize, list_y: u16, list_h: u16) -> Vec<P
         used += height;
     }
     placed
-}
-
-/// First visible row: the stateless drawer scroll, advanced until `selected` (with its real height)
-/// fits inside `list_h` lines.
-fn scroll_for(base: usize, selected: usize, heights: &[u16], list_h: usize) -> usize {
-    let mut scroll = base;
-    if selected < scroll {
-        return scroll;
-    }
-    while scroll < selected && heights[scroll..=selected].iter().map(|&h| usize::from(h)).sum::<usize>() > list_h {
-        scroll += 1;
-    }
-    scroll
 }
 
 /// Single-width BMP symbols used by the navigator tree (no emoji; RESEARCH anti-pattern).
@@ -253,8 +241,7 @@ fn navigator_layout(wm: &WindowManager, drawer_rect: Rect) -> Option<NavigatorLa
     let (header_h, footer_h, _) = navigator_layout_metrics(inner.height, wm.drawer_config().row_lines);
     let list_h = usize::from(inner.height.saturating_sub(header_h + footer_h)).max(1);
     let heights: Vec<u16> = rows.iter().map(row_height).collect();
-    let base = wm.drawer().effective_scroll(selected, list_h, rows.len());
-    let scroll = scroll_for(base, selected, &heights, list_h);
+    let scroll = wm.drawer().navigator_view.resolve(selected, &heights, list_h, |i| row_key(&rows[i]));
     let list_y = inner.y + header_h;
     let placed = place_rows(&heights, scroll, list_y, list_h as u16);
     Some(NavigatorLayout {

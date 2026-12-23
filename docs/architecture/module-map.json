@@ -2351,7 +2351,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 323,
+          "line_count": 331,
           "name": "drawer_navigator"
         },
         {
@@ -2686,7 +2686,7 @@
       "file_count": 71,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 17221,
+      "line_count": 17229,
       "name": "input",
       "soft_warnings": [
         {
@@ -3977,7 +3977,7 @@
         {
           "file_count": 6,
           "kind": "paired",
-          "line_count": 2318,
+          "line_count": 2294,
           "name": "drawer"
         },
         {
@@ -4387,12 +4387,12 @@
       "file_count": 113,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 38925,
+      "line_count": 38901,
       "name": "ui",
       "soft_warnings": [
         {
           "file": "src/ui/drawer/navigator.rs",
-          "lines": 1034
+          "lines": 1021
         },
         {
           "file": "src/ui/help_catalog.rs",
@@ -4884,9 +4884,9 @@
           "name": "dos_pane"
         },
         {
-          "file_count": 10,
+          "file_count": 12,
           "kind": "paired",
-          "line_count": 3802,
+          "line_count": 3905,
           "name": "drawer"
         },
         {
@@ -5701,10 +5701,10 @@
         "vt"
       ],
       "entry": "src/wm/mod.rs",
-      "file_count": 247,
+      "file_count": 249,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 76350,
+      "line_count": 76453,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5774,7 +5774,7 @@
     },
     {
       "file": "src/ui/drawer/navigator.rs",
-      "lines": 1034
+      "lines": 1021
     },
     {
       "file": "src/ui/help_catalog.rs",
@@ -5804,10 +5804,10 @@
   "summary": {
     "cross_module_edge_count": 288,
     "dag_violation_count": 0,
-    "file_count": 926,
+    "file_count": 928,
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 268930
+    "total_lines": 269017
   }
 }

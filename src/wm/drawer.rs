@@ -23,6 +23,7 @@ pub mod menu;
 pub mod preview;
 mod ops;
 mod drag;
+pub(crate) mod viewport;
 pub use drag::DropHint;
 pub(crate) mod navigator_detail;
 pub use navigator::{CommsIndicator, DrawerStyle, NavigatorLevel, NavigatorRowMeta};
@@ -313,6 +314,8 @@ pub struct WorkspaceDrawer {
     /// change so the last input wins). Rendered with a style distinct from the selection.
     pub hover_row: Option<usize>,
     pub scroll_offset: usize,
+    /// Navigator list position; the classic style uses `scroll_offset` and `view_scroll`.
+    pub(crate) navigator_view: viewport::ListViewport,
     /// Columns the row text is scrolled left by (46-04); 0 = unchanged rendering.
     pub h_scroll: usize,
     /// Wheel-set viewport `(selected_index it was set for, first visible row)`; ignored once the selection moves.

@@ -45,7 +45,7 @@ fn fixture_with(row_lines: u8, panes: usize) -> WindowManager {
     isolate_xdg();
     let mut wm = WindowManager::new_headless(200, 400);
     while wm.pane_count() < panes {
-        let dir = if wm.pane_count() % 2 == 0 { SplitDirection::Vertical } else { SplitDirection::Horizontal };
+        let dir = if wm.pane_count().is_multiple_of(2) { SplitDirection::Vertical } else { SplitDirection::Horizontal };
         wm.split_focused(dir).unwrap();
     }
     for id in 1..=panes {
@@ -200,6 +200,9 @@ fn keyboard_scrolls_minimally(row_lines: u8) {
     assert!(line_of(&next, last_id) + u16::from(row_lines) >= y, "no further than needed: {next:?}");
 
     // Up inside the view keeps it; Up above the top scrolls one row.
+    walk_to(&mut wm, last_id + 4, KeyCode::Down);
+    let next = visible(&wm, AREA);
+    assert!(next[0].0 > 1, "windows above the view: {next:?}");
     let top_id = next[0].0;
     walk_to(&mut wm, top_id, KeyCode::Up);
     assert_eq!(visible(&wm, AREA), next);
