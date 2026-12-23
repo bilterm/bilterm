@@ -52,12 +52,14 @@ impl WindowManager {
         }
         self.restore_move_pane((&from, id), (to, new_id));
         self.agent_mail.forget_pane(id);
-        self.fleet.remove_pane_references(id);
-        self.explorer.revoke_pane(id);
         self.director_on_pane_removed(id);
-        if self.artifact_studio_pane == Some(id) {
-            self.artifact_studio_pane = None;
-            self.artifact_studio_server = None;
+        if !self.window_manage.borrowed_active {
+            self.fleet.remove_pane_references(id);
+            self.explorer.revoke_pane(id);
+            if self.artifact_studio_pane == Some(id) {
+                self.artifact_studio_pane = None;
+                self.artifact_studio_server = None;
+            }
         }
         for pane in self.panes.values_mut() {
             if let Some(ed) = pane.editor_mut()

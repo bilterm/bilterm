@@ -146,3 +146,18 @@ fn window_moved_into_an_all_floated_session_is_tiled() {
         assert!(bg.split_tree.contains(3), "moved window has no place in the layout: {:?}", bg.split_tree);
     });
 }
+
+#[test]
+fn moving_a_parked_window_leaves_the_same_number_on_screen_alone() {
+    isolated(|mut wm| {
+        two_sessions(&mut wm);
+        wm.create_new_session(Some("c"), false).unwrap();
+        switch(&mut wm, "default");
+        wm.fleet_mut().register_ssh_pane("box", 1, "box", Vec::new());
+
+        wm.move_window_from_session(Some(1), Some("b"), "c", false).unwrap();
+        assert_eq!(wm.fleet().nodes.len(), 1, "window 1 on screen lost its ssh link");
+        wm.move_window_to_session(Some(1), "c", false).unwrap();
+        assert!(wm.fleet().nodes.is_empty(), "a link ends with the window that had it");
+    });
+}

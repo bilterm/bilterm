@@ -72,7 +72,9 @@ impl WindowManager {
         let cur_profile = self.config.active_layout_profile.clone();
         self.park_active_session();
         if self.activate_parked_session(name) {
+            self.window_manage.borrowed_active = true;
             f(self);
+            self.window_manage.borrowed_active = false;
             self.park_active_session();
         }
         let _ = self.activate_parked_session(&cur);

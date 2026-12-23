@@ -5196,7 +5196,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 82,
+          "line_count": 84,
           "name": "pane_state"
         },
         {
@@ -5574,7 +5574,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 186,
+          "line_count": 188,
           "name": "topology_undo"
         },
         {
@@ -5658,7 +5658,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 879,
+          "line_count": 884,
           "name": "window_manage"
         },
         {
@@ -5751,7 +5751,7 @@
       "file_count": 251,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 76903,
+      "line_count": 76912,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5855,6 +5855,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 270118
+    "total_lines": 270127
   }
 }

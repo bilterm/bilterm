@@ -229,6 +229,9 @@ pub struct WindowManageState {
     pub float_layer: crate::wm::float_layer::FloatLayer,
     /// `(number it had, number it landed under)` of the last window moved between sessions.
     pub(crate) last_move: Option<(PaneId, PaneId)>,
+    /// A parked session is active only for the length of one operation. References that hold a
+    /// bare window number (fleet, explorer, studio) then belong to the session on screen.
+    pub(crate) borrowed_active: bool,
     /// Cached snapshot backing the open `Modal::SessionList` popup (cleared on close).
     pub(crate) session_list_cache: Option<Vec<crate::wm::session_list::SessionListEntry>>,
 }
@@ -568,7 +571,9 @@ impl WindowManager {
         if self.is_minimized(target_id) {
             let _ = self.tray_restore_quiet(target_id);
         }
+        self.window_manage.borrowed_active = true;
         let res = self.move_active_window_into_bg(target_id, target_id, target_clean, false);
+        self.window_manage.borrowed_active = false;
         if switch && res.is_ok() {
             self.switch_to_session_preserving_panes(target_clean)?;
         } else {
