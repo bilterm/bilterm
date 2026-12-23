@@ -75,7 +75,7 @@ pub(crate) struct Parsed {
     pub flags: BTreeMap<String, Option<String>>,
 }
 
-const VALUE_FLAGS: &[&str] = &["timeout-ms", "until", "answer", "direction", "max-bytes", "name", "op", "turn", "lines", "pane", "style", "pid", "pgid", "sid", "pty", "cwd", "cmd", "user", "env", "title", "text", "session", "limit", "act", "send", "remote", "source", "since", "states", "from", "choice", "job-id", "kind", "placement", "agent", "prompt", "dir", "poll-ms", "json", "tool", "state", "hist", "daemon", "include-parked", "include-daemons", "include-all-history"];
+const VALUE_FLAGS: &[&str] = &["timeout-ms", "until", "answer", "direction", "max-bytes", "name", "op", "turn", "lines", "pane", "style", "pid", "pgid", "sid", "pty", "cwd", "cmd", "user", "env", "title", "text", "session", "limit", "act", "send", "remote", "source", "since", "states", "from", "choice", "job-id", "kind", "placement", "agent", "prompt", "dir", "poll-ms", "json", "tool", "state", "hist", "daemon", "include-parked", "include-daemons", "include-all-history", "iwq-lease"];
 const BOOL_FLAGS: &[&str] = &["force", "enter", "allow-echo-lock", "blank", "print", "clear", "all", "detach", "redact", "switch", "signal", "focus", "once", "stdin", "auto", "no-parked", "no-daemons", "no-all-history"];
 
 pub(crate) fn split_args(args: &[String]) -> Result<Parsed, String> {

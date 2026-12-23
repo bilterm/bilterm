@@ -101,10 +101,25 @@ pub(super) fn parse_spawn_call(p: &Parsed, env: &CliEnv) -> Result<RpcCall, Stri
         ("prompt", "prompt"),
         ("title", "title"),
         ("remote", "remote"),
+        ("iwq-lease", "iwq_lease"),
     ] {
         if let Some(val) = p.flag(flag) {
             e.push((key, str_val(val)));
         }
+    }
+    if p.flag("iwq-lease").is_none()
+        && let (Ok(idea_id), Ok(epoch)) = (std::env::var("IWQ_IDEA_ID"), std::env::var("IWQ_LEASE_EPOCH"))
+        && !idea_id.trim().is_empty()
+        && !epoch.trim().is_empty()
+    {
+        let worker = std::env::var("IWQ_WORKER")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .unwrap_or_else(|| "bilterm".to_string());
+        e.push((
+            "iwq_lease",
+            str_val(&format!("{}:{}:{}", idea_id.trim(), worker.trim(), epoch.trim())),
+        ));
     }
     if p.has("focus") {
         e.push(("focus", JsonValue::Bool(true)));
@@ -185,6 +200,8 @@ mod tests {
                 "split-h",
                 "--cmd",
                 "cargo test -q",
+                "--iwq-lease",
+                "idea-1:bilterm:3",
                 "--focus",
             ]),
             &env,
@@ -197,6 +214,7 @@ mod tests {
         assert_eq!(spawn.params.get("command").and_then(JsonValue::as_str), Some("cargo test -q"));
         assert_eq!(spawn.params.get("cwd").and_then(JsonValue::as_str), Some("/tmp"));
         assert_eq!(spawn.params.get("session").and_then(JsonValue::as_str), Some("work"));
+        assert_eq!(spawn.params.get("iwq_lease").and_then(JsonValue::as_str), Some("idea-1:bilterm:3"));
         assert_eq!(spawn.params.get("focus").and_then(JsonValue::as_bool), Some(true));
 
         let pane_spawn = parse(
