@@ -265,7 +265,8 @@ pub fn pump_advisor_requests(wm: &mut WindowManager, worker: &AdvisorWorker) {
             continue;
         };
         let ctx = wm.director_recent_context(&target);
-        if let Some(bundle) = build_advice_bundle(snap, ctx, Vec::new()) {
+        let precedents = wm.director().advice_precedents_for(snap, ctx.cwd.as_deref());
+        if let Some(bundle) = build_advice_bundle(snap, ctx, precedents) {
             let _ = worker.enqueue(AdvisorJob { target, bundle });
         }
     }
@@ -481,5 +482,50 @@ mod tests {
             assert_eq!(outcome.prompt_hash, 777);
             assert!(outcome.result.unwrap().is_empty());
         }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn pump_sends_learned_precedents_in_the_bundle() {
+        let dir = tempfile::tempdir().unwrap();
+        let marker = dir.path().join("stdin.json");
+        let cfg = DirectorConfig {
+            advisor_cmd: vec![
+                "sh".to_string(),
+                "-c".to_string(),
+                format!("cat > '{}' && printf '{{\"proposals\":[]}}'", marker.display()),
+            ],
+            advisor_debounce_ms: 0,
+            ..Default::default()
+        };
+        let mut worker = AdvisorWorker::spawn(&cfg).expect("worker");
+
+        let mut wm = WindowManager::new_headless(24, 80);
+        let id = wm.active_pane_id();
+        let key: PaneTargetKey = ("local".to_string(), wm.config().history_session.clone(), id);
+        wm.pane_mut(id)
+            .unwrap()
+            .process_pty_output(b"Do you want to proceed? [y/N]\r\n");
+        wm.refresh_director_snapshots(true);
+        let mut snap = wm.director().snapshots().get(&key).unwrap().clone();
+        snap.tool_id = Some("claude".to_string());
+        for t in 1..=3 {
+            wm.director_mut().record_decision(&snap, None, "choice:y", Some(true), "human:console", t);
+        }
+        assert!(wm.director_mut().request_advice(&key).unwrap());
+
+        pump_advisor_requests(&mut wm, &worker);
+
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        while worker.try_recv().is_none() {
+            assert!(tokio::time::Instant::now() < deadline, "timed out waiting for AdvisorOutcome");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let sent: serde_json::Value = serde_json::from_slice(&std::fs::read(&marker).unwrap()).unwrap();
+        let precedents = sent["precedents"].as_array().expect("precedents array");
+        assert_eq!(precedents.len(), 1, "{sent}");
+        assert_eq!(precedents[0]["action"], serde_json::json!({ "send_choice": "y" }));
+        assert_eq!(precedents[0]["tool_id"], "claude");
+        assert!(precedents[0]["rationale"].as_str().unwrap().contains("3/3"), "{sent}");
     }
 }
