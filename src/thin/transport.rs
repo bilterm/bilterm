@@ -24,6 +24,14 @@ pub enum Transport {
     Remote(String),
 }
 
+/// Adds the capabilities that hold only when client and host share a machine. `--socket` does not
+/// count: the socket may be forwarded from somewhere else.
+pub fn add_local_caps(caps: &mut Vec<String>, transport: &Transport) {
+    if *transport == Transport::Local {
+        caps.push(crate::attach::sideband::CAP_OPEN_PATH_LOCAL.to_string());
+    }
+}
+
 /// Whether `args` name a transport flag (`--remote`, `--socket`, also in `--flag=value` form).
 pub fn has_transport_flag(args: &[String]) -> bool {
     args.iter().any(|a| ["--remote", "--socket"].iter().any(|f| a == f || a.strip_prefix(f).is_some_and(|r| r.starts_with('='))))
@@ -214,6 +222,19 @@ pub fn remote_argv(dest: &str, template: Option<&str>, reconnect: bool, opts: &R
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_the_local_transport_offers_local_file_opens() {
+        for (t, want) in [
+            (super::Transport::Local, true),
+            (super::Transport::Socket("/s".into()), false),
+            (super::Transport::Remote("h".into()), false),
+        ] {
+            let mut caps = Vec::new();
+            super::add_local_caps(&mut caps, &t);
+            assert_eq!(caps.iter().any(|c| c == crate::attach::sideband::CAP_OPEN_PATH_LOCAL), want, "{t:?}");
+        }
+    }
+
     use super::*;
 
     fn v(a: &[&str]) -> Vec<String> {

@@ -28,9 +28,10 @@ pub enum UrlOpenTarget {
     /// This process's machine (in-process UI, GUI, local RPC).
     #[default]
     Local,
-    /// The thin client whose input is being applied; `browsers` are the ids it detected and
-    /// `can_open` is false for an older client that cannot open URLs.
-    Client { browsers: Vec<String>, can_open: bool },
+    /// The thin client whose input is being applied; `browsers` are the ids it detected,
+    /// `can_open` is false for an older client that cannot open URLs and `local_files` is true
+    /// only for a client on this machine, the one case where a `file://` URL may be opened.
+    Client { browsers: Vec<String>, can_open: bool, local_files: bool },
 }
 
 /// One row of the URL menu.
@@ -96,6 +97,8 @@ pub struct UrlOpenState {
     client_queue: Vec<UrlOpenRequest>,
     opener: Option<UrlOpener>,
     menu: Option<UrlMenuState>,
+    /// The open menu's URL was offered by a remote pane.
+    menu_remote: bool,
 }
 
 /// Most opens queued for a client within one applied event (a burst is a bug, not a user).
@@ -209,6 +212,22 @@ impl WindowManager {
         }
     }
 
+    /// Every open on this side passes here. A `file://` URL from a remote pane is refused (the
+    /// path means something else on this machine); otherwise it is classified and replaced by the
+    /// URL of exactly the file that was checked. Other schemes pass through.
+    pub(crate) fn gate_open_target(&self, url: &str) -> Result<String, String> {
+        if !crate::links::fileurl::is_file_url(url) {
+            return Ok(url.to_string());
+        }
+        if self.pane_origin(self.active_pane_id()).is_remote() {
+            return Err("refusing to open a file:// URL from a remote pane".to_string());
+        }
+        if matches!(self.url_open.target, UrlOpenTarget::Client { local_files: false, .. }) {
+            return Err("only a local client may open files".to_string());
+        }
+        crate::links::fileurl::gate_file_url(url)
+    }
+
     /// Executor for `Action::OpenUrl` (`:open-url`). Never quits.
     pub fn execute_open_url(&mut self, url: Option<&str>, browser: Option<&str>) -> bool {
         let candidate = url.map(str::to_string).or_else(|| self.url_at_selection_or_cursor());
@@ -217,7 +236,7 @@ impl WindowManager {
             Some(raw) => match crate::url_open::validate_open_url(&raw) {
                 Err(e) => Err(e),
                 Ok(_) if browser.is_some_and(|b| !crate::url_open::is_valid_browser_id(b)) => Err("invalid browser id".to_string()),
-                Ok(valid) => self.dispatch_url_open(UrlOpenRequest { url: valid, browser: browser.map(str::to_string) }),
+                Ok(valid) => self.gate_open_target(&valid).and_then(|url| self.dispatch_url_open(UrlOpenRequest { url, browser: browser.map(str::to_string) })),
             },
         };
         let (ok, msg) = match result {
@@ -250,6 +269,7 @@ impl WindowManager {
                     items.extend(self.url_open_browser_ids().into_iter().take(crate::url_open::MAX_BROWSERS).map(|b| UrlMenuItem::Open(Some(b))));
                 }
                 items.push(UrlMenuItem::Copy);
+                self.url_open.menu_remote = self.pane_origin(self.active_pane_id()).is_remote();
                 self.url_open.menu = Some(UrlMenuState { url, anchor: at, items, selected: 0 });
             }
             UrlMenuOp::Next | UrlMenuOp::Prev => {
@@ -262,6 +282,9 @@ impl WindowManager {
             UrlMenuOp::Pick(idx) => {
                 let Some(menu) = self.url_open.menu.take() else { return false };
                 match menu.items.get(idx.unwrap_or(menu.selected)) {
+                    Some(UrlMenuItem::Open(_)) if self.url_open.menu_remote && crate::links::fileurl::is_file_url(&menu.url) => {
+                        self.active_pane_mut().set_status_message(Some("Open URL: refusing to open a file:// URL from a remote pane".to_string()));
+                    }
                     Some(UrlMenuItem::Open(b)) => return self.execute_open_url(Some(&menu.url), b.as_deref()),
                     Some(UrlMenuItem::Copy) => {
                         let pane = self.active_pane_mut();

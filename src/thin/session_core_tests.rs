@@ -151,6 +151,22 @@ fn urls_open_only_right_after_a_local_gesture() {
 }
 
 #[test]
+fn remote_transport_client_ignores_file_urls_from_the_host() {
+    let mut st = LinkState::new(false, None);
+    let mut sink = FakeSink::default();
+    for url in ["file:///etc/hosts", "FILE:///etc/hosts"] {
+        st.last_gesture = Some(Instant::now());
+        st.on_applied(Applied::OpenUrl { url: url.into(), browser: None }, &mut sink);
+        assert!(sink.opened.is_empty(), "{url}");
+        assert!(st.notice_text().unwrap().contains("local"), "{:?}", st.notice_text());
+    }
+    st.local_files = true;
+    st.last_gesture = Some(Instant::now());
+    st.on_applied(Applied::OpenUrl { url: "file:///etc/hosts".into(), browser: None }, &mut sink);
+    assert_eq!(sink.opened, ["file:///etc/hosts"]);
+}
+
+#[test]
 fn host_errors_become_notices_and_rate_limits_back_off() {
     let mut st = LinkState::new(false, None);
     let mut sink = FakeSink::default();

@@ -17,7 +17,7 @@ use super::hub::AttachHub;
 use super::limits::*;
 use super::msg::*;
 use super::registry::SharedRegistry;
-use super::sideband::CAP_OPEN_URL;
+use super::sideband::{CAP_OPEN_PATH_LOCAL, CAP_OPEN_URL};
 use crate::api::AutomationControlPlane;
 use crate::wm::url_open::UrlOpenRequest;
 
@@ -202,6 +202,28 @@ async fn client_without_open_url_cap_gets_a_message_and_nothing_opens() {
     assert!(r.host_opens.lock().unwrap().is_empty());
     let status = r.plane.wm.active_pane().status_message().unwrap_or("").to_string();
     assert!(status.contains("cannot open URLs"), "{status}");
+}
+
+#[cfg(unix)]
+#[tokio::test(start_paused = true)]
+async fn file_urls_go_only_to_a_local_client() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::write(d.path().join("n.txt"), "hi").unwrap();
+    let file = crate::links::path::canonical(&d.path().join("n.txt")).unwrap();
+    let url = crate::links::fileurl::file_url_for(&file);
+    for (caps, want) in [(&[CAP_OPEN_URL][..], 0), (&[CAP_OPEN_URL, CAP_OPEN_PATH_LOCAL][..], 1)] {
+        let mut r = Rig::new();
+        r.plane.wm.active_pane_mut().process_pty_output(format!("\r\n\r\n\r\nsee {url}\r\n").as_bytes());
+        let mut a = r.client(caps, &[]).await;
+        r.ticks(3).await;
+        a.pump().await;
+        let at = a.find("file://");
+        a.click(at).await;
+        r.ticks(3).await;
+        a.pump().await;
+        assert_eq!(a.opens.len(), want, "{caps:?}: {:?}", r.plane.wm.active_pane().status_message());
+        assert!(r.host_opens.lock().unwrap().is_empty());
+    }
 }
 
 #[test]

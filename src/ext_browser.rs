@@ -73,7 +73,9 @@ pub fn opener_command(platform: OpenerPlatform, url: &str) -> (&'static str, Vec
 ///
 /// The child gets null stdio and its own process group (Unix) or a detached console (Windows), so
 /// closing the pane or quitting bilterm never kills the browser. `BILTERM_NO_BROWSER` disables it.
+/// A `file://` URL must pass [`crate::links::fileurl::gate_file_url`].
 pub fn launch_detached(url: &str) -> std::io::Result<()> {
+    let url = &crate::links::fileurl::gate_if_file(url).map_err(std::io::Error::other)?;
     if std::env::var_os("BILTERM_NO_BROWSER").is_some() {
         return Err(std::io::Error::other("BILTERM_NO_BROWSER is set"));
     }
