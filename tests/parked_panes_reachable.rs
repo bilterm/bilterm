@@ -123,5 +123,9 @@ fn renaming_onto_a_live_session_is_refused_and_ends_nothing() {
     let mut want = vec![first, "second".to_string(), "third".to_string()];
     want.sort();
     assert_eq!(names, want);
+    // A free name still works for a parked session, whose programs move along.
+    wm.rename_session_unified(Some("second"), "renamed").unwrap();
+    assert!(present(pids[1]));
+    assert_eq!(wm.session_window_dump("renamed").iter().filter_map(|w| w.1).collect::<Vec<_>>(), vec![pids[1]]);
     pids.into_iter().for_each(kill);
 }

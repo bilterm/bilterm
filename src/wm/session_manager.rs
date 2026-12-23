@@ -329,6 +329,11 @@ impl WindowManager {
             order.push(new_name.clone());
         }
 
+        let parked = &mut self.window_manage.background_sessions;
+        let raw_old = old_name_opt.map_or("", str::trim);
+        if let Some(bg) = parked.remove(raw_old).or_else(|| parked.remove(&old_name)) {
+            parked.insert(new_name.clone(), bg);
+        }
         self.restore_rename_session(&old_name, &new_name);
         if let Some(mut snap) = self.window_manage.pending_restore.remove(&old_name) {
             snap.name = new_name.clone();

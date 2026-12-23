@@ -5388,7 +5388,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 863,
+          "line_count": 868,
           "name": "session_manager"
         },
         {
@@ -5634,7 +5634,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 628,
+          "line_count": 622,
           "name": "window_manage_bulk"
         },
         {
@@ -5714,7 +5714,7 @@
       "file_count": 249,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 76467,
+      "line_count": 76466,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5818,6 +5818,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 269270
+    "total_lines": 269269
   }
 }
