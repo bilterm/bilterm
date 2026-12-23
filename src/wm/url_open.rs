@@ -212,6 +212,14 @@ impl WindowManager {
         }
     }
 
+    /// Whether the pane a link was just picked in shows another machine. The quick terminal floats
+    /// over the active pane, so while it is open either one may be the source.
+    fn link_source_is_remote(&self) -> bool {
+        let quick = &self.quick_terminal;
+        self.pane_origin(self.active_pane_id()).is_remote()
+            || quick.visible && (quick.pane.remote_target().is_some() || quick.pane.remote_input_tap())
+    }
+
     /// Every open on this side passes here. A `file://` URL from a remote pane is refused (the
     /// path means something else on this machine); otherwise it is classified and replaced by the
     /// URL of exactly the file that was checked. Other schemes pass through.
@@ -219,7 +227,7 @@ impl WindowManager {
         if !crate::links::fileurl::is_file_url(url) {
             return Ok(url.to_string());
         }
-        if self.pane_origin(self.active_pane_id()).is_remote() {
+        if self.link_source_is_remote() {
             return Err("refusing to open a file:// URL from a remote pane".to_string());
         }
         if matches!(self.url_open.target, UrlOpenTarget::Client { local_files: false, .. }) {
@@ -269,7 +277,7 @@ impl WindowManager {
                     items.extend(self.url_open_browser_ids().into_iter().take(crate::url_open::MAX_BROWSERS).map(|b| UrlMenuItem::Open(Some(b))));
                 }
                 items.push(UrlMenuItem::Copy);
-                self.url_open.menu_remote = self.pane_origin(self.active_pane_id()).is_remote();
+                self.url_open.menu_remote = self.link_source_is_remote();
                 self.url_open.menu = Some(UrlMenuState { url, anchor: at, items, selected: 0 });
             }
             UrlMenuOp::Next | UrlMenuOp::Prev => {

@@ -241,7 +241,13 @@ impl WindowManager {
 
         let mut new_panes = BTreeMap::new();
         new_panes.insert(1, initial_pane);
+        // Queued prompts stay with a session that is parked, not replaced.
+        let parks = new_name != outgoing;
+        let prompts = if parks { std::mem::take(&mut self.prompt_queue) } else { Default::default() };
         self.forget_all_pane_ids_before_replace();
+        if parks {
+            self.prompt_queue = prompts;
+        }
         // Resetting the active session in place parks its running windows instead (#93).
         let kept_note = if new_name != outgoing {
             self.park_active_session();

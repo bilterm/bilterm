@@ -71,6 +71,8 @@ fn a_parked_window_is_read_by_session() {
     }
     let err = call(&mut plane, "pane.read", &format!(r#"{{"pane_id":9,"session":"{first}"}}"#)).unwrap_err();
     assert!(err.contains(&first), "{err}");
+    let err = call(&mut plane, "pane.read", &format!(r#"{{"pane_key":"a.1.1","session":"{first}"}}"#)).unwrap_err();
+    assert!(err.contains("pane_key"), "{err}");
     let err = call(&mut plane, "pane.read", r#"{"pane_id":1,"session":"nope"}"#).unwrap_err();
     assert!(err.contains("nope"), "{err}");
     pids.into_iter().for_each(kill);

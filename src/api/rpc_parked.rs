@@ -38,6 +38,9 @@ impl AutomationControlPlane {
             let missing = self.pane_not_found(id);
             return self.wm.pane(id).map(|p| (id, p)).ok_or(missing);
         };
+        if params.get("pane_key").is_some() {
+            return Err("give either pane_key or session, not both".to_string());
+        }
         let wanted = match (params.get("selector").and_then(JsonValue::as_str), params.get("pane_id")) {
             (Some(sel), _) => match parse_selector(sel)? {
                 Selector::Pane { workspace: 1, pane } => Some(pane),

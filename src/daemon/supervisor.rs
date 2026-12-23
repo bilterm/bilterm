@@ -781,9 +781,10 @@ fn stop_unlocked(runtime_dir: &Path, name: &str, force: bool, crashed_pid: Optio
     let live = recorded.iter().chain([&own_sock]).find(|p| probe_or_cleanup_stale_socket(p));
     let Some(sock) = live else {
         return match entry {
-            Some(e) if Some(e.pid) != crashed_pid && check_pid_alive(e.pid) => Err(io::Error::other(format!(
+            // With --force the record alone is cleared: its PID may be another program's by now.
+            Some(e) if !force && Some(e.pid) != crashed_pid && check_pid_alive(e.pid) => Err(io::Error::other(format!(
                 "daemon '{name}' is listed as running (PID {}) but nothing answers on its socket {}; \
-                 the PID is unproven, so it was not signalled",
+                 the PID is unproven, so it was not signalled (--force clears the record)",
                 e.pid,
                 e.socket_path.display()
             ))),

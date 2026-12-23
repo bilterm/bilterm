@@ -177,8 +177,11 @@ fn stop_daemon_refuses_to_signal_an_unproven_pid() {
 
     // Nobody answers any more, yet the record's PID lives: `list` still says running.
     drop(listener);
-    let err = stop_daemon(dir, "orphan", true).expect_err("still listed as running");
+    let err = stop_daemon(dir, "orphan", false).expect_err("still listed as running");
     assert!(err.to_string().contains(&sock.display().to_string()), "{err}");
+    // --force clears the leftover record and still signals nothing.
+    assert!(!stop_daemon(dir, "orphan", true).unwrap());
+    assert!(DaemonRegistry::list_active(dir).is_empty());
     assert!(child.try_wait().unwrap().is_none(), "unproven PID must not be signalled");
     let _ = child.kill();
     let _ = child.wait();

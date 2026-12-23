@@ -41,6 +41,18 @@ fn name_of(wm: &WindowManager, id: usize) -> String {
 }
 
 #[test]
+fn creating_a_session_keeps_the_prompts_of_the_one_left_behind() {
+    isolated(|mut wm| {
+        two_sessions(&mut wm);
+        wm.prompt_queue_mut().enqueue(2, "waits").unwrap();
+        wm.create_new_session(Some("fresh"), false).unwrap();
+        assert!(wm.prompt_queue().items(2).is_empty());
+        switch(&mut wm, "default");
+        assert_eq!(wm.prompt_queue().items(2), vec!["waits"]);
+    });
+}
+
+#[test]
 fn switching_sessions_keeps_prompts_and_names_with_their_window() {
     isolated(|mut wm| {
         two_sessions(&mut wm);

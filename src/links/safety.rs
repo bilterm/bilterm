@@ -71,7 +71,7 @@ const LAUNCHABLE_EXTENSIONS: &[&str] = &[
     "terminal", "scpt", "pkg", "mpkg",
     // Run, install or redirect on open (approved additions to the plan's list).
     "pif", "msc", "scf", "chm", "pyw", "pyz", "pyzw", "pyc", "application", "appref-ms",
-    "appinstaller", "msix", "appx", "settingcontent-ms", "diagcab", "xll", "ahk",
+    "appinstaller", "msix", "msixbundle", "appx", "appxbundle", "settingcontent-ms", "diagcab", "xll", "ahk",
     "library-ms", "search-ms", "inetloc", "fileloc", "webloc", "mobileconfig", "dmg",
     "jnlp", "deb", "rpm", "flatpakref", "snap", "kdelnk", "csh", "ksh",
 ];

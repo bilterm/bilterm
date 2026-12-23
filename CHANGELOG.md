@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - `file://` links are checked before they reach a system app, on every surface (click, URL menu, `:open-url`, `:web external`, RPC, MCP, thin clients). Programs, scripts, installers, shortcuts and special files are refused, by name and by content. File links from remote panes are refused, and only a thin client on the host's own machine (not `--remote` or `--socket`) may open files.
-- `daemon stop` fails, and names the socket, when a daemon that `daemon list` shows as running cannot be proven to be the process it would signal. `daemon list` shows the PID from the socket's peer credentials, or `unknown`.
+- `daemon stop` fails, and names the socket, when a daemon that `daemon list` shows as running cannot be proven to be the process it would signal; `--force` clears the record of one that no longer answers. `daemon list` shows the PID from the socket's peer credentials, or `unknown`.
 - `window.move` returns the number the window has in the target session as `window_id`, and the old one as `previous_window_id`.
 
 ### Fixed
