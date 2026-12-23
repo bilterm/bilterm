@@ -4,6 +4,7 @@
 #![cfg(unix)]
 
 use bilterm::wm::split_tree::SplitDirection;
+use bilterm::wm::window_manage::WindowBulkOp;
 use bilterm::wm::WindowManager;
 
 /// Kills the shells a test started, however it ends.
@@ -122,6 +123,23 @@ fn undo_of_a_move_when_the_number_was_reused() {
     assert!(all_alive(&[pids[0], pids[1], pids[2], newer]));
     assert_eq!(pid(&wm, 2), pids[1]);
     assert!(reachable(&wm).contains(&newer), "the newer window is kept and reachable");
+}
+
+#[test]
+fn one_undo_reverts_a_whole_bulk_move() {
+    let (mut wm, _d, pids, mut r) = two_sessions();
+    wm.window_manage_mut().selected_windows.extend([1, 2]);
+    wm.apply_bulk_op(&WindowBulkOp::Move { target_session: "b".to_string() }).unwrap();
+    let fresh = pid(&wm, wm.active_pane_id());
+    r.0.push(fresh);
+
+    wm.undo_topology().unwrap();
+
+    assert!(all_alive(&[pids[0], pids[1], pids[2], fresh]), "undo ended a program");
+    assert_eq!((pid(&wm, 1), pid(&wm, 2)), (pids[0], pids[1]));
+    assert_eq!(wm.pane_count(), 2);
+    assert_eq!(parked_pid(&wm, "b", 1), Some(pids[2]));
+    assert_eq!(wm.window_manage().background_sessions["b"].panes.len(), 1);
 }
 
 #[test]

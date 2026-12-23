@@ -125,9 +125,13 @@ impl WindowManager {
                     vec![cur_session, target_clean.to_string()],
                 );
 
-                for &id in &selected {
-                    let _ = self.move_window_to_session(Some(id), target_clean, false)?;
-                }
+                // The entry above covers the whole move: the ones each window records are dropped.
+                let history = std::mem::take(&mut self.window_manage.undo_stack);
+                let moved = selected
+                    .iter()
+                    .try_for_each(|&id| self.move_window_to_session(Some(id), target_clean, false).map(drop));
+                self.window_manage.undo_stack = history;
+                moved?;
                 self.window_manage.selected_windows.clear();
                 self.drawer.invalidate_saved_sessions();
                 Ok(format!(
