@@ -101,14 +101,21 @@ export function createScene(canvas: HTMLCanvasElement, h: SceneHandlers, pal: Pa
     c.height = 64;
     const g = c.getContext("2d");
     if (g) {
-      g.font = `bold ${text.length === 1 ? 60 : 34}px system-ui, sans-serif`;
+      const shown = text.length > 40 ? `${text.slice(0, 39)}\u2026` : text;
+      let px = text.length === 1 ? 60 : 34;
+      g.font = `bold ${px}px system-ui, sans-serif`;
+      // Shrink long titles to fit the 256 px texture (floor 20 px); fillText maxWidth squeezes the rest.
+      while (px > 20 && g.measureText(shown).width > 236) {
+        px -= 2;
+        g.font = `bold ${px}px system-ui, sans-serif`;
+      }
       g.textAlign = "center";
       g.textBaseline = "middle";
       g.lineWidth = 6;
       g.strokeStyle = bg;
-      g.strokeText(text.length > 18 ? `${text.slice(0, 17)}\u2026` : text, 128, 32);
+      g.strokeText(shown, 128, 32, 240);
       g.fillStyle = color;
-      g.fillText(text.length > 18 ? `${text.slice(0, 17)}\u2026` : text, 128, 32);
+      g.fillText(shown, 128, 32, 240);
     }
     const s = new Sprite(new SpriteMaterial({ map: new CanvasTexture(c), depthTest: false, transparent: true }));
     s.position.set(x, y, z);
@@ -150,6 +157,7 @@ export function createScene(canvas: HTMLCanvasElement, h: SceneHandlers, pal: Pa
       o.renderOrder = 9;
       root.add(o);
       root.add(label(GLYPH_CURRENT, palette.label, palette.labelBg, cur.x, cur.y + (cur.kind === "session" ? 2.6 : 2.4), cur.z, 6));
+      if (cur.kind === "window" && cur.title) root.add(label(cur.title, palette.label, palette.labelBg, cur.x, cur.y + 3.6, cur.z, 7));
     }
     boxes.filter((b) => b.kind === "session").slice(0, MAX_LABELS).forEach((b) => root.add(label(b.session, palette.label, palette.labelBg, b.x, 1.6, b.z + b.sz / 2 + 1.2, 7)));
     want();
@@ -162,7 +170,7 @@ export function createScene(canvas: HTMLCanvasElement, h: SceneHandlers, pal: Pa
       x0 = Math.min(x0, b.x - b.sx / 2); x1 = Math.max(x1, b.x + b.sx / 2);
       z0 = Math.min(z0, b.z - b.sz / 2); z1 = Math.max(z1, b.z + b.sz / 2);
     }
-    cam = { ...cam, tx: (x0 + x1) / 2, tz: (z0 + z1) / 2, dist: Math.max(34, Math.max(x1 - x0, z1 - z0) * 2.1) };
+    cam = { ...cam, tx: (x0 + x1) / 2, tz: (z0 + z1) / 2, dist: Math.max(34, (Math.max(x1 - x0, z1 - z0) * 2.1) / Math.min(1, camera.aspect)) };
   };
 
   const size = () => {

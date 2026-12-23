@@ -64,3 +64,10 @@ test("no two boxes of the same kind overlap", () => {
     assert.ok(Math.abs(a.x - b.x) >= a.sx || Math.abs(a.z - b.z) >= a.sz, `${a.key} overlaps ${b.key}`);
   }
 });
+
+test("window boxes carry their title for the 3D label; sessions carry none", () => {
+  const r = layout(graph({ a: [1, 2] }, "a", 1), emptySlots());
+  const w = r.boxes.find((b) => b.key === "w:a:1")!;
+  assert.equal(w.title, "t1");
+  assert.equal(r.boxes.find((b) => b.kind === "session")!.title, undefined);
+});

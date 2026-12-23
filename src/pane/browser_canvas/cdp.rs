@@ -149,7 +149,10 @@ impl CdpBrowserBackend {
         let sweep_root = root.clone();
         let _ = std::thread::Builder::new().name("bilterm-chrome-sweep".into()).spawn(move || sweep_stale_profiles(&sweep_root));
         let viewport = Viewport::from_frame_px(width_px, height_px, 1.0);
-        let (process, pipes) = launch(bin, &root, pane_id, viewport.css_width, viewport.css_height)
+        // Software WebGL only for the explorer page, decided by the same URL test as the navigation
+        // lock, which is active from the first frame (see `origin_lock`).
+        let explorer = super::origin_lock::explorer_lock_for(url).is_some();
+        let (process, pipes) = launch(bin, &root, pane_id, viewport.css_width, viewport.css_height, explorer)
             .map_err(|e| io_err("could not start Chrome", e))?;
         let mut backend = Self::with_transport(pipes.events, pipes.commands, url, viewport, allow_file)
             .map_err(|e| io_err("could not start worker threads", e))?;
