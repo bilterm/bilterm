@@ -1,6 +1,7 @@
 //! Moving one window of the active session into a parked session.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::Instant;
 
 use crate::pane::{CompositePane, PaneId};
 use crate::pty::PtyConfig;
@@ -152,6 +153,9 @@ impl WindowManager {
         }
         self.move_pane_state(target_id, target_clean, landed_id);
         self.window_manage.last_move = Some((target_id, landed_id));
+        // The source lost a window: what `remove_pane` does about that, short of ending anything.
+        self.rebalance_scrollback(Instant::now());
+        self.maybe_autosave_layout();
 
         if switch {
             self.switch_to_session_preserving_panes(target_clean)?;

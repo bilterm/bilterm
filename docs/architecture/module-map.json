@@ -5162,7 +5162,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 81,
+          "line_count": 82,
           "name": "pane_state"
         },
         {
@@ -5258,7 +5258,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 809,
+          "line_count": 838,
           "name": "restore_run"
         },
         {
@@ -5270,7 +5270,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 892,
+          "line_count": 901,
           "name": "restore_sched"
         },
         {
@@ -5630,7 +5630,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 163,
+          "line_count": 173,
           "name": "window_move"
         },
         {
@@ -5710,7 +5710,7 @@
       "file_count": 250,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 76502,
+      "line_count": 76551,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5814,6 +5814,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 269167
+    "total_lines": 269216
   }
 }

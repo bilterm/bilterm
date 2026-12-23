@@ -4,10 +4,11 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use bilterm::action::Action;
 use bilterm::api::json::JsonValue;
 use bilterm::api::rpc::AutomationControlPlane;
 use bilterm::wm::split_tree::SplitDirection;
-use bilterm::wm::{FloatingWindowGeometry, WindowManager};
+use bilterm::wm::{FloatingWindowGeometry, SavedWorkspaceSession, WindowManager};
 
 static ENV_LOCK: Mutex<()> = Mutex::new(());
 
@@ -178,5 +179,67 @@ fn moving_the_only_tiled_window_leaves_no_ghost_leaf() {
         assert_eq!(wm.split_tree().leaves(), vec![2], "the layout still names a window that left");
         wm.unfloat_window(2).unwrap();
         assert_eq!(wm.split_tree().leaves(), vec![2]);
+    });
+}
+
+#[test]
+fn switching_move_reports_success() {
+    isolated(|dir| {
+        let saved = headless(dir);
+        saved.save_session("disk").unwrap();
+        let mut wm = two_sessions(dir);
+        wm.move_window_to_session(Some(2), "b", true).unwrap();
+        assert_eq!(wm.config().history_session, "b");
+        wm.move_window_from_session(Some(1), Some("default"), "b", true).unwrap();
+        wm.move_window_from_session(Some(1), Some("b"), "default", true).unwrap();
+        wm.move_window_to_session(None, "disk", true).unwrap();
+        assert_eq!(wm.config().history_session, "disk");
+    });
+}
+
+#[test]
+fn move_autosaves_the_source_layout() {
+    isolated(|dir| {
+        let mut wm = two_sessions(dir);
+        assert!(wm.config().layout_autosave);
+        wm.autosave_active_layout_profile();
+
+        wm.move_window_to_session(Some(2), "b", false).unwrap();
+
+        let text = std::fs::read_to_string(sessions_dir(dir).join("default.toml")).unwrap();
+        let saved: SavedWorkspaceSession = toml::from_str(&text).unwrap();
+        assert_eq!(saved.panes.len(), 1, "the saved source still holds the window that left");
+    });
+}
+
+fn restore_rows(wm: &mut WindowManager) -> Vec<(String, usize, String)> {
+    wm.apply_restore_op(Action::RestoreStatus);
+    let json = JsonValue::parse(&wm.take_command_data().unwrap()).unwrap();
+    let Some(JsonValue::Array(rows)) = json.get("panes") else { panic!("no panes") };
+    rows.iter()
+        .map(|r| {
+            (
+                r.get("session").and_then(JsonValue::as_str).unwrap().to_string(),
+                r.get("pane").and_then(JsonValue::as_usize).unwrap(),
+                r.get("command").and_then(JsonValue::as_str).unwrap().to_string(),
+            )
+        })
+        .collect()
+}
+
+/// A command still waiting to be relaunched is per-window state too.
+#[test]
+fn pending_relaunch_follows_the_moved_window() {
+    isolated(|dir| {
+        let mut wm = two_sessions(dir);
+        let mut snap = wm.snapshot_session("default");
+        snap.panes.iter_mut().find(|p| p.id == 2).unwrap().running_command = Some("claude".to_string());
+        wm.apply_saved_session_snapshot(&snap);
+        assert_eq!(restore_rows(&mut wm), vec![("default".to_string(), 2, "claude".to_string())]);
+
+        wm.move_window_to_session(Some(2), "b", false).unwrap();
+        wm.restore_tick_ms(10);
+
+        assert_eq!(restore_rows(&mut wm), vec![("b".to_string(), 3, "claude".to_string())]);
     });
 }

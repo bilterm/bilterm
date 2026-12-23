@@ -50,6 +50,7 @@ impl WindowManager {
             self.prompt_queue.move_pane(id, &mut bg.pane_state.prompts, new_id);
             self.pane_mail.move_pane(id, &mut bg.pane_state.mail, new_id);
         }
+        self.restore_move_pane((&from, id), (to, new_id));
         self.agent_mail.forget_pane(id);
         self.fleet.remove_pane_references(id);
         self.explorer.revoke_pane(id);
