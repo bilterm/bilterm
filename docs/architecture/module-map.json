@@ -1846,7 +1846,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 286,
+          "line_count": 288,
           "name": "list_view"
         },
         {
@@ -1858,7 +1858,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 246,
+          "line_count": 290,
           "name": "process"
         },
         {
@@ -1900,13 +1900,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 841,
+          "line_count": 884,
           "name": "supervisor"
         },
         {
           "file_count": 2,
           "kind": "dir",
-          "line_count": 466,
+          "line_count": 472,
           "name": "transfer"
         },
         {
@@ -1943,7 +1943,7 @@
       "file_count": 21,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 7021,
+      "line_count": 7116,
       "name": "daemon",
       "soft_warnings": []
     },
@@ -4904,7 +4904,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 98,
+          "line_count": 117,
           "name": "exit_handoff"
         },
         {
@@ -5704,7 +5704,7 @@
       "file_count": 249,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 76453,
+      "line_count": 76472,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5808,6 +5808,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 269113
+    "total_lines": 269227
   }
 }

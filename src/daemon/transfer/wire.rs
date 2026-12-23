@@ -127,7 +127,8 @@ pub fn recv_offer(stream: &mut UnixStream) -> io::Result<(Offer, Vec<OwnedFd>)> 
     let mut head = [0u8; HEADER_LEN];
     let (n, mut fds) = fdpass::recv_fds(stream.as_raw_fd(), &mut head)?;
     if n == 0 {
-        return Err(io::ErrorKind::UnexpectedEof.into());
+        // Closed before the first byte: no offer was made (see `serve_connection`).
+        return Err(io::Error::new(io::ErrorKind::ConnectionAborted, "closed before any offer"));
     }
     stream.read_exact(&mut head[n..])?;
     if head[..4] != MAGIC {
