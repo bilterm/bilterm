@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.12.0] - 2026-12-23
+
 ### Added
 - `pane.list` and `workspace.status` list the panes of sessions that are not active under `parked_panes`, and `pane.read` (RPC, MCP `bilterm_inspect_pane`) and `bilterm pane read` take a session (`--session NAME`). A read that misses in the active session names the sessions that have that pane (#350).
 - Panic reports are appended to `crash.log` in the log directory, so a window started from a desktop leaves a trace when it crashes (#350).
@@ -21,10 +23,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Renaming a session to the name of another running session is refused. It replaced that session and ended its programs.
 - `daemon stop` stops a daemon that holds no lock record, instead of reporting that it "was not running" (#289).
 - Moving a window between sessions: queued prompts, mail, agent state and a pending relaunch follow the window; floated windows stay floated and custom positions are kept; moving the only tiled window leaves no empty slot; the source session's layout is saved.
+- Undoing a window move brings back the same running program instead of ending it and starting a new shell; one undo reverts a whole bulk move, and a running window the old layout has no place for is kept in `<session>-kept`.
+- Saving under the name of a session running in the background is refused. It let that session be replaced later, which ended its programs.
+- Closing the only tiled window while others float leaves no empty slot.
+- Creating a session keeps the prompts queued in the session you leave.
 - A background restore no longer rebuilds the live session over its running windows after it was saved under the name of a session still waiting to be restored.
 - The navigator drawer keeps its scroll position when you click a row, resize, or a row above goes away.
 - Quitting names the sessions whose programs cannot be kept because the session has an exited or remote window. They were closed without a word (#211).
 - The takeover socket's readiness check is no longer logged as a refused offer.
+
+### Known limitations
+- Windows: `file://` links to files on network or mapped drives are always refused. Known Windows test failures: #189, #202, #207, #208.
+- The macOS and Windows code of this release is compiled and type-checked, not tested on those systems.
 
 ## [3.11.0] - 2026-12-23
 
