@@ -56,6 +56,12 @@ impl WindowManager {
         self.float_layer_forget(target_id);
         let _ = self.split_tree.remove_leaf(target_id);
         self.z_stack.remove(target_id);
+        // The last leaf cannot be removed: a floated or minimized window takes its place.
+        if self.split_tree.contains(target_id)
+            && let Some(stand_in) = self.z_stack.top().or_else(|| self.panes.keys().next().copied())
+        {
+            self.split_tree = SplitTree::new(stand_in);
+        }
         self.window_manage.window_order.retain(|&i| i != target_id);
         if self.zoomed_pane == Some(target_id) {
             self.zoomed_pane = None;

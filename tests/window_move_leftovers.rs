@@ -166,3 +166,17 @@ fn custom_position_follows_the_moved_window() {
         assert_eq!(bg.z_stack.geometries().get(&3), Some(&place));
     });
 }
+
+#[test]
+fn moving_the_only_tiled_window_leaves_no_ghost_leaf() {
+    isolated(|dir| {
+        let mut wm = two_sessions(dir);
+        wm.float_window(2).unwrap();
+
+        wm.move_window_to_session(Some(1), "b", false).unwrap();
+
+        assert_eq!(wm.split_tree().leaves(), vec![2], "the layout still names a window that left");
+        wm.unfloat_window(2).unwrap();
+        assert_eq!(wm.split_tree().leaves(), vec![2]);
+    });
+}
