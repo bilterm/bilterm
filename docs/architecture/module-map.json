@@ -2794,13 +2794,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 220,
+          "line_count": 402,
           "name": "path"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 133,
+          "line_count": 337,
           "name": "path_tests"
         }
       ],
@@ -2812,7 +2812,7 @@
       "file_count": 3,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 356,
+      "line_count": 742,
       "name": "links",
       "soft_warnings": []
     },
@@ -5787,6 +5787,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 267752
+    "total_lines": 268138
   }
 }
