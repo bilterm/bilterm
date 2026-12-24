@@ -14,7 +14,7 @@
 - **Unified `Action` Dispatch (`ARCH-R01`, `UNI-R01`):** Every dispatch mutation lowers to `Action::Dispatch(DispatchOp)` via `WindowManager::apply` and is covered in `src/action_tests.rs`.
 - **Encapsulated State (`ARCH-R02`):** Keep `WindowManager.dispatch` private; close panes exclusively via `WindowManager::remove_pane(id)`.
 - **Security (`SEC-R01..04`):** Confine `job_id`, `batch_id`, and `status_file` via `secure_fs::validate_safe_name`; write status files `0600` atomically under `<private_runtime_dir>/dispatch/`; restrict `on_done.webhook` to `http://127.0.0.1:<port>/...` or `http://[::1]:<port>/...` (no redirects, 5s timeout); refuse `on_done.hook` unless `[api] allow_dispatch_hooks = true` (default `false`, never API-writable); refuse `host_ptys: false` daemons with `no_host_ptys`; validate `remote` via `validate_destination`.
-- **Verification (`scripts/verify.sh`):** Use `-q` for cargo runs; offload full 278-stage `./scripts/verify.sh` to `om1` (`CARGO_TARGET_DIR=$HOME/cargo-target/rel ./scripts/verify.sh`) before considering work done; never commit `CHECKPOINT.md` or `om1` hostnames.
+- **Verification (`scripts/verify.sh`):** Use `-q` for cargo runs; offload full 278-stage `./scripts/verify.sh` to a build machine (`CARGO_TARGET_DIR=$HOME/cargo-target/rel ./scripts/verify.sh`) before considering work done; never commit `CHECKPOINT.md` or private hostnames.
 
 ---
 
@@ -506,13 +506,11 @@ Cover:
 Run: `./scripts/verify.sh --only clippy unit t:dispatch_surfaces t:api_conformance t:agent_guide`
 Expected: `PASS 5/5` (or cached stages green).
 
-- [ ] **Step 3: Run full 278+ stage gate on `om1` and clean up remote temp dir**
+- [ ] **Step 3: Run full 278+ stage gate on a build machine**
 
-Run (`BypassSandbox: true`):
+Run on a clean copy of the branch:
 ```bash
-rsync -az --delete --exclude target --exclude .git --exclude CHECKPOINT.md /home/bill/src/ai/bilterm/ bill@om1:bt-dispatch/
-ssh -o BatchMode=yes bill@om1 "cd ~/bt-dispatch && PATH=\$HOME/.cargo/bin:\$PATH CARGO_TARGET_DIR=\$HOME/cargo-target/rel ./scripts/verify.sh"
-ssh -o BatchMode=yes bill@om1 "rm -rf ~/bt-dispatch"
+./scripts/verify.sh
 ```
 Expected: `PASS <N>/<N> ...s` with 0 failures.
 
