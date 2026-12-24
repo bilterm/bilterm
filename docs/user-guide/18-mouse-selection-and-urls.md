@@ -250,6 +250,7 @@ The built-in editor opens only files inside the workspace for API callers.
 - An `ssh` typed in a local pane is not seen as remote, so a relative path printed by the remote host resolves against the local directory.
 - A file can be swapped between the safety check and the moment the system opener reads it.
 - An editor or pager applies its own features to the file (vim modelines, `LESSOPEN`).
+- On Windows, an editor or pager that is a batch file (`.cmd`, `.bat`) starts in the opened file's directory, and `cmd.exe` looks in the current directory before `PATH`. A batch file that calls a helper by bare name could run a file of that name from that directory. Prefer an `.exe` as the editor or pager.
 - Insert types into whatever program is at the prompt on the normal screen.
 - `PAGER=cat` on a short file gives a pane that closes at once.
 - Keyboard hints, `OSC 8` hyperlinks and paths in remote panes (beyond copy and insert) are not covered yet.
