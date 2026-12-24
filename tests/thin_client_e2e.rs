@@ -973,7 +973,7 @@ fn an_oversize_clipboard_image_is_refused_on_the_client_and_nothing_is_pasted() 
 fn _paths(_: &Path) {}
 
 
-/// Regression (om1, where `/bin/sh` is Bash): without shell integration nothing ever cleared the
+/// Regression (where `/bin/sh` is Bash): without shell integration nothing ever cleared the
 /// "command executing" mark set on submit, so once Readline turned ECHO off at the next prompt the
 /// pane latched `!ECHO LOCK` / Raw PTY and `:quit --end`, `:window split` and Ctrl-Q went to the shell.
 #[test]

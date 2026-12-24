@@ -1062,7 +1062,7 @@ Add inside `#[cfg(test)] mod tests` at the bottom of `src/api/playbook.rs`:
         assert_eq!(j.get("blocker_kind").and_then(JsonValue::as_str), Some("ToolApproval"));
 
         let no_tool = AutomationEvent::DirectorBlockerDetected {
-            origin: "daemon:om1".to_string(),
+            origin: "daemon:build".to_string(),
             session: "s1".to_string(),
             pane_id: 3,
             tool_id: None,
@@ -1557,8 +1557,8 @@ mod tests {
         let p = JsonValue::parse(r#"{"origin":"local","session":"main","pane_id":5}"#).unwrap();
         assert_eq!(parse_target(&p).unwrap(), ("local".into(), "main".into(), 5));
 
-        let s = JsonValue::parse(r#"{"target":"daemon:om1:work:9"}"#).unwrap();
-        assert_eq!(parse_target(&s).unwrap(), ("daemon:om1".into(), "work".into(), 9));
+        let s = JsonValue::parse(r#"{"target":"daemon:build:work:9"}"#).unwrap();
+        assert_eq!(parse_target(&s).unwrap(), ("daemon:build".into(), "work".into(), 9));
     }
 
     #[test]

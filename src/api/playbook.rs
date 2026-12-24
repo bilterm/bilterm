@@ -872,7 +872,7 @@ path = "pb.ppm"
         assert_eq!(j.get("blocker_kind").and_then(JsonValue::as_str), Some("ToolApproval"));
 
         let no_tool = AutomationEvent::DirectorBlockerDetected {
-            origin: "daemon:om1".to_string(),
+            origin: "daemon:build".to_string(),
             session: "s1".to_string(),
             pane_id: 3,
             tool_id: None,
