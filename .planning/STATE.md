@@ -3,18 +3,18 @@ gsd_state_version: "1.0"
 milestone: v4.0
 current_phase: 72
 current_phase_name: sos-phase-3-cross-host-control
-status: verifying
-stopped_at: "Phase 72 code merged (PR #362); two-machine check open"
-last_updated: "2026-12-24T12:30:00Z"
+status: complete
+stopped_at: "Phase 72 complete (PR #362); two-machine check deferred; next: Phase 72.1"
+last_updated: "2026-12-24T14:00:00Z"
 last_activity: 2026-12-24
-last_activity_desc: "Phase 72 merged (PR #362): SOS-01..05 complete, mouse/key exception recorded until Phase 79; two-machine check open"
-state_head: dd2ef7b
+last_activity_desc: "Phase 72 closed by owner decision (PR #362, #363): SOS-01..05 complete, mouse/key exception recorded until Phase 79; two-machine check deferred"
+state_head: 2f51716
 progress:
   total_phases: 81
-  completed_phases: 71
+  completed_phases: 72
   total_plans: 161
   completed_plans: 155
-  percent: 88
+  percent: 89
 milestone_name: "Multi-window & cross-host"
 ---
 
@@ -25,16 +25,16 @@ milestone_name: "Multi-window & cross-host"
 See: .planning/PROJECT.md (updated 2026-12-22)
 
 **Core value:** A responsive composite terminal pane (movable/resizable floating command prompt over a full-PTY output canvas that scrolls underneath) that can be split horizontally/vertically, stacked/shuffled in z-order via keyboard or mouse, styled with classic IBM 3270 mainframe & DOS Borland Turbo Vision or Non-Retro Modern Minimal / Liquid Glass aesthetics, and integrated seamlessly with `tmux` and the persistent `Bilterm` (`Herdr` + TRON `MCP`) multiplexer daemon.
-**Current focus (2026-12-24):** Milestone v4.0 Multi-window & cross-host. Phase 72 (SOS phase 3) is merged (PR #362); it closes after a check between two real machines.
+**Current focus (2026-12-24):** Milestone v4.0 Multi-window & cross-host. Phase 72 (SOS phase 3) is complete (PR #362); its check between two real machines is a deferred item. Next: Phase 72.1 (safe link and path opening).
 
 ## Current Position
 
-Phase: 72 (sos-phase-3-cross-host-control) — VERIFYING (code merged in PR #362; see `72-VERIFICATION.md`)
+Phase: 72 (sos-phase-3-cross-host-control) — COMPLETE (code merged in PR #362; two-machine check deferred, see `72-VERIFICATION.md`)
 Plan: —
-Status: Milestone v4.0 registered; Phases 72, 72.1, 72.2, 73–79 open (72.1 and 72.2 inserted 2026-12-23 ahead of 73; 72.2 in progress on `review/arch-ui-uniformity`). Backlog 999.1–999.11 unsequenced.
-Last activity: 2026-12-24 — Phase 72 code merged (PR #362).
+Status: Milestone v4.0 registered; Phase 72 complete; Phases 72.1, 72.2, 73–79 open (72.1 and 72.2 inserted 2026-12-23 ahead of 73; 72.2 in progress on `review/arch-ui-uniformity`). Backlog 999.1–999.11 unsequenced.
+Last activity: 2026-12-24 — Phase 72 closed with the two-machine check deferred (owner decision).
 
-Progress: [█████████░] 88% (71/81 Phases; Backlog excluded)
+Progress: [█████████░] 89% (72/81 Phases; Backlog excluded)
 
 ## Performance Metrics
 
@@ -97,10 +97,10 @@ Items acknowledged and carried forward:
 
 | Category | Item | Status | Deferred At |
 |----------|------|--------|-------------|
-| *(none)* | | | |
+| Verification | Phase 72: between two real machines linked over ssh, run `--on NAME`, `--on @tag` and a host-prefixed selector, then stop one host and confirm a per-host failure in the tag result | Open; the owner chose to move past Phase 72 without it | 2026-12-24 |
 
 ## Session Continuity
 
-Last session: 2026-12-24T12:30:00Z
-Stopped at: Phase 72 code merged (PR #362); next: two-machine check to close Phase 72, then Phase 72.1 and Phase 72.2 (other sessions).
+Last session: 2026-12-24T14:00:00Z
+Stopped at: Phase 72 complete (PR #362), two-machine check deferred; next: Phase 72.1 and Phase 72.2 (other sessions).
 Resume file: None
