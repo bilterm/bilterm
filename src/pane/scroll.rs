@@ -755,6 +755,14 @@ impl CompositePane {
                 return (path, CwdSource::Proc);
             }
         }
+        #[cfg(target_os = "macos")]
+        if let Some(pty) = self.transport.local_pty() {
+            let foreground = self.line_discipline.foreground_pgid.filter(|&p| p > 0);
+            let child = pty.child_pid().and_then(|p| libc::pid_t::try_from(p).ok());
+            if let Some(path) = foreground.and_then(proc_cwd).or_else(|| child.and_then(proc_cwd)) {
+                return (path, CwdSource::Proc);
+            }
+        }
         if let Some(tracked) = &self.tracked_cwd {
             return (tracked.clone(), CwdSource::Tracked);
         }
@@ -762,6 +770,15 @@ impl CompositePane {
             std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
             CwdSource::Spawn,
         )
+    }
+
+    /// The working directory, `None` when only bilterm's own directory could be offered or the
+    /// reported one is not absolute (an `OSC 7` URL without a path, an unexpanded `cd $DIR`).
+    pub fn known_cwd(&self) -> Option<PathBuf> {
+        match self.resolve_pane_cwd_with_source() {
+            (_, CwdSource::Spawn) => None,
+            (path, _) => path.is_absolute().then_some(path),
+        }
     }
 
     /// Resolves the live working directory (`OSC 7` -> `/proc/<fg_or_shell_pid>/cwd` -> `tracked_cwd` -> `current_dir()`).
@@ -921,6 +938,25 @@ impl CompositePane {
             }
         }
     }
+}
+
+/// The working directory of process `pid`, from libproc.
+#[cfg(target_os = "macos")]
+fn proc_cwd(pid: libc::pid_t) -> Option<PathBuf> {
+    use std::os::unix::ffi::OsStrExt;
+    // SAFETY: `proc_vnodepathinfo` is plain C data, for which all zeroes is a valid value.
+    let mut info: libc::proc_vnodepathinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<libc::proc_vnodepathinfo>() as libc::c_int;
+    // SAFETY: the buffer is `size` bytes long and outlives the call.
+    let got = unsafe {
+        libc::proc_pidinfo(pid, libc::PROC_PIDVNODEPATHINFO, 0, (&raw mut info).cast(), size)
+    };
+    if got != size {
+        return None;
+    }
+    let path = info.pvi_cdir.vip_path.as_flattened();
+    let bytes: Vec<u8> = path.iter().map(|&c| c as u8).take_while(|&b| b != 0).collect();
+    (!bytes.is_empty()).then(|| PathBuf::from(std::ffi::OsStr::from_bytes(&bytes)))
 }
 
 fn clean_relative_path(path: PathBuf) -> PathBuf {
