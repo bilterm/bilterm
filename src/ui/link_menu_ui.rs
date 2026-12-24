@@ -1,4 +1,4 @@
-//! The link menu shown by a right click on a URL (`URL-01`): geometry, hit test and render.
+//! The link menu shown by a right click on a URL or a path (`URL-01`): geometry, hit test and render.
 //! One layout function feeds the renderer and the mouse handler so they never disagree.
 
 use ratatui::buffer::Buffer;
@@ -9,7 +9,7 @@ use unicode_width::UnicodeWidthChar;
 use crate::wm::link_menu::LinkMenuState;
 use crate::wm::WindowManager;
 
-/// Widest the menu grows (the URL header is truncated to fit).
+/// Widest the menu grows (the header is truncated to fit).
 const MAX_MENU_WIDTH: u16 = 60;
 
 /// Placement of the open menu: its rect and the screen row of each item.
@@ -21,18 +21,20 @@ pub struct LinkMenuLayout {
 
 /// Where `menu` is drawn inside `area` (`None` when it cannot fit).
 pub fn link_menu_layout(menu: &LinkMenuState, area: Rect) -> Option<LinkMenuLayout> {
-    let longest_item = menu.items.iter().map(|i| i.label().chars().count()).max().unwrap_or(0) as u16;
-    let url_w = menu.url.chars().count() as u16;
-    let w = (longest_item.max(url_w).saturating_add(2)).clamp(12, MAX_MENU_WIDTH).min(area.width);
-    let h = (menu.items.len() as u16).saturating_add(1).min(area.height);
-    if w < 8 || h < 2 {
+    let longest_item = menu.items.iter().map(|i| menu.label(i).chars().count()).max().unwrap_or(0) as u16;
+    let header_w = menu.header.chars().count() as u16;
+    let note_w = menu.note.as_ref().map_or(0, |n| n.chars().count()) as u16;
+    let notes = u16::from(menu.note.is_some());
+    let w = (longest_item.max(header_w).max(note_w).saturating_add(2)).clamp(12, MAX_MENU_WIDTH).min(area.width);
+    let h = (menu.items.len() as u16).saturating_add(1 + notes).min(area.height);
+    if w < 8 || h < 2 + notes {
         return None;
     }
     let (ax, ay) = menu.anchor.unwrap_or((area.x + area.width.saturating_sub(w) / 2, area.y + area.height.saturating_sub(h) / 2));
     let x = ax.clamp(area.x, area.x + area.width - w);
     let bottom = area.y + area.height;
     let y = if ay.saturating_add(1) + h <= bottom { ay.saturating_add(1).max(area.y) } else { bottom.saturating_sub(h).max(area.y) };
-    let item_rows = (0..h - 1).map(|i| y + 1 + i).collect();
+    let item_rows = (0..h - 1 - notes).map(|i| y + 1 + notes + i).collect();
     Some(LinkMenuLayout { rect: Rect::new(x, y, w, h), item_rows })
 }
 
@@ -82,8 +84,12 @@ pub fn render_link_menu(wm: &WindowManager, area: Rect, buf: &mut Buffer) {
         }
     }
     let inner_w = lay.rect.width.saturating_sub(1);
-    let url = crate::vt::sanitize_display(&menu.url, usize::from(inner_w));
-    put_line(buf, lay.rect.x + 1, lay.rect.y, inner_w, &url, body.add_modifier(Modifier::BOLD | Modifier::UNDERLINED));
+    let header = crate::vt::sanitize_display(&menu.header, usize::from(inner_w));
+    put_line(buf, lay.rect.x + 1, lay.rect.y, inner_w, &header, body.add_modifier(Modifier::BOLD | Modifier::UNDERLINED));
+    if let Some(note) = &menu.note {
+        let note = crate::vt::sanitize_display(note, usize::from(inner_w));
+        put_line(buf, lay.rect.x + 1, lay.rect.y + 1, inner_w, &note, body.add_modifier(Modifier::DIM));
+    }
     for (i, (item, &y)) in menu.items.iter().zip(&lay.item_rows).enumerate() {
         let style = if i == menu.selected { body.add_modifier(Modifier::REVERSED) } else { body };
         for x in lay.rect.x..lay.rect.x + lay.rect.width {
@@ -91,7 +97,7 @@ pub fn render_link_menu(wm: &WindowManager, area: Rect, buf: &mut Buffer) {
                 cell.set_style(style);
             }
         }
-        put_line(buf, lay.rect.x + 1, y, inner_w, &item.label(), style);
+        put_line(buf, lay.rect.x + 1, y, inner_w, &menu.label(item), style);
     }
 }
 
@@ -102,7 +108,10 @@ mod tests {
 
     fn menu(anchor: Option<(u16, u16)>) -> LinkMenuState {
         LinkMenuState {
-            url: "https://example.com/x".into(),
+            target: crate::links::LinkTarget::Url("https://example.com/x".into()),
+            header: "https://example.com/x".into(),
+            note: None,
+            pane: 1,
             anchor,
             items: vec![LinkMenuItem::OpenUrl(None), LinkMenuItem::OpenUrl(Some("firefox".into())), LinkMenuItem::Copy],
             selected: 0,
@@ -117,6 +126,16 @@ mod tests {
         assert_eq!(lay.item_rows, vec![7, 8, 9]);
         let lay = link_menu_layout(&menu(Some((79, 23))), area).unwrap();
         assert!(lay.rect.x + lay.rect.width <= 80 && lay.rect.y + lay.rect.height <= 24);
+    }
+
+    #[test]
+    fn note_row_is_not_an_item() {
+        let area = Rect::new(0, 0, 80, 24);
+        let mut m = menu(Some((10, 5)));
+        m.note = Some("why".into());
+        assert_eq!(link_menu_item_at(&m, area, 12, 7), None);
+        assert_eq!(link_menu_item_at(&m, area, 12, 8), Some(0));
+        assert_eq!(link_menu_layout(&m, area).unwrap().rect.height, 5);
     }
 
     #[test]

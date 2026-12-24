@@ -154,7 +154,7 @@ impl WindowManager {
 
     /// Whether the pane a link was just picked in shows another machine. The quick terminal floats
     /// over the active pane, so while it is open either one may be the source.
-    pub(super) fn link_source_is_remote(&self) -> bool {
+    pub(crate) fn link_source_is_remote(&self) -> bool {
         let quick = &self.quick_terminal;
         self.pane_origin(self.active_pane_id()).is_remote()
             || quick.visible && (quick.pane.remote_target().is_some() || quick.pane.remote_input_tap())

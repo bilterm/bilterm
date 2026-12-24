@@ -1,43 +1,82 @@
-//! The link menu (`URL-01`): rows, state and the `Action::LinkMenu` executor. Right-click on a
-//! URL and `:link-menu` (alias `:url-menu`) both land here.
+//! The link menu (`URL-01`, `LINK-02`): rows, state and the `Action::LinkMenu` executor. Right-click
+//! on a URL or a path and `:link-menu` (alias `:url-menu`) both land here.
+//!
+//! A path menu lists only what [`allowed_verbs`] permits for the file's class. For a remote pane the
+//! local file system is never looked at: the rows are Copy and Insert.
 
+use crate::links::path::{PathRef, parse_path_token, resolve, split_position};
+use crate::links::safety::FileClass;
+use crate::links::{LinkTarget, OpenHow};
+use crate::pane::PaneId;
 use crate::wm::WindowManager;
+use crate::wm::open_path::{allowed_verbs, home_dir};
+use crate::wm::url_open::{UrlOpenTarget, looks_like_url};
+
+/// Longest URL or path kept in the header line.
+const HEADER_CAP: usize = 200;
+
+/// Words `:link-menu` reads as operations; a path spelled like one is quoted.
+pub(crate) const MENU_WORDS: [&str; 5] = ["next", "prev", "close", "copy", "pick"];
 
 /// One row of the link menu.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LinkMenuItem {
     /// Open with this browser id (`None` = the system default).
     OpenUrl(Option<String>),
-    /// Copy the URL to the clipboard.
+    /// Copy the URL or the path to the clipboard.
     Copy,
-}
-
-impl LinkMenuItem {
-    pub fn label(&self) -> String {
-        match self {
-            Self::OpenUrl(None) => "Open in default browser".to_string(),
-            Self::OpenUrl(Some(id)) => format!("Open in {}", crate::url_open::browser_label(id)),
-            Self::Copy => "Copy URL".to_string(),
-        }
-    }
+    /// Run this verb on the path.
+    Path(OpenHow),
 }
 
 /// The open link menu.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LinkMenuState {
-    pub url: String,
+    /// A local path is stored canonical, a remote one as written.
+    pub target: LinkTarget,
+    /// The URL or path, made safe to draw.
+    pub header: String,
+    /// Why rows are missing (drawn dim, not selectable).
+    pub note: Option<String>,
+    /// The pane the link was seen in (`0` = the quick terminal).
+    pub pane: PaneId,
     /// Screen cell the menu hangs from (`None`: centred).
     pub anchor: Option<(u16, u16)>,
     pub items: Vec<LinkMenuItem>,
     pub selected: usize,
 }
 
-/// `Action::LinkMenu` operations (`:link-menu ...`, right-click on a URL, menu keys and clicks).
+impl LinkMenuState {
+    /// The text of row `item`.
+    pub fn label(&self, item: &LinkMenuItem) -> String {
+        let text = match item {
+            LinkMenuItem::OpenUrl(None) => "Open in default browser",
+            LinkMenuItem::OpenUrl(Some(id)) => return format!("Open in {}", crate::url_open::browser_label(id)),
+            LinkMenuItem::Copy if matches!(self.target, LinkTarget::Url(_)) => "Copy URL",
+            LinkMenuItem::Copy => "Copy path",
+            LinkMenuItem::Path(how) => match how {
+                OpenHow::Editor => "Open in editor pane",
+                OpenHow::Pager => "Open in pager pane",
+                OpenHow::App => "Open with default app",
+                OpenHow::Reveal => "Show in file manager",
+                OpenHow::NewPaneHere => "New pane here",
+                // Only a directory has a "new pane" row.
+                OpenHow::Insert if self.items.contains(&LinkMenuItem::Path(OpenHow::NewPaneHere)) => "cd here",
+                OpenHow::Insert => "Insert path",
+                OpenHow::Default => "Open",
+                OpenHow::Copy => "Copy path",
+            },
+        };
+        text.to_string()
+    }
+}
+
+/// `Action::LinkMenu` operations (`:link-menu ...`, right-click on a link, menu keys and clicks).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LinkMenuOp {
-    /// Open the menu for `url` (default: the selected URL or the URL under the copy cursor),
-    /// hanging from screen cell `at` (mouse) or centred (keyboard / colon).
-    Open { url: Option<String>, at: Option<(u16, u16)> },
+    /// Open the menu for `target`, a URL or `path[:line[:col]]` (default: the selection, else the
+    /// link under the copy cursor), hanging from screen cell `at` (mouse) or centred.
+    Open { target: Option<String>, at: Option<(u16, u16)> },
     Next,
     Prev,
     /// Run row `n` (`None` = the selected row).
@@ -50,8 +89,12 @@ pub enum LinkMenuOp {
 impl LinkMenuOp {
     pub fn colon_form(&self) -> String {
         match self {
-            Self::Open { url: None, .. } => ":link-menu".to_string(),
-            Self::Open { url: Some(u), .. } => format!(":link-menu {u}"),
+            Self::Open { target: None, .. } => ":link-menu".to_string(),
+            Self::Open { target: Some(t), .. } => {
+                let word = t.split_whitespace().next().unwrap_or_default();
+                let quote = if MENU_WORDS.contains(&word) { "\"" } else { "" };
+                format!(":link-menu {quote}{t}{quote}")
+            }
             Self::Next => ":link-menu next".to_string(),
             Self::Prev => ":link-menu prev".to_string(),
             Self::Pick(None) => ":link-menu pick".to_string(),
@@ -60,6 +103,33 @@ impl LinkMenuOp {
             Self::CopyTarget => ":link-menu copy".to_string(),
         }
     }
+}
+
+/// A path and its position as one `:link-menu` argument.
+pub(crate) fn target_text(path: &str, line: Option<u32>, col: Option<u32>) -> String {
+    match (line, col) {
+        (Some(l), Some(c)) => format!("{path}:{l}:{c}"),
+        (Some(l), None) => format!("{path}:{l}"),
+        (None, _) => path.to_string(),
+    }
+}
+
+/// Why `class` has fewer rows than a text file (`None` for text and directories).
+fn class_note(class: &FileClass) -> Option<String> {
+    match class {
+        FileClass::Text | FileClass::Dir => None,
+        FileClass::Binary => Some("Binary file: no editor".to_string()),
+        FileClass::Launchable { rule, text: true } => Some(format!("Launchable ({rule}): no app or reveal")),
+        FileClass::Launchable { rule, .. } => Some(format!("Launchable ({rule}): copy or insert only")),
+        FileClass::Special => Some("Special file: copy or insert only".to_string()),
+    }
+}
+
+/// What a menu is about, before it has a place on screen.
+struct Rows {
+    target: LinkTarget,
+    note: Option<String>,
+    items: Vec<LinkMenuItem>,
 }
 
 impl WindowManager {
@@ -71,23 +141,7 @@ impl WindowManager {
     /// Executor for `Action::LinkMenu`. Never quits.
     pub fn apply_link_menu(&mut self, op: LinkMenuOp) -> bool {
         match op {
-            LinkMenuOp::Open { url, at } => {
-                let Some(url) = url.or_else(|| self.url_at_selection_or_cursor()) else {
-                    self.active_pane_mut().set_status_message(Some("URL menu: no URL here".to_string()));
-                    return false;
-                };
-                let Ok(url) = crate::url_open::validate_open_url(&url) else {
-                    self.active_pane_mut().set_status_message(Some("URL menu: not an openable URL".to_string()));
-                    return false;
-                };
-                let mut items = vec![LinkMenuItem::OpenUrl(None)];
-                if !url.to_ascii_lowercase().starts_with("mailto:") {
-                    items.extend(self.url_open_browser_ids().into_iter().take(crate::url_open::MAX_BROWSERS).map(|b| LinkMenuItem::OpenUrl(Some(b))));
-                }
-                items.push(LinkMenuItem::Copy);
-                self.url_open.menu_remote = self.link_source_is_remote();
-                self.url_open.menu = Some(LinkMenuState { url, anchor: at, items, selected: 0 });
-            }
+            LinkMenuOp::Open { target, at } => self.open_link_menu(target, at),
             LinkMenuOp::Next | LinkMenuOp::Prev => {
                 if let Some(m) = self.url_open.menu.as_mut() {
                     let n = m.items.len().max(1);
@@ -95,36 +149,162 @@ impl WindowManager {
                 }
             }
             LinkMenuOp::Close => self.url_open.menu = None,
-            LinkMenuOp::Pick(idx) => {
-                let Some(menu) = self.url_open.menu.take() else { return false };
-                match menu.items.get(idx.unwrap_or(menu.selected)) {
-                    Some(LinkMenuItem::OpenUrl(_)) if self.url_open.menu_remote && crate::links::fileurl::is_file_url(&menu.url) => {
-                        self.active_pane_mut().set_status_message(Some("Open URL: refusing to open a file:// URL from a remote pane".to_string()));
-                    }
-                    Some(LinkMenuItem::OpenUrl(b)) => return self.execute_open_url(Some(&menu.url), b.as_deref()),
-                    Some(LinkMenuItem::Copy) => self.copy_link(&menu.url),
-                    None => {}
-                }
-            }
+            LinkMenuOp::Pick(idx) => return self.pick_link_row(idx),
             LinkMenuOp::CopyTarget => {
                 // Never routed through `Pick`: that is write-gated for API callers and can open.
                 if let Some(menu) = self.url_open.menu.take() {
-                    self.copy_link(&menu.url);
+                    self.copy_link(menu.pane, &menu.target);
                     return false;
                 }
-                match self.url_at_selection_or_cursor().and_then(|u| crate::url_open::validate_open_url(&u).ok()) {
-                    Some(url) => self.copy_link(&url),
-                    None => self.active_pane_mut().set_status_message(Some("URL menu: no URL here".to_string())),
+                let source = self.active_pane().id();
+                match self.link_target_here().and_then(|t| self.link_rows(source, &t).ok()) {
+                    Some(rows) => self.copy_link(source, &rows.target),
+                    None => self.link_status("URL menu: no URL here"),
                 }
             }
         }
         false
     }
 
-    fn copy_link(&mut self, url: &str) {
-        let pane = self.active_pane_mut();
-        pane.record_yank(url);
-        pane.set_status_message(Some(format!("Copied URL: {url}")));
+    fn link_status(&mut self, message: &str) {
+        self.active_pane_mut().set_status_message(Some(message.to_string()));
+    }
+
+    /// Whether what pane `source` shows lives on another machine.
+    fn link_pane_is_remote(&self, source: PaneId) -> bool {
+        self.pane_origin(source).is_remote() || self.link_source_is_remote()
+    }
+
+    fn open_link_menu(&mut self, target: Option<String>, at: Option<(u16, u16)>) {
+        let Some(target) = target.or_else(|| self.link_target_here()) else {
+            return self.link_status("URL menu: no URL here");
+        };
+        let source = self.active_pane().id();
+        let Rows { target, note, items } = match self.link_rows(source, &target) {
+            Ok(rows) => rows,
+            Err(e) => return self.link_status(&e),
+        };
+        let (LinkTarget::Url(shown) | LinkTarget::Path { raw: shown, .. }) = &target;
+        let header = crate::vt::sanitize_display(shown, HEADER_CAP);
+        self.url_open.menu_remote = self.link_pane_is_remote(source);
+        self.url_open.menu = Some(LinkMenuState { target, header, note, pane: source, anchor: at, items, selected: 0 });
+    }
+
+    /// The rows for `target`, a URL or a path seen in pane `source`.
+    fn link_rows(&self, source: PaneId, target: &str) -> Result<Rows, String> {
+        if !looks_like_url(target) {
+            return self.path_rows(source, split_position(target));
+        }
+        let url = crate::url_open::validate_open_url(target).map_err(|_| "URL menu: not an openable URL".to_string())?;
+        if crate::links::fileurl::is_file_url(&url) {
+            return Ok(self.file_url_rows(source, url));
+        }
+        let mut items = vec![LinkMenuItem::OpenUrl(None)];
+        if !url.to_ascii_lowercase().starts_with("mailto:") {
+            items.extend(self.url_open_browser_ids().into_iter().take(crate::url_open::MAX_BROWSERS).map(|b| LinkMenuItem::OpenUrl(Some(b))));
+        }
+        items.push(LinkMenuItem::Copy);
+        Ok(Rows { target: LinkTarget::Url(url), note: None, items })
+    }
+
+    /// A `file://` URL gets the rows of its path; one that names no usable path can only be copied.
+    fn file_url_rows(&self, source: PaneId, url: String) -> Rows {
+        let host = crate::links::fileurl::local_hostname();
+        let rows = crate::links::fileurl::parse_file_url(&url, &host)
+            .and_then(|p| p.into_os_string().into_string().map_err(|_| "path is not valid UTF-8".to_string()))
+            .and_then(|raw| self.path_rows(source, PathRef { raw, line: None, col: None }));
+        rows.unwrap_or_else(|why| Rows { target: LinkTarget::Url(url), note: Some(why), items: vec![LinkMenuItem::Copy] })
+    }
+
+    /// The rows for a path. A remote pane's path is never looked up on this machine.
+    fn path_rows(&self, source: PaneId, found: PathRef) -> Result<Rows, String> {
+        let PathRef { raw, line, col } = found;
+        if raw.is_empty() || raw.chars().any(char::is_control) {
+            return Err("Link menu: not a usable path".to_string());
+        }
+        if self.link_pane_is_remote(source) {
+            return Ok(Rows {
+                target: LinkTarget::Path { raw, line, col },
+                note: Some("Remote pane: copy or insert only".to_string()),
+                items: vec![LinkMenuItem::Copy, LinkMenuItem::Path(OpenHow::Insert)],
+            });
+        }
+        let (full, _, class) = self.inspect_pane_path(source, &raw).map_err(|e| format!("Link menu: {e}"))?;
+        let full = full.into_os_string().into_string().map_err(|_| "Link menu: path is not valid UTF-8".to_string())?;
+        let local_files = !matches!(self.url_open.target, UrlOpenTarget::Client { local_files: false, .. });
+        let items = allowed_verbs(&class)
+            .iter()
+            .filter(|how| local_files || !matches!(how, OpenHow::App | OpenHow::Reveal))
+            .map(|&how| if how == OpenHow::Copy { LinkMenuItem::Copy } else { LinkMenuItem::Path(how) })
+            .collect();
+        Ok(Rows { target: LinkTarget::Path { raw: full, line, col }, note: class_note(&class), items })
+    }
+
+    /// The selection when it is a URL or a path, else the link under the copy cursor.
+    fn link_target_here(&self) -> Option<String> {
+        let pane = self.active_pane();
+        let remote = self.link_pane_is_remote(pane.id());
+        let home = home_dir();
+        let exists = |p: &PathRef| remote || resolve(&p.raw, pane.known_cwd().as_deref(), home.as_deref()).is_ok();
+        if pane.copy_mode().has_selection() {
+            let text = pane.copy_mode().extract_selected_text(&pane.vt().snapshot());
+            if let Ok(url) = crate::url_open::validate_open_url(&text) {
+                return Some(url);
+            }
+            let text = text.trim();
+            let is_path = match remote {
+                true => parse_path_token(text).is_some(),
+                false => !text.is_empty() && !text.contains('\n') && exists(&split_position(text)),
+            };
+            if is_path {
+                return Some(text.to_string());
+            }
+        }
+        let (row, col) = (pane.copy_mode().cursor_row, pane.copy_mode().cursor_col);
+        Some(match pane.vt().link_span_at(row, col, &exists)?.target {
+            LinkTarget::Url(url) => url,
+            LinkTarget::Path { raw, line, col } => target_text(&raw, line, col),
+        })
+    }
+
+    /// Runs row `idx` of the open menu and closes it.
+    fn pick_link_row(&mut self, idx: Option<usize>) -> bool {
+        let Some(menu) = self.url_open.menu.take() else { return false };
+        let Some(item) = menu.items.get(idx.unwrap_or(menu.selected)) else { return false };
+        match (item, &menu.target) {
+            (LinkMenuItem::Copy, target) => self.copy_link(menu.pane, target),
+            (LinkMenuItem::OpenUrl(_), LinkTarget::Url(url)) if self.url_open.menu_remote && crate::links::fileurl::is_file_url(url) => {
+                self.link_status("Open URL: refusing to open a file:// URL from a remote pane");
+            }
+            (LinkMenuItem::OpenUrl(browser), LinkTarget::Url(url)) => return self.execute_open_url(Some(url), browser.as_deref()),
+            // A menu opened on a remote pane stays remote, whatever the pane is now.
+            (LinkMenuItem::Path(how), LinkTarget::Path { raw, .. }) if self.url_open.menu_remote => {
+                if *how == OpenHow::Insert {
+                    return self.insert_remote_path(menu.pane, raw);
+                }
+            }
+            (LinkMenuItem::Path(how), LinkTarget::Path { raw, line, col }) => {
+                // New panes go beside a workspace pane; only typing goes to the quick terminal.
+                let pane = if menu.pane == 0 && *how != OpenHow::Insert { self.active_pane_id() } else { menu.pane };
+                return self.open_path_from(pane, raw, *line, *col, *how);
+            }
+            _ => {}
+        }
+        false
+    }
+
+    fn copy_link(&mut self, source: PaneId, target: &LinkTarget) {
+        let (kind, text) = match target {
+            LinkTarget::Url(url) => ("URL", url),
+            LinkTarget::Path { raw, .. } => ("path", raw),
+        };
+        // The pane the link was seen in; the active one when that is gone or is the quick terminal.
+        let pane = match self.panes().contains_key(&source) {
+            true => self.pane_mut(source).expect("checked"),
+            false => self.active_pane_mut(),
+        };
+        pane.record_yank(text);
+        pane.set_status_message(Some(format!("Copied {kind}: {text}")));
         self.sync_clipboard_records();
     }
 }

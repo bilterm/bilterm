@@ -685,7 +685,7 @@ fn every_action_is_reachable_from_keymap_colon_or_rpc() {
         Action::WebOpenExternal { url: Some("https://example.com".to_string()) },
         Action::OpenUrl { url: None, browser: None },
         Action::OpenUrl { url: Some("https://example.com".to_string()), browser: Some("firefox".to_string()) },
-        Action::LinkMenu(crate::wm::link_menu::LinkMenuOp::Open { url: Some("https://example.com".to_string()), at: None }),
+        Action::LinkMenu(crate::wm::link_menu::LinkMenuOp::Open { target: Some("https://example.com".to_string()), at: None }),
         Action::LinkMenu(crate::wm::link_menu::LinkMenuOp::Next),
         Action::LinkMenu(crate::wm::link_menu::LinkMenuOp::Prev),
         Action::LinkMenu(crate::wm::link_menu::LinkMenuOp::Pick(Some(1))),

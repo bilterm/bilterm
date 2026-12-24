@@ -127,6 +127,11 @@ fn checked(path: &Path, how: OpenHow) -> Result<PathBuf, String> {
     Ok(target)
 }
 
+/// The home directory `~/` stands for.
+pub(crate) fn home_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from)
+}
+
 /// What one verb did.
 struct Opened {
     message: String,
@@ -158,7 +163,18 @@ impl WindowManager {
 
     /// Runs `how` on `path` as seen in `pane_id` (its origin and working directory apply).
     pub(crate) fn open_path_from(&mut self, pane_id: PaneId, path: &str, line: Option<u32>, col: Option<u32>, how: OpenHow) -> bool {
-        let (ok, msg, used, argv) = match self.run_open_path(pane_id, path, line, col, how) {
+        let result = self.run_open_path(pane_id, path, line, col, how);
+        self.report_open_path(result, path)
+    }
+
+    /// Types a remote pane's `path` into it, without looking at the local file system.
+    pub(crate) fn insert_remote_path(&mut self, pane_id: PaneId, path: &str) -> bool {
+        let result = refuse_control(path).and_then(|()| self.insert_into_pane(pane_id, &shell_quote(path), path));
+        self.report_open_path(result, path)
+    }
+
+    fn report_open_path(&mut self, result: Result<Opened, String>, path: &str) -> bool {
+        let (ok, msg, used, argv) = match result {
             Ok(o) => (true, format!("Open path: {}", o.message), o.path, o.argv),
             Err(e) => (false, format!("Open path: {e}"), path.to_string(), Vec::new()),
         };
@@ -178,9 +194,8 @@ impl WindowManager {
     /// Resolves `path` as seen in local pane `pane_id`, then inspects and classifies it. The
     /// returned path is canonical and absolute: use it, not `path`, from here on.
     pub(crate) fn inspect_pane_path(&self, pane_id: PaneId, path: &str) -> Result<(PathBuf, EntryKind, FileClass), String> {
-        let cwd = self.pane(pane_id).ok_or("the pane is gone")?.known_cwd();
-        let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
-        let full = crate::links::path::resolve(path, cwd.as_deref(), home.as_deref().map(Path::new)).map_err(|e| match e {
+        let cwd = self.source_pane(pane_id).ok_or("the pane is gone")?.known_cwd();
+        let full = crate::links::path::resolve(path, cwd.as_deref(), home_dir().as_deref()).map_err(|e| match e {
             ResolveError::NoCwd => format!("the pane's working directory is unknown, give an absolute path: {}", shown(path)),
             ResolveError::NotFound => format!("no such file or directory: {}", shown(path)),
         })?;
@@ -194,7 +209,9 @@ impl WindowManager {
         if path.is_empty() {
             return Err("no path given".to_string());
         }
-        let remote = self.pane_origin(pane_id).is_remote() || pane_id == self.active_pane_id() && self.link_source_is_remote();
+        // `0` is the quick terminal, which floats over the active pane.
+        let remote = self.pane_origin(pane_id).is_remote()
+            || (pane_id == 0 || pane_id == self.active_pane_id()) && self.link_source_is_remote();
         if remote {
             return match how {
                 OpenHow::Copy => self.copy_path(pane_id, path),
@@ -348,6 +365,15 @@ impl WindowManager {
         Ok(id)
     }
 
+    /// The pane a path was seen in; `0` is the quick terminal.
+    fn source_pane(&self, id: PaneId) -> Option<&CompositePane> {
+        if id == 0 { Some(&self.quick_terminal.pane) } else { self.pane(id) }
+    }
+
+    fn source_pane_mut(&mut self, id: PaneId) -> Option<&mut CompositePane> {
+        if id == 0 { Some(&mut self.quick_terminal.pane) } else { self.pane_mut(id) }
+    }
+
     fn copy_path(&mut self, pane_id: PaneId, path: &str) -> Result<Opened, String> {
         self.pane_mut(pane_id).ok_or("the pane is gone")?.record_yank(path);
         self.sync_clipboard_records();
@@ -356,7 +382,7 @@ impl WindowManager {
 
     /// Types `text` at the pane's prompt, or into its program; never submits it.
     fn insert_into_pane(&mut self, pane_id: PaneId, text: &str, path: &str) -> Result<Opened, String> {
-        let pane = self.pane_mut(pane_id).ok_or("the pane is gone")?;
+        let pane = self.source_pane_mut(pane_id).ok_or("the pane is gone")?;
         if pane.is_read_only() {
             return Err("the pane is read only".to_string());
         }

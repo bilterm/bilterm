@@ -2,30 +2,34 @@
 
 use crate::action::Action;
 use crate::links::OpenHow;
-use crate::wm::link_menu::LinkMenuOp;
-use crate::wm::url_open::looks_like_url;
+use crate::wm::link_menu::{LinkMenuOp, MENU_WORDS};
 
 /// Parses the link verbs (`None` for any other head). `rest` is the command after the `:`.
 pub(super) fn parse_links_command(head: &str, args: &[&str], rest: &str) -> Option<Result<Action, String>> {
     match head {
         "open-path" => Some(parse_open_path(rest.trim_start().strip_prefix(head).unwrap_or_default())),
-        "link-menu" | "linkmenu" | "url-menu" | "urlmenu" => Some(parse_link_menu(args)),
+        "link-menu" | "linkmenu" | "url-menu" | "urlmenu" => Some(parse_link_menu(args, rest.trim_start().strip_prefix(head).unwrap_or_default())),
         _ => None,
     }
 }
 
-fn parse_link_menu(args: &[&str]) -> Result<Action, String> {
-    const MENU_USAGE: &str = "Usage: :link-menu [url | next | prev | pick [N] | close | copy]";
+fn parse_link_menu(args: &[&str], tail: &str) -> Result<Action, String> {
+    const MENU_USAGE: &str = "Usage: :link-menu [url | path[:line[:col]] | next | prev | pick [N] | close | copy]";
     let op = match args {
-        [] => Ok(LinkMenuOp::Open { url: None, at: None }),
+        [] => Ok(LinkMenuOp::Open { target: None, at: None }),
         ["next"] => Ok(LinkMenuOp::Next),
         ["prev"] => Ok(LinkMenuOp::Prev),
         ["close"] => Ok(LinkMenuOp::Close),
         ["copy"] => Ok(LinkMenuOp::CopyTarget),
         ["pick"] => Ok(LinkMenuOp::Pick(None)),
         ["pick", n] => n.parse::<usize>().ok().filter(|n| *n >= 1).map(|n| LinkMenuOp::Pick(Some(n - 1))).ok_or_else(|| MENU_USAGE.to_string()),
-        [u] if looks_like_url(u) => Ok(LinkMenuOp::Open { url: Some((*u).to_string()), at: None }),
-        _ => Err(MENU_USAGE.to_string()),
+        [word, ..] if MENU_WORDS.contains(word) => Err(MENU_USAGE.to_string()),
+        // A path keeps its spaces; surrounding quotes are taken off.
+        _ => {
+            let text = tail.trim();
+            let unquoted = ['"', '\''].iter().find_map(|q| text.strip_prefix(*q).and_then(|t| t.strip_suffix(*q)));
+            Ok(LinkMenuOp::Open { target: Some(unquoted.unwrap_or(text).to_string()), at: None })
+        }
     };
     op.map(Action::LinkMenu)
 }

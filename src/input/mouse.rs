@@ -915,7 +915,7 @@ pub(super) fn route_wm_mouse_event(
     }
 
     let auto_copy = wm.config().copy_on_select;
-    let url_cfg = wm.config().browser.clone();
+    let link_click = super::url_mouse::LinkClick::of(wm, hit_focus);
     let override_policy =
         crate::input::mouse_select::OverridePolicy::parse(&wm.config().mouse_select_override);
     let Some(pane) = wm.pane_by_focus_mut(hit_focus) else {
@@ -938,9 +938,9 @@ pub(super) fn route_wm_mouse_event(
         pane.mouse_select_sticky(),
         override_policy,
     );
-    if let Some(url) = super::url_mouse::right_click_url(pane, pane_mouse, pane_inner, route, &url_cfg) {
+    if let Some(target) = super::url_mouse::right_click_link(pane, pane_mouse, pane_inner, route, &link_click) {
         wm.apply(crate::action::Action::LinkMenu(crate::wm::link_menu::LinkMenuOp::Open {
-            url: Some(url),
+            target: Some(target),
             at: Some((mouse.column, mouse.row)),
         }))?;
         return Ok(AppAction::Handled);
@@ -1026,17 +1026,17 @@ pub(super) fn route_wm_mouse_event(
     }
 
     let res = handle_mouse_event(pane, pane_mouse, pane_inner);
-    let mut clicked_url = None;
+    let mut clicked = None;
     if matches!(pane_mouse.kind, MouseEventKind::Up(MouseButton::Left))
         && let Some(p) = wm.pane_by_focus_mut(hit_focus)
     {
         let is_mouse_origin = p.copy_mode().origin == crate::pane::CopyOrigin::Mouse;
         let no_extent = p.copy_mode().anchor == Some((p.copy_mode().cursor_row, p.copy_mode().cursor_col));
-        // A click (no drag) on a URL selects its whole extent (URL-01); a drag never opens.
+        // A click (no drag) on a link selects its whole extent (URL-01); a drag never opens.
         if is_mouse_origin && no_extent {
-            clicked_url = super::url_mouse::select_clicked_url(p, &url_cfg, pane_mouse.modifiers);
+            clicked = super::url_mouse::select_clicked_link(p, &link_click, pane_mouse.modifiers);
         }
-        if is_mouse_origin && no_extent && clicked_url.is_none() {
+        if is_mouse_origin && no_extent && clicked.is_none() {
             p.copy_mode_mut().clear_selection();
         } else if auto_copy
             && p.copy_mode().has_selection()
@@ -1058,8 +1058,8 @@ pub(super) fn route_wm_mouse_event(
     }
     wm.sync_clipboard_records();
     wm.set_mouse_pixel_hint(None);
-    if let Some((url, true)) = clicked_url {
-        wm.apply(crate::action::Action::OpenUrl { url: Some(url), browser: url_cfg.click_browser() })?;
+    if let Some(Some(action)) = clicked {
+        wm.apply(action)?;
     }
     res
 }
