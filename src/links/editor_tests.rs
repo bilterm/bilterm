@@ -1,0 +1,52 @@
+use super::*;
+
+fn argv(v: &[&str]) -> Vec<String> { v.iter().map(|s| s.to_string()).collect() }
+
+#[test]
+fn editor_order_is_config_visual_editor_builtin() {
+    assert_eq!(resolve_editor("hx", Some("vim"), Some("nano")), EditorChoice::External(argv(&["hx"])));
+    assert_eq!(resolve_editor("", Some("vim -p"), Some("nano")), EditorChoice::External(argv(&["vim", "-p"])));
+    assert_eq!(resolve_editor("", Some("  "), Some("nano")), EditorChoice::External(argv(&["nano"])));
+    assert_eq!(resolve_editor("", None, None), EditorChoice::Builtin);
+    assert_eq!(resolve_editor("builtin", Some("vim"), None), EditorChoice::Builtin);
+}
+
+#[test]
+fn position_syntax_table() {
+    let f = "/w/a.rs";
+    for e in ["vi", "vim", "nvim", "nano", "micro", "emacs", "kak", "/usr/bin/vim"] {
+        assert_eq!(editor_argv(&argv(&[e]), f, Some(42), Some(7)), argv(&[e, "+42", f]));
+    }
+    assert_eq!(editor_argv(&argv(&["hx"]), f, Some(42), Some(7)), argv(&["hx", "/w/a.rs:42:7"]));
+    assert_eq!(editor_argv(&argv(&["code", "-g"]), f, Some(42), None), argv(&["code", "-g", "/w/a.rs:42"]));
+    assert_eq!(editor_argv(&argv(&["code"]), f, Some(42), None), argv(&["code", "-g", "/w/a.rs:42"]));
+    assert_eq!(editor_argv(&argv(&["ed-x"]), f, Some(42), None), argv(&["ed-x", f]));
+    assert_eq!(editor_argv(&argv(&["vim"]), f, None, None), argv(&["vim", f]));
+}
+
+#[test]
+fn code_and_hx_position_forms() {
+    let f = "/w/a.rs";
+    assert_eq!(editor_argv(&argv(&["code"]), f, Some(42), Some(7)), argv(&["code", "-g", "/w/a.rs:42:7"]));
+    assert_eq!(editor_argv(&argv(&["code", "-w"]), f, Some(42), None), argv(&["code", "-w", "-g", "/w/a.rs:42"]));
+    assert_eq!(editor_argv(&argv(&["code", "--goto"]), f, Some(42), None), argv(&["code", "--goto", "/w/a.rs:42"]));
+    assert_eq!(editor_argv(&argv(&["code", "-w"]), f, None, None), argv(&["code", "-w", f]));
+    assert_eq!(editor_argv(&argv(&["hx"]), f, Some(42), None), argv(&["hx", "/w/a.rs:42"]));
+}
+
+#[test]
+fn pager_order_and_no_shell() {
+    assert_eq!(resolve_pager("", None), argv(&["less"]));
+    assert_eq!(resolve_pager("", Some("more")), argv(&["more"]));
+    assert_eq!(pager_argv(&argv(&["less"]), "/w/a", Some(3)), argv(&["less", "+3", "/w/a"]));
+    // metacharacters are plain argv words, never a shell line
+    assert_eq!(resolve_editor("vim; rm", None, None), EditorChoice::External(argv(&["vim;", "rm"])));
+}
+
+#[test]
+fn pager_config_wins_and_only_less_gets_a_position() {
+    assert_eq!(resolve_pager("bat -p", Some("more")), argv(&["bat", "-p"]));
+    assert_eq!(resolve_pager("", Some("  ")), argv(&["less"]));
+    assert_eq!(pager_argv(&argv(&["more"]), "/w/a", Some(3)), argv(&["more", "/w/a"]));
+    assert_eq!(pager_argv(&argv(&["less.exe", "-R"]), "/w/a", Some(3)), argv(&["less.exe", "-R", "+3", "/w/a"]));
+}
