@@ -5204,13 +5204,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 150,
+          "line_count": 301,
           "name": "open_path"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 106,
+          "line_count": 233,
           "name": "open_path_tests"
         },
         {
@@ -5863,7 +5863,7 @@
       "file_count": 254,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 77245,
+      "line_count": 77523,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5967,6 +5967,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 272523
+    "total_lines": 272801
   }
 }

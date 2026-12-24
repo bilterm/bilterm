@@ -2,17 +2,24 @@
 //!
 //! Order, which every verb relies on: refuse control characters, then decide whether the pane is
 //! remote (only `Copy`/`Insert` on the raw text, never a look at the local file system), and only
-//! then resolve, inspect and classify the local file.
+//! then resolve, inspect and classify the local file. [`allowed_verbs`] is the one table that says
+//! which verbs a class of file permits; no file reaches a program without passing it.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::action::Action;
 use crate::ext_browser::OpenerPlatform;
+use crate::editor::buffer::Pos;
+use crate::editor::{EditorOp, EditorState};
+use crate::error::{BiltermError, Result as BiltermResult};
 use crate::links::OpenHow;
+use crate::links::editor::{EditorChoice, editor_argv, pager_argv, resolve_editor, resolve_pager};
 use crate::links::path::ResolveError;
-use crate::links::safety::{EntryKind, classify_with, current_pathext};
-use crate::pane::{PaneId, PromptMode};
+use crate::links::safety::{EntryKind, FileClass, classify_with, current_pathext};
+use crate::pane::{CompositePane, PaneId, PromptMode};
+use crate::pty::PtyConfig;
 use crate::wm::WindowManager;
+use crate::wm::split_tree::SplitDirection;
 
 /// Longest path shown in a status or error message.
 const MESSAGE_PATH_CAP: usize = 200;
@@ -54,6 +61,54 @@ fn shown(path: &str) -> String {
     crate::vt::sanitize_display(path, MESSAGE_PATH_CAP)
 }
 
+/// The verbs a file of `class` permits, in menu order. The first one is what
+/// [`OpenHow::Default`] means, unless it is `Copy` (then nothing opens the file).
+pub(crate) fn allowed_verbs(class: &FileClass) -> &'static [OpenHow] {
+    use OpenHow::{App, Copy, Editor, Insert, NewPaneHere, Pager, Reveal};
+    match class {
+        FileClass::Dir => &[NewPaneHere, Insert, Reveal, Copy],
+        FileClass::Text => &[Editor, Pager, App, Reveal, Copy, Insert],
+        FileClass::Binary => &[Pager, App, Reveal, Copy, Insert],
+        FileClass::Launchable { text: true, .. } => &[Editor, Pager, Copy, Insert],
+        FileClass::Launchable { .. } | FileClass::Special => &[Copy, Insert],
+    }
+}
+
+/// Names the rule that keeps `how` away from a file of `class`.
+fn refusal(how: OpenHow, class: &FileClass, path: &str) -> String {
+    let why = match class {
+        FileClass::Launchable { rule, .. } => format!("a launchable file ({rule})"),
+        FileClass::Special => "a special file (device, fifo or socket)".to_string(),
+        FileClass::Dir if how == OpenHow::App => "a directory, use reveal".to_string(),
+        FileClass::Dir => "a directory".to_string(),
+        FileClass::Binary => "a binary file".to_string(),
+        FileClass::Text => "a text file".to_string(),
+    };
+    format!("'{}' is not allowed for {why}: {}", how.as_str(), shown(path))
+}
+
+/// The PTY of an editor or pager pane: `argv` is run as it is, never through a shell.
+fn program_pane_config(argv: Vec<String>, cwd: PathBuf, rows: u16, cols: u16) -> PtyConfig {
+    let mut argv = argv.into_iter();
+    let program = argv.next().unwrap_or_default();
+    PtyConfig { program, args: argv.collect(), cwd: Some(cwd), rows, cols, ..PtyConfig::default() }
+}
+
+/// What one verb did.
+struct Opened {
+    message: String,
+    /// The path it applied to.
+    path: String,
+    /// The program started in a new pane, if any.
+    argv: Vec<String>,
+}
+
+impl Opened {
+    fn new(message: String, path: &str) -> Self {
+        Self { message, path: path.to_string(), argv: Vec::new() }
+    }
+}
+
 impl WindowManager {
     /// `execute_wm` entry point for `Action::OpenPath`. Never quits.
     pub(crate) fn execute_open_path_action(&mut self, action: &Action) -> bool {
@@ -69,22 +124,39 @@ impl WindowManager {
     }
 
     /// Runs `how` on `path` as seen in `pane_id` (its origin and working directory apply).
-    pub(crate) fn open_path_from(&mut self, pane_id: PaneId, path: &str, _line: Option<u32>, _col: Option<u32>, how: OpenHow) -> bool {
-        let (ok, msg, used) = match self.run_open_path(pane_id, path, how) {
-            Ok((msg, used)) => (true, format!("Open path: {msg}"), used),
-            Err(e) => (false, format!("Open path: {e}"), path.to_string()),
+    pub(crate) fn open_path_from(&mut self, pane_id: PaneId, path: &str, line: Option<u32>, col: Option<u32>, how: OpenHow) -> bool {
+        let (ok, msg, used, argv) = match self.run_open_path(pane_id, path, line, col, how) {
+            Ok(o) => (true, format!("Open path: {}", o.message), o.path, o.argv),
+            Err(e) => (false, format!("Open path: {e}"), path.to_string(), Vec::new()),
         };
         if !ok {
             self.record_automation_error(msg.clone());
         }
         let json = |s: &str| crate::api::JsonValue::String(s.to_string()).to_json_string();
-        self.set_command_data(format!("{{\"ok\":{ok},\"message\":{},\"path\":{}}}", json(&msg), json(&used)));
+        let argv = match argv.is_empty() {
+            true => String::new(),
+            false => format!(",\"argv\":[{}]", argv.iter().map(|a| json(a)).collect::<Vec<_>>().join(",")),
+        };
+        self.set_command_data(format!("{{\"ok\":{ok},\"message\":{},\"path\":{}{argv}}}", json(&msg), json(&used)));
         self.active_pane_mut().set_status_message(Some(msg));
         false
     }
 
-    /// Returns the status text and the path it applied to.
-    fn run_open_path(&mut self, pane_id: PaneId, path: &str, how: OpenHow) -> Result<(String, String), String> {
+    /// Resolves `path` as seen in local pane `pane_id`, then inspects and classifies it. The
+    /// returned path is canonical and absolute: use it, not `path`, from here on.
+    pub(crate) fn inspect_pane_path(&self, pane_id: PaneId, path: &str) -> Result<(PathBuf, EntryKind, FileClass), String> {
+        let cwd = self.pane(pane_id).ok_or("the pane is gone")?.known_cwd();
+        let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
+        let full = crate::links::path::resolve(path, cwd.as_deref(), home.as_deref().map(Path::new)).map_err(|e| match e {
+            ResolveError::NoCwd => format!("the pane's working directory is unknown, give an absolute path: {}", shown(path)),
+            ResolveError::NotFound => format!("no such file or directory: {}", shown(path)),
+        })?;
+        let (full, meta) = crate::links::safety::inspect(&full).map_err(|e| format!("cannot inspect {}: {e}", shown(path)))?;
+        let class = classify_with(&full, &meta, OpenerPlatform::current(), &current_pathext());
+        Ok((full, meta.kind, class))
+    }
+
+    fn run_open_path(&mut self, pane_id: PaneId, path: &str, line: Option<u32>, col: Option<u32>, how: OpenHow) -> Result<Opened, String> {
         refuse_control(path)?;
         if path.is_empty() {
             return Err("no path given".to_string());
@@ -97,38 +169,117 @@ impl WindowManager {
                 _ => Err(format!("path is on a remote host, only copy and insert work: {}", shown(path))),
             };
         }
-        let cwd = self.pane(pane_id).ok_or("the pane is gone")?.known_cwd();
-        let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
-        let full = crate::links::path::resolve(path, cwd.as_deref(), home.as_deref().map(Path::new)).map_err(|e| match e {
-            ResolveError::NoCwd => format!("the pane's working directory is unknown, give an absolute path: {}", shown(path)),
-            ResolveError::NotFound => format!("no such file or directory: {}", shown(path)),
-        })?;
-        let (full, meta) = crate::links::safety::inspect(&full).map_err(|e| format!("cannot inspect {}: {e}", shown(path)))?;
-        let class = classify_with(&full, &meta, OpenerPlatform::current(), &current_pathext());
-        let full = full.to_str().ok_or("path is not valid UTF-8")?;
+        let (full_path, kind, class) = self.inspect_pane_path(pane_id, path)?;
+        let full = full_path.to_str().ok_or("path is not valid UTF-8")?;
         // The resolved name is what gets typed or passed on, and it may differ from what was asked.
         refuse_control(full)?;
-        match how {
+        let verbs = allowed_verbs(&class);
+        let verb = match how {
+            OpenHow::Default => verbs.first().copied().filter(|v| *v != OpenHow::Copy).ok_or_else(|| refusal(how, &class, full))?,
+            other if verbs.contains(&other) => other,
+            other => return Err(refusal(other, &class, full)),
+        };
+        match verb {
             OpenHow::Copy => self.copy_path(pane_id, full),
             OpenHow::Insert => {
-                let text = match meta.kind {
+                let text = match kind {
                     EntryKind::Dir => format!("cd {} ", shell_quote(full)),
                     _ => shell_quote(full),
                 };
                 self.insert_into_pane(pane_id, &text, full)
             }
-            other => Err(format!("'{}' is not available yet ({class:?}): {}", other.as_str(), shown(full))),
+            OpenHow::Editor => self.open_in_editor(pane_id, &full_path, full, line, col),
+            OpenHow::Pager => {
+                let argv = resolve_pager(&self.config().links.pager, std::env::var("PAGER").ok().as_deref());
+                // `full` is canonical and absolute, so it cannot be read as an option
+                // (`pager_argv` adds no `--`).
+                let argv = pager_argv(&argv, full, line);
+                self.open_in_program(pane_id, argv, &full_path, full)
+            }
+            OpenHow::NewPaneHere => {
+                self.focus_and_raise(pane_id);
+                self.split_focused_in(SplitDirection::Vertical, Some(full_path.clone())).map_err(|e| e.to_string())?;
+                Ok(Opened::new(format!("new pane in {}", shown(full)), full))
+            }
+            other => Err(format!("'{}' is not available yet: {}", other.as_str(), shown(full))),
         }
     }
 
-    fn copy_path(&mut self, pane_id: PaneId, path: &str) -> Result<(String, String), String> {
+    /// `full` must be the canonical absolute path from [`Self::inspect_pane_path`].
+    fn open_in_editor(&mut self, pane_id: PaneId, full_path: &Path, full: &str, line: Option<u32>, col: Option<u32>) -> Result<Opened, String> {
+        let env = |name| std::env::var(name).ok();
+        match resolve_editor(&self.config().links.editor, env("VISUAL").as_deref(), env("EDITOR").as_deref()) {
+            EditorChoice::External(argv) => {
+                // `full` is canonical and absolute, so it cannot be read as an option
+                // (`editor_argv` adds no `--`).
+                let argv = editor_argv(&argv, full, line, col);
+                self.open_in_program(pane_id, argv, full_path, full)
+            }
+            EditorChoice::Builtin => {
+                self.focus_and_raise(pane_id);
+                // The same workspace confinement as `editor.open` over the API.
+                if self.is_api_origin()
+                    && let Some(denied) = self.editor_path_denied(None, &EditorOp::Open { path: Some(full.to_string()) })
+                {
+                    return Err(denied);
+                }
+                let mut ed = EditorState::open_file(full_path)?;
+                if let Some(line) = line {
+                    ed.goto_line(line as usize);
+                    let col = col.map_or(0, |c| c.saturating_sub(1) as usize);
+                    ed.buf.cursor = ed.buf.clamp(Pos { line: ed.buf.cursor.line, col });
+                }
+                self.spawn_editor_pane(ed).map_err(|e| e.to_string())?;
+                Ok(Opened::new(format!("editing {}", shown(full)), full))
+            }
+        }
+    }
+
+    /// Runs `argv` in a new pane beside `pane_id`, in the directory of the file.
+    fn open_in_program(&mut self, pane_id: PaneId, argv: Vec<String>, full_path: &Path, full: &str) -> Result<Opened, String> {
+        let cwd = full_path.parent().unwrap_or(full_path).to_path_buf();
+        self.spawn_program_pane(pane_id, argv.clone(), cwd).map_err(|e| format!("cannot start {}: {e}", shown(&argv[0])))?;
+        Ok(Opened { argv, ..Opened::new(format!("opened {}", shown(full)), full) })
+    }
+
+    /// A pane whose program is `argv`; it closes like any other pane when the program exits.
+    /// Model-only managers create the pane without a PTY.
+    fn spawn_program_pane(&mut self, pane_id: PaneId, argv: Vec<String>, cwd: PathBuf) -> BiltermResult<PaneId> {
+        if argv.is_empty() {
+            return Err(BiltermError::Config("no program to run".to_string()));
+        }
+        self.focus_and_raise(pane_id);
+        // `no_pty`: no spare shell is started only to be replaced.
+        let id = self.split_focused_with(SplitDirection::Vertical, Some(cwd.clone()), true)?;
+        if !self.model_only_panes() {
+            let (rows, cols) = self.panes.get(&id).map(|p| p.vt().size()).unwrap_or(self.default_size);
+            let mut live = match CompositePane::spawn(id, program_pane_config(argv, cwd, rows, cols)) {
+                Ok(pane) => pane,
+                Err(e) => {
+                    self.remove_pane(id);
+                    return Err(e);
+                }
+            };
+            Self::attach_history(&mut live, &self.config.history_settings());
+            live.set_scroll_mode_from_config(self.config.scroll_mode);
+            live.font_options_mut().scale_pct = Some(100);
+            self.panes.insert(id, live);
+            self.reflow_default_viewport();
+        }
+        if let Some(pane) = self.panes.get_mut(&id) {
+            pane.set_prompt_mode(PromptMode::RegularTerminal);
+        }
+        Ok(id)
+    }
+
+    fn copy_path(&mut self, pane_id: PaneId, path: &str) -> Result<Opened, String> {
         self.pane_mut(pane_id).ok_or("the pane is gone")?.record_yank(path);
         self.sync_clipboard_records();
-        Ok((format!("copied {}", shown(path)), path.to_string()))
+        Ok(Opened::new(format!("copied {}", shown(path)), path))
     }
 
     /// Types `text` at the pane's prompt, or into its program; never submits it.
-    fn insert_into_pane(&mut self, pane_id: PaneId, text: &str, path: &str) -> Result<(String, String), String> {
+    fn insert_into_pane(&mut self, pane_id: PaneId, text: &str, path: &str) -> Result<Opened, String> {
         let pane = self.pane_mut(pane_id).ok_or("the pane is gone")?;
         if pane.is_read_only() {
             return Err("the pane is read only".to_string());
@@ -141,7 +292,7 @@ impl WindowManager {
         } else {
             pane.prompt_mut().insert_str(text);
         }
-        Ok((format!("inserted {}", shown(path)), path.to_string()))
+        Ok(Opened::new(format!("inserted {}", shown(path)), path))
     }
 }
 

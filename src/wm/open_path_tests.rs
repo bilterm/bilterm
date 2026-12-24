@@ -1,3 +1,6 @@
+use std::path::{Path, PathBuf};
+
+use super::program_pane_config;
 use crate::action::Action;
 use crate::colon_command::parse_colon_command;
 use crate::links::OpenHow;
@@ -103,4 +106,128 @@ fn api_callers_may_only_copy_and_insert_without_the_write_gate() {
     }
     wm.config_mut().api.allow_config_write = true;
     assert!(wm.config_write_denied(&op("/w/a", OpenHow::App)).is_none());
+}
+
+#[test]
+fn unknown_cwd_is_not_guessed_from_the_bilterm_process() {
+    let mut wm = WindowManager::new_headless(24, 80);
+    assert_eq!(wm.active_pane().known_cwd(), None);
+    let e = wm.apply_automation(op("Cargo.toml", OpenHow::Copy), None).unwrap_err();
+    assert!(e.contains("working directory"), "{e}");
+}
+
+/// A headless manager with fixed editor and pager, and a temp dir for files.
+fn opening() -> (WindowManager, tempfile::TempDir) {
+    let mut wm = WindowManager::new_headless(50, 200);
+    wm.config_mut().links.editor = "vim".into();
+    wm.config_mut().links.pager = "less".into();
+    (wm, tempfile::tempdir().unwrap())
+}
+
+fn file(d: &Path, name: &str, body: &[u8]) -> PathBuf {
+    let p = d.join(name);
+    std::fs::write(&p, body).unwrap();
+    crate::links::path::canonical(&p).unwrap()
+}
+
+fn open(wm: &mut WindowManager, path: &Path, line: Option<u32>, how: OpenHow) -> Result<String, String> {
+    wm.apply_automation(Action::OpenPath { path: path.display().to_string(), line, col: None, how }, None)?;
+    Ok(wm.take_command_data().unwrap())
+}
+
+#[test]
+fn editor_and_pager_open_program_panes_with_argv_and_parent_cwd() {
+    let (mut wm, d) = opening();
+    let full = file(d.path(), "a.rs", b"x\n");
+    for (how, prog) in [(OpenHow::Editor, "vim"), (OpenHow::Pager, "less")] {
+        let before = wm.pane_count();
+        wm.apply(Action::OpenPath { path: full.display().to_string(), line: Some(3), col: None, how }).unwrap();
+        assert_eq!(wm.pane_count(), before + 1);
+        let data = wm.take_command_data().unwrap();
+        assert!(data.contains(&format!("\"argv\":[\"{prog}\",\"+3\"")), "{data}");
+    }
+}
+
+#[test]
+fn program_pane_config_is_argv_without_a_shell() {
+    let c = program_pane_config(vec!["vim".into(), "+3".into(), "/w/a b;rm".into()], PathBuf::from("/w"), 24, 80);
+    assert_eq!((c.program.as_str(), c.args.as_slice()), ("vim", ["+3".to_string(), "/w/a b;rm".to_string()].as_slice()));
+    assert_eq!(c.cwd.as_deref(), Some(Path::new("/w")));
+}
+
+#[test]
+fn builtin_editor_opens_the_file_at_the_line() {
+    let (mut wm, d) = opening();
+    wm.config_mut().links.editor = "builtin".into();
+    let full = file(d.path(), "a.txt", b"one\ntwo\nthree\n");
+    assert!(wm.editor_pane_ids().is_empty());
+    open(&mut wm, &full, Some(3), OpenHow::Editor).unwrap();
+    let ids = wm.editor_pane_ids();
+    assert_eq!(ids.len(), 1);
+    let ed = wm.pane(ids[0]).unwrap().editor().unwrap();
+    assert_eq!(ed.buf.cursor.line, 2);
+    assert_eq!(ed.path.as_deref(), Some(full.as_path()));
+}
+
+#[test]
+fn builtin_editor_keeps_api_callers_inside_the_workspace() {
+    let (mut wm, d) = opening();
+    wm.config_mut().links.editor = "builtin".into();
+    wm.config_mut().api.allow_config_write = true;
+    let outside = file(d.path(), "a.txt", b"x\n");
+    let root = tempfile::tempdir().unwrap();
+    wm.active_pane_mut().set_tracked_cwd(Some(root.path().to_path_buf()));
+    let e = wm.apply_automation(op(outside.to_str().unwrap(), OpenHow::Editor), Some(root.path())).unwrap_err();
+    assert!(e.contains("API callers"), "{e}");
+    assert!(wm.editor_pane_ids().is_empty());
+}
+
+#[test]
+fn default_verb_is_editor_for_text_pager_for_binary_new_pane_for_dir() {
+    let (mut wm, d) = opening();
+    let text = file(d.path(), "a.txt", b"x\n");
+    let binary = file(d.path(), "n.dat", b"a\0b");
+    let data = open(&mut wm, &text, None, OpenHow::Default).unwrap();
+    assert!(data.contains("\"argv\":[\"vim\""), "{data}");
+    let data = open(&mut wm, &binary, None, OpenHow::Default).unwrap();
+    assert!(data.contains("\"argv\":[\"less\""), "{data}");
+    let before = wm.pane_count();
+    let data = open(&mut wm, d.path(), None, OpenHow::Default).unwrap();
+    assert!(!data.contains("argv"), "{data}");
+    assert_eq!(wm.pane_count(), before + 1);
+    // the other verbs are refused by class
+    let e = open(&mut wm, &binary, None, OpenHow::Editor).unwrap_err();
+    assert!(e.contains("binary"), "{e}");
+    let e = open(&mut wm, d.path(), None, OpenHow::Pager).unwrap_err();
+    assert!(e.contains("directory"), "{e}");
+    let e = open(&mut wm, &text, None, OpenHow::NewPaneHere).unwrap_err();
+    assert!(e.contains("text file"), "{e}");
+    assert_eq!(wm.pane_count(), before + 1);
+}
+
+#[test]
+fn launchable_text_opens_in_editor_but_launchable_binary_and_special_do_not() {
+    let (mut wm, d) = opening();
+    let script = file(d.path(), "x.sh", b"echo\n");
+    let blob = file(d.path(), "x.bin", b"a\0b");
+    let data = open(&mut wm, &script, None, OpenHow::Editor).unwrap();
+    assert!(data.contains("\"argv\":[\"vim\""), "{data}");
+    let before = wm.pane_count();
+    let mut refused = vec![(blob, "extension .bin")];
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let fifo = d.path().join("pipe");
+        let name = std::ffi::CString::new(fifo.as_os_str().as_bytes()).unwrap();
+        // SAFETY: `name` is a NUL-terminated string that outlives the call.
+        assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+        refused.push((crate::links::path::canonical(&fifo).unwrap(), "special file"));
+    }
+    for (path, rule) in refused {
+        for how in [OpenHow::Default, OpenHow::Editor, OpenHow::Pager, OpenHow::NewPaneHere] {
+            let e = open(&mut wm, &path, None, how).unwrap_err();
+            assert!(e.contains(rule), "{how:?}: {e}");
+        }
+    }
+    assert_eq!(wm.pane_count(), before);
 }
