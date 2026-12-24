@@ -14,6 +14,10 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::widgets::Widget;
 
+fn open_path_sample(how: crate::links::OpenHow) -> Action {
+    Action::OpenPath { path: "/tmp/x".to_string(), line: None, col: None, how }
+}
+
 fn assert_action_reachable(action: &Action) {
     let in_keymap = DEFAULT_LEADER_BINDINGS.iter().any(|(_, a)| a == action)
         || DEFAULT_GLOBAL_BINDINGS.iter().any(|(_, _, a)| a == action)
@@ -244,6 +248,7 @@ fn assert_action_reachable(action: &Action) {
         Action::WebOpenExternal { .. } => Some(":web external https://example.com"),
         Action::OpenUrl { .. } => Some(":open-url https://example.com"),
         Action::LinkMenu(_) => Some(":link-menu close"),
+        Action::OpenPath { .. } => Some(":open-path /tmp/x copy"),
         Action::Web(WebOp::SetPort(_)) => Some(":web port 9000"),
         Action::Web(WebOp::Stop) => Some(":web stop"),
         Action::Explorer(_) => Some(":explorer list"),
@@ -687,6 +692,14 @@ fn every_action_is_reachable_from_keymap_colon_or_rpc() {
         Action::LinkMenu(crate::wm::link_menu::LinkMenuOp::Pick(None)),
         Action::LinkMenu(crate::wm::link_menu::LinkMenuOp::Close),
         Action::LinkMenu(crate::wm::link_menu::LinkMenuOp::CopyTarget),
+        open_path_sample(crate::links::OpenHow::Default),
+        open_path_sample(crate::links::OpenHow::Editor),
+        open_path_sample(crate::links::OpenHow::Pager),
+        open_path_sample(crate::links::OpenHow::App),
+        open_path_sample(crate::links::OpenHow::Reveal),
+        open_path_sample(crate::links::OpenHow::NewPaneHere),
+        open_path_sample(crate::links::OpenHow::Copy),
+        open_path_sample(crate::links::OpenHow::Insert),
         Action::Web(WebOp::SetPort(9000)),
         Action::Web(WebOp::Stop),
         Action::Explorer(crate::action::ExplorerOp::List),

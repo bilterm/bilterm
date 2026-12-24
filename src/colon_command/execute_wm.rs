@@ -1139,6 +1139,7 @@ pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bo
         ColonCommand::WebOpenExternal { ref url } => super::execute_web::execute_web_open_external(wm, url.as_deref()),
         ColonCommand::OpenUrl { ref url, ref browser } => wm.execute_open_url(url.as_deref(), browser.as_deref()),
         ColonCommand::LinkMenu(ref op) => wm.apply_link_menu(op.clone()),
+        ColonCommand::OpenPath { .. } => wm.execute_open_path_action(&cmd),
         ColonCommand::WindowMode(op) => {
             wm.apply_window_mode(op);
             false

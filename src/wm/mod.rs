@@ -139,6 +139,7 @@ pub mod traffic_monitor;
 pub mod traffic_monitor_geometry;
 pub mod url_open;
 pub mod link_menu;
+pub mod open_path;
 mod traffic_view;
 pub mod v2_runtime;
 mod media_tick;

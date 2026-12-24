@@ -237,6 +237,7 @@ pub const HELP_LINES: &[(&str, &str)] = &[
     (":search <query|next|prev|off>", "Search OutputCanvas & jump between highlighted matches"),
     (":links / :url (Ctrl+Click)", "Yank visible or OSC 8 hyperlink to clipboard via OSC 52"),
     (":open-url [browser] [url] (Click URL)", "Select a URL and open it in the default or a named browser"),
+    (":open-path <path>[:line[:col]] [verb]", "Open a path: editor, pager, app, reveal, here, copy or insert"),
     (":link-menu [url] (Right-click URL)", "Choose a browser for a URL, or copy it"),
     (":hints / :fields (F3 / Ctrl+X f)", "Activate QuickSelect 3270 Field Hints ([a]..[z]) for URLs/paths/IPs"),
     (":lock [on|off] (Ctrl+X l / Alt+L)", "Toggle Read-Only Protected 3270 Field Lock (🔒 PROT)"),
