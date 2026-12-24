@@ -3,12 +3,12 @@ gsd_state_version: "1.0"
 milestone: v4.0
 current_phase: 72
 current_phase_name: sos-phase-3-cross-host-control
-status: planning
-stopped_at: "Inserted Phase 72.2 (stable drawer & guarded session moves) after 72.1"
-last_updated: "2026-12-23T16:30:00Z"
-last_activity: 2026-12-23
-last_activity_desc: "Inserted Phase 72.2 Stable Drawer & Guarded Session Moves (STAB-01..05) after 72.1; milestone v4.0 now Phases 72–79 + 72.1 + 72.2 (36 requirements), Backlog 39"
-state_head: e513cd4
+status: verifying
+stopped_at: "Phase 72 code merged (PR #362); two-machine check open"
+last_updated: "2026-12-24T12:30:00Z"
+last_activity: 2026-12-24
+last_activity_desc: "Phase 72 merged (PR #362): SOS-01..05 complete, mouse/key exception recorded until Phase 79; two-machine check open"
+state_head: dd2ef7b
 progress:
   total_phases: 81
   completed_phases: 71
@@ -25,14 +25,14 @@ milestone_name: "Multi-window & cross-host"
 See: .planning/PROJECT.md (updated 2026-12-22)
 
 **Core value:** A responsive composite terminal pane (movable/resizable floating command prompt over a full-PTY output canvas that scrolls underneath) that can be split horizontally/vertically, stacked/shuffled in z-order via keyboard or mouse, styled with classic IBM 3270 mainframe & DOS Borland Turbo Vision or Non-Retro Modern Minimal / Liquid Glass aesthetics, and integrated seamlessly with `tmux` and the persistent `Bilterm` (`Herdr` + TRON `MCP`) multiplexer daemon.
-**Current focus (2026-12-22):** Milestone v4.0 Multi-window & cross-host. Phase 72 (SOS phase 3) is in progress on `feat/sos-phase3` (not merged).
+**Current focus (2026-12-24):** Milestone v4.0 Multi-window & cross-host. Phase 72 (SOS phase 3) is merged (PR #362); it closes after a check between two real machines.
 
 ## Current Position
 
-Phase: 72 (sos-phase-3-cross-host-control) — PLANNING (implementation in progress on `feat/sos-phase3`)
+Phase: 72 (sos-phase-3-cross-host-control) — VERIFYING (code merged in PR #362; see `72-VERIFICATION.md`)
 Plan: —
 Status: Milestone v4.0 registered; Phases 72, 72.1, 72.2, 73–79 open (72.1 and 72.2 inserted 2026-12-23 ahead of 73; 72.2 in progress on `review/arch-ui-uniformity`). Backlog 999.1–999.11 unsequenced.
-Last activity: 2026-12-22 — Milestone v4.0 started.
+Last activity: 2026-12-24 — Phase 72 code merged (PR #362).
 
 Progress: [█████████░] 88% (71/81 Phases; Backlog excluded)
 
@@ -101,6 +101,6 @@ Items acknowledged and carried forward:
 
 ## Session Continuity
 
-Last session: 2026-12-22T22:30:00Z
-Stopped at: Inserted Phase 72.2 (stable drawer & guarded session moves) after 72.1; next: plan Phase 72 (other session), Phase 72.1 (other session), execute Phase 72.2.
+Last session: 2026-12-24T12:30:00Z
+Stopped at: Phase 72 code merged (PR #362); next: two-machine check to close Phase 72, then Phase 72.1 and Phase 72.2 (other sessions).
 Resume file: None

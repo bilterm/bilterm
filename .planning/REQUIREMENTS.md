@@ -117,11 +117,11 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Cross-Host Control & Orchestration (`SOS`)
 
-- [ ] **SOS-01**: `--on NAME|@tag` on `ctl`, `agent`, `pane` and `say` runs the command on the chosen host(s), with clear errors for unknown hosts and empty tags.
-- [ ] **SOS-02**: RPC and MCP accept an `on` param under the existing write gate.
-- [ ] **SOS-03**: Cross-host calls can be asynchronous: `hosts.call` returns a bounded ticket that `hosts.result` polls.
-- [ ] **SOS-04**: A tag fan-out collects one result per host; partial failure is a first-class result.
-- [ ] **SOS-05**: Selectors accept a host part (`monster:w1:p2`, `@gpu`).
+- [x] **SOS-01**: `--on NAME|@tag` on `ctl`, `agent`, `pane` and `say` runs the command on the chosen host(s), with clear errors for unknown hosts and empty tags.
+- [x] **SOS-02**: RPC and MCP accept an `on` param under the existing write gate.
+- [x] **SOS-03**: Cross-host calls can be asynchronous: `hosts.call` returns a bounded ticket that `hosts.result` polls.
+- [x] **SOS-04**: A tag fan-out collects one result per host; partial failure is a first-class result.
+- [x] **SOS-05**: Selectors accept a host part (`monster:w1:p2`, `@gpu`).
 - [ ] **SOS-06**: Playbook and `:swarm` nodes can name a `host:` for the agent and worktree.
 - [ ] **SOS-07**: A prompt can be broadcast to a tag, agent states awaited across hosts and verdicts aggregated.
 - [ ] **SOS-08**: Link heartbeats upgrade to a remote event subscription.
@@ -543,11 +543,11 @@ Which phases cover which requirements. Updated during roadmap creation.
 | COORD-02 | Phase 71 | Complete (Phase 71) |
 | COORD-03 | Phase 71 | Complete (Phase 71) |
 | COORD-04 | Phase 71 | Complete (Phase 71) |
-| SOS-01 | Phase 72 | In progress |
-| SOS-02 | Phase 72 | In progress |
-| SOS-03 | Phase 72 | In progress |
-| SOS-04 | Phase 72 | In progress |
-| SOS-05 | Phase 72 | In progress |
+| SOS-01 | Phase 72 | Complete (PR #362) |
+| SOS-02 | Phase 72 | Complete (PR #362) |
+| SOS-03 | Phase 72 | Complete (PR #362) |
+| SOS-04 | Phase 72 | Complete (PR #362) |
+| SOS-05 | Phase 72 | Complete (PR #362) |
 | SOS-06 | Phase 78 | Planned |
 | SOS-07 | Phase 78 | Planned |
 | SOS-08 | Phase 78 | Planned |
@@ -622,9 +622,9 @@ Which phases cover which requirements. Updated during roadmap creation.
 **Coverage:**
 
 - Total tracked requirements: 225 total (traceability table rows)
-- Mapped to phases: 225 (137 Complete, 12 Planned before v4.0; v4.0: 36 open; Backlog: 39)
+- Mapped to phases: 225 (142 Complete, 12 Planned before v4.0; v4.0: 31 open; Backlog: 39)
 - Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-10-19*
-*Last updated: 2026-12-23: inserted Phase 72.2 (STAB-01..05) and Phase 72.1 (LINK-01..05); 2026-12-22 for milestone v4.0 (Phases 72–79) and Backlog (999.1–999.11)*
+*Last updated: 2026-12-24: SOS-01..05 complete (PR #362); 2026-12-23: inserted Phase 72.2 (STAB-01..05) and Phase 72.1 (LINK-01..05); 2026-12-22 for milestone v4.0 (Phases 72–79) and Backlog (999.1–999.11)*

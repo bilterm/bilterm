@@ -1360,7 +1360,7 @@ QT2, TR2, BW2 and DW2 (commit `5d67287`) and QT3 (commit `6028551`) are shipped 
 
 **Milestone Goal:** Sessions, panes and the Drawer can leave the primary window and come back with no PTY lost, and one bilterm can control and orchestrate others across hosts.
 
-**Order:** 72 first (already in progress), then 72.1 (inserted by owner 2026-12-23, ahead of 73), 72.2 (inserted by owner 2026-12-23; independent, may run beside 72 and 72.1), then 73 → 74 → 75 → 76 → 77. Phases 78 → 79 depend only on 72 and may be interleaved with 74-77.
+**Order:** 72 first (code merged in PR #362), then 72.1 (inserted by owner 2026-12-23, ahead of 73), 72.2 (inserted by owner 2026-12-23; independent, may run beside 72 and 72.1), then 73 → 74 → 75 → 76 → 77. Phases 78 → 79 depend only on 72 and may be interleaved with 74-77.
 
 **Locked** (multi-OS-window spec section 8, owner 2026-12-21): child `bilterm --thin-gui --detached-child` processes over scoped attach behind `WindowHostBackend`; detached close button = Gather; macOS children use `Accessory` activation; no UI mode (no `:ui mode`, badge or `ui.mode`); a torn-out pane collapses its split and remembers its `LeafSlot`; Window-mode keys `e`/`E`/`S`; Windows uses the in-window float fallback until M4; sessions, then panes, then the Drawer only.
 
@@ -1369,15 +1369,15 @@ QT2, TR2, BW2 and DW2 (commit `5d67287`) and QT3 (commit `6028551`) are shipped 
 **Goal**: An operator or agent can direct any control command at a named machine or a tag of machines and see an honest result per host.
 **Depends on**: Phase 71; SOS phases 1-2 (shipped outside GSD, PR #356)
 **Requirements**: SOS-01, SOS-02, SOS-03, SOS-04, SOS-05
-**Today (baseline)**: In progress on `feat/sos-phase3` (`7f89fdf`: host-prefixed selectors, async calls and `@tag` fan-out, `--on` routing); not merged, no PR. Plan the remainder as verification and gap closing, not a rewrite. Source: `docs/plans/swarm-of-swarms.md`.
+**Status**: Code merged in PR #362 (`dd2ef7b`), built without a GSD plan. Open: a check between two real machines. Record: `.planning/phases/72-sos-phase-3-cross-host-control/72-VERIFICATION.md`. Source: `docs/plans/swarm-of-swarms.md`.
 **Success Criteria** (what must be TRUE):
 
   1. `bilterm ctl|agent|pane|say --on NAME|@tag`, and the RPC/MCP `on` param, run on the chosen host(s); selectors such as `monster:w1:p2` and `@gpu` resolve, an unknown host prefix gives a clear local error, down links still count as hosts, and a tag matching no host is reported as an empty match.
   2. A slow call returns a ticket that `hosts.result` polls (bounded pending calls); a tag fan-out returns one result per host and a partial failure is a normal result, not an error.
   3. API/MCP callers without `[api] allow_config_write` cannot make cross-host calls; transport stays ssh only with no new listener.
-  4. `UNI-R01` paths: **Command** `:hosts call <name|@tag> <method> [json]` and CLI `--on`; **API** `hosts.call`/`hosts.result`, `on` on RPC/MCP; **Mouse** and **Keys**: not specified in the source plan, so planning must add a host-row action in the drawer SOS tree with a key, or record a `uniformity_exceptions` entry with a reason.
+  4. `UNI-R01` paths: **Command** `:hosts call <name|@tag> <method> [json]` and CLI `--on`; **API** `hosts.call`/`hosts.result`, `on` on RPC/MCP; **Mouse** and **Keys**: `uniformity_exceptions` entry in `72-VERIFICATION.md` (owner 2026-12-24), until Phase 79 adds the host-row action.
 
-**Plans**: TBD
+**Plans**: None (as-built)
 
 ### Phase 72.1: Safe Link & Path Opening (INSERTED)
 
@@ -1520,7 +1520,7 @@ QT2, TR2, BW2 and DW2 (commit `5d67287`) and QT3 (commit `6028551`) are shipped 
 
   1. A bilterm can link to one that has its own links; depth is limited and a loop is refused by host id.
   2. A remote pane opens as a local window by attach-through, and closing it leaves the remote terminal running.
-  3. `UNI-R01` paths: **Mouse** drawer SOS tree "Open here"; **Keys** a key on that row (chosen at planning); **Command** a `:hosts` open verb; **API** the matching `hosts.*` method and MCP (names chosen at planning).
+  3. `UNI-R01` paths: **Mouse** drawer SOS tree "Open here"; **Keys** a key on that row (chosen at planning; this also ends the Phase 72 mouse/key exception); **Command** a `:hosts` open verb; **API** the matching `hosts.*` method and MCP (names chosen at planning).
 
 **Plans**: TBD
 **UI hint**: yes
@@ -1622,7 +1622,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 (… 18) → 19 → 2
 | 69. Ephemeral Worktree Swarm & DAG Runner (`SWARM-01..04`) | 0/1 | Planned | - |
 | 70. Agent Mission Control HUD & Time-Travel (`HUD-01..04`) | 0/1 | Planned | - |
 | 71. Hierarchical Coordinate Addressing & Window Bar Coordinate Badge (`COORD-01..04`) | 0/1 | Planned | - |
-| 72. SOS Phase 3: Cross-Host Control | 0/TBD | In progress | - |
+| 72. SOS Phase 3: Cross-Host Control | as-built | Code merged (PR #362); two-machine check open | - |
 | 72.1. Safe Link & Path Opening (INSERTED) | 0/TBD | Not started | - |
 | 72.2. Stable Drawer & Guarded Session Moves (INSERTED) | 0/TBD | In progress | - |
 | 73. Multi-OS-Window M0 Remainder: Contracts, Headless State & Fallback | 0/TBD | Not started | - |

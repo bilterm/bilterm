@@ -13,7 +13,7 @@ A responsive composite terminal pane (movable/resizable floating command prompt 
 **Goal:** Sessions, panes and the Drawer can leave the primary window and return with no PTY lost, and one bilterm can control and orchestrate others across hosts.
 
 **Target features:**
-- Cross-host control (SOS phase 3, in progress), orchestration (phase 4) and nesting/attach-through (phase 5)
+- Cross-host control (SOS phase 3, code merged in PR #362; two-machine check open), orchestration (phase 4) and nesting/attach-through (phase 5)
 - Multi-OS-window detach and Gather (M0 remainder through M4)
 
 **Shipped since v3.3.0 outside GSD (through v3.10.0):** see ROADMAP.md "Shipped outside GSD".
