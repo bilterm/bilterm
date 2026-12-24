@@ -5143,7 +5143,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 129,
+          "line_count": 130,
           "name": "link_menu"
         },
         {
@@ -5689,7 +5689,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 252,
+          "line_count": 278,
           "name": "url_open_tests"
         },
         {
@@ -5819,7 +5819,7 @@
       "file_count": 252,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 76948,
+      "line_count": 76975,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5923,6 +5923,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 271738
+    "total_lines": 271765
   }
 }

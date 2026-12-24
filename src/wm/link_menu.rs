@@ -107,9 +107,10 @@ impl WindowManager {
                 }
             }
             LinkMenuOp::CopyTarget => {
-                if let Some(menu) = &self.url_open.menu {
-                    let row = menu.items.iter().position(|i| *i == LinkMenuItem::Copy);
-                    return self.apply_link_menu(LinkMenuOp::Pick(row));
+                // Never routed through `Pick`: that is write-gated for API callers and can open.
+                if let Some(menu) = self.url_open.menu.take() {
+                    self.copy_link(&menu.url);
+                    return false;
                 }
                 match self.url_at_selection_or_cursor().and_then(|u| crate::url_open::validate_open_url(&u).ok()) {
                     Some(url) => self.copy_link(&url),

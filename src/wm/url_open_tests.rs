@@ -246,7 +246,33 @@ fn link_menu_copy_takes_the_open_menu_row() {
     wm.apply(Action::LinkMenu(LinkMenuOp::CopyTarget)).unwrap();
     assert!(wm.link_menu().is_none());
     assert_eq!(status(&wm), "Copied URL: https://c.example");
+    assert_eq!(wm.active_pane().prompt().yank_buffer, "https://c.example");
     wm.apply(Action::LinkMenu(LinkMenuOp::CopyTarget)).unwrap();
     assert_eq!(status(&wm), "URL menu: no URL here");
+    assert!(log.lock().unwrap().is_empty(), "copy never opens");
+}
+
+#[test]
+fn link_menu_copy_without_a_menu_takes_the_url_under_the_copy_cursor() {
+    let (mut wm, log) = recording_wm();
+    wm.active_pane_mut().process_pty_output(b"see https://cursor.example/p here\r\n");
+    let copy = wm.active_pane_mut().copy_mode_mut();
+    copy.cursor_row = 0;
+    copy.cursor_col = 10;
+    wm.apply(Action::LinkMenu(LinkMenuOp::CopyTarget)).unwrap();
+    assert_eq!(wm.active_pane().prompt().yank_buffer, "https://cursor.example/p");
+    assert!(wm.link_menu().is_none() && log.lock().unwrap().is_empty(), "copy opens no menu and no URL");
+}
+
+#[test]
+fn api_callers_can_copy_a_link_target_without_the_write_gate() {
+    let (mut wm, log) = recording_wm();
+    let dir = std::path::Path::new("/nonexistent-confine");
+    wm.apply(Action::LinkMenu(LinkMenuOp::Open { url: Some("https://c.example".into()), at: None })).unwrap();
+    assert!(!wm.config().api.allow_config_write);
+    assert!(wm.apply_automation(Action::LinkMenu(LinkMenuOp::Pick(None)), Some(dir)).is_err(), "pick is gated");
+    assert!(wm.link_menu().is_some(), "a refused pick leaves the menu open");
+    assert!(wm.apply_automation(Action::LinkMenu(LinkMenuOp::CopyTarget), Some(dir)).is_ok());
+    assert_eq!(wm.active_pane().prompt().yank_buffer, "https://c.example");
     assert!(log.lock().unwrap().is_empty(), "copy never opens");
 }
