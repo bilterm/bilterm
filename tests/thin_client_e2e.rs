@@ -91,7 +91,14 @@ impl Rig {
 
 impl Drop for Rig {
     fn drop(&mut self) {
-        let _ = common::stdout_within(self.cmd(&["daemon", "stop", "main", "--force"]), common::PROCESS_DEADLINE);
+        // A fake host is served by this test process: stopping "main" would kill the test run.
+        let own_host = bilterm::daemon::process::session_daemon_socket_path_in(&self.rt, "main")
+            .ok()
+            .and_then(|s| bilterm::daemon::process::socket_owner_pid(&s))
+            == Some(std::process::id());
+        if !own_host {
+            let _ = common::stdout_within(self.cmd(&["daemon", "stop", "main", "--force"]), common::PROCESS_DEADLINE);
+        }
         for _ in 0..3 {
             for p in self.tagged_pids() {
                 unsafe { libc::kill(p as i32, libc::SIGKILL) };
