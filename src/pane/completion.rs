@@ -769,7 +769,7 @@ const COLON_COMMANDS: &[(&str, &[&str])] = &[
     (":open-url", &[]),
     (":open-path", &[]),
     (":link-menu", &["next", "prev", "pick", "close", "copy"]),
-    (":url-menu", &["next", "prev", "pick", "close"]),
+    (":url-menu", &["next", "prev", "pick", "close", "copy"]),
     (":edit", &[]),
     (":scratch", &[]),
     (":compose", &["toggle", "open", "hide", "send", "submit", "history", "recall ", "forget ", "clear-history"]),

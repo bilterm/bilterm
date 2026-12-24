@@ -87,7 +87,7 @@ pub const PALETTE_CATALOG: &[(&str, &str, &str)] = &[
     (":web external [url]", "Ctrl+Alt+U", "Open a URL (or the pending offer / browser canvas page) in the system browser"),
     (":open-url", "Click URL", "Open the selected URL (or the one under the copy cursor) in the default browser; :open-url [browser] [url]"),
     (":open-path ", "—", "Open a path: editor, pager, app, reveal, here, copy or insert"),
-    (":link-menu", "Right-click link", "Menu for a URL or path (:link-menu [url|path[:line]]): open, reveal, insert or copy"),
+    (":link-menu", "Right-click link", "Menu for a URL or path (:link-menu [url|path[:line]]): open, reveal, insert or copy; alias :url-menu"),
     (":link-menu next", "Down", "URL menu: next row"),
     (":link-menu prev", "Up", "URL menu: previous row"),
     (":link-menu pick", "Enter", "URL menu: run the selected row (pick N runs row N)"),
