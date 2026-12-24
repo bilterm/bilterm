@@ -213,3 +213,10 @@ fn known_cwd_returns_the_tracked_directory() {
     pane.set_tracked_cwd(Some(dir.clone()));
     assert_eq!(pane.known_cwd(), Some(dir));
 }
+
+#[test]
+fn known_cwd_is_none_for_a_relative_directory() {
+    let mut pane = CompositePane::new_headless(1, 25, 80);
+    pane.set_tracked_cwd(Some(std::path::PathBuf::from("$DIR/sub")));
+    assert_eq!(pane.known_cwd(), None);
+}

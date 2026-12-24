@@ -3112,13 +3112,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 978,
+          "line_count": 979,
           "name": "scroll"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 215,
+          "line_count": 222,
           "name": "tests"
         },
         {
@@ -3179,7 +3179,7 @@
       "file_count": 47,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 16938,
+      "line_count": 16946,
       "name": "pane",
       "soft_warnings": [
         {
@@ -4602,7 +4602,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 79,
+          "line_count": 110,
           "name": "link_hit"
         },
         {
@@ -4691,7 +4691,7 @@
       "file_count": 23,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 9672,
+      "line_count": 9703,
       "name": "vt",
       "soft_warnings": [
         {
@@ -5917,6 +5917,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 271813
+    "total_lines": 271852
   }
 }

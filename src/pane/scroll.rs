@@ -772,11 +772,12 @@ impl CompositePane {
         )
     }
 
-    /// The working directory, `None` when only bilterm's own directory could be offered.
+    /// The working directory, `None` when only bilterm's own directory could be offered or the
+    /// reported one is not absolute (an `OSC 7` URL without a path, an unexpanded `cd $DIR`).
     pub fn known_cwd(&self) -> Option<PathBuf> {
         match self.resolve_pane_cwd_with_source() {
             (_, CwdSource::Spawn) => None,
-            (path, _) => Some(path),
+            (path, _) => path.is_absolute().then_some(path),
         }
     }
 
