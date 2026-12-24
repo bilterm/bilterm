@@ -767,6 +767,7 @@ const COLON_COMMANDS: &[(&str, &[&str])] = &[
     (":notifications", &["clear"]),
     (":web", &["status", "open", "external ", "port ", "stop"]),
     (":open-url", &[]),
+    (":link-menu", &["next", "prev", "pick", "close", "copy"]),
     (":url-menu", &["next", "prev", "pick", "close"]),
     (":edit", &[]),
     (":scratch", &[]),

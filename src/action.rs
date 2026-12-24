@@ -406,8 +406,8 @@ pub enum Action {
         url: Option<String>,
         browser: Option<String>,
     },
-    /// `:url-menu ...`: the browser chooser shown by a right click on a URL (`URL-01`).
-    UrlMenu(crate::wm::url_open::UrlMenuOp),
+    /// `:link-menu ...` (alias `:url-menu`): the chooser shown by a right click on a URL (`URL-01`).
+    LinkMenu(crate::wm::link_menu::LinkMenuOp),
     /// `:wmode [on|off|focus|resize|move]`: sticky Window mode (`KEY-01`, Phase 63).
     WindowMode(WindowModeOp),
     /// `:menu open [category]`: open the menu bar from the keyboard (`KEY-01`, Phase 63).
@@ -696,7 +696,7 @@ impl Action {
                 }
                 out
             }
-            Self::UrlMenu(op) => op.colon_form(),
+            Self::LinkMenu(op) => op.colon_form(),
             Self::WindowMode(op) => op.colon_form(),
             Self::MenuOpen { category: None } => ":menu open".to_string(),
             Self::MenuOpen { category: Some(c) } => format!(":menu open {c}"),

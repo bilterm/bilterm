@@ -111,7 +111,7 @@ pub(super) fn handle_wm_modal_key(
     wm: &mut WindowManager,
     key: KeyEvent,
 ) -> Result<Option<AppAction>> {
-    if let Some(action) = super::url_mouse::handle_url_menu_key(wm, key) {
+    if let Some(action) = super::url_mouse::handle_link_menu_key(wm, key) {
         return Ok(Some(action));
     }
     if wm.rename_dialog_open() && !wm.is_leader_pending() {

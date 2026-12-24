@@ -4,7 +4,7 @@
 //!   extent, wrapped rows included, and lowers to `Action::OpenUrl` when `[browser] url_click =
 //!   "open"`. A drag that starts on a URL stays a drag selection. A double/triple click keeps its
 //!   word/line meaning.
-//! * Right click on a URL lowers to `Action::UrlMenu(Open)`: a browser chooser plus "Copy URL".
+//! * Right click on a URL lowers to `Action::LinkMenu(Open)`: a browser chooser plus "Copy URL".
 //! * While the menu is open, clicks and `Up`/`Down`/`Enter`/`Esc`/`1..9` drive it.
 //!
 //! These run only on the `Local` mouse route: when the program in the pane has mouse reporting
@@ -19,7 +19,7 @@ use crate::action::Action;
 use crate::config::browser::{BrowserConfig, UrlClick, UrlClickModifier};
 use crate::input::mouse_select::MouseRoute;
 use crate::pane::{CompositePane, CopyOrigin, CopySelectionKind};
-use crate::wm::url_open::UrlMenuOp;
+use crate::wm::link_menu::LinkMenuOp;
 use crate::wm::WindowManager;
 
 /// `true` when URL clicks are enabled and the configured modifier is satisfied.
@@ -73,16 +73,16 @@ pub(super) fn right_click_url(
     pane.vt().url_span_at(mouse.row - canvas.y, mouse.column - canvas.x).map(|s| s.url)
 }
 
-/// Mouse events while the URL menu is open. A press on an item runs it; any other press closes
+/// Mouse events while the link menu is open. A press on an item runs it; any other press closes
 /// the menu (swallowed when inside it, passed on when outside). `None` when no menu is open.
-pub(super) fn handle_url_menu_mouse(wm: &mut WindowManager, mouse: MouseEvent, screen: Rect) -> Option<AppAction> {
-    let menu = wm.url_menu()?;
-    let inside = crate::ui::url_menu_ui::url_menu_contains(menu, screen, mouse.column, mouse.row);
+pub(super) fn handle_link_menu_mouse(wm: &mut WindowManager, mouse: MouseEvent, screen: Rect) -> Option<AppAction> {
+    let menu = wm.link_menu()?;
+    let inside = crate::ui::link_menu_ui::link_menu_contains(menu, screen, mouse.column, mouse.row);
     match mouse.kind {
         MouseEventKind::Down(MouseButton::Left | MouseButton::Right) => {
-            let item = crate::ui::url_menu_ui::url_menu_item_at(menu, screen, mouse.column, mouse.row);
-            let op = item.map_or(UrlMenuOp::Close, |i| UrlMenuOp::Pick(Some(i)));
-            let _ = wm.apply(Action::UrlMenu(op));
+            let item = crate::ui::link_menu_ui::link_menu_item_at(menu, screen, mouse.column, mouse.row);
+            let op = item.map_or(LinkMenuOp::Close, |i| LinkMenuOp::Pick(Some(i)));
+            let _ = wm.apply(Action::LinkMenu(op));
             (inside || item.is_some()).then_some(AppAction::Handled)
         }
         _ if inside => Some(AppAction::Handled),
@@ -90,21 +90,21 @@ pub(super) fn handle_url_menu_mouse(wm: &mut WindowManager, mouse: MouseEvent, s
     }
 }
 
-/// Keys while the URL menu is open. Navigation keys drive it; any other key closes it and goes on.
-pub(super) fn handle_url_menu_key(wm: &mut WindowManager, key: KeyEvent) -> Option<AppAction> {
-    wm.url_menu()?;
+/// Keys while the link menu is open. Navigation keys drive it; any other key closes it and goes on.
+pub(super) fn handle_link_menu_key(wm: &mut WindowManager, key: KeyEvent) -> Option<AppAction> {
+    wm.link_menu()?;
     let op = match key.code {
-        KeyCode::Down | KeyCode::Tab | KeyCode::Char('j') => UrlMenuOp::Next,
-        KeyCode::Up | KeyCode::BackTab | KeyCode::Char('k') => UrlMenuOp::Prev,
-        KeyCode::Enter => UrlMenuOp::Pick(None),
-        KeyCode::Char(c @ '1'..='9') => UrlMenuOp::Pick(Some(usize::from(c as u8 - b'1'))),
-        KeyCode::Esc | KeyCode::Char('q') => UrlMenuOp::Close,
+        KeyCode::Down | KeyCode::Tab | KeyCode::Char('j') => LinkMenuOp::Next,
+        KeyCode::Up | KeyCode::BackTab | KeyCode::Char('k') => LinkMenuOp::Prev,
+        KeyCode::Enter => LinkMenuOp::Pick(None),
+        KeyCode::Char(c @ '1'..='9') => LinkMenuOp::Pick(Some(usize::from(c as u8 - b'1'))),
+        KeyCode::Esc | KeyCode::Char('q') => LinkMenuOp::Close,
         _ => {
-            let _ = wm.apply(Action::UrlMenu(UrlMenuOp::Close));
+            let _ = wm.apply(Action::LinkMenu(LinkMenuOp::Close));
             return None;
         }
     };
-    let _ = wm.apply(Action::UrlMenu(op));
+    let _ = wm.apply(Action::LinkMenu(op));
     Some(AppAction::Handled)
 }
 

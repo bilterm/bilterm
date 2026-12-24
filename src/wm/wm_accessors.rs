@@ -125,7 +125,7 @@ impl WindowManager {
         // Launching a host process (the system browser) is outside the workspace: gate it for API callers.
         if matches!(
             action,
-            Action::WebOpenExternal { .. } | Action::OpenUrl { .. } | Action::UrlMenu(crate::wm::url_open::UrlMenuOp::Pick(_))
+            Action::WebOpenExternal { .. } | Action::OpenUrl { .. } | Action::LinkMenu(crate::wm::link_menu::LinkMenuOp::Pick(_))
         ) {
             return (!self.config.api.allow_config_write)
                 .then(|| "opening the system browser over the API is disabled; set [api] allow_config_write = true in config.toml".to_string());

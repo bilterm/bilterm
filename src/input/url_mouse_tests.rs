@@ -173,14 +173,14 @@ fn right_click_menu_opens_and_is_driven_by_mouse_and_keys() {
     let (mut wm, log) = wm_with(&format!("visit {URL} now"), W);
     let at = find(&wm, W, "example.com");
     mouse(&mut wm, MouseEventKind::Down(MouseButton::Right), at, KeyModifiers::NONE);
-    let menu = wm.url_menu().expect("menu open").clone();
+    let menu = wm.link_menu().expect("menu open").clone();
     assert_eq!(menu.url, URL);
     assert_eq!(menu.anchor, Some(at));
     assert_eq!(wm.active_pane().prompt().text(), "", "right click on a URL does not paste");
 
     // Esc closes; keys after that reach the pane again.
     handle_wm_key_event(&mut wm, KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)).unwrap();
-    assert!(wm.url_menu().is_none());
+    assert!(wm.link_menu().is_none());
 
     // Reopen, Enter on the first row opens with the default browser.
     mouse(&mut wm, MouseEventKind::Down(MouseButton::Right), at, KeyModifiers::NONE);
@@ -189,10 +189,10 @@ fn right_click_menu_opens_and_is_driven_by_mouse_and_keys() {
 
     // Reopen, click the last row ("Copy URL").
     mouse(&mut wm, MouseEventKind::Down(MouseButton::Right), at, KeyModifiers::NONE);
-    let lay = crate::ui::url_menu_ui::url_menu_layout(wm.url_menu().unwrap(), Rect::new(0, 0, W, H)).unwrap();
+    let lay = crate::ui::link_menu_ui::link_menu_layout(wm.link_menu().unwrap(), Rect::new(0, 0, W, H)).unwrap();
     let last = *lay.item_rows.last().unwrap();
     mouse(&mut wm, MouseEventKind::Down(MouseButton::Left), (lay.rect.x + 1, last), KeyModifiers::NONE);
-    assert!(wm.url_menu().is_none());
+    assert!(wm.link_menu().is_none());
     assert_eq!(wm.active_pane().prompt().yank_buffer, URL);
     assert_eq!(log.lock().unwrap().len(), 1);
 }
@@ -205,9 +205,9 @@ fn right_click_off_a_url_keeps_paste_and_click_outside_closes_menu() {
     let at = find(&wm, W, "example.com");
     let word = find(&wm, W, "visit");
     mouse(&mut wm, MouseEventKind::Down(MouseButton::Right), at, KeyModifiers::NONE);
-    assert!(wm.url_menu().is_some());
+    assert!(wm.link_menu().is_some());
     mouse(&mut wm, MouseEventKind::Down(MouseButton::Left), (0, H - 2), KeyModifiers::NONE);
-    assert!(wm.url_menu().is_none());
+    assert!(wm.link_menu().is_none());
     mouse(&mut wm, MouseEventKind::Down(MouseButton::Right), word, KeyModifiers::NONE);
-    assert!(wm.url_menu().is_none());
+    assert!(wm.link_menu().is_none());
 }

@@ -39,6 +39,7 @@ mod parse_semantic;
 mod parse_explorer;
 pub mod parse_keys;
 mod parse_link;
+mod parse_links;
 mod parse_tmux;
 mod execute_tmux;
 pub mod parse_media;

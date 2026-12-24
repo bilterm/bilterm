@@ -581,7 +581,7 @@ pub(super) fn route_wm_mouse_event(
         }
         return Ok(AppAction::Handled);
     }
-    if let Some(action) = super::url_mouse::handle_url_menu_mouse(wm, mouse, screen_area) {
+    if let Some(action) = super::url_mouse::handle_link_menu_mouse(wm, mouse, screen_area) {
         return Ok(action);
     }
 
@@ -939,7 +939,7 @@ pub(super) fn route_wm_mouse_event(
         override_policy,
     );
     if let Some(url) = super::url_mouse::right_click_url(pane, pane_mouse, pane_inner, route, &url_cfg) {
-        wm.apply(crate::action::Action::UrlMenu(crate::wm::url_open::UrlMenuOp::Open {
+        wm.apply(crate::action::Action::LinkMenu(crate::wm::link_menu::LinkMenuOp::Open {
             url: Some(url),
             at: Some((mouse.column, mouse.row)),
         }))?;

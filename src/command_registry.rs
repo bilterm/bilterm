@@ -121,6 +121,7 @@ pub(crate) const EXTRA: &[(&str, &str, &str)] = &[
     (":textsize", ":fontsize", "Alias of :fontsize."),
     (":tron", "", "Turn the TRON look on, off or toggle it (off restores the previous look)."),
     (":url", ":urls", "Alias of :urls (same as :links)."),
+    (":url-menu", ":link-menu", "Alias of :link-menu."),
     (":ver", ":version", "Alias of :version."),
     (":visual", ":style", "Alias of :style."),
     (":visual-style", ":style", "Alias of :style."),
