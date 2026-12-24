@@ -163,6 +163,12 @@ impl WindowManager {
         {
             return Some("the [director] section cannot be changed over the API".to_string());
         }
+        // `[links] editor` and `pager` are commands that a path open starts.
+        if let Action::ConfigSet(key, _) = action
+            && (key.trim() == "links" || key.trim().starts_with("links."))
+        {
+            return Some("the [links] section cannot be changed over the API".to_string());
+        }
         if !self.config.api.allow_config_write {
             return Some("config writes over the API are disabled; set [api] allow_config_write = true in config.toml".to_string());
         }

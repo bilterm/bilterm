@@ -25,6 +25,16 @@ fn position_syntax_table() {
 }
 
 #[test]
+fn code_and_hx_position_forms() {
+    let f = "/w/a.rs";
+    assert_eq!(editor_argv(&argv(&["code"]), f, Some(42), Some(7)), argv(&["code", "-g", "/w/a.rs:42:7"]));
+    assert_eq!(editor_argv(&argv(&["code", "-w"]), f, Some(42), None), argv(&["code", "-w", "-g", "/w/a.rs:42"]));
+    assert_eq!(editor_argv(&argv(&["code", "--goto"]), f, Some(42), None), argv(&["code", "--goto", "/w/a.rs:42"]));
+    assert_eq!(editor_argv(&argv(&["code", "-w"]), f, None, None), argv(&["code", "-w", f]));
+    assert_eq!(editor_argv(&argv(&["hx"]), f, Some(42), None), argv(&["hx", "/w/a.rs:42"]));
+}
+
+#[test]
 fn pager_order_and_no_shell() {
     assert_eq!(resolve_pager("", None), argv(&["less"]));
     assert_eq!(resolve_pager("", Some("more")), argv(&["more"]));

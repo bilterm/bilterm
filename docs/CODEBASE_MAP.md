@@ -118,7 +118,7 @@ Enforced invariants:
 | --- | ---: |
 | Top-level modules | 44 |
 | Rust source files (`src/**/*.rs`) | 944 |
-| Total lines of code | 271,859 |
+| Total lines of code | 271,895 |
 | Cross-module dependency edges (`crate::`) | 300 |
 | Soft-limit warnings (`> 1000` LOC) | 19 |
 | Hard-limit violations (`> 1200` LOC) | 0 |
@@ -141,7 +141,7 @@ Enforced invariants:
 | `clipboard_image` | dir | `src/clipboard_image/mod.rs` | 4 | 1,221 | 3 | OK | 2 | 6 |
 | `colon_command` | dir | `src/colon_command/mod.rs` | 67 | 12,024 | 66 | WARN (2) | 25 | 9 |
 | `command_registry` | file | `src/command_registry.rs` | 1 | 723 | 0 | OK | 4 | 1 |
-| `config` | dir | `src/config/mod.rs` | 19 | 2,905 | 18 | OK | 14 | 12 |
+| `config` | dir | `src/config/mod.rs` | 19 | 2,924 | 18 | OK | 14 | 12 |
 | `daemon` | dir | `src/daemon/mod.rs` | 21 | 7,117 | 19 | OK | 8 | 11 |
 | `dos` | dir | `src/dos/mod.rs` | 40 | 10,428 | 11 | OK | 3 | 2 |
 | `editor` | dir | `src/editor/mod.rs` | 13 | 5,153 | 12 | WARN (1) | 4 | 8 |
@@ -153,7 +153,7 @@ Enforced invariants:
 | `launcher` | file | `src/launcher.rs` | 1 | 384 | 0 | OK | 4 | 3 |
 | `launcher_terminal` | file | `src/launcher_terminal.rs` | 1 | 331 | 0 | OK | 0 | 1 |
 | `lib` | file | `src/lib.rs` | 1 | 43 | 0 | OK | 0 | 0 |
-| `links` | dir | `src/links/mod.rs` | 9 | 1,838 | 8 | OK | 2 | 6 |
+| `links` | dir | `src/links/mod.rs` | 9 | 1,849 | 8 | OK | 2 | 6 |
 | `main` | file | `src/main.rs` | 1 | 1,085 | 0 | WARN (1) | 0 | 0 |
 | `mcp_console` | dir | `src/mcp_console/mod.rs` | 1 | 811 | 0 | OK | 3 | 3 |
 | `pane` | dir | `src/pane/mod.rs` | 47 | 16,889 | 32 | WARN (2) | 11 | 14 |
@@ -171,7 +171,7 @@ Enforced invariants:
 | `url_open` | file | `src/url_open.rs` | 1 | 324 | 0 | OK | 2 | 5 |
 | `version_info` | file | `src/version_info.rs` | 1 | 76 | 0 | OK | 0 | 6 |
 | `vt` | dir | `src/vt/mod.rs` | 22 | 9,592 | 21 | WARN (1) | 5 | 12 |
-| `wm` | dir | `src/wm/mod.rs` | 251 | 76,912 | 176 | WARN (3) | 28 | 18 |
+| `wm` | dir | `src/wm/mod.rs` | 251 | 76,918 | 176 | WARN (3) | 28 | 18 |
 
 ### Directory & Paired Submodule Breakdown
 

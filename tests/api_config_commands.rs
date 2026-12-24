@@ -143,6 +143,28 @@ fn api_can_never_change_the_api_section() {
 }
 
 #[test]
+fn api_can_never_change_the_links_section() {
+    let mut plane = AutomationControlPlane::new_headless(24, 80);
+    plane.wm.config_mut().api.allow_config_write = true;
+    for cmd in [":set links.editor /tmp/x", ":set links.pager /tmp/x", ":set links {editor='/tmp/x'}"] {
+        let r = rpc(&mut plane, cmd);
+        assert!(rpc_err(&r).contains("[links]"), "{cmd}: {}", r.to_json_string());
+        let (is_err, text) = mcp(&mut plane, cmd);
+        assert!(is_err && text.contains("[links]"), "{cmd}: {text}");
+    }
+    let links = &plane.wm.config().links;
+    assert!(links.editor.is_empty() && links.pager.is_empty());
+}
+
+#[test]
+fn a_person_can_set_the_links_section() {
+    let mut wm = WindowManager::new_headless(24, 80);
+    run_local(&mut wm, ":set links.editor hx");
+    run_local(&mut wm, ":set links.pager less -R");
+    assert_eq!((wm.config().links.editor.as_str(), wm.config().links.pager.as_str()), ("hx", "less -R"));
+}
+
+#[test]
 fn send_keys_cannot_bypass_the_gate() {
     let mut plane = AutomationControlPlane::new_headless(24, 80);
     let line = r#"{"jsonrpc":"2.0","id":1,"method":"pane.send_keys","params":{"keys":[":","s","e","t"," ","f","o","n","t","_","s","i","z","e","_","p","t"," ","2","0","Enter"]}}"#;

@@ -26,8 +26,9 @@ pub enum HintsDefault {
     Insert,
 }
 
-/// `[links]` settings. `editor` and `pager` are commands, so they are file-only settings and are
-/// deliberately absent from the `:set` key table.
+/// `[links]` settings. `editor` and `pager` are commands, so API and MCP callers can never change
+/// this section, even with `[api] allow_config_write = true`
+/// (`WindowManager::config_write_denied`). A person can, with `:set` or the config file.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LinksConfig {
@@ -51,5 +52,23 @@ mod tests {
         let c: crate::config::BiltermConfig =
             toml::from_str("[links]\npath_click=\"open\"\nhints_default=\"insert\"\neditor=\"code -w\"\n").unwrap();
         assert_eq!((c.links.path_click, c.links.editor.as_str()), (PathClick::Open, "code -w"));
+    }
+
+    #[test]
+    fn config_write_denied_blocks_links_section() {
+        use crate::action::Action;
+        let mut wm = crate::wm::WindowManager::new_headless(24, 80);
+        wm.config_mut().api.allow_config_write = true;
+        for (key, value) in [
+            ("links.editor", "/tmp/x"),
+            ("links.pager", "/tmp/x"),
+            ("links", "{editor=\"/tmp/x\"}"),
+            (" links.path_click ", "open"),
+        ] {
+            let denied = wm.config_write_denied(&Action::ConfigSet(key.into(), value.into()));
+            assert!(denied.is_some_and(|why| why.contains("[links]")), "{key} must be refused");
+        }
+        // A key that only starts with the same letters is not the section.
+        assert!(wm.config_write_denied(&Action::ConfigSet("linkshadow".into(), "1".into())).is_none());
     }
 }

@@ -10,7 +10,8 @@ pub enum EditorChoice {
     Builtin,
 }
 
-/// Splits a command setting on whitespace; `None` when there are no words.
+/// Splits a command setting on whitespace; `None` when there are no words. There is no quoting:
+/// a program path or an argument that contains a space cannot be given.
 fn words(command: &str) -> Option<Vec<String>> {
     let argv: Vec<String> = command.split_whitespace().map(str::to_string).collect();
     (!argv.is_empty()).then_some(argv)
