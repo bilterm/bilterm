@@ -23,4 +23,4 @@ Shipped in PR #362 (merge `dd2ef7b`, branch head `2ef2846`) without a GSD plan; 
 
 **Gate:** `scripts/ci-local.sh` at `2ef2846` on Linux: CI-LOCAL PASS (`verify` 295/295, `goldens` 11, `deny`, `n1`, `windows` type-check).
 
-**Open:** the automated tests use a fake remote. The check in `human_verification` has not been run; the phase closes when it passes.
+**Deferred:** the automated tests use a fake remote. The check in `human_verification` has not been run. On 2026-12-24 the owner chose to close the phase without it; it is carried in `.planning/STATE.md` under Deferred Items, and `status` stays `human_needed` until it is run.
