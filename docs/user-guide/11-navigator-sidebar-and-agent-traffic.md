@@ -171,7 +171,7 @@ The window is not modal. It takes the keyboard when it opens and whenever you cl
 | Right-click a row | Select it and open a menu at the pointer: New session, New window here, Split horizontal, Split vertical, Rename, Close. `Esc`, any key or a click elsewhere dismisses it; right-click outside the drawer still pastes |
 | Footer buttons `* ! N + r x @` | Pin, jump to attention, new session, new pane, rename, close pane, open the traffic window on the selected pane |
 | Title badges | Minimize / maximize / close the drawer |
-| Wheel | Move the selection by 3 rows |
+| Wheel | Move the selection by 3 rows. The list scrolls only when the selection would leave the view, so a click never moves a row |
 | Drag the drawer edge | Resize (`navigator_width_cols`) |
 | `Ctrl` + wheel over the drawer | Scale the drawer panel (GUI surface only, see [GUI rendering](#gui-rendering)) |
 | Click the comms glyph | Open the traffic window on that conversation |

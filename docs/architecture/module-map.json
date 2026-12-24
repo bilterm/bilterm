@@ -167,7 +167,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 790,
+          "line_count": 792,
           "name": "host_compose"
         },
         {
@@ -221,7 +221,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 1139,
+          "line_count": 1142,
           "name": "mcp"
         },
         {
@@ -257,7 +257,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 647,
+          "line_count": 648,
           "name": "rpc"
         },
         {
@@ -341,7 +341,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 947,
+          "line_count": 943,
           "name": "rpc_dispatch"
         },
         {
@@ -419,6 +419,12 @@
         {
           "file_count": 1,
           "kind": "file",
+          "line_count": 82,
+          "name": "rpc_parked"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
           "line_count": 142,
           "name": "rpc_quick"
         },
@@ -491,13 +497,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 379,
+          "line_count": 384,
           "name": "rpc_window"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 158,
+          "line_count": 163,
           "name": "selector"
         },
         {
@@ -590,15 +596,15 @@
         "wm"
       ],
       "entry": "src/api/mod.rs",
-      "file_count": 70,
+      "file_count": 71,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 18084,
+      "line_count": 18179,
       "name": "api",
       "soft_warnings": [
         {
           "file": "src/api/mcp.rs",
-          "lines": 1139
+          "lines": 1142
         }
       ]
     },
@@ -827,7 +833,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 458,
+          "line_count": 461,
           "name": "sideband"
         },
         {
@@ -875,7 +881,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 237,
+          "line_count": 259,
           "name": "url_route_tests"
         },
         {
@@ -928,6 +934,7 @@
         "daemon",
         "error",
         "input",
+        "links",
         "pane",
         "secure_fs",
         "thin",
@@ -941,7 +948,7 @@
       "file_count": 52,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 13664,
+      "line_count": 13689,
       "name": "attach",
       "soft_warnings": []
     },
@@ -1115,7 +1122,7 @@
       "file_count": 13,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 3001,
+      "line_count": 3004,
       "name": "cli",
       "soft_warnings": []
     },
@@ -1846,7 +1853,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 286,
+          "line_count": 288,
           "name": "list_view"
         },
         {
@@ -1858,7 +1865,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 246,
+          "line_count": 290,
           "name": "process"
         },
         {
@@ -1900,13 +1907,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 841,
+          "line_count": 885,
           "name": "supervisor"
         },
         {
           "file_count": 2,
           "kind": "dir",
-          "line_count": 466,
+          "line_count": 472,
           "name": "transfer"
         },
         {
@@ -1943,7 +1950,7 @@
       "file_count": 21,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 7021,
+      "line_count": 7117,
       "name": "daemon",
       "soft_warnings": []
     },
@@ -2159,13 +2166,15 @@
       ],
       "depends_on": [
         "config",
-        "input"
+        "input",
+        "launcher",
+        "secure_fs"
       ],
       "entry": "src/error.rs",
       "file_count": 1,
       "hard_violations": [],
       "kind": "file",
-      "line_count": 202,
+      "line_count": 236,
       "name": "error",
       "soft_warnings": []
     },
@@ -2173,14 +2182,17 @@
       "child_modules": [],
       "depended_by": [
         "colon_command",
+        "links",
         "url_open"
       ],
-      "depends_on": [],
+      "depends_on": [
+        "links"
+      ],
       "entry": "src/ext_browser.rs",
       "file_count": 1,
       "hard_violations": [],
       "kind": "file",
-      "line_count": 148,
+      "line_count": 150,
       "name": "ext_browser",
       "soft_warnings": []
     },
@@ -2350,7 +2362,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 323,
+          "line_count": 331,
           "name": "drawer_navigator"
         },
         {
@@ -2482,7 +2494,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 422,
+          "line_count": 421,
           "name": "modal"
         },
         {
@@ -2685,7 +2697,7 @@
       "file_count": 71,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 17221,
+      "line_count": 17228,
       "name": "input",
       "soft_warnings": [
         {
@@ -2746,6 +2758,7 @@
     {
       "child_modules": [],
       "depended_by": [
+        "error",
         "thin",
         "ui"
       ],
@@ -2785,8 +2798,67 @@
       "file_count": 1,
       "hard_violations": [],
       "kind": "file",
-      "line_count": 42,
+      "line_count": 43,
       "name": "lib",
+      "soft_warnings": []
+    },
+    {
+      "child_modules": [
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 158,
+          "name": "fileurl"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 67,
+          "name": "fileurl_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 402,
+          "name": "path"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 337,
+          "name": "path_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 317,
+          "name": "safety"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 422,
+          "name": "safety_tests"
+        }
+      ],
+      "depended_by": [
+        "attach",
+        "ext_browser",
+        "thin",
+        "url_open",
+        "vt",
+        "wm"
+      ],
+      "depends_on": [
+        "ext_browser",
+        "url_open"
+      ],
+      "entry": "src/links/mod.rs",
+      "file_count": 7,
+      "hard_violations": [],
+      "kind": "dir",
+      "line_count": 1708,
+      "name": "links",
       "soft_warnings": []
     },
     {
@@ -3096,7 +3168,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 254,
+          "line_count": 255,
           "name": "handover"
         },
         {
@@ -3165,7 +3237,7 @@
       "file_count": 13,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 2701,
+      "line_count": 2722,
       "name": "pty",
       "soft_warnings": []
     },
@@ -3235,6 +3307,7 @@
         "daemon",
         "dos",
         "editor",
+        "error",
         "input",
         "integration",
         "launcher",
@@ -3486,7 +3559,7 @@
         {
           "file_count": 7,
           "kind": "dir",
-          "line_count": 1834,
+          "line_count": 1838,
           "name": "gui"
         },
         {
@@ -3522,19 +3595,19 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 356,
+          "line_count": 359,
           "name": "session"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 471,
+          "line_count": 478,
           "name": "session_core"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 182,
+          "line_count": 198,
           "name": "session_core_tests"
         },
         {
@@ -3564,7 +3637,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 321,
+          "line_count": 342,
           "name": "transport"
         },
         {
@@ -3594,6 +3667,7 @@
         "error",
         "input",
         "launcher",
+        "links",
         "pty",
         "remote",
         "secure_fs",
@@ -3608,7 +3682,7 @@
       "file_count": 25,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 6820,
+      "line_count": 6873,
       "name": "thin",
       "soft_warnings": []
     },
@@ -3935,7 +4009,7 @@
         {
           "file_count": 6,
           "kind": "paired",
-          "line_count": 2318,
+          "line_count": 2294,
           "name": "drawer"
         },
         {
@@ -4345,12 +4419,12 @@
       "file_count": 113,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 38925,
+      "line_count": 38901,
       "name": "ui",
       "soft_warnings": [
         {
           "file": "src/ui/drawer/navigator.rs",
-          "lines": 1034
+          "lines": 1021
         },
         {
           "file": "src/ui/help_catalog.rs",
@@ -4367,17 +4441,19 @@
       "depended_by": [
         "attach",
         "config",
+        "links",
         "thin",
         "wm"
       ],
       "depends_on": [
-        "ext_browser"
+        "ext_browser",
+        "links"
       ],
       "entry": "src/url_open.rs",
       "file_count": 1,
       "hard_violations": [],
       "kind": "file",
-      "line_count": 323,
+      "line_count": 324,
       "name": "url_open",
       "soft_warnings": []
     },
@@ -4441,7 +4517,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 314,
+          "line_count": 293,
           "name": "detect"
         },
         {
@@ -4545,6 +4621,7 @@
       ],
       "depends_on": [
         "error",
+        "links",
         "pty",
         "secure_fs",
         "traffic"
@@ -4553,7 +4630,7 @@
       "file_count": 22,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 9613,
+      "line_count": 9592,
       "name": "vt",
       "soft_warnings": [
         {
@@ -4819,13 +4896,13 @@
         {
           "file_count": 13,
           "kind": "dir",
-          "line_count": 5431,
+          "line_count": 5432,
           "name": "director"
         },
         {
           "file_count": 5,
           "kind": "dir",
-          "line_count": 2945,
+          "line_count": 2962,
           "name": "dispatch"
         },
         {
@@ -4841,9 +4918,9 @@
           "name": "dos_pane"
         },
         {
-          "file_count": 10,
+          "file_count": 12,
           "kind": "paired",
-          "line_count": 3802,
+          "line_count": 3905,
           "name": "drawer"
         },
         {
@@ -4861,7 +4938,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 98,
+          "line_count": 117,
           "name": "exit_handoff"
         },
         {
@@ -5077,7 +5154,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 223,
+          "line_count": 231,
           "name": "pane_mail"
         },
         {
@@ -5113,8 +5190,14 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 82,
+          "line_count": 110,
           "name": "pane_rebind"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 84,
+          "name": "pane_state"
         },
         {
           "file_count": 1,
@@ -5137,7 +5220,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 227,
+          "line_count": 235,
           "name": "prompt_queue"
         },
         {
@@ -5167,7 +5250,7 @@
         {
           "file_count": 9,
           "kind": "dir",
-          "line_count": 3699,
+          "line_count": 3700,
           "name": "registry"
         },
         {
@@ -5209,7 +5292,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 809,
+          "line_count": 838,
           "name": "restore_run"
         },
         {
@@ -5221,7 +5304,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 892,
+          "line_count": 901,
           "name": "restore_sched"
         },
         {
@@ -5281,7 +5364,7 @@
         {
           "file_count": 18,
           "kind": "dir",
-          "line_count": 3355,
+          "line_count": 3357,
           "name": "semantic"
         },
         {
@@ -5299,7 +5382,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 990,
+          "line_count": 997,
           "name": "session"
         },
         {
@@ -5317,7 +5400,7 @@
         {
           "file_count": 5,
           "kind": "dir",
-          "line_count": 1860,
+          "line_count": 1861,
           "name": "session_find"
         },
         {
@@ -5329,7 +5412,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 850,
+          "line_count": 874,
           "name": "session_manager"
         },
         {
@@ -5353,7 +5436,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 321,
+          "line_count": 322,
           "name": "session_transfer"
         },
         {
@@ -5491,6 +5574,12 @@
         {
           "file_count": 1,
           "kind": "file",
+          "line_count": 188,
+          "name": "topology_undo"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
           "line_count": 332,
           "name": "traffic"
         },
@@ -5527,13 +5616,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 282,
+          "line_count": 313,
           "name": "url_open"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 155,
+          "line_count": 230,
           "name": "url_open_tests"
         },
         {
@@ -5569,14 +5658,20 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 980,
+          "line_count": 884,
           "name": "window_manage"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 621,
+          "line_count": 602,
           "name": "window_manage_bulk"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 180,
+          "name": "window_move"
         },
         {
           "file_count": 1,
@@ -5599,7 +5694,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 824,
+          "line_count": 832,
           "name": "z_stack"
         }
       ],
@@ -5637,6 +5732,7 @@
         "error",
         "hosts",
         "input",
+        "links",
         "mcp_console",
         "pane",
         "pty",
@@ -5652,10 +5748,10 @@
         "vt"
       ],
       "entry": "src/wm/mod.rs",
-      "file_count": 246,
+      "file_count": 251,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 76202,
+      "line_count": 76912,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5664,7 +5760,7 @@
         },
         {
           "file": "src/wm/mod.rs",
-          "lines": 1183
+          "lines": 1184
         },
         {
           "file": "src/wm/v2_runtime.rs",
@@ -5681,7 +5777,7 @@
     },
     {
       "file": "src/api/mcp.rs",
-      "lines": 1139
+      "lines": 1142
     },
     {
       "file": "src/colon_command/execute_wm.rs",
@@ -5725,7 +5821,7 @@
     },
     {
       "file": "src/ui/drawer/navigator.rs",
-      "lines": 1034
+      "lines": 1021
     },
     {
       "file": "src/ui/help_catalog.rs",
@@ -5745,7 +5841,7 @@
     },
     {
       "file": "src/wm/mod.rs",
-      "lines": 1183
+      "lines": 1184
     },
     {
       "file": "src/wm/v2_runtime.rs",
@@ -5753,12 +5849,12 @@
     }
   ],
   "summary": {
-    "cross_module_edge_count": 286,
+    "cross_module_edge_count": 296,
     "dag_violation_count": 0,
-    "file_count": 920,
+    "file_count": 933,
     "hard_violation_count": 0,
-    "module_count": 43,
+    "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 267416
+    "total_lines": 270127
   }
 }

@@ -35,17 +35,6 @@ fn place_rows_empty_and_past_end() {
     assert!(place_rows(&[1, 1], 5, 0, 4).is_empty());
 }
 
-#[test]
-fn scroll_for_keeps_selected_row_fully_visible() {
-    let heights = [2u16; 10];
-    // A list of 5 lines holds two 2-line rows: selecting row 9 needs scroll 8.
-    assert_eq!(scroll_for(0, 9, &heights, 5), 8);
-    assert_eq!(scroll_for(0, 1, &heights, 5), 0, "already visible");
-    assert_eq!(scroll_for(3, 1, &heights, 5), 3, "selected above the viewport is left to the caller");
-    let ones = [1u16; 10];
-    assert_eq!(scroll_for(5, 9, &ones, 5), 5, "single-line rows add nothing to the base scroll");
-}
-
 fn meta(level: NavigatorLevel, detail: Option<&str>) -> crate::wm::drawer::NavigatorRowMeta {
     crate::wm::drawer::NavigatorRowMeta {
         depth: 1,

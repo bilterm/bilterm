@@ -188,6 +188,8 @@ pub struct LinkState {
     /// Something visible changed (frame or notice): repaint.
     pub dirty: bool,
     pub last_gesture: Option<Instant>,
+    /// This client is on the host's machine (it offered `open_path_local`).
+    pub local_files: bool,
     can_upload: bool,
     probe: Option<Probe>,
     upload: Option<Uploader>,
@@ -205,6 +207,7 @@ impl LinkState {
             notice: first_notice.map(|m| (m, Instant::now(), LONG_NOTICE_TTL)),
             dirty: true,
             last_gesture: None,
+            local_files: false,
             can_upload,
             probe: None,
             upload: None,
@@ -345,6 +348,10 @@ impl LinkState {
                     return Step::Continue;
                 }
                 self.last_gesture = None;
+                if !self.local_files && crate::links::fileurl::is_file_url(&url) {
+                    self.say("ignored a file URL: only a local client may open files");
+                    return Step::Continue;
+                }
                 match sink.open_url(&url, browser.as_deref()) {
                     Ok(m) => self.say(m),
                     Err(e) => self.say(format!("could not open URL: {e}")),

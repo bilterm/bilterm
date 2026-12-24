@@ -268,12 +268,11 @@ pub(super) fn handle_wm_modal_key(
             }
             KeyCode::Char('s') | KeyCode::Char('S') => {
                 let target = wm.selected_drawer_session_name();
-                if let Ok((saved, path)) = wm.save_and_activate_session(Some(&target)) {
-                    wm.active_pane_mut().set_status_message(Some(format!(
-                        "Saved session '{saved}' to {}",
-                        path.display()
-                    )));
-                }
+                let msg = match wm.save_and_activate_session(Some(&target)) {
+                    Ok((saved, path)) => format!("Saved session '{saved}' to {}", path.display()),
+                    Err(err) => format!("Session save error: {err}"),
+                };
+                wm.active_pane_mut().set_status_message(Some(msg));
             }
             KeyCode::Char('r') | KeyCode::Char('R') => {
                 let pane_target = wm

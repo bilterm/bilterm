@@ -110,6 +110,50 @@ pub fn running_daemon_socket_in(base_dir: &Path, name: &str) -> Option<PathBuf> 
         .map(|e| e.socket_path)
 }
 
+/// PID of the process serving the Unix socket `sock_path`, from the kernel's peer credentials.
+/// `None` when nobody of our user answers there, or the platform cannot say (only Linux and
+/// macOS can). Connecting sends nothing.
+pub fn socket_owner_pid(sock_path: &Path) -> Option<u32> {
+    #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
+    {
+        use std::os::fd::AsRawFd;
+        let stream = UnixStream::connect(sock_path).ok()?;
+        #[cfg(not(target_os = "macos"))]
+        let (uid, pid) = {
+            let mut cred = libc::ucred { pid: 0, uid: 0, gid: 0 };
+            let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
+            // SAFETY: valid out pointers of the stated size.
+            let rc = unsafe { libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&raw mut cred).cast(), &raw mut len) };
+            if rc != 0 {
+                return None;
+            }
+            (cred.uid, cred.pid)
+        };
+        #[cfg(target_os = "macos")]
+        let (uid, pid) = {
+            let (mut uid, mut gid): (libc::uid_t, libc::gid_t) = (0, 0);
+            let mut pid: libc::pid_t = 0;
+            let mut len = std::mem::size_of::<libc::pid_t>() as libc::socklen_t;
+            // SAFETY: valid out pointers of the stated sizes.
+            let ok = unsafe {
+                libc::getpeereid(stream.as_raw_fd(), &raw mut uid, &raw mut gid) == 0
+                    && libc::getsockopt(stream.as_raw_fd(), libc::SOL_LOCAL, libc::LOCAL_PEERPID, (&raw mut pid).cast(), &raw mut len) == 0
+            };
+            if !ok {
+                return None;
+            }
+            (uid, pid)
+        };
+        crate::secure_fs::check_peer_uid(uid, crate::secure_fs::current_euid()).ok()?;
+        super::supervisor::parse_daemon_pid(i64::from(pid))
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "android", target_os = "macos")))]
+    {
+        let _ = sock_path;
+        None
+    }
+}
+
 /// Probes `sock_path` to check if a live daemon is listening (`true`), or unlinks a stale
 /// socket file when connection fails with `ConnectionRefused` or `NotFound` (`false`).
 ///

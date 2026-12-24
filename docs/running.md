@@ -84,6 +84,8 @@ bilterm -v / -V / --version                     # Print version (bilterm 3.1.0)
 bilterm -h / --help                             # Print CLI usage summary
 ```
 
+`daemon stop` stops any daemon that `daemon list` shows as `running`. If it cannot (a daemon without a lock record whose process the system cannot identify from its socket; only Linux and macOS can), it exits 1 and names the socket instead of reporting that nothing was running. A `running` row whose PID cannot be proven shows `unknown` in the PID column (`null` in `--json`).
+
 *(See **[Chapter 8: Extended CLI, Native `--gui` Mode & Typography Examples](user-guide/08-extended-cli-and-gui-examples.md)** for comprehensive CLI examples).*
 
 ### Daemon Security & Authentication

@@ -208,7 +208,9 @@ pub fn table(rows: &[DaemonRow]) -> String {
         "NAME", "STATUS", "PID", "VERSION", "RSS", "RESTARTS", "LIMIT", "LAST-EXIT", "PTY"
     );
     for r in rows {
-        let pid = r.pid.map_or_else(|| "-".to_string(), |p| p.to_string());
+        // A running daemon whose PID cannot be proven is marked, not left looking like a stopped one.
+        let unknown = if r.status == "running" { "unknown" } else { "-" };
+        let pid = r.pid.map_or_else(|| unknown.to_string(), |p| p.to_string());
         out.push_str(&format!(
             "\n{:<w$}  {:<10}  {:>8}  {:<9}  {:>7}  {:>8}  {:>7}  {:<16}  {:<10}  {}",
             r.name,

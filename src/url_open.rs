@@ -204,8 +204,9 @@ pub fn open_command(platform: OpenerPlatform, browser: Option<&Browser>, url: &s
 
 /// Validates `url` and opens it with installed browser `browser` (id), or the system default.
 /// Returns a short description of what was launched. `BILTERM_NO_BROWSER` disables launching.
+/// A `file://` URL must pass [`crate::links::fileurl::gate_file_url`].
 pub fn open_url(url: &str, browser: Option<&str>) -> Result<String, String> {
-    let url = validate_open_url(url)?;
+    let url = crate::links::fileurl::gate_if_file(&validate_open_url(url)?)?;
     let chosen = match browser {
         None => None,
         Some(id) => Some(installed_browsers().iter().find(|b| b.id == id).ok_or_else(|| format!("browser '{id}' is not installed"))?),

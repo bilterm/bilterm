@@ -254,6 +254,35 @@ impl WindowManager {
         }
     }
 
+    /// Re-keys the pending relaunch of a window that moved between sessions.
+    pub(super) fn restore_move_pane(&mut self, from: (&str, PaneId), to: (&str, PaneId)) {
+        let old = self.restore_key(from.0, from.1);
+        if self.restore_run.sched.state_of(old).is_none() {
+            return;
+        }
+        if !self.restore_run.sessions.iter().any(|n| n == to.0) {
+            self.restore_run.sessions.push(to.0.to_string());
+        }
+        let new = self.restore_key(to.0, to.1);
+        let r = &mut self.restore_run;
+        r.sched.rekey(old, new, to.0);
+        if let Some(v) = r.seen_seq.remove(&old) {
+            r.seen_seq.insert(new, v);
+        }
+        if let Some(v) = r.screen_at.remove(&old) {
+            r.screen_at.insert(new, v);
+        }
+        if let Some(v) = r.notes.remove(&old) {
+            r.notes.insert(new, v);
+        }
+        if r.pretyped.remove(&old) {
+            r.pretyped.insert(new);
+        }
+        if r.seen_fg.remove(&old) {
+            r.seen_fg.insert(new);
+        }
+    }
+
     pub(super) fn restore_rename_session(&mut self, old: &str, new: &str) {
         self.restore_drop_session(new);
         self.restore_run.sched.rename_session(old, new);

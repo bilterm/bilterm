@@ -136,6 +136,14 @@ Requirements for initial release. Each maps to roadmap phases.
 - [ ] **LINK-04**: `OSC 8` hyperlink cells are tracked so link text is clickable and labelled, with the real URI shown before anything opens.
 - [ ] **LINK-05**: Paths from remote panes are copied or opened in a new pane on the same remote, never locally; `--remote` thin clients are not offered App/Reveal.
 
+### Stable Drawer & Guarded Session Moves (`STAB`, Phase 72.2)
+
+- [ ] **STAB-01**: The navigator drawer keeps its scroll position: a click on a visible row moves no row, and the view scrolls only by wheel or page keys or by the minimum needed to show a newly selected row.
+- [ ] **STAB-02**: A drawer press becomes a drag only after 2 or more cells of movement; the dragged window and the drop target are tracked by identity and resolved at the release position.
+- [ ] **STAB-03**: Dropping a window on another session (drawer drag or window-grip drag) asks for confirmation; reordering inside a session stays immediate.
+- [ ] **STAB-04**: The move-to-session picker opens with no session selected and works for a parked session's window.
+- [ ] **STAB-05**: Undo of a cross-session move returns the same live program; nothing is respawned or killed.
+
 ### Multi-OS-Window Detach & Gather (`MOW`)
 
 - [ ] **MOW-01**: Detach/gather state is a private registry driven by `Action::WindowHost` behind a `WindowHostBackend` trait, testable headless, with full surface parity and no UI mode.
@@ -550,6 +558,11 @@ Which phases cover which requirements. Updated during roadmap creation.
 | LINK-03 | Phase 72.1 | Planned |
 | LINK-04 | Phase 72.1 | Planned |
 | LINK-05 | Phase 72.1 | Planned |
+| STAB-01 | Phase 72.2 | Planned |
+| STAB-02 | Phase 72.2 | Planned |
+| STAB-03 | Phase 72.2 | Planned |
+| STAB-04 | Phase 72.2 | Planned |
+| STAB-05 | Phase 72.2 | Planned |
 | MOW-01 | Phase 73 | Planned |
 | MOW-02 | Phase 73 | Planned |
 | MOW-03 | Phase 73 | Planned |
@@ -608,10 +621,10 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 **Coverage:**
 
-- Total tracked requirements: 220 total (traceability table rows)
-- Mapped to phases: 220 (137 Complete, 12 Planned before v4.0; v4.0: 31 open; Backlog: 39)
+- Total tracked requirements: 225 total (traceability table rows)
+- Mapped to phases: 225 (137 Complete, 12 Planned before v4.0; v4.0: 36 open; Backlog: 39)
 - Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-10-19*
-*Last updated: 2026-12-23: inserted Phase 72.1 (LINK-01..05); 2026-12-22 for milestone v4.0 (Phases 72–79) and Backlog (999.1–999.11)*
+*Last updated: 2026-12-23: inserted Phase 72.2 (STAB-01..05) and Phase 72.1 (LINK-01..05); 2026-12-22 for milestone v4.0 (Phases 72–79) and Backlog (999.1–999.11)*

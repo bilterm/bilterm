@@ -33,6 +33,21 @@ impl WindowManager {
     }
 
     #[cfg(unix)]
+    /// Sessions a quit hand-off cannot keep although programs still run in them, with the number
+    /// of those programs.
+    pub fn sessions_closed_by_quit(&self) -> Vec<(String, usize)> {
+        let active = &self.config.history_session;
+        let background = self.window_manage.background_sessions.iter().filter(|(n, _)| *n != active);
+        std::iter::once((active, &self.panes))
+            .chain(background.map(|(n, bg)| (n, &bg.panes)))
+            .filter_map(|(name, panes)| {
+                let live = panes.values().filter(|p| p.can_transfer()).count();
+                (live > 0 && live < panes.len()).then(|| (name.clone(), live))
+            })
+            .collect()
+    }
+
+    #[cfg(unix)]
     /// Live sessions whose windows all own a transferable local PTY (a session with an exited or
     /// remote window cannot be moved whole and keeps the old close behaviour).
     pub fn transferable_session_names(&self) -> Vec<String> {
@@ -71,6 +86,10 @@ impl Drop for WindowManager {
             }
             return;
         };
+        #[cfg(unix)]
+        for (name, programs) in self.sessions_closed_by_quit() {
+            eprintln!("bilterm: session '{name}' has an exited or remote window and cannot be kept; {programs} running program(s) in it will be closed");
+        }
         match crate::daemon::quit_handoff::hand_off_sessions(self, &dir) {
             Ok(Some(r)) => {
                 let held = self.final_snapshot_held(&r.pids);

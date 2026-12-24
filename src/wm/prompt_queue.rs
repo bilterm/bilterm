@@ -111,6 +111,14 @@ impl PromptQueue {
         q.items.pop_front()
     }
 
+    /// Hands `from`'s queue to `dest`, where the window is now number `to`.
+    pub(crate) fn move_pane(&mut self, from: PaneId, dest: &mut PromptQueue, to: PaneId) {
+        dest.panes.remove(&to);
+        if let Some(q) = self.panes.remove(&from) {
+            dest.panes.insert(to, q);
+        }
+    }
+
     /// Drops all state for a closed pane.
     pub fn remove_pane(&mut self, pane: PaneId) {
         self.panes.remove(&pane);

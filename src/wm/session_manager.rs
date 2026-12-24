@@ -241,7 +241,13 @@ impl WindowManager {
 
         let mut new_panes = BTreeMap::new();
         new_panes.insert(1, initial_pane);
+        // Queued prompts stay with a session that is parked, not replaced.
+        let parks = new_name != outgoing;
+        let prompts = if parks { std::mem::take(&mut self.prompt_queue) } else { Default::default() };
         self.forget_all_pane_ids_before_replace();
+        if parks {
+            self.prompt_queue = prompts;
+        }
         // Resetting the active session in place parks its running windows instead (#93).
         let kept_note = if new_name != outgoing {
             self.park_active_session();
@@ -291,6 +297,18 @@ impl WindowManager {
         Ok(new_name)
     }
 
+    /// Refuses `new` when another live session has that name: taking it over would drop that
+    /// session's windows and end their programs.
+    pub(crate) fn refuse_live_session_name(&self, old: &str, new: &str) -> std::result::Result<(), String> {
+        let new = sanitize_profile_name(new);
+        let taken = self.live_session_names().iter().map(|n| sanitize_profile_name(n)).any(|n| n == new)
+            || self.window_manage.pending_restore.contains_key(&new);
+        if taken && sanitize_profile_name(old) != new {
+            return Err(format!("session '{new}' already exists; choose another name"));
+        }
+        Ok(())
+    }
+
     /// Renames `old_name_opt` (or the active session when `None`) to `new_raw`, preserving its slot in `session_order`.
     pub fn rename_session(
         &mut self,
@@ -308,6 +326,7 @@ impl WindowManager {
         if old_name == new_name {
             return Ok((old_name, new_name));
         }
+        self.refuse_live_session_name(&old_name, &new_name)?;
 
         let mut order = self.ordered_sessions_with_active();
         if let Some(pos) = order.iter().position(|x| x == &old_name) {
@@ -316,6 +335,11 @@ impl WindowManager {
             order.push(new_name.clone());
         }
 
+        let parked = &mut self.window_manage.background_sessions;
+        let raw_old = old_name_opt.map_or("", str::trim);
+        if let Some(bg) = parked.remove(raw_old).or_else(|| parked.remove(&old_name)) {
+            parked.insert(new_name.clone(), bg);
+        }
         self.restore_rename_session(&old_name, &new_name);
         if let Some(mut snap) = self.window_manage.pending_restore.remove(&old_name) {
             snap.name = new_name.clone();

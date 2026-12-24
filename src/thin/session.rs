@@ -46,6 +46,8 @@ struct Side {
     limits: ImageLimits,
     next_upload: u64,
     up: Up,
+    /// This client offered `open_path_local`.
+    local_files: bool,
 }
 
 /// Live host upgrade state (`super::upgrade`), across reconnects.
@@ -142,7 +144,7 @@ impl HostSink for TermSink<'_> {
 /// Runs the session until it ends; the terminal must already be in raw/alt-screen mode.
 pub async fn run(target: &Target, link: ThinLink) -> Outcome {
     let up = Up { host: target.connector.local_host().map(|(d, n)| (d.to_path_buf(), n.to_string())), auto: target.auto_upgrade, ..Up::default() };
-    let mut side = Side { view: SurfaceView::new(super::term::pixel_surfaces_enabled(), crate::tmux::TmuxEnv::detect().is_some()), limits: target.image_limits, next_upload: 0, up };
+    let mut side = Side { view: SurfaceView::new(super::term::pixel_surfaces_enabled(), crate::tmux::TmuxEnv::detect().is_some()), limits: target.image_limits, next_upload: 0, up, local_files: target.opts.extra_caps.iter().any(|c| c == crate::attach::sideband::CAP_OPEN_PATH_LOCAL) };
     let outcome = run_with(target, link, &mut side).await;
     let _ = side.view.clear_all(&mut io::stdout());
     outcome
@@ -222,6 +224,7 @@ async fn run_with(target: &Target, link: ThinLink, side: &mut Side) -> Outcome {
 
 async fn drive(term: &mut Term, events: &mut EventStream, signals: &mut Signals, screen: &mut Screen, link: &mut ThinLink, side: &mut Side, first_notice: Option<String>) -> Drive {
     let mut st = LinkState::new(link.info.caps.iter().any(|c| c == CAP_IMAGE_UPLOAD), first_notice);
+    st.local_files = side.local_files;
     let mut tick = tokio::time::interval(TICK);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {

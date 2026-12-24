@@ -225,8 +225,10 @@ impl AutomationControlPlane {
         // Like `Act`: a client-originated key stream can never `attach.kick` another client.
         self.wm.set_attach_origin(true);
         // URL-01: a URL this input opens must open on the client's machine, not on this host.
-        let can_open = self.wm.attach_registry().is_some_and(|r| r.lock().client_has_cap(client, crate::attach::sideband::CAP_OPEN_URL));
-        self.wm.set_url_open_target(crate::wm::url_open::UrlOpenTarget::Client { browsers: c.browsers.clone(), can_open });
+        let has = |cap| self.wm.attach_registry().is_some_and(|r| r.lock().client_has_cap(client, cap));
+        let can_open = has(crate::attach::sideband::CAP_OPEN_URL);
+        let local_files = has(crate::attach::sideband::CAP_OPEN_PATH_LOCAL);
+        self.wm.set_url_open_target(crate::wm::url_open::UrlOpenTarget::Client { browsers: c.browsers.clone(), can_open, local_files });
         let previous_gesture = self.wm.set_user_gesture(true);
         let quit = match paste {
             Some(text) => crate::input::client_event::dispatch_client_paste(&mut self.wm, &text),

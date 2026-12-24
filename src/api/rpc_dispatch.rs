@@ -95,11 +95,7 @@ impl AutomationControlPlane {
                 ]))
             }
             "pane.read" => {
-                let target_id = self.target_pane(params)?;
-                let pane = self
-                    .wm
-                    .pane(target_id)
-                    .ok_or_else(|| format!("pane #{target_id} not found"))?;
+                let (target_id, pane) = self.readable_pane(params)?;
                 let (rows, cols) = pane.vt().size();
                 let mut lines = Vec::with_capacity(rows as usize);
                 for r in 0..rows {

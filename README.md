@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/bilterm/bilterm/releases/tag/v3.11.0"><img src="https://img.shields.io/badge/version-v3.11.0-blue" alt="Version v3.10.0" /></a>
+  <a href="https://github.com/bilterm/bilterm/releases/tag/v3.12.0"><img src="https://img.shields.io/badge/version-v3.12.0-blue" alt="Version v3.12.0" /></a>
   <img src="https://img.shields.io/badge/rust-1.88%2B%20(2024)-orange" alt="Rust 1.88+ Edition 2024" />
   <img src="https://img.shields.io/badge/tests-31%2F31%20suites%20passing-brightgreen" alt="Tests" />
   <img src="https://img.shields.io/badge/coverage-84%2B%25-brightgreen" alt="Coverage" />
@@ -18,10 +18,10 @@
 ```bash
 curl -fsSL https://raw.githubusercontent.com/bilterm/bilterm/main/scripts/install.sh | bash
 # A pinned tag:
-curl -fsSL https://raw.githubusercontent.com/bilterm/bilterm/main/scripts/install.sh | bash -s -- --tag v3.11.0
+curl -fsSL https://raw.githubusercontent.com/bilterm/bilterm/main/scripts/install.sh | bash -s -- --tag v3.12.0
 ```
 
-Linux and macOS (x86_64 and arm64). It downloads the prebuilt `bilterm-<target>.tar.gz` from GitHub Releases, verifies it against `SHA256SUMS`, installs to `~/.local/bin` (no sudo; add `--prefix DIR` to change it), and clears the macOS quarantine flag. Latest release: **v3.11.0**. The Windows archives of 3.11.0 are unverified on a real display.
+Linux and macOS (x86_64 and arm64). It downloads the prebuilt `bilterm-<target>.tar.gz` from GitHub Releases, verifies it against `SHA256SUMS`, installs to `~/.local/bin` (no sudo; add `--prefix DIR` to change it), and clears the macOS quarantine flag. Latest release: **v3.12.0**. The Windows archives of 3.12.0 are unverified on a real display.
 
 ## About
 
@@ -49,7 +49,7 @@ Linux and macOS (x86_64 and arm64). It downloads the prebuilt `bilterm-<target>.
 
 ## What's New in Bilterm v3.9, v3.8, v3.7 and v3.6
 
-**v3.11.0 (released 2026-12-23)** (see the [Changelog](CHANGELOG.md)): the Director (a console that finds agent panes waiting for input, suggests an answer and, only if you opt in, answers by policy), batch dispatch of agent jobs (`dispatch.*`), attaching to one session, window or pane (`bilterm attach --session|--window|--pane`), a selectable `:session list` popup, cross-session fuzzy search, linked machines shown in the drawer and status line, and agents that restart with their scrollback after a restore.
+**v3.12.0 (released 2026-12-23)** (see the [Changelog](CHANGELOG.md)): a stability release. Panes of sessions that are not active stay listed and readable, moving windows between sessions and undoing it never ends a running program, `file://` links are checked before a system app opens them, and `daemon stop` stops every daemon that `daemon list` shows. Added in 3.11.0: the Director (a console that finds agent panes waiting for input, suggests an answer and, only if you opt in, answers by policy), batch dispatch of agent jobs (`dispatch.*`), attaching to one session, window or pane (`bilterm attach --session|--window|--pane`), a selectable `:session list` popup, cross-session fuzzy search, linked machines shown in the drawer and status line, and agents that restart with their scrollback after a restore.
 
 **v3.9.1 (released 2026-12-15)** fixes the Windows build; 3.9.0 has no Windows archives.
 
@@ -130,7 +130,7 @@ Linux and macOS (x86_64 and arm64). It downloads the prebuilt `bilterm-<target>.
 # One-line installer (Linux / macOS) — downloads a prebuilt binary (no Rust needed), manpage & completions.
 # It never builds from source unless you pass --from-source (needs Rust).
 curl -fsSL https://raw.githubusercontent.com/bilterm/bilterm/main/scripts/install.sh | bash
-# Pin a release or prerelease:  ... | bash -s -- --tag v3.11.0     Build instead: ... | bash -s -- --from-source
+# Pin a release or prerelease:  ... | bash -s -- --tag v3.12.0     Build instead: ... | bash -s -- --from-source
 
 # Or build & install from source (Rust 1.88+, Edition 2024)
 cargo build --release && install -m 0755 target/release/bilterm ~/.local/bin/bilterm

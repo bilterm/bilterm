@@ -132,3 +132,21 @@ fn foreground_process_argv_is_never_captured_for_restore() {
     drop(wm);
     let _ = pid;
 }
+
+/// #350: a session that cannot be moved whole (here: one window has exited) is closed on quit;
+/// the programs that go with it must be reported, not dropped silently.
+#[test]
+fn a_session_the_quit_cannot_keep_is_reported() {
+    let mut wm = WindowManager::new_host(24, 80).expect("ui workspace");
+    let first = wm.active_pane().id();
+    wm.split_focused(bilterm::wm::split_tree::SplitDirection::Vertical).expect("split");
+    pump(&mut wm, 500);
+    assert!(wm.sessions_closed_by_quit().is_empty(), "a whole session is kept");
+    // As a dropped `:ssh` connection held on screen: an exited window that stays.
+    wm.active_pane_mut().hold_exited_shell(Some(255));
+    assert!(wm.transferable_session_names().is_empty());
+    assert_ne!(wm.active_pane().id(), first);
+    let lost = wm.sessions_closed_by_quit();
+    assert_eq!(lost.len(), 1, "{lost:?}");
+    assert_eq!(lost[0].1, 1, "one running program goes with it: {lost:?}");
+}

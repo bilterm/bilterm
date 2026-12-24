@@ -604,6 +604,7 @@ mod tests {
             quick_terminal: None,
             tray: Default::default(),
             float_layer: Default::default(),
+            pane_state: Default::default(),
         }
     }
 

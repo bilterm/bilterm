@@ -18,6 +18,7 @@ use crate::ui::drawer::navigator::{
 };
 use crate::wm::agents_cmd::AgentsOp;
 use crate::wm::drawer::DrawerNavOp;
+use crate::wm::drawer::viewport::row_key;
 use crate::wm::keyboard_focus::{FocusOp, KeyboardOwner};
 use crate::wm::{DrawerEdge, DrawerRowKind, DrawerVisibilityMode, WindowManager};
 
@@ -187,6 +188,13 @@ pub fn handle_navigator_drawer_mouse(
             let _ = wm.apply(Action::DrawerNav(DrawerNavOp::Scroll(step)));
         }
         return Some(AppAction::Handled);
+    }
+    // Pointer-gesture bookkeeping: the pressed row stays where it is.
+    if matches!(mouse.kind, MouseEventKind::Down(_))
+        && let Some(i) = navigator_row_at(wm, workspace_area, mouse.column, mouse.row)
+        && let Some(row) = wm.drawer_rows().get(i)
+    {
+        wm.drawer().navigator_view.press(row_key(row));
     }
     if let MouseEventKind::Down(MouseButton::Right) = mouse.kind {
         // Right-click on a row selects it and opens the context menu there; elsewhere inside the drawer it

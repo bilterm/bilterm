@@ -273,11 +273,13 @@ pub async fn run(args: &[String]) -> i32 {
         eprintln!("bilterm: --thin needs an interactive terminal");
         return EXIT_IO;
     }
+    let mut extra_caps = term::sideband_caps();
+    transport::add_local_caps(&mut extra_caps, &transport);
     let opts = ComposeOpts {
         client_name: "bilterm-thin".into(),
         info: term::client_info(),
         env: term::current_env(),
-        extra_caps: term::sideband_caps(),
+        extra_caps,
         scope: scope_args.scope,
         window: scope_args.window,
         read_only: parse_role(args) == crate::attach::msg::Role::Ro,

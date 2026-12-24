@@ -226,6 +226,7 @@ impl PtySession {
         Ok(Self {
             writer: Arc::new(writer),
             exit_reported: false,
+            reaped: std::sync::Mutex::new(None),
             master: Mutex::new(None),
             child: Mutex::new(None),
             output_rx: rx,

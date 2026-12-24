@@ -1,4 +1,5 @@
 use super::VtParser;
+use crate::links::path::is_path_token;
 
 /// Explicit `OSC 8` hyperlink recorded from the terminal stream (`VAL-03`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -277,28 +278,6 @@ fn is_ipv4_token(token: &str) -> bool {
         return false;
     }
     parts.iter().all(|p| !p.is_empty() && p.parse::<u8>().is_ok())
-}
-
-fn is_path_token(token: &str) -> bool {
-    let path_part = token.split(':').next().unwrap_or(token);
-    if path_part.starts_with('/')
-        || path_part.starts_with("./")
-        || path_part.starts_with("../")
-        || path_part.starts_with("~/")
-    {
-        return path_part.len() > 2
-            && path_part
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '_' | '-' | '~'));
-    }
-    if path_part.contains('/') && path_part.len() >= 4 {
-        let valid_chars = path_part
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '_' | '-'));
-        let has_alpha = path_part.chars().any(|c| c.is_ascii_alphabetic());
-        return valid_chars && has_alpha;
-    }
-    false
 }
 
 fn is_git_sha_token(token: &str) -> bool {

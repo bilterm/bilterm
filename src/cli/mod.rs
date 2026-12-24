@@ -151,7 +151,7 @@ Usage:
   bilterm agent guide [SELECTOR|all] [--print]   (no SELECTOR: return the agent guide; SELECTOR/all: inject it; `bilterm agents-md` prints it without a daemon)
   bilterm pane list
   bilterm pane spawn --job-id <id> [--kind build|agent] [--cwd DIR] [--session S] [--placement P] [--cmd CMD | --agent A --prompt P] [--title T] [--remote R] [--focus]
-  bilterm pane read [SELECTOR]
+  bilterm pane read [SELECTOR] [--session NAME]
   bilterm pane split [h|v] [SELECTOR]
   bilterm pane focus <SELECTOR>
   bilterm pane zoom [SELECTOR]
@@ -223,7 +223,10 @@ fn parse_pane(p: &Parsed, env: &CliEnv) -> Result<RpcCall, String> {
     match sub.as_str() {
         "list" | "ls" => Ok(call("pane.list", base_params(env, vec![]))),
         "spawn" => dispatch_cmd::parse_spawn_call(p, env),
-        "read" => Ok(call("pane.read", base_params(env, sel(0).into_iter().collect()))),
+        "read" => {
+            let session = p.flag("session").map(|s| ("session", str_val(s)));
+            Ok(call("pane.read", base_params(env, sel(0).into_iter().chain(session).collect())))
+        }
         "split" => {
             let (dir, selector) = match rest.first().map(String::as_str) {
                 Some(d @ ("h" | "v" | "horizontal" | "vertical")) => (d.to_string(), rest.get(1)),

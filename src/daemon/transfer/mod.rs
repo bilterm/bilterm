@@ -232,12 +232,17 @@ fn stream_shutdown(s: &UnixStream) -> io::Result<()> {
 }
 
 /// Receiver: runs the protocol on one accepted connection. Returns the installed session names
-/// and whether the sender retires afterwards; `Ok(None)` when the sender aborted before commit.
+/// and whether the sender retires afterwards; `Ok(None)` when the sender aborted before commit or
+/// closed without sending anything (a "is the socket up?" probe).
 pub fn serve_connection(wm: &mut WindowManager, mut stream: UnixStream, kind: SocketKind) -> Result<Option<(Vec<String>, bool)>, String> {
-    let (offer, fds) = wire::recv_offer(&mut stream).map_err(|e| {
-        let _ = wire::write_msg(&mut stream, &Msg::Refuse { why: e.to_string() });
-        format!("bad offer: {e}")
-    })?;
+    let (offer, fds) = match wire::recv_offer(&mut stream) {
+        Ok(v) => v,
+        Err(e) if e.kind() == io::ErrorKind::ConnectionAborted => return Ok(None),
+        Err(e) => {
+            let _ = wire::write_msg(&mut stream, &Msg::Refuse { why: e.to_string() });
+            return Err(format!("bad offer: {e}"));
+        }
+    };
     let takeover = kind == SocketKind::Takeover;
     if let Err(why) = wm.validate_offer(&offer, fds.len(), takeover) {
         let _ = wire::write_msg(&mut stream, &Msg::Refuse { why: why.clone() });
