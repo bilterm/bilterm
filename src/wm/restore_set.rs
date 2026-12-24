@@ -132,6 +132,7 @@ impl WindowManager {
             quit_reason: None,
             mid_wave: self.restore_launching(name),
             held_pids: Vec::new(),
+            font: self.saved_font(),
         }
     }
 

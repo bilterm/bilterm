@@ -176,6 +176,9 @@ pub enum DrawerRowKind {
     RemoteSession { host: String, name: String },
     /// A pane running on a linked machine. Read-only.
     RemotePane { host: String, id: i64 },
+    /// A label between the running sessions above and the saved-only ones below. Not selectable
+    /// for any action: activating it does nothing.
+    Divider(String),
 }
 
 /// `title` without the ` [#id]` suffix some pane titles embed: every surface that lists a pane
@@ -248,6 +251,7 @@ impl DrawerRow {
                 }
                 line
             }
+            DrawerRowKind::Divider(_) => self.title.clone(),
             DrawerRowKind::HostLink(_) => {
                 let mut line = format!("{gutter} {} {} {}", self.spinner, self.title, self.cmd_badge);
                 for t in &self.transport_badges {
@@ -339,6 +343,8 @@ pub struct WorkspaceDrawer {
     session_order_cache: std::cell::RefCell<Option<Vec<String>>>,
     /// Pane and tick of a pending Navigator close of a Working pane (WR-06).
     close_armed: Option<(PaneId, usize)>,
+    /// Session and tick of a pending drawer session delete.
+    delete_armed: Option<(String, usize)>,
     /// Session row last unfolded by `Enter` and when (drawer clock), so a second `Enter` on it within
     /// [`nav::ENTER_DOUBLE_TAP_WINDOW`] switches to it.
     last_enter: Option<(String, std::time::Duration)>,

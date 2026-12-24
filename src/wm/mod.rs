@@ -105,6 +105,8 @@ pub mod quick_terminal;
 pub mod registry;
 pub mod rename_dialog;
 pub mod session;
+pub(crate) mod session_checkpoint;
+pub mod session_font;
 pub mod browser_window;
 #[cfg(feature = "dos")]
 mod dos_pane;

@@ -28,14 +28,29 @@ fn new_wm(dir: &tempfile::TempDir) -> WindowManager {
     wm
 }
 
+/// The authoritative session order. The drawer shows it with the running sessions first and the
+/// saved-only ones below a divider; that grouping is checked here, so every assertion below still
+/// proves that no operation reorders sessions inside their group.
 fn sessions(wm: &WindowManager) -> Vec<String> {
-    wm.drawer_rows()
-        .into_iter()
-        .filter_map(|r| match r.kind {
-            DrawerRowKind::SessionHeader(n) => Some(n),
+    let rows = wm.drawer_rows();
+    let shown: Vec<(String, bool)> = rows
+        .iter()
+        .filter_map(|r| match (&r.kind, r.navigator.as_ref()) {
+            (DrawerRowKind::SessionHeader(n), Some(m)) => Some((n.clone(), m.live)),
             _ => None,
         })
-        .collect()
+        .collect();
+    let order = wm.ordered_sessions_with_active();
+    let live_of = |n: &str| shown.iter().find(|(s, _)| s == n).is_some_and(|(_, l)| *l);
+    let expected: Vec<String> = order
+        .iter()
+        .filter(|n| live_of(n))
+        .chain(order.iter().filter(|n| !live_of(n)))
+        .cloned()
+        .collect();
+    let got: Vec<String> = shown.into_iter().map(|(n, _)| n).collect();
+    assert_eq!(got, expected, "the drawer must list running sessions first, each group in the authoritative order");
+    order
 }
 
 fn panes_of(wm: &WindowManager, session: &str) -> Vec<usize> {

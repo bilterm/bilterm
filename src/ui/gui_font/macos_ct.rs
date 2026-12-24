@@ -296,6 +296,11 @@ pub struct MacosGuiCanvas {
     ct_italic: CTFontRef,
     ct_bold_italic: CTFontRef,
     loaded_paths: Vec<PathBuf>,
+    /// Retina scale of the last `sync_font`, to turn a glyph's `font_size_pt` into pixels.
+    scale: f64,
+    /// Fonts of the active family at other sizes (panes with their own zoom), keyed by pixel size:
+    /// `[regular, bold, italic, bold italic]`. Dropped whenever the family or size changes.
+    sized: std::collections::HashMap<i32, [CTFontRef; 4]>,
 }
 
 impl MacosGuiCanvas {
@@ -323,13 +328,17 @@ impl MacosGuiCanvas {
             ct_italic: null(),
             ct_bold_italic: null(),
             loaded_paths: Vec::new(),
+            scale: 1.0,
+            sized: std::collections::HashMap::new(),
         };
         let _ = canvas.sync_font(prefs, scale_factor);
         canvas
     }
 
-    fn sync_private_font_files(&mut self) {
+    /// Registers custom fonts added since the last call; `true` when there were any.
+    fn sync_private_font_files(&mut self) -> bool {
         use std::os::unix::ffi::OsStrExt;
+        let mut added = false;
         for (_, path) in registered_custom_fonts() {
             if !self.loaded_paths.contains(&path) {
                 let bytes = path.as_os_str().as_bytes();
@@ -352,8 +361,10 @@ impl MacosGuiCanvas {
                     }
                 }
                 self.loaded_paths.push(path);
+                added = true;
             }
         }
+        added
     }
 
     fn destroy_fonts(&mut self) {
@@ -373,12 +384,22 @@ impl MacosGuiCanvas {
         self.ct_bold = null();
         self.ct_italic = null();
         self.ct_bold_italic = null();
+        for (_, set) in self.sized.drain() {
+            for f in set {
+                if !f.is_null() {
+                    unsafe { CFRelease(f) };
+                }
+            }
+        }
     }
 
     /// Synchronizes CoreText `CTFontRef` instances with `prefs`' font family, point size,
     /// zoom percentage, and Retina `scale_factor`. Returns `(cell_width_px, cell_height_px, changed)`.
     pub fn sync_font(&mut self, prefs: &GuiFontPrefs, scale_factor: f64) -> (u16, u16, bool) {
-        self.sync_private_font_files();
+        // A font file registered since the last sync (`:font add`) may now satisfy a family that
+        // earlier fell back to Menlo, so the cached choice must be re-resolved.
+        let new_fonts = self.sync_private_font_files();
+        self.scale = scale_factor.clamp(1.0, 4.0);
 
         let desired_fam = prefs.desired_family("Menlo");
 
@@ -390,6 +411,7 @@ impl MacosGuiCanvas {
         if desired_fam == self.active_family_req
             && px_height_key == self.active_px_height
             && !self.ct_regular.is_null()
+            && !new_fonts
         {
             return (self.cell_width_px, self.cell_height_px, false);
         }
@@ -423,9 +445,10 @@ impl MacosGuiCanvas {
                 }
                 let cand_lower = cand.to_ascii_lowercase();
                 let actual_lower = actual.to_ascii_lowercase();
-                if actual_lower == cand_lower
-                    || actual_lower.starts_with(&cand_lower)
-                    || cand_lower.starts_with(&actual_lower)
+                if !actual_lower.is_empty()
+                    && (actual_lower == cand_lower
+                        || actual_lower.starts_with(&cand_lower)
+                        || cand_lower.starts_with(&actual_lower))
                 {
                     chosen_font = ct;
                     chosen_name = actual;
@@ -477,6 +500,33 @@ impl MacosGuiCanvas {
         self.cell_height_px = (ascent + descent + leading).ceil().clamp(12.0, 192.0) as u16;
 
         (self.cell_width_px, self.cell_height_px, true)
+    }
+
+    /// The four faces of the active family at `px` pixels, created on first use. Panes with their
+    /// own zoom draw at a size other than the window's (`GuiGlyphRun::font_size_pt`), as on X11/GDI.
+    fn sized_faces(&mut self, px: i32) -> [CTFontRef; 4] {
+        if let Some(set) = self.sized.get(&px) {
+            return *set;
+        }
+        let size = f64::from(px);
+        let reg = Self::create_styled_variant(self.ct_regular, size, 0);
+        let set = [
+            reg,
+            Self::create_styled_variant(self.ct_regular, size, K_CT_FONT_TRAIT_BOLD),
+            Self::create_styled_variant(self.ct_regular, size, K_CT_FONT_TRAIT_ITALIC),
+            Self::create_styled_variant(self.ct_regular, size, K_CT_FONT_TRAIT_BOLD | K_CT_FONT_TRAIT_ITALIC),
+        ];
+        self.sized.insert(px, set);
+        set
+    }
+
+    /// Pixel size a glyph run of `font_size_pt` is drawn at, or `None` for the window's own size.
+    fn glyph_px_override(&self, font_size_pt: u16) -> Option<i32> {
+        if font_size_pt == 0 {
+            return None;
+        }
+        let px = (f64::from(font_size_pt) * self.scale).round().clamp(10.0, 128.0) as i32;
+        (px != self.active_px_height).then_some(px)
     }
 
     fn create_styled_variant(base: CTFontRef, px_size: f64, traits: u32) -> CTFontRef {
@@ -626,14 +676,24 @@ impl MacosGuiCanvas {
                 if ch == ' ' || is_geometric_glyph(ch) {
                     continue;
                 }
+                let over = self.glyph_px_override(g.font_size_pt);
+                let (faces, ascent) = match over {
+                    Some(px) => (
+                        self.sized_faces(px),
+                        self.ascent_px * f64::from(px) / f64::from(self.active_px_height.max(1)),
+                    ),
+                    None => ([self.ct_regular, self.ct_bold, self.ct_italic, self.ct_bold_italic], self.ascent_px),
+                };
                 let base_font = match (g.bold, g.italic) {
-                    (false, false) => self.ct_regular,
-                    (true, false) => self.ct_bold,
-                    (false, true) => self.ct_italic,
-                    (true, true) => self.ct_bold_italic,
+                    (false, false) => faces[0],
+                    (true, false) => faces[1],
+                    (false, true) => faces[2],
+                    (true, true) => faces[3],
                 };
                 let font = if !base_font.is_null() {
                     base_font
+                } else if !faces[0].is_null() {
+                    faces[0]
                 } else {
                     self.ct_regular
                 };
@@ -662,7 +722,7 @@ impl MacosGuiCanvas {
                     continue;
                 }
                 glyph_buf.resize(count, 0);
-                let baseline_y = (f64::from(fb_h) - (f64::from(g.y_px.max(0.0)) + self.ascent_px))
+                let baseline_y = (f64::from(fb_h) - (f64::from(g.y_px.max(0.0)) + ascent))
                     .max(0.0);
                 let x = f64::from(g.x_px.max(0.0));
                 pos_buf.clear();
@@ -788,5 +848,73 @@ mod tests {
         unsafe {
             CGImageRelease(img);
         }
+    }
+
+    fn prefs(family: &str, pt: u16, bundled: bool) -> GuiFontPrefs {
+        GuiFontPrefs {
+            family: family.to_string(),
+            pane_family: crate::pane::typography::FontFamilyPreset::Ibm3270,
+            size_pt: pt,
+            pane_size_pt: pt,
+            cell_width_px: 10,
+            cell_height_px: 20,
+            font_files: Vec::new(),
+            bundled,
+        }
+    }
+
+    #[test]
+    fn changing_family_and_size_changes_the_face_and_the_cell() {
+        let mut c = MacosGuiCanvas::new(&prefs("Menlo", 14, false), 2.0);
+        assert_eq!(c.resolved_face_name, "Menlo");
+        let (w1, h1, _) = (c.cell_width_px, c.cell_height_px, ());
+        // Same request: nothing to redo. (The first sync absorbs fonts other tests registered in
+        // the process-wide registry, which legitimately force one re-resolve.)
+        let _ = c.sync_font(&prefs("Menlo", 14, false), 2.0);
+        assert!(!c.sync_font(&prefs("Menlo", 14, false), 2.0).2);
+        // Bigger size re-measures the cell.
+        let (w2, h2, changed) = c.sync_font(&prefs("Menlo", 20, false), 2.0);
+        assert!(changed && w2 > w1 && h2 > h1, "{w1}x{h1} -> {w2}x{h2}");
+        // A different installed family switches the face.
+        let (_, _, changed) = c.sync_font(&prefs("Monaco", 20, false), 2.0);
+        assert!(changed);
+        assert_eq!(c.resolved_face_name, "Monaco");
+        // Retina scale changes the pixel size too.
+        let (w3, _, changed) = c.sync_font(&prefs("Monaco", 20, false), 1.0);
+        assert!(changed && w3 < w2);
+    }
+
+    #[test]
+    fn bundled_fonts_register_with_coretext_and_resolve_by_family() {
+        let p = prefs("", 14, true);
+        let mut c = MacosGuiCanvas::new(&p, 2.0);
+        assert_eq!(c.resolved_face_name, crate::ui::gui_font::bundled::BUNDLED_FAMILY, "default family when bundled");
+        for fam in ["VT323", "Lazenby Computer"] {
+            let _ = c.sync_font(&prefs(fam, 14, true), 2.0);
+            assert_eq!(c.resolved_face_name, fam, "bundled {fam} must resolve through CoreText, not fall back");
+        }
+    }
+
+    #[test]
+    fn a_missing_family_falls_back_to_an_installed_one() {
+        let mut c = MacosGuiCanvas::new(&prefs("No Such Mono Family 123", 14, false), 2.0);
+        assert!(!c.resolved_face_name.is_empty());
+        assert_ne!(c.resolved_face_name.to_ascii_lowercase(), "no such mono family 123");
+        assert!(c.sync_font(&prefs("Menlo", 14, false), 2.0).2);
+    }
+
+    #[test]
+    fn a_pane_zoom_draws_at_its_own_size() {
+        let mut c = MacosGuiCanvas::new(&prefs("Menlo", 14, false), 2.0);
+        assert_eq!(c.glyph_px_override(14), None, "the window's own size reuses the base faces");
+        assert_eq!(c.glyph_px_override(0), None);
+        let px = c.glyph_px_override(20).expect("a zoomed pane needs its own size");
+        assert_eq!(px, 40);
+        let set = c.sized_faces(px);
+        assert!(set.iter().all(|f| !f.is_null()));
+        assert_eq!(c.sized_faces(px), set, "cached per size");
+        // Changing the family drops the cache.
+        let _ = c.sync_font(&prefs("Monaco", 14, false), 2.0);
+        assert!(c.sized.is_empty());
     }
 }

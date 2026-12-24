@@ -33,13 +33,15 @@ pub enum KeyboardOwner {
     AgentsWindow,
     Drawer,
     McpConsole,
+    /// The floating Director console.
+    Director,
     /// The minimize tray strip (`TR1`).
     Tray,
 }
 
 impl KeyboardOwner {
     /// Every non-pane owner in key-routing priority order (the order `input::modal` dispatches in).
-    pub const WINDOWS: [KeyboardOwner; 14] = [
+    pub const WINDOWS: [KeyboardOwner; 15] = [
         Self::AgentsHud,
         Self::CommandWindow,
         Self::Clipboard,
@@ -53,6 +55,7 @@ impl KeyboardOwner {
         Self::AgentsWindow,
         Self::Drawer,
         Self::McpConsole,
+        Self::Director,
         Self::Tray,
     ];
 
@@ -78,6 +81,7 @@ impl KeyboardOwner {
             Self::AgentsWindow => "agents",
             Self::Drawer => "drawer",
             Self::McpConsole => "console",
+            Self::Director => "director",
             Self::Tray => "tray",
         }
     }
@@ -99,6 +103,7 @@ impl KeyboardOwner {
             Self::AgentsWindow => "AGENT-TRAFFIC",
             Self::Drawer => "DRAWER",
             Self::McpConsole => "MCP",
+            Self::Director => "DIRECTOR",
             Self::Tray => "TRAY",
         }
     }
@@ -120,6 +125,7 @@ impl KeyboardOwner {
             "agents" | "agent-traffic" => Self::AgentsWindow,
             "drawer" | "navigator" => Self::Drawer,
             "console" | "mcp" => Self::McpConsole,
+            "director" | "unblock" => Self::Director,
             "tray" | "minimized" => Self::Tray,
             _ => return None,
         })
@@ -176,6 +182,7 @@ impl WindowManager {
             KeyboardOwner::AgentsWindow => self.agents_window_captures_input(),
             KeyboardOwner::Drawer => self.drawer.focused,
             KeyboardOwner::McpConsole => self.mcp_console.captures_input(),
+            KeyboardOwner::Director => self.director.window.captures_input(),
             KeyboardOwner::Tray => self.window_manage.tray.focused,
         }
     }
@@ -198,6 +205,7 @@ impl WindowManager {
             KeyboardOwner::Drawer => self.is_drawer_effectively_visible(),
             // An unpinned console is modal: it is not a stop of the cycle, it simply has the keys.
             KeyboardOwner::McpConsole => self.mcp_console.active && self.mcp_console.pinned,
+            KeyboardOwner::Director => self.director.window.active,
             KeyboardOwner::Tray => self.tray_strip_visible() && !self.window_manage.tray.is_empty(),
         }
     }
@@ -229,6 +237,7 @@ impl WindowManager {
                     self.mcp_console.focused = false;
                 }
             }
+            KeyboardOwner::Director => self.director.window.blur(),
             KeyboardOwner::Tray => self.window_manage.tray.focused = false,
         }
     }
@@ -255,6 +264,7 @@ impl WindowManager {
                 self.reflow_default_viewport();
             }
             KeyboardOwner::McpConsole => self.mcp_console.focused = true,
+            KeyboardOwner::Director => self.director.window.focused = true,
             KeyboardOwner::Tray => self.window_manage.tray.focused = true,
         }
     }
@@ -276,6 +286,7 @@ impl WindowManager {
             KeyboardOwner::AgentsWindow => self.agents_window_rect(ws),
             KeyboardOwner::Drawer => self.drawer_rect(ws),
             KeyboardOwner::McpConsole => self.mcp_console.panel_rect(ws),
+            KeyboardOwner::Director => self.director_window_rect(ws),
             KeyboardOwner::Tray => self.tray_strip_rect(ws),
         }
     }

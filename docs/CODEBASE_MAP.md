@@ -117,10 +117,10 @@ Enforced invariants:
 | Metric | Value |
 | --- | ---: |
 | Top-level modules | 44 |
-| Rust source files (`src/**/*.rs`) | 941 |
-| Total lines of code | 271,669 |
+| Rust source files (`src/**/*.rs`) | 945 |
+| Total lines of code | 272,827 |
 | Cross-module dependency edges (`crate::`) | 300 |
-| Soft-limit warnings (`> 1000` LOC) | 19 |
+| Soft-limit warnings (`> 1000` LOC) | 20 |
 | Hard-limit violations (`> 1200` LOC) | 0 |
 | Layer-DAG violations | 0 |
 
@@ -139,16 +139,16 @@ Enforced invariants:
 | `cli` | dir | `src/cli/mod.rs` | 14 | 3,188 | 13 | OK | 9 | 1 |
 | `clipboard` | file | `src/clipboard.rs` | 1 | 740 | 0 | OK | 1 | 8 |
 | `clipboard_image` | dir | `src/clipboard_image/mod.rs` | 4 | 1,221 | 3 | OK | 2 | 6 |
-| `colon_command` | dir | `src/colon_command/mod.rs` | 67 | 12,024 | 66 | WARN (2) | 25 | 9 |
+| `colon_command` | dir | `src/colon_command/mod.rs` | 67 | 12,031 | 66 | WARN (2) | 25 | 9 |
 | `command_registry` | file | `src/command_registry.rs` | 1 | 723 | 0 | OK | 4 | 1 |
-| `config` | dir | `src/config/mod.rs` | 18 | 2,845 | 17 | OK | 14 | 12 |
+| `config` | dir | `src/config/mod.rs` | 18 | 2,848 | 17 | OK | 14 | 12 |
 | `daemon` | dir | `src/daemon/mod.rs` | 21 | 7,117 | 19 | OK | 8 | 11 |
 | `dos` | dir | `src/dos/mod.rs` | 40 | 10,428 | 11 | OK | 3 | 2 |
 | `editor` | dir | `src/editor/mod.rs` | 13 | 5,153 | 12 | WARN (1) | 4 | 8 |
 | `error` | file | `src/error.rs` | 1 | 236 | 0 | OK | 4 | 16 |
 | `ext_browser` | file | `src/ext_browser.rs` | 1 | 150 | 0 | OK | 1 | 3 |
 | `hosts` | dir | `src/hosts/mod.rs` | 8 | 1,690 | 7 | OK | 10 | 7 |
-| `input` | dir | `src/input/mod.rs` | 71 | 17,228 | 70 | WARN (3) | 18 | 11 |
+| `input` | dir | `src/input/mod.rs` | 71 | 17,344 | 70 | WARN (3) | 18 | 11 |
 | `integration` | dir | `src/integration/mod.rs` | 5 | 802 | 4 | OK | 3 | 0 |
 | `launcher` | file | `src/launcher.rs` | 1 | 384 | 0 | OK | 4 | 3 |
 | `launcher_terminal` | file | `src/launcher_terminal.rs` | 1 | 331 | 0 | OK | 0 | 1 |
@@ -164,14 +164,14 @@ Enforced invariants:
 | `speech` | dir | `src/speech/mod.rs` | 15 | 2,735 | 14 | OK | 2 | 4 |
 | `stt` | dir | `src/stt/mod.rs` | 6 | 2,013 | 5 | OK | 2 | 6 |
 | `swarm` | dir | `src/swarm/mod.rs` | 6 | 1,081 | 5 | OK | 1 | 2 |
-| `thin` | dir | `src/thin/mod.rs` | 25 | 6,873 | 18 | OK | 19 | 8 |
+| `thin` | dir | `src/thin/mod.rs` | 25 | 6,876 | 18 | OK | 19 | 8 |
 | `tmux` | dir | `src/tmux/mod.rs` | 10 | 3,435 | 9 | WARN (1) | 7 | 6 |
 | `traffic` | dir | `src/traffic/mod.rs` | 8 | 2,271 | 7 | OK | 0 | 13 |
-| `ui` | dir | `src/ui/mod.rs` | 113 | 38,903 | 89 | WARN (3) | 20 | 12 |
+| `ui` | dir | `src/ui/mod.rs` | 114 | 39,227 | 89 | WARN (3) | 20 | 12 |
 | `url_open` | file | `src/url_open.rs` | 1 | 324 | 0 | OK | 2 | 5 |
 | `version_info` | file | `src/version_info.rs` | 1 | 76 | 0 | OK | 0 | 6 |
 | `vt` | dir | `src/vt/mod.rs` | 22 | 9,592 | 21 | WARN (1) | 5 | 12 |
-| `wm` | dir | `src/wm/mod.rs` | 251 | 76,912 | 176 | WARN (3) | 28 | 18 |
+| `wm` | dir | `src/wm/mod.rs` | 254 | 77,617 | 178 | WARN (4) | 28 | 18 |
 
 ### Directory & Paired Submodule Breakdown
 
@@ -201,9 +201,9 @@ Enforced invariants:
 | `thin` | `gui` (7) | 17 | `gui` (1,838) |
 | `tmux` | - | 9 | `reconnect` (385) |
 | `traffic` | - | 7 | `meter` (746) |
-| `ui` | `design` (6), `drawer` (6), `gui_font` (10), `gui_macos` (4), `tui_media_gfx` (2) | 84 | `gui_font` (4,145) |
+| `ui` | `design` (6), `drawer` (6), `gui_font` (11), `gui_macos` (4), `tui_media_gfx` (2) | 84 | `gui_font` (4,388) |
 | `vt` | - | 21 | `worker` (783) |
-| `wm` | `director` (13), `dispatch` (5), `drawer` (12), `group_view` (5), `quick_terminal` (5), `registry` (9), `semantic` (18), `session_find` (5), `tool_registry` (6), `traffic_monitor` (2), `tray` (5) | 165 | `director` (5,432) |
+| `wm` | `director` (14), `dispatch` (5), `drawer` (12), `group_view` (5), `quick_terminal` (5), `registry` (9), `semantic` (18), `session_find` (5), `tool_registry` (6), `traffic_monitor` (2), `tray` (5) | 167 | `director` (5,544) |
 
 ### Line-Budget Watchlist (`> 1000` / `> 1200` LOC)
 
@@ -211,20 +211,21 @@ Enforced invariants:
 | --- | ---: | --- |
 | `src/colon_command/execute_wm.rs` | 1,190 | WARN (> 1000) |
 | `src/pane/mod.rs` | 1,186 | WARN (> 1000) |
-| `src/wm/mod.rs` | 1,184 | WARN (> 1000) |
-| `src/wm/layout_profile.rs` | 1,164 | WARN (> 1000) |
+| `src/wm/mod.rs` | 1,186 | WARN (> 1000) |
+| `src/wm/layout_profile.rs` | 1,165 | WARN (> 1000) |
 | `src/api/mcp.rs` | 1,149 | WARN (> 1000) |
 | `src/tmux/mod.rs` | 1,112 | WARN (> 1000) |
 | `src/pane/completion.rs` | 1,088 | WARN (> 1000) |
+| `src/ui/help_catalog.rs` | 1,086 | WARN (> 1000) |
 | `src/main.rs` | 1,085 | WARN (> 1000) |
-| `src/ui/help_catalog.rs` | 1,085 | WARN (> 1000) |
 | `src/vt/mod.rs` | 1,082 | WARN (> 1000) |
 | `src/input/mouse_wm.rs` | 1,081 | WARN (> 1000) |
 | `src/input/mouse.rs` | 1,065 | WARN (> 1000) |
-| `src/ui/mod.rs` | 1,060 | WARN (> 1000) |
-| `src/colon_command/parse_visual.rs` | 1,059 | WARN (> 1000) |
-| `src/ui/drawer/navigator.rs` | 1,021 | WARN (> 1000) |
+| `src/colon_command/parse_visual.rs` | 1,064 | WARN (> 1000) |
+| `src/ui/mod.rs` | 1,062 | WARN (> 1000) |
+| `src/ui/drawer/navigator.rs` | 1,024 | WARN (> 1000) |
 | `src/editor/preview.rs` | 1,019 | WARN (> 1000) |
+| `src/wm/session.rs` | 1,011 | WARN (> 1000) |
 | `src/action_tests.rs` | 1,010 | WARN (> 1000) |
 | `src/input/mod.rs` | 1,003 | WARN (> 1000) |
 | `src/wm/v2_runtime.rs` | 1,002 | WARN (> 1000) |

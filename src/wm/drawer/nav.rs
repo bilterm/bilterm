@@ -63,6 +63,9 @@ pub enum DrawerNavOp {
     Rename(String),
     /// Close the selected pane.
     Close,
+    /// Delete a session (the named one, else the selected session row): ends its programs and removes
+    /// its saved layout. Asks to repeat the command within a few seconds before it acts.
+    DeleteSession(Option<String>),
     /// Unfold every workspace and session; the selection stays on the same row.
     ExpandAll,
     /// Fold every workspace and session down to workspace rows (on an already fully folded tree it
@@ -103,6 +106,51 @@ impl WindowManager {
     /// Navigator close (`x`, `Delete`, footer `x`, menu `Close`): a pane whose agent is `Working` is
     /// only closed by a second close on the same pane within [`CLOSE_CONFIRM_TICKS`]; the first one
     /// arms it and says so in the status bar (WR-06). Idle, done, blocked and errored panes close at once.
+    /// Deletes a session from the drawer. The first request arms it and says so in the status bar; the
+    /// same request again within [`CLOSE_CONFIRM_TICKS`] ends the session and removes its saved layout.
+    fn drawer_delete_session(&mut self, name: Option<&str>) -> bool {
+        let target = match name {
+            Some(n) => n.to_string(),
+            None => {
+                let rows = self.drawer_rows();
+                match rows.get(self.drawer.selected_index).map(|r| &r.kind) {
+                    Some(DrawerRowKind::SessionHeader(n)) => n.clone(),
+                    _ => {
+                        self.active_pane_mut()
+                            .set_status_message(Some("Select a session row to delete it".to_string()));
+                        return true;
+                    }
+                }
+            }
+        };
+        if self.ordered_sessions_with_active().len() <= 1 {
+            self.active_pane_mut().set_status_message(Some(format!(
+                "'{target}' is the only session: it is not deleted (:quit leaves bilterm)"
+            )));
+            return true;
+        }
+        let tick = self.drawer.spinner_tick();
+        let armed = self
+            .drawer
+            .delete_armed
+            .as_ref()
+            .is_some_and(|(n, t)| *n == target && tick.wrapping_sub(*t) <= CLOSE_CONFIRM_TICKS);
+        if !armed {
+            self.drawer.delete_armed = Some((target.clone(), tick));
+            self.active_pane_mut().set_status_message(Some(format!(
+                "Delete session '{target}' and its saved layout? Repeat the delete to confirm (any other key cancels)"
+            )));
+            return true;
+        }
+        self.drawer.delete_armed = None;
+        let _ = self.end_session_command(Some(&target), true);
+        let len = self.drawer_rows().len();
+        if self.drawer.selected_index >= len && len > 0 {
+            self.drawer.selected_index = len - 1;
+        }
+        true
+    }
+
     fn drawer_nav_close(&mut self) -> bool {
         if !self.selected_windows().is_empty() {
             let res = self.window_manage_apply(&crate::wm::window_manage::WindowManageOp::Bulk(
@@ -137,9 +185,12 @@ impl WindowManager {
         // to it); any other navigation disarms it.
         if !matches!(
             op,
-            DrawerNavOp::Close | DrawerNavOp::Hover(_) | DrawerNavOp::DragCancel | DrawerNavOp::MenuOpen(_) | DrawerNavOp::MenuClose | DrawerNavOp::MenuPick(_)
+            DrawerNavOp::Close | DrawerNavOp::DeleteSession(_) | DrawerNavOp::Hover(_) | DrawerNavOp::DragCancel | DrawerNavOp::MenuOpen(_) | DrawerNavOp::MenuClose | DrawerNavOp::MenuPick(_)
         ) {
             self.drawer.close_armed = None;
+        }
+        if !matches!(op, DrawerNavOp::DeleteSession(_) | DrawerNavOp::Hover(_) | DrawerNavOp::MenuOpen(_) | DrawerNavOp::MenuClose | DrawerNavOp::MenuPick(_)) {
+            self.drawer.delete_armed = None;
         }
         match op {
             DrawerNavOp::NextAttention => self.jump_next_attention().is_some(),
@@ -198,6 +249,7 @@ impl WindowManager {
             }
             DrawerNavOp::Rename(name) => self.drawer_rename_selected(&name),
             DrawerNavOp::Close => self.drawer_nav_close(),
+            DrawerNavOp::DeleteSession(name) => self.drawer_delete_session(name.as_deref()),
             DrawerNavOp::ExpandAll => self.expand_all_navigator_rows(),
             DrawerNavOp::CollapseAll => self.collapse_all_navigator_rows(),
             DrawerNavOp::AddWindow(session) => self.drawer_add_in_selected(SplitDirection::Horizontal, session),

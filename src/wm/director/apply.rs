@@ -84,7 +84,7 @@ impl WindowManager {
     }
 
     pub fn is_director_console_visible(&self) -> bool {
-        matches!(self.modal, Modal::DirectorConsole)
+        matches!(self.modal, Modal::DirectorConsole) || self.director.window.active
     }
 
     pub(crate) fn clear_director_reply(&mut self) {
@@ -310,30 +310,53 @@ impl WindowManager {
             DirectorOp::Open => {
                 self.clear_director_reply();
                 self.refresh_director_snapshots(true);
-                self.modal = Modal::DirectorConsole;
-                serde_json::json!({ "open": true }).to_string()
+                if self.director.window.active {
+                    self.director.window.focused = true;
+                } else {
+                    self.modal = Modal::DirectorConsole;
+                }
+                serde_json::json!({ "open": true, "floating": self.director.window.active }).to_string()
             }
             DirectorOp::Close => {
                 self.clear_director_reply();
                 if matches!(self.modal, Modal::DirectorConsole) {
                     self.modal = Modal::None;
                 }
+                self.close_director_window();
                 serde_json::json!({ "open": false }).to_string()
             }
             DirectorOp::Toggle => {
                 self.clear_director_reply();
                 if self.is_director_console_visible() {
-                    self.modal = Modal::None;
+                    if matches!(self.modal, Modal::DirectorConsole) {
+                        self.modal = Modal::None;
+                    }
+                    self.close_director_window();
                 } else {
                     self.refresh_director_snapshots(true);
                     self.modal = Modal::DirectorConsole;
                 }
                 serde_json::json!({ "open": self.is_director_console_visible() }).to_string()
             }
+            DirectorOp::Float => {
+                self.clear_director_reply();
+                self.refresh_director_snapshots(true);
+                self.open_director_window();
+                serde_json::json!({ "open": true, "floating": true }).to_string()
+            }
+            DirectorOp::Unfloat => {
+                self.clear_director_reply();
+                if self.director.window.active {
+                    self.close_director_window();
+                    self.modal = Modal::DirectorConsole;
+                }
+                serde_json::json!({ "open": self.is_director_console_visible(), "floating": false }).to_string()
+            }
             DirectorOp::Status => {
                 let count = self.director.queue_sorted("", now_ms, false).len();
                 serde_json::json!({
                     "open": self.is_director_console_visible(),
+                    "floating": self.director.window.active,
                     "blocked_count": count,
                     "total_snapshots": self.director.snapshots.len(),
                     "daemons": self.director.daemon_health,

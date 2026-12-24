@@ -9,6 +9,10 @@ pub enum DirectorOp {
     Open,
     Close,
     Toggle,
+    /// Opens the console as the floating (non-modal) window, or turns the modal into it.
+    Float,
+    /// Turns the floating window back into the modal console.
+    Unfloat,
     Status,
     Queue { filter: Option<String>, include_snoozed: bool },
     Inspect { key: PaneTargetKey },
@@ -46,6 +50,8 @@ impl PartialEq for DirectorOp {
             (Self::Open, Self::Open)
             | (Self::Close, Self::Close)
             | (Self::Toggle, Self::Toggle)
+            | (Self::Float, Self::Float)
+            | (Self::Unfloat, Self::Unfloat)
             | (Self::Status, Self::Status) => true,
             (
                 Self::Queue { filter: f1, include_snoozed: s1 },
@@ -91,6 +97,8 @@ impl DirectorOp {
             Self::Open => ":director open".to_string(),
             Self::Close => ":director close".to_string(),
             Self::Toggle => ":unblock".to_string(),
+            Self::Float => ":director float".to_string(),
+            Self::Unfloat => ":director unfloat".to_string(),
             Self::Status => ":director status".to_string(),
             Self::Queue { filter, include_snoozed } => {
                 let mut cmd = ":director queue".to_string();

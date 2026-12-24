@@ -139,7 +139,7 @@ impl WindowManager {
                 .or_else(|| self.ordered_pane_ids().first().copied())
                 .map(DrawerPreviewTarget::ActivePane),
             // Remote panes and sessions live on another machine: there is nothing local to preview.
-            DrawerRowKind::HostLink(_) | DrawerRowKind::RemoteSession { .. } | DrawerRowKind::RemotePane { .. } => None,
+            DrawerRowKind::HostLink(_) | DrawerRowKind::RemoteSession { .. } | DrawerRowKind::RemotePane { .. } | DrawerRowKind::Divider(_) => None,
             DrawerRowKind::FleetNode(_) => self
                 .selected_drawer_pane_id()
                 .map(DrawerPreviewTarget::ActivePane),

@@ -73,6 +73,8 @@ fn parse_director(parts: &[&str]) -> Result<DirectorOp, String> {
         None | Some("toggle") => Ok(DirectorOp::Toggle),
         Some("open" | "show") => Ok(DirectorOp::Open),
         Some("close" | "hide") => Ok(DirectorOp::Close),
+        Some("float" | "pin" | "window") => Ok(DirectorOp::Float),
+        Some("unfloat" | "unpin" | "modal") => Ok(DirectorOp::Unfloat),
         Some("status") => Ok(DirectorOp::Status),
         Some("queue" | "list") => {
             let tail = parts.get(2..).unwrap_or(&[]);

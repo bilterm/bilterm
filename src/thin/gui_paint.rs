@@ -214,6 +214,9 @@ pub fn grid_to_surface(snap: &GridSnapshot, cw: u16, ch: u16, font_pt: u16, defa
             if cell.modifier.contains(Modifier::REVERSED) {
                 std::mem::swap(&mut fg, &mut bg);
             }
+            if cell.modifier.contains(Modifier::DIM) {
+                fg = crate::ui::focus_dim::dim_fg_rgba(fg, bg);
+            }
             prev_bg = bg;
             surface.quads.push(GuiQuadPrimitive { x_px, y_px, width_px: w_f, height_px: h_f, rgba: bg });
             let underlined = cell.modifier.contains(Modifier::UNDERLINED);

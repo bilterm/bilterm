@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Fonts persist: `:font <name>`, `:font cycle`, `:fontsize`, `Cmd`/`Ctrl` `=`/`-`/`0` and the wheel zoom now write `font_family`, `font_size_pt` and `font_scale_pct` to `config.toml` (comments kept, atomic private write; API/MCP callers need `[api] allow_config_write`), and a saved session records its font (`[font]` table) and restores it on restore or switch. Older session files without it load unchanged.
+- A missing font is announced: `font 'X' not installed, using Menlo` shows in the status line after `:font X` and at startup (macOS CoreText, Linux Xft, Windows GDI); the untouched default family stays silent.
+- Restore: `pi` and `opencode` resume by `--session <id>` (id read from argv); `codex` conversations are found by scraping `~/.codex/sessions`; `agy` panes are matched to their conversation through `~/.gemini/antigravity-cli/history.jsonl` (directory per conversation), so several agy panes restore, and its `--resume` alias and newer value flags are understood.
+- `session_history_limit` (default `1000`): shell history kept per window in a saved session, enforced on save and load; secret-looking lines are dropped. Checkpoints also record the foreground `process` and shell `pid` (informational).
+
+### Added
+- The Director console can float: `:director float` (key `f` in the console, RPC/MCP `director` op `float`) turns it into a non-modal side window that stays above the panes and across session switches; `Esc` hands the keyboard back, `q` or `:director close` closes it, `:director unfloat` returns to the modal, and `:focus director` takes the keyboard.
+
 ## [3.12.0] - 2026-12-23
 
 ### Added

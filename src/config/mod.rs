@@ -116,6 +116,8 @@ pub struct BiltermConfig {
     pub history_max_entries: usize,
     /// Number of most recent session commands restored into a new pane's prompt history (default `10000`).
     pub history_load_limit: usize,
+    /// Shell history entries each window keeps in a saved session / checkpoint, newest first kept (default `1000`; `0` saves none). Enforced on save and on load.
+    pub session_history_limit: usize,
     /// Optional custom directory path for saved workspace session layout snapshots (`ECO-02`).
     pub session_dir: Option<String>,
     /// User-defined display and cycling order for workspace sessions (`:session move`, `:session reorder`).
@@ -293,6 +295,7 @@ impl Default for BiltermConfig {
             history_session: DEFAULT_HISTORY_SESSION.to_string(),
             history_max_entries: DEFAULT_HISTORY_MAX_ENTRIES,
             history_load_limit: DEFAULT_HISTORY_LOAD_LIMIT,
+            session_history_limit: 1000,
             session_dir: None,
             session_order: Vec::new(),
             session_restore_processes: false,

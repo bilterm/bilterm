@@ -870,6 +870,11 @@ fn parse_drawer_nav(parts: &[&str]) -> Option<Result<ColonCommand, String>> {
             _ => return Some(Err("Usage: :drawer rename [name]".to_string())),
         },
         "close-pane" => Op::Close,
+        "delete" | "delete-session" | "rm" => match parts.len() {
+            2 => Op::DeleteSession(None),
+            3 => Op::DeleteSession(Some(parts[2].to_string())),
+            _ => return Some(Err("Usage: :drawer delete [session]".to_string())),
+        },
         "drag-cancel" if parts.len() == 2 => Op::DragCancel,
         "comms" if parts.len() == 2 => Op::OpenComms,
         "comms-focus" => match (parts.get(2).copied(), parts.len()) {
@@ -969,7 +974,7 @@ fn parse_drawer_command(parts: &[&str]) -> Option<Result<ColonCommand, String>> 
             }
         }
         _ => Some(Err(
-            "Usage: :drawer [toggle|focus|preview|left|right|top|bottom|fixed|autohide|ondemand|float|push|attention|fold|unfold|fold-up|enter|next|prev|row|scroll|widen|new-session|new-pane|rename|close-pane|expand all|collapse all|add window|add pane|comms|comms-focus|style|rows [1|2]|minimize|maximize|size <n>]"
+            "Usage: :drawer [toggle|focus|preview|left|right|top|bottom|fixed|autohide|ondemand|float|push|attention|fold|unfold|fold-up|enter|next|prev|row|scroll|widen|new-session|new-pane|rename|delete [session]|close-pane|expand all|collapse all|add window|add pane|comms|comms-focus|style|rows [1|2]|minimize|maximize|size <n>]"
                 .to_string(),
         )),
     }

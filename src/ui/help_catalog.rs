@@ -163,6 +163,7 @@ pub const PALETTE_CATALOG: &[(&str, &str, &str)] = &[
     (":drawer new-pane", "n / c / + / w (Navigator drawer)", "Split the focused pane into a new window from the navigator drawer"),
     (":drawer rename", "r (Navigator drawer)", "Rename the selected session (opens the prompt without a name)"),
     (":drawer close-pane", "x / Delete (Navigator drawer)", "Close the selected pane in the navigator drawer"),
+    (":drawer delete", "D (Navigator drawer)", "Delete the selected session and its saved layout (repeat to confirm)"),
     (":drawer expand all", "E (Navigator drawer)", "Unfold every workspace and session in the navigator drawer"),
     (":drawer collapse all", "C (Navigator drawer)", "Fold the navigator tree down to workspace rows (again unfolds)"),
     (":navigator expand all", "E (Navigator drawer)", "Unfold every workspace and session (alias of :drawer expand all)"),

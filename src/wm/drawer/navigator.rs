@@ -200,11 +200,28 @@ impl WindowManager {
         let mut visited = BTreeSet::new();
 
         // Row order is the authoritative session order; the tree only groups children under parents.
-        for name in &order {
+        // Running sessions (the active one and parked ones) come first, saved-only ones below a
+        // divider; each group keeps the authoritative order, so a row never moves inside its group.
+        let is_live = |n: &String| n == active || self.window_manage.background_sessions.contains_key(n);
+        let grouped: Vec<&String> = order.iter().filter(|n| is_live(n)).chain(order.iter().filter(|n| !is_live(n))).collect();
+        let mut live_emitted = false;
+        let mut divider_done = false;
+        for name in grouped {
             let node = tree.node(name);
             let is_child = node.is_some_and(|n| n.parent.as_deref().is_some_and(|p| tree.node(p).is_some()));
             if is_child || visited.contains(name) {
                 continue;
+            }
+            if is_live(name) {
+                live_emitted = true;
+            } else if live_emitted && !divider_done {
+                divider_done = true;
+                rows.push(navigator_row(
+                    DrawerRowKind::Divider("saved".to_string()),
+                    "── saved ──".to_string(),
+                    false,
+                    other_meta(),
+                ));
             }
             match node {
                 Some(n) => ctx.walk(n, 0, &mut visited, &mut rows),

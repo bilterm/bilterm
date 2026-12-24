@@ -535,3 +535,91 @@ fn advice_keys_preserve_shift_case_distinction_and_enforce_safety_guards() {
         handle_director_console_key(&mut wm, key(KeyCode::Esc)).unwrap();
     }
 }
+
+// ---- floating (non-modal) console ----
+
+use crate::wm::keyboard_focus::KeyboardOwner;
+use crate::wm::overlays::Overlay;
+
+fn floated_wm() -> WindowManager {
+    let mut wm = WindowManager::new_headless(30, 120);
+    wm.apply(Action::Director(DirectorOp::Float)).unwrap();
+    wm
+}
+
+fn press(col: u16, row: u16) -> MouseEvent {
+    MouseEvent { kind: MouseEventKind::Down(MouseButton::Left), column: col, row, modifiers: KeyModifiers::NONE }
+}
+
+#[test]
+fn float_opens_a_non_modal_window_that_owns_the_keyboard() {
+    let wm = floated_wm();
+    assert!(wm.is_director_window_open() && wm.is_director_console_visible());
+    assert!(matches!(wm.modal(), crate::wm::Modal::None), "floating console is not a modal");
+    assert_eq!(wm.keyboard_owner(), KeyboardOwner::Director);
+}
+
+#[test]
+fn float_turns_an_open_modal_into_the_window_and_unfloat_back() {
+    let mut wm = WindowManager::new_headless(30, 120);
+    wm.apply(Action::Director(DirectorOp::Open)).unwrap();
+    assert!(matches!(wm.modal(), crate::wm::Modal::DirectorConsole));
+    handle_director_console_key(&mut wm, key(KeyCode::Char('f'))).unwrap();
+    assert!(wm.is_director_window_open());
+    assert!(matches!(wm.modal(), crate::wm::Modal::None));
+    handle_director_console_key(&mut wm, key(KeyCode::Char('f'))).unwrap();
+    assert!(!wm.is_director_window_open());
+    assert!(matches!(wm.modal(), crate::wm::Modal::DirectorConsole));
+}
+
+#[test]
+fn esc_releases_the_keyboard_but_q_and_close_end_the_floating_console() {
+    let mut wm = floated_wm();
+    handle_director_console_key(&mut wm, key(KeyCode::Esc)).unwrap();
+    assert!(wm.is_director_window_open(), "Esc only hands the keyboard back");
+    assert_eq!(wm.keyboard_owner(), KeyboardOwner::Pane);
+    assert!(wm.take_keyboard(KeyboardOwner::Director));
+    handle_director_console_key(&mut wm, key(KeyCode::Char('q'))).unwrap();
+    assert!(!wm.is_director_console_visible());
+    wm.apply(Action::Director(DirectorOp::Float)).unwrap();
+    wm.apply(Action::Director(DirectorOp::Close)).unwrap();
+    assert!(!wm.is_director_console_visible());
+    wm.apply(Action::Director(DirectorOp::Float)).unwrap();
+    wm.apply(Action::Director(DirectorOp::Toggle)).unwrap();
+    assert!(!wm.is_director_console_visible(), ":director toggle closes the floating window");
+}
+
+#[test]
+fn floating_console_persists_across_a_session_switch() {
+    let mut wm = floated_wm();
+    wm.apply(Action::Director(DirectorOp::Float)).unwrap();
+    wm.create_new_session(Some("other"), false).unwrap();
+    assert!(wm.is_director_window_open(), "the window is not tied to a session");
+}
+
+#[test]
+fn floating_console_is_in_the_overlay_registry_and_swallows_pointer_events() {
+    let mut wm = floated_wm();
+    let screen = Rect::new(0, 0, 120, 30);
+    let rect = Overlay::Director.rect(&wm, screen).expect("overlay rect while open");
+    assert_eq!(wm.director_window_rect(wm.shell_layout(screen).workspace), Some(rect));
+    // A press on the window focuses it and never reaches the pane below.
+    wm.release_keyboard();
+    let res = crate::input::handle_wm_mouse_event(&mut wm, press(rect.x + 3, rect.y + 1), screen).unwrap();
+    assert_eq!(res, AppAction::Handled);
+    assert_eq!(wm.keyboard_owner(), KeyboardOwner::Director);
+    // A press on a pane outside it releases the keyboard again.
+    let _ = crate::input::handle_wm_mouse_event(&mut wm, press(1, 5), screen).unwrap();
+    assert_eq!(wm.keyboard_owner(), KeyboardOwner::Pane);
+    wm.apply(Action::Director(DirectorOp::Close)).unwrap();
+    assert!(Overlay::Director.rect(&wm, screen).is_none());
+}
+
+#[test]
+fn focus_command_reaches_the_floating_console() {
+    assert_eq!(KeyboardOwner::parse("director"), Some(KeyboardOwner::Director));
+    let mut wm = floated_wm();
+    wm.release_keyboard();
+    assert!(wm.take_keyboard(KeyboardOwner::Director));
+    assert_eq!(wm.keyboard_owner(), KeyboardOwner::Director);
+}

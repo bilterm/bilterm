@@ -211,6 +211,7 @@ fn format_liquid_drawer_card(row: &DrawerRow, is_sel: bool, pane_count: usize) -
             let bot = format!(" {bar}   {cont}   {} {}  ·  Drop-Down", row.spinner, row.sparkline);
             (top, bot)
         }
+        DrawerRowKind::Divider(_) => (format!(" {bar} {}", row.title), String::new()),
         DrawerRowKind::HostLink(_) => {
             let top = format!(" {bar} {} {}  {}", row.spinner, row.title, row.cmd_badge);
             let bot = format!(" {bar}   {}", row.transport_badges.join(" · "));
@@ -629,6 +630,7 @@ pub fn render_workspace_drawer(
                 DrawerRowKind::FleetNode(n) => {
                     ribbon.push_str(&format!("{marker}@{n} {}", row.cmd_badge));
                 }
+                DrawerRowKind::Divider(_) => ribbon.push_str(&format!("{marker}{}", row.title)),
                 DrawerRowKind::HostLink(n) => {
                     ribbon.push_str(&format!("{marker}⇄ @{n} {}", row.cmd_badge));
                 }
