@@ -705,6 +705,7 @@ mod tests {
             quick_terminal: None,
             tray: Default::default(),
             float_layer: Default::default(),
+            pane_state: Default::default(),
         };
         wm.window_manage.background_sessions.insert("parked-api".to_string(), bg);
         wm.director_mut()

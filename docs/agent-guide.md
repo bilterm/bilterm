@@ -32,6 +32,8 @@ structured interfaces instead of screen scraping or blind `sleep` loops. Generat
 - `bilterm pane list`, `bilterm agent list`, `bilterm workspace list`, `bilterm ctl workspace.status`.
 - `bilterm pane read SELECTOR` (`bilterm_inspect_pane`) returns `lines`, `alternate_screen`,
   `echo_lock`, `read_only`, and OSC 133 `command_blocks` (`command`, `exit_code`, `duration_ms`).
+- `pane list` shows panes of sessions that are not active under `parked_panes`; read one with
+  `bilterm pane read p<M> --session NAME`.
 - SELECTOR: `w<N>:p<M>`, `p<M>`, `<id>`, `@claude`, `@agy`, `@idle`, `@working`, `@blocked`,
   `@done`, `@errored`, `@focused`.
 

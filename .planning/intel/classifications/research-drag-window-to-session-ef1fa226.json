@@ -1,0 +1,18 @@
+{
+  "source_path": "docs/plans/research-drag-window-to-session.md",
+  "type": "SPEC",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "Research: drag and drop a window into another session in the drawer",
+  "summary": "Research on moving a window into another session by drag in the drawer: same-host already works; cross-host needs a new per-pane transfer protocol and is deferred.",
+  "scope": ["drawer drag and drop", "WindowManageOp::Move", "window grip drag", "session transfer", "cross-host window move", "drawer session model", "ConPTY handoff"],
+  "cross_refs": [
+    "docs/plans/thin-client-ui.md",
+    "docs/plans/session-host-p2-attach.md",
+    "docs/plans/session-host-architecture.md",
+    "docs/plans/drawer-session-model.md",
+    "docs/user-guide/11-navigator-sidebar-and-agent-traffic.md"
+  ],
+  "locked": false,
+  "precedence": null
+}

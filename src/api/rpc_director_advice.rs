@@ -178,10 +178,10 @@ mod tests {
         let p = JsonValue::parse(r#"{"origin":"local","session":"main","pane_id":5}"#).unwrap();
         assert_eq!(parse_target(&p).unwrap(), ("local".into(), "main".into(), 5));
 
-        let s = JsonValue::parse(r#"{"target":"daemon:om1:work:9"}"#).unwrap();
+        let s = JsonValue::parse(r#"{"target":"daemon:build:work:9"}"#).unwrap();
         assert_eq!(
             parse_target(&s).unwrap(),
-            ("daemon:om1".into(), "work".into(), 9)
+            ("daemon:build".into(), "work".into(), 9)
         );
 
         let k = JsonValue::parse(r#"{"key":"daemon:om2:ops:3"}"#).unwrap();

@@ -143,7 +143,7 @@ pub(super) fn wait_takeover_socket(child: &mut Child, path: &Path) -> Result<(),
             return Err(format!("the new daemon exited early ({st})"));
         }
         if UnixStream::connect(path).is_ok() {
-            // The probe connection is closed at once; the receiver treats it as a bad offer.
+            // The probe connection is closed at once; the receiver ignores it (no offer made).
             return Ok(());
         }
         std::thread::sleep(Duration::from_millis(25));

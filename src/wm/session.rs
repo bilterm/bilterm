@@ -603,6 +603,13 @@ impl WindowManager {
             .filter(|s| !s.is_empty())
             .unwrap_or(&self.config.history_session);
         let target = crate::wm::layout_profile::sanitize_profile_name(raw);
+        if target != crate::wm::layout_profile::sanitize_profile_name(&self.config.history_session)
+            && self.window_manage.background_sessions.contains_key(&target)
+        {
+            return Err(crate::error::BiltermError::Config(format!(
+                "session '{target}' is already running in the background (use :session switch {target})"
+            )));
+        }
         let snap = self.snapshot_session(&target);
         self.layout_profiles_mem.insert(target.clone(), snap);
         let path = self.save_session(&target)?;

@@ -405,11 +405,11 @@ impl DaemonRegistry {
             if !crate::daemon::process::probe_or_cleanup_stale_socket(path) {
                 continue;
             }
-            // PID unknown for a bare live socket; reported as 0 (never signaled).
+            // The PID of a bare live socket comes from its peer credentials; 0 when unprovable.
             active.push(DaemonRegistryEntry {
                 id: format!("daemon-{name}-sock"),
                 name: name.to_string(),
-                pid: 0,
+                pid: crate::daemon::process::socket_owner_pid(path).unwrap_or(0),
                 version: String::new(),
                 started_at_ms: 0,
                 socket_path: path.clone(),

@@ -1,0 +1,13 @@
+{
+  "source_path": "docs/plans/milestone-3d-explorer.md",
+  "type": "SPEC",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "Milestone: 3D session and window explorer (browser canvas) - research and plan",
+  "summary": "Plan for a 3D session and window explorer rendered in a bilterm browser window, with click-to-focus, scoped loopback HTTP access, and an accessible DOM tree fallback.",
+  "scope": ["3D session explorer", "browser canvas", "three.js viewer", "explorer.graph RPC", "explorer.focus RPC", "scoped token", "loopback HTTP server", "CSP", "WCAG 2.2 AA", "explorer-bundle verify stage"],
+  "cross_refs": ["milestones-index.md", "milestone-browser-window.md", "future-enhancements.md", "docs/API.md", "docs/user-guide/14-browser-canvas.md"],
+  "locked": false,
+  "precedence": null,
+  "notes": ""
+}

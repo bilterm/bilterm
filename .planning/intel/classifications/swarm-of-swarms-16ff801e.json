@@ -1,0 +1,13 @@
+{
+  "source_path": "docs/plans/swarm-of-swarms.md",
+  "type": "SPEC",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "Swarm of Swarms (SOS): one bilterm coordinating terminals and agents on many machines",
+  "summary": "Specifies how one bilterm connects to, observes, and orchestrates other bilterms' terminals and agents over ssh, in phased delivery.",
+  "scope": ["bilterm", "host links", "ssh transport", "JSON-RPC control plane", "MCP", "remote machines", "rpc-proxy", "HostLinks registry", "Action::Hosts", "fleet tags and selectors", "worktree swarm DAG", "remote tmux manager"],
+  "cross_refs": ["src/attach/proxy.rs", "src/remote/mod.rs", "src/api/", "src/thin/", "src/swarm/", "src/tmux/", "src/hosts/"],
+  "locked": false,
+  "precedence": null,
+  "notes": ""
+}

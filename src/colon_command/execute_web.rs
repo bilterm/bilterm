@@ -99,7 +99,7 @@ pub fn execute_web_open_external(wm: &mut WindowManager, url: Option<&str>) -> b
         .or_else(|| wm.active_pane().browser_canvas().map(|b| b.current_url().to_string()));
     let (ok, msg) = match candidate {
         None => (false, "Web: no URL to open (give one: :web external <url>)".to_string()),
-        Some(raw) => match crate::ext_browser::validate_external_url(&raw) {
+        Some(raw) => match crate::ext_browser::validate_external_url(&raw).and_then(|valid| wm.gate_open_target(&valid)) {
             Err(e) => (false, format!("Web: cannot open externally: {e}")),
             Ok(valid) => {
                 wm.pending_external_url = None;

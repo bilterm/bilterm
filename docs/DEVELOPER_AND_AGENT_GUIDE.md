@@ -303,6 +303,8 @@ RUST_LOG=bilterm=debug cargo run
 tail -f "${XDG_STATE_HOME:-$HOME/.local/state}/bilterm/bilterm.log"
 ```
 
+Panic reports are also appended to `crash.log` in the same directory, so a window started from a desktop leaves a trace when it crashes.
+
 ### 5.3 Live External Introspection via `bilterm ctl` (JSON-RPC 2.0)
 You can inspect or drive a headless or live daemon from another terminal or script:
 ```bash

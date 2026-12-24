@@ -7,12 +7,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.12.0] - 2026-12-23
+
 ### Added
+- `pane.list` and `workspace.status` list the panes of sessions that are not active under `parked_panes`, and `pane.read` (RPC, MCP `bilterm_inspect_pane`) and `bilterm pane read` take a session (`--session NAME`). A read that misses in the active session names the sessions that have that pane (#350).
+- Panic reports are appended to `crash.log` in the log directory, so a window started from a desktop leaves a trace when it crashes (#350).
+
+### Changed
+- `file://` links are checked before they reach a system app, on every surface (click, URL menu, `:open-url`, `:web external`, RPC, MCP, thin clients). Programs, scripts, installers, shortcuts and special files are refused, by name and by content. File links from remote panes are refused, and only a thin client on the host's own machine (not `--remote` or `--socket`) may open files.
+- `daemon stop` fails, and names the socket, when a daemon that `daemon list` shows as running cannot be proven to be the process it would signal; `--force` clears the record of one that no longer answers. `daemon list` shows the PID from the socket's peer credentials, or `unknown`.
+- `window.move` returns the number the window has in the target session as `window_id`, and the old one as `previous_window_id`.
+
+### Fixed
+- An exited program in a session that is not active no longer stays as a zombie process until that session is opened again (#350).
+- Renaming a session to the name of another running session is refused. It replaced that session and ended its programs.
+- `daemon stop` stops a daemon that holds no lock record, instead of reporting that it "was not running" (#289).
+- Moving a window between sessions: queued prompts, mail, agent state and a pending relaunch follow the window; floated windows stay floated and custom positions are kept; moving the only tiled window leaves no empty slot; the source session's layout is saved.
+- Undoing a window move brings back the same running program instead of ending it and starting a new shell; one undo reverts a whole bulk move, and a running window the old layout has no place for is kept in `<session>-kept`.
+- Saving under the name of a session running in the background is refused. It let that session be replaced later, which ended its programs.
+- Closing the only tiled window while others float leaves no empty slot.
+- Creating a session keeps the prompts queued in the session you leave.
+- A background restore no longer rebuilds the live session over its running windows after it was saved under the name of a session still waiting to be restored.
+- The navigator drawer keeps its scroll position when you click a row, resize, or a row above goes away.
+- Quitting names the sessions whose programs cannot be kept because the session has an exited or remote window. They were closed without a word (#211).
+- The takeover socket's readiness check is no longer logged as a refused offer.
+
+### Known limitations
+- Windows: `file://` links to files on network or mapped drives are always refused. Known Windows test failures: #189, #202, #207, #208.
+- The macOS and Windows code of this release is compiled and type-checked, not tested on those systems.
+
+## [3.11.0] - 2026-12-23
+
+### Added
+- Director (`:director`, `Modal::DirectorConsole`, RPC/MCP `director.*`, `bilterm director`): finds agent panes that are blocked on a prompt, across active, parked and linked sessions, using a registry of known tools (`[tools.*]`, `[agents.*]`). The console shows the prompt tail (secrets masked) and lets you answer, interrupt, snooze or escalate.
+- Director advisor: proposes an answer for a blocked prompt, validated against the tool's risk class; you review and accept it in the console. Proposals for destructive, secret-input or unknown-risk prompts are never accepted automatically. The advisor now also sees up to 5 learned precedents for the same tool.
+- Director learning: an append-only decision journal and learned rules. Auto-unblocking is off by default (`[director] auto_approve = "off" | "allowlist" | "rule_match"`, `auto_min_confidence`, `[[director.allowlist]]`, `[[director.rules]]`) and never answers destructive, secret-input or unknown-risk prompts.
+- Batch dispatch (`dispatch.batch|status|list|cancel`, parameterised `pane.spawn`, `bilterm dispatch watch`): run a TOML or JSON batch of agent jobs in panes and follow them to completion, with notifications when they finish.
+- Scoped attach: `bilterm attach --session NAME`, `--window`, `--pane` attach to part of a host; a scoped client cannot act outside its scope. `bilterm --thin-gui` now honours `--socket`, `--session`, `--window`, `--pane` and `--ro`.
+- Cross-session search: the Find window and `find.*` search every session's history with `key:value` filters and fuzzy, stemmed and phonetic fallbacks.
+- Linked machines (SOS phase 2): `[hosts] autoconnect`, an `SOS n/m` segment on the status line, a `HOST LINKS` section in the F9 inspector, linked machines with their sessions and panes in the drawer, and a `host` field on `workspace.status` and `agents.list`.
+- Quick terminal: per-session presets and tray surfaces (QT3), and a directory picker for its working directory (QT2). Minimised windows show badges in the tray and drawer, with Minimise others / Restore all (TR2). Windows can float above the tiles (`[windows] float_mode`, BW2) and be dragged to parked sessions (DW2).
 - `explorer.graph` and `explorer.focus` (RPC, MCP `bilterm_window_manage` actions `explorer` and `explorer_focus`, `bilterm ctl`) and `:explorer list | focus`: every session with its windows, parked sessions included, and a one-call, checked switch-and-focus across sessions. Groundwork for the 3D explorer (plan `docs/plans/milestone-3d-explorer.md`, phase 3X1).
 - `explorer.open` / `:explorer open [--external]` / MCP `explorer_open`: opens a text view of the sessions and windows in a browser window, served by an on-demand loopback-only server with a one-time nonce, a scoped token (only `explorer.graph` and `explorer.focus`), a strict CSP and no CORS (phase 3X2). The explorer window is locked to its own origin: the nav bar, `:browser open` and `browser.control` refuse other URLs, and the browser session sends the page back to `about:blank` if the main frame leaves it. The lock follows the window's URL, so it also holds after a session restore. The 3D viewer is not in yet.
 - Homebrew packaging: a formula template, `scripts/homebrew-formula.sh` and `scripts/homebrew-publish.sh`, and `docs/homebrew.md`. The tap `bilterm/homebrew-tap` is published with 3.10.0 (`brew install bilterm/tap/bilterm`); only Linux x86_64 is tested.
 
+### Changed
+- `:session list`, `:sessions`, bare `:session` and bare `:session switch` open a selectable popup listing every session, unsaved and parked ones included, instead of a status-line message.
+- `scripts/verify.sh` has an `arch` stage (`scripts/arch-check.py`): file-size budgets and module dependency rules, with the map in `docs/CODEBASE_MAP.md`.
+
 ### Fixed
+- Agents (Claude, agy and others started through a wrapper) are restarted after a session restore again, and the restored pane keeps its scrollback across clear-scrollback, reset, alternate-screen and resize sequences. Multi-line private keys are masked in captured scrollback and restore banners.
 - `scripts/install.sh` downloads the musl archive on ARM64 Linux (it asked for a `gnu` archive that is not released, so the install failed).
 - `scripts/install.sh --uninstall` removes every installed icon size and the SVG, not only the 256px icon.
 

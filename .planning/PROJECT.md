@@ -8,6 +8,16 @@ Bilterm is a terminal user interface (TUI) multiplexer, shell wrapper, and termi
 
 A responsive composite terminal pane (movable/resizable floating command prompt over a full-PTY output canvas that scrolls underneath) that can be split horizontally/vertically, stacked/shuffled in z-order via keyboard or mouse, and integrated seamlessly with `tmux`.
 
+## Current Milestone: v4.0 Multi-window & cross-host
+
+**Goal:** Sessions, panes and the Drawer can leave the primary window and return with no PTY lost, and one bilterm can control and orchestrate others across hosts.
+
+**Target features:**
+- Cross-host control (SOS phase 3, in progress), orchestration (phase 4) and nesting/attach-through (phase 5)
+- Multi-OS-window detach and Gather (M0 remainder through M4)
+
+**Shipped since v3.3.0 outside GSD (through v3.10.0):** see ROADMAP.md "Shipped outside GSD".
+
 ## Requirements
 
 ### Validated
@@ -41,8 +51,9 @@ A responsive composite terminal pane (movable/resizable floating command prompt 
 
 ### Out of Scope
 
-- Custom GPU-accelerated windowing / font rasterizer (e.g., WGPU/OpenGL GUI window) — v1 runs inside standard host terminals via Ratatui + Crossterm so it works everywhere locally, over SSH, and inside `tmux`.
-- Built-in web browser or non-terminal rich media rendering — keep focus on crisp TUI mainframe ergonomics, composite pane tiling/stacking, and fast PTY execution.
+- Custom GPU-accelerated windowing toolkit / font rasterizer (e.g., a WGPU/OpenGL UI stack) — native windows use the platform APIs directly, and the terminal UI must keep working locally, over SSH and inside `tmux`.
+
+Removed 2026-12-22: the exclusion of a built-in web browser and rich media rendering (shipped in Phase 59 and browser window BW1). Native GUI windows, including detached OS windows, are in scope.
 
 ## Context
 
@@ -67,6 +78,9 @@ A responsive composite terminal pane (movable/resizable floating command prompt 
 | Full PTY wrapper + VT100 parser (`portable-pty` + `vt100`/`vte`) per composite pane | Needed to render each underlying shell output inside its Ratatui pane rect while compositing the floating command widget on top | — Pending |
 | Auto-hide floating prompt on Alternate Screen (DECSET 1049) + manual toggle per pane | Allows seamless use of `vim`, `htop`, and `less` inside any split/stacked pane without keystroke interception conflicts | — Pending |
 | Support cross-hair cursor + multiple caret styles (block, blink hollow block, underscore) | Authentic IBM 3270 / mainframe terminal feel alongside customizable retro aesthetics | — Pending |
+| Multi-OS-window: child thin-GUI processes over scoped attach; listener started on demand (2026-12-21) | Crash isolation and remote parity with a small change to the native window loops | Locked |
+| Detached window close = Gather; no UI mode; sessions, then panes, then Drawer only (2026-12-21) | Detach and Gather must never cost a PTY; each tear-off is explicit | Locked |
+| Windows/terminal UIs use the in-window float fallback until M4 (2026-12-21) | The attach transport is Unix-only today | Locked |
 
 ## Evolution
 
@@ -86,4 +100,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-10-19 after initialization*
+*Last updated: 2026-12-22 — milestone v4.0 started*

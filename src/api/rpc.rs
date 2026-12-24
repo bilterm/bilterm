@@ -597,6 +597,7 @@ impl AutomationControlPlane {
                         .collect(),
                 ),
             ),
+            ("parked_panes", self.parked_panes_json()),
             ("layout_mode", JsonValue::String(layout_str.to_string())),
             ("agent_mail_enabled", JsonValue::Bool(self.wm.is_agent_messaging_enabled())),
             (

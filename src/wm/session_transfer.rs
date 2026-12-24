@@ -283,6 +283,7 @@ impl WindowManager {
                 quick_terminal: None,
                 tray: s.tray.clone(),
                 float_layer: s.float_layer.clone(),
+                pane_state: Default::default(),
             };
             let name = match if takeover { Ok(s.name.clone()) } else { self.free_session_name(&s.name) } {
                 Ok(n) => n,

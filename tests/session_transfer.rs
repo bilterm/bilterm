@@ -329,3 +329,23 @@ fn takeover_receiver_replaces_its_pristine_session_with_all_of_the_senders() {
         unsafe { libc::kill(pid as i32, libc::SIGKILL) };
     }
 }
+
+/// #350: the offering side checks that the takeover socket is up by connecting and closing
+/// (`wait_takeover_socket`). That is not an offer, so it must not be reported as a refused one.
+#[test]
+fn a_connect_and_close_probe_is_not_a_refused_offer() {
+    let dir = tmp_dir("probe");
+    let mut wm = WindowManager::new_host(24, 80).expect("host");
+    let l = TransferListener::bind(&dir, "recv", SocketKind::Takeover).expect("bind");
+    drop(std::os::unix::net::UnixStream::connect(l.path()).expect("probe"));
+    let s = l.accept_blocking(T).expect("probe connection");
+    assert_eq!(serve_connection(&mut wm, s, SocketKind::Takeover), Ok(None));
+
+    // A sender that dies part way through its header is still an error.
+    let mut half = std::os::unix::net::UnixStream::connect(l.path()).expect("connect");
+    std::io::Write::write_all(&mut half, b"BTXF").unwrap();
+    drop(half);
+    let s = l.accept_blocking(T).expect("half offer");
+    let e = serve_connection(&mut wm, s, SocketKind::Takeover).expect_err("truncated offer");
+    assert!(e.starts_with("bad offer:"), "{e}");
+}

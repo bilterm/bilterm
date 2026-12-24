@@ -77,6 +77,14 @@ impl PaneMailTracker {
         self.map.remove(&id);
     }
 
+    /// Hands `from`'s envelope to `dest`, where the window is now number `to`.
+    pub(crate) fn move_pane(&mut self, from: PaneId, dest: &mut PaneMailTracker, to: PaneId) {
+        dest.map.remove(&to);
+        if let Some(mail) = self.map.remove(&from) {
+            dest.map.insert(to, mail);
+        }
+    }
+
     pub(crate) fn has_unread(&self, id: PaneId) -> bool {
         self.map.get(&id).is_some_and(|e| e.unread > 0)
     }

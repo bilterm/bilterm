@@ -58,6 +58,7 @@ fn build_80_session_wm(hist_dir: &Path) -> WindowManager {
             quick_terminal: None,
             tray: Default::default(),
             float_layer: Default::default(),
+            pane_state: Default::default(),
         };
         wm.window_manage_mut().background_sessions.insert(name.clone(), bg);
         let mut lines = Vec::with_capacity(50);

@@ -198,3 +198,26 @@ fn default_daemon_keeps_legacy_socket_and_explicit_listen_wins() {
         let _ = child.wait();
     }
 }
+
+/// #289: a daemon with no lock record and no registry entry (an older build, or files lost) is
+/// listed as running, so `daemon stop` must stop it, taking the PID from the socket itself.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn stop_ends_a_listed_daemon_that_has_no_lock_record() {
+    let mut sb = Sandbox::new();
+    sb.start_by_hand("alpha");
+    let pid = sb.hand_started[0].id();
+    let dir = sb.daemons_dir();
+    wait_until(|| dir.join("alpha.json").exists() && dir.join("daemon-alpha.lock").exists(), "alpha records");
+    std::fs::remove_file(dir.join("daemon-alpha.lock")).unwrap();
+    std::fs::remove_file(dir.join("alpha.json")).unwrap();
+
+    let list = out(&sb.run(&["daemon", "list"]));
+    let row = list.lines().find(|l| l.starts_with("alpha")).unwrap_or_else(|| panic!("no alpha row: {list}"));
+    assert!(row.contains("running") && row.split_whitespace().any(|w| w == pid.to_string()), "{row}");
+
+    let stop = sb.run(&["daemon", "stop", "alpha"]);
+    assert!(stop.status.success() && out(&stop).contains("daemon 'alpha' stopped"), "{}", out(&stop));
+    wait_until(|| sb.hand_started[0].try_wait().unwrap().is_some(), "alpha to exit");
+    assert!(out(&sb.run(&["daemon", "list"])).starts_with("No bilterm daemons running"));
+}

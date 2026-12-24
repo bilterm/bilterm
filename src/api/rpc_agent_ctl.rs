@@ -252,7 +252,7 @@ impl AutomationControlPlane {
                 ("cols", JsonValue::Number(i64::from(cols))),
             ]));
         }
-        Ok(JsonValue::obj([("workspace", s("w1")), ("active_pane_id", num(active)), ("panes", JsonValue::Array(out))]))
+        Ok(JsonValue::obj([("workspace", s("w1")), ("active_pane_id", num(active)), ("panes", JsonValue::Array(out)), ("parked_panes", self.parked_panes_json())]))
     }
 
     /// Per-pane `host_ptys`: host-owned PTY on a session host started with `--host-ptys`.

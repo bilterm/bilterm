@@ -138,11 +138,14 @@ pub async fn run(args: &[String]) -> i32 {
         }
     };
     let cfg = super::load_config(args).unwrap_or_default();
+    let mut extra_caps = gui_caps();
+    let transport = launch.socket.clone().map_or(super::transport::Transport::Local, super::transport::Transport::Socket);
+    super::transport::add_local_caps(&mut extra_caps, &transport);
     let opts = ComposeOpts {
         client_name: "bilterm-gui".into(),
         info: gui_client_info((cfg.cell_width_px.max(8), cfg.cell_height_px.max(16))),
         env: super::term::current_env(),
-        extra_caps: gui_caps(),
+        extra_caps,
         scope: launch.scope.scope,
         window: launch.scope.window,
         read_only: launch.read_only,

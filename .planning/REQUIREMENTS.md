@@ -113,6 +113,130 @@ Requirements for initial release. Each maps to roadmap phases.
 - [ ] **UIM-04**: Drawers, panels, palette, context menus, live-preview Appearance Settings (Phase 47).
 - [ ] **UIM-05**: Regression, performance, accessibility, polish, release (Phase 48).
 
+## Milestone v4.0 — Multi-window & cross-host (Phases 72–79)
+
+### Cross-Host Control & Orchestration (`SOS`)
+
+- [ ] **SOS-01**: `--on NAME|@tag` on `ctl`, `agent`, `pane` and `say` runs the command on the chosen host(s), with clear errors for unknown hosts and empty tags.
+- [ ] **SOS-02**: RPC and MCP accept an `on` param under the existing write gate.
+- [ ] **SOS-03**: Cross-host calls can be asynchronous: `hosts.call` returns a bounded ticket that `hosts.result` polls.
+- [ ] **SOS-04**: A tag fan-out collects one result per host; partial failure is a first-class result.
+- [ ] **SOS-05**: Selectors accept a host part (`monster:w1:p2`, `@gpu`).
+- [ ] **SOS-06**: Playbook and `:swarm` nodes can name a `host:` for the agent and worktree.
+- [ ] **SOS-07**: A prompt can be broadcast to a tag, agent states awaited across hosts and verdicts aggregated.
+- [ ] **SOS-08**: Link heartbeats upgrade to a remote event subscription.
+- [ ] **SOS-09**: Links can be nested, depth-limited and loop-detected by host id.
+- [ ] **SOS-10**: A remote pane can be opened inside the local UI by attach-through.
+
+### Safe Link & Path Opening (`LINK`, Phase 72.1)
+
+- [ ] **LINK-01**: Launchable or special files are never handed to the system opener from any surface (including `file://` URLs), refusals name the rule, and `file://host/...` opens only for an empty, `localhost` or local host.
+- [ ] **LINK-02**: Right click on an existing local path or directory (absolute, `~/`, cwd-relative, `:LINE[:COL]`) shows a link menu whose default opens an editor or pager pane; `:link-menu` / `:open-path` and the API reach the same actions.
+- [ ] **LINK-03**: Hints mode opens links from the keyboard (label = menu, `Shift`+label = copy, `Tab` = insert mode) and works on the Linux text console.
+- [ ] **LINK-04**: `OSC 8` hyperlink cells are tracked so link text is clickable and labelled, with the real URI shown before anything opens.
+- [ ] **LINK-05**: Paths from remote panes are copied or opened in a new pane on the same remote, never locally; `--remote` thin clients are not offered App/Reveal.
+
+### Stable Drawer & Guarded Session Moves (`STAB`, Phase 72.2)
+
+- [ ] **STAB-01**: The navigator drawer keeps its scroll position: a click on a visible row moves no row, and the view scrolls only by wheel or page keys or by the minimum needed to show a newly selected row.
+- [ ] **STAB-02**: A drawer press becomes a drag only after 2 or more cells of movement; the dragged window and the drop target are tracked by identity and resolved at the release position.
+- [ ] **STAB-03**: Dropping a window on another session (drawer drag or window-grip drag) asks for confirmation; reordering inside a session stays immediate.
+- [ ] **STAB-04**: The move-to-session picker opens with no session selected and works for a parked session's window.
+- [ ] **STAB-05**: Undo of a cross-session move returns the same live program; nothing is respawned or killed.
+
+### Multi-OS-Window Detach & Gather (`MOW`)
+
+- [ ] **MOW-01**: Detach/gather state is a private registry driven by `Action::WindowHost` behind a `WindowHostBackend` trait, testable headless, with full surface parity and no UI mode.
+- [ ] **MOW-02**: Spawn tickets are single-use, short-lived, `0600` and absent from argv and logs; wire additions keep existing golden vectors; a detached-window cap is enforced.
+- [ ] **MOW-03**: Where native windows are unavailable (terminal UI, Windows before M4), detach falls back to an in-window float or view and gather re-docks it.
+- [ ] **MOW-04**: The in-process GUI starts a scoped-only attach listener at the first pop-out.
+- [ ] **MOW-05**: A user can pop a session into its own native window and gather it by session, window id or all.
+- [ ] **MOW-06**: Pop-out, gather, child close, child crash and host shutdown never kill, respawn or signal a PTY; a detached child never reconnects.
+- [ ] **MOW-07**: A thin GUI on a session host opens the child on its own machine, gated on a recent local gesture.
+- [ ] **MOW-08**: `daemon restart --live` gathers all detached windows first.
+- [ ] **MOW-09**: A user can tear one pane into its own window; gather restores its remembered slot, and a sole pane leaves a placeholder.
+- [ ] **MOW-10**: A torn-out pane has exactly one PTY size owner, its detached window.
+- [ ] **MOW-11**: A detached window can be torn off and raised from titlebar, key, command and API, with a fail-closed scope for its input.
+- [ ] **MOW-12**: The Drawer can pop out into its own fully interactive, scope-isolated window.
+- [ ] **MOW-13**: Gather panels returns the Drawer to the primary window.
+- [ ] **MOW-14**: A pane can be torn off by dragging it past the window edge.
+- [ ] **MOW-15**: Detached windows remember their bounds and render pixel scenes.
+- [ ] **MOW-16**: Windows has native multi-window through a named-pipe thin transport.
+
+## Backlog Requirements (Phases 999.x, unscheduled)
+
+### 3D Session Explorer Finish (3X3-3X5) (999.1)
+
+- [ ] **XPL-03**: 3D explorer viewer with an accessible DOM tree as the primary interface (3X3).
+- [ ] **XPL-04**: Software WebGL with live test and click-to-focus, explorer window only (3X4).
+- [ ] **XPL-05**: Explorer polish: reduced motion, flat mode, filter, theme sync, budgets, guide (3X5).
+
+### Browser Window BW3-BW5 (999.2)
+
+- [ ] **BW-03**: A window can be pinned to a region edge of its session.
+- [ ] **BW-04**: A window can be pinned above all sessions and persisted.
+- [ ] **BW-05**: Browser windows behave correctly on Windows and macOS.
+
+### Agent Groups & Teams Core (OG1-OG5) (999.3)
+
+- [ ] **OG-01**: Agent groups can be listed, shown and resolved from selectors, with caps and stale reasons.
+- [ ] **OG-02**: Groups can be edited on every surface and persist across restarts.
+- [ ] **OG-03**: Groups roll up member status and filter agent events.
+- [ ] **OG-04**: Teams have exactly one lead and worker, reviewer and observer roles.
+- [ ] **OG-05**: Fan-out to a group is planned, confirmed and audited with per-target refusals.
+
+### Groups UI & Visualizer (OG6, AV1-AV6) (999.4)
+
+- [ ] **OG-06**: Groups appear in the drawer and support mouse and key operations.
+- [ ] **AV-01**: The GROUPS window shows the group tree from the group store.
+- [ ] **AV-02**: It shows live rollup badges and a graph mode.
+- [ ] **AV-03**: Groups can be organised by key, menu and drag.
+- [ ] **AV-04**: Fan-out from the visualizer always passes a confirm modal.
+- [ ] **AV-05**: Team roles and charter are shown and editable.
+- [ ] **AV-06**: The domain ontology can be browsed read-only.
+
+### Groups Export, Bridge Targets & Cross-Daemon (OG7-OG9) (999.5)
+
+- [ ] **OG-07**: Groups export as json, jsonld, ttl and cypher.
+- [ ] **OG-08**: The chat bridge can target groups with confirmation, off by default.
+- [ ] **OG-09**: Grouping sessions can span daemons.
+
+### Chat Bridge CB2-CB5 (999.6)
+
+- [ ] **CB-02**: Alerts reach Discord and Slack, with a persisted reply map.
+- [ ] **CB-03**: Discord replies and verbs reach the right agent pane.
+- [ ] **CB-04**: Slack Socket Mode inbound matches Discord behaviour.
+- [ ] **CB-05**: Bridge audit, status, setup docs and service units are complete.
+
+### Quick Terminal Host Behaviour (QT4) (999.7)
+
+- [ ] **QT-04**: Quick terminals spawn lazily on hosts, refuse read-only toggles and survive live restart on Unix.
+
+### Minimize Tray TR3-TR4 (999.8)
+
+- [ ] **TR-03**: Above-layer windows can be minimized to a workspace tray.
+- [ ] **TR-04**: A tray item can be dragged onto a session row (optional).
+
+### Cross-Host Window Move (DW3, deferred) (999.9)
+
+- [ ] **DW-03**: A window can be moved to another host without restarting its program (Unix).
+
+### Multi-Session Window Links (L0-L4) (999.10)
+
+- [ ] **LNK-00**: Pane ids are process-wide with a permanent saved uid.
+- [ ] **LNK-01**: A window can be linked into more than one session and keeps one program.
+- [ ] **LNK-02**: Links persist, transfer and undo (format v3).
+- [ ] **LNK-03**: Deleting or killing a home session re-homes linked windows.
+- [ ] **LNK-04**: Move/Link has picker, command, RPC and MCP parity.
+
+### Workspace Export/Import (E1-E5) (999.11)
+
+- [ ] **WSX-01**: Git remotes are recorded per session without running git.
+- [ ] **WSX-02**: A workspace exports as a `share` (default) or `backup` bundle with no planted secrets in `share`.
+- [ ] **WSX-03**: Import treats bundles as untrusted, with dry run and parked commands.
+- [ ] **WSX-04**: A new workstation reaches a working layout from one bundle.
+- [ ] **WSX-05**: Scheduled or encrypted backup (separate decision).
+
 ## Out of Scope
 
 Explicitly excluded. Documented to prevent scope creep.
@@ -120,7 +244,6 @@ Explicitly excluded. Documented to prevent scope creep.
 | Feature | Reason |
 |---------|--------|
 | Custom GPU/OpenGL/WGPU windowing rasterizer | Breaks SSH, nested `tmux` portability, and lightweight TUI deployment; `Ratatui` + `Crossterm` runs inside any host terminal everywhere. |
-| Built-in web browser or rich media viewer | Distracts from fast mainframe/Turbo Vision TUI ergonomics and composite pane multiplexing. |
 | Sixel / Kitty pixel-image clipping across overlapping z-stacked panes | Character-cell overlays cannot cleanly clip half of a hardware Sixel bitmap across overlapping z-order layers in v1. |
 | Mandatory cloud account or AI telemetry | Bilterm is a local-first, zero-latency systems tool. |
 
@@ -420,13 +543,88 @@ Which phases cover which requirements. Updated during roadmap creation.
 | COORD-02 | Phase 71 | Complete (Phase 71) |
 | COORD-03 | Phase 71 | Complete (Phase 71) |
 | COORD-04 | Phase 71 | Complete (Phase 71) |
+| SOS-01 | Phase 72 | In progress |
+| SOS-02 | Phase 72 | In progress |
+| SOS-03 | Phase 72 | In progress |
+| SOS-04 | Phase 72 | In progress |
+| SOS-05 | Phase 72 | In progress |
+| SOS-06 | Phase 78 | Planned |
+| SOS-07 | Phase 78 | Planned |
+| SOS-08 | Phase 78 | Planned |
+| SOS-09 | Phase 79 | Planned |
+| SOS-10 | Phase 79 | Planned |
+| LINK-01 | Phase 72.1 | Planned |
+| LINK-02 | Phase 72.1 | Planned |
+| LINK-03 | Phase 72.1 | Planned |
+| LINK-04 | Phase 72.1 | Planned |
+| LINK-05 | Phase 72.1 | Planned |
+| STAB-01 | Phase 72.2 | Planned |
+| STAB-02 | Phase 72.2 | Planned |
+| STAB-03 | Phase 72.2 | Planned |
+| STAB-04 | Phase 72.2 | Planned |
+| STAB-05 | Phase 72.2 | Planned |
+| MOW-01 | Phase 73 | Planned |
+| MOW-02 | Phase 73 | Planned |
+| MOW-03 | Phase 73 | Planned |
+| MOW-04 | Phase 74 | Planned |
+| MOW-05 | Phase 74 | Planned |
+| MOW-06 | Phase 74 | Planned |
+| MOW-07 | Phase 74 | Planned |
+| MOW-08 | Phase 74 | Planned |
+| MOW-09 | Phase 75 | Planned |
+| MOW-10 | Phase 75 | Planned |
+| MOW-11 | Phase 75 | Planned |
+| MOW-12 | Phase 76 | Planned |
+| MOW-13 | Phase 76 | Planned |
+| MOW-14 | Phase 77 | Planned |
+| MOW-15 | Phase 77 | Planned |
+| MOW-16 | Phase 77 | Planned |
+| XPL-03 | Phase 999.1 | Backlog |
+| XPL-04 | Phase 999.1 | Backlog |
+| XPL-05 | Phase 999.1 | Backlog |
+| BW-03 | Phase 999.2 | Backlog |
+| BW-04 | Phase 999.2 | Backlog |
+| BW-05 | Phase 999.2 | Backlog |
+| OG-01 | Phase 999.3 | Backlog |
+| OG-02 | Phase 999.3 | Backlog |
+| OG-03 | Phase 999.3 | Backlog |
+| OG-04 | Phase 999.3 | Backlog |
+| OG-05 | Phase 999.3 | Backlog |
+| OG-06 | Phase 999.4 | Backlog |
+| AV-01 | Phase 999.4 | Backlog |
+| AV-02 | Phase 999.4 | Backlog |
+| AV-03 | Phase 999.4 | Backlog |
+| AV-04 | Phase 999.4 | Backlog |
+| AV-05 | Phase 999.4 | Backlog |
+| AV-06 | Phase 999.4 | Backlog |
+| OG-07 | Phase 999.5 | Backlog |
+| OG-08 | Phase 999.5 | Backlog |
+| OG-09 | Phase 999.5 | Backlog |
+| CB-02 | Phase 999.6 | Backlog |
+| CB-03 | Phase 999.6 | Backlog |
+| CB-04 | Phase 999.6 | Backlog |
+| CB-05 | Phase 999.6 | Backlog |
+| QT-04 | Phase 999.7 | Backlog |
+| TR-03 | Phase 999.8 | Backlog |
+| TR-04 | Phase 999.8 | Backlog |
+| DW-03 | Phase 999.9 | Backlog |
+| LNK-00 | Phase 999.10 | Backlog |
+| LNK-01 | Phase 999.10 | Backlog |
+| LNK-02 | Phase 999.10 | Backlog |
+| LNK-03 | Phase 999.10 | Backlog |
+| LNK-04 | Phase 999.10 | Backlog |
+| WSX-01 | Phase 999.11 | Backlog |
+| WSX-02 | Phase 999.11 | Backlog |
+| WSX-03 | Phase 999.11 | Backlog |
+| WSX-04 | Phase 999.11 | Backlog |
+| WSX-05 | Phase 999.11 | Backlog |
 
 **Coverage:**
 
-- Total tracked requirements: 122 total (traceability table rows)
-- Mapped to phases: 122 (98 Complete, 24 Planned)
+- Total tracked requirements: 225 total (traceability table rows)
+- Mapped to phases: 225 (137 Complete, 12 Planned before v4.0; v4.0: 36 open; Backlog: 39)
 - Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-10-19*
-*Last updated: 2026-11-09 for Phases 58–71 (v3.3.0 registered)*
+*Last updated: 2026-12-23: inserted Phase 72.2 (STAB-01..05) and Phase 72.1 (LINK-01..05); 2026-12-22 for milestone v4.0 (Phases 72–79) and Backlog (999.1–999.11)*

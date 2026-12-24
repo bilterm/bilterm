@@ -9,6 +9,7 @@ pub mod restore_sys;
 pub mod swarm_cmd;
 mod agent_mail_apply;
 pub mod pane_mail;
+pub mod pane_state;
 pub mod pane_origin;
 pub mod pane_names;
 pub mod agent_ancestry;
@@ -863,7 +864,7 @@ impl WindowManager {
         self.editor_flush(target_id);
         self.tray_forget(target_id);
         self.float_layer_forget(target_id);
-        let _ = self.split_tree.remove_leaf(target_id);
+        self.detach_leaf(target_id);
         let removed_pane = self.panes.remove(&target_id);
         self.window_manage.window_order.retain(|&i| i != target_id);
         self.pane_chrome.remove(&target_id);
