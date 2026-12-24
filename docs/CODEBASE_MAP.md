@@ -117,8 +117,8 @@ Enforced invariants:
 | Metric | Value |
 | --- | ---: |
 | Top-level modules | 44 |
-| Rust source files (`src/**/*.rs`) | 941 |
-| Total lines of code | 271,669 |
+| Rust source files (`src/**/*.rs`) | 942 |
+| Total lines of code | 271,813 |
 | Cross-module dependency edges (`crate::`) | 300 |
 | Soft-limit warnings (`> 1000` LOC) | 19 |
 | Hard-limit violations (`> 1200` LOC) | 0 |
@@ -153,10 +153,10 @@ Enforced invariants:
 | `launcher` | file | `src/launcher.rs` | 1 | 384 | 0 | OK | 4 | 3 |
 | `launcher_terminal` | file | `src/launcher_terminal.rs` | 1 | 331 | 0 | OK | 0 | 1 |
 | `lib` | file | `src/lib.rs` | 1 | 43 | 0 | OK | 0 | 0 |
-| `links` | dir | `src/links/mod.rs` | 7 | 1,708 | 6 | OK | 2 | 6 |
+| `links` | dir | `src/links/mod.rs` | 7 | 1,723 | 6 | OK | 2 | 6 |
 | `main` | file | `src/main.rs` | 1 | 1,085 | 0 | WARN (1) | 0 | 0 |
 | `mcp_console` | dir | `src/mcp_console/mod.rs` | 1 | 811 | 0 | OK | 3 | 3 |
-| `pane` | dir | `src/pane/mod.rs` | 47 | 16,889 | 32 | WARN (2) | 11 | 14 |
+| `pane` | dir | `src/pane/mod.rs` | 47 | 16,938 | 32 | WARN (2) | 11 | 14 |
 | `pty` | dir | `src/pty/mod.rs` | 13 | 2,722 | 12 | OK | 4 | 11 |
 | `remote` | dir | `src/remote/mod.rs` | 1 | 575 | 0 | OK | 2 | 9 |
 | `remote_cli` | file | `src/remote_cli.rs` | 1 | 513 | 0 | OK | 5 | 1 |
@@ -170,7 +170,7 @@ Enforced invariants:
 | `ui` | dir | `src/ui/mod.rs` | 113 | 38,903 | 89 | WARN (3) | 20 | 12 |
 | `url_open` | file | `src/url_open.rs` | 1 | 324 | 0 | OK | 2 | 5 |
 | `version_info` | file | `src/version_info.rs` | 1 | 76 | 0 | OK | 0 | 6 |
-| `vt` | dir | `src/vt/mod.rs` | 22 | 9,592 | 21 | WARN (1) | 5 | 12 |
+| `vt` | dir | `src/vt/mod.rs` | 23 | 9,672 | 22 | WARN (1) | 5 | 12 |
 | `wm` | dir | `src/wm/mod.rs` | 251 | 76,912 | 176 | WARN (3) | 28 | 18 |
 
 ### Directory & Paired Submodule Breakdown
@@ -202,7 +202,7 @@ Enforced invariants:
 | `tmux` | - | 9 | `reconnect` (385) |
 | `traffic` | - | 7 | `meter` (746) |
 | `ui` | `design` (6), `drawer` (6), `gui_font` (10), `gui_macos` (4), `tui_media_gfx` (2) | 84 | `gui_font` (4,145) |
-| `vt` | - | 21 | `worker` (783) |
+| `vt` | - | 22 | `worker` (783) |
 | `wm` | `director` (13), `dispatch` (5), `drawer` (12), `group_view` (5), `quick_terminal` (5), `registry` (9), `semantic` (18), `session_find` (5), `tool_registry` (6), `traffic_monitor` (2), `tray` (5) | 165 | `director` (5,432) |
 
 ### Line-Budget Watchlist (`> 1000` / `> 1200` LOC)
@@ -218,7 +218,7 @@ Enforced invariants:
 | `src/pane/completion.rs` | 1,088 | WARN (> 1000) |
 | `src/main.rs` | 1,085 | WARN (> 1000) |
 | `src/ui/help_catalog.rs` | 1,085 | WARN (> 1000) |
-| `src/vt/mod.rs` | 1,082 | WARN (> 1000) |
+| `src/vt/mod.rs` | 1,083 | WARN (> 1000) |
 | `src/input/mouse_wm.rs` | 1,081 | WARN (> 1000) |
 | `src/input/mouse.rs` | 1,065 | WARN (> 1000) |
 | `src/ui/mod.rs` | 1,060 | WARN (> 1000) |

@@ -2910,7 +2910,7 @@
       "file_count": 7,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 1708,
+      "line_count": 1723,
       "name": "links",
       "soft_warnings": []
     },
@@ -3112,13 +3112,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 943,
+          "line_count": 978,
           "name": "scroll"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 201,
+          "line_count": 215,
           "name": "tests"
         },
         {
@@ -3179,7 +3179,7 @@
       "file_count": 47,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 16889,
+      "line_count": 16938,
       "name": "pane",
       "soft_warnings": [
         {
@@ -4602,6 +4602,12 @@
         {
           "file_count": 1,
           "kind": "file",
+          "line_count": 79,
+          "name": "link_hit"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
           "line_count": 394,
           "name": "recording"
         },
@@ -4682,15 +4688,15 @@
         "traffic"
       ],
       "entry": "src/vt/mod.rs",
-      "file_count": 22,
+      "file_count": 23,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 9592,
+      "line_count": 9672,
       "name": "vt",
       "soft_warnings": [
         {
           "file": "src/vt/mod.rs",
-          "lines": 1082
+          "lines": 1083
         }
       ]
     },
@@ -5889,7 +5895,7 @@
     },
     {
       "file": "src/vt/mod.rs",
-      "lines": 1082
+      "lines": 1083
     },
     {
       "file": "src/wm/layout_profile.rs",
@@ -5907,10 +5913,10 @@
   "summary": {
     "cross_module_edge_count": 300,
     "dag_violation_count": 0,
-    "file_count": 941,
+    "file_count": 942,
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 271669
+    "total_lines": 271813
   }
 }

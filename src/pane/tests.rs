@@ -199,3 +199,17 @@ fn pending_clipboard_and_media_records_are_count_capped_oldest_first() {
     assert_eq!(media.len(), crate::clipboard::MAX_PENDING_CLIPBOARD_RECORDS);
     assert_eq!(media.first().unwrap().1, 10);
 }
+
+#[test]
+fn known_cwd_is_none_without_a_tracked_directory() {
+    let pane = CompositePane::new_headless(1, 25, 80);
+    assert_eq!(pane.known_cwd(), None);
+}
+
+#[test]
+fn known_cwd_returns_the_tracked_directory() {
+    let mut pane = CompositePane::new_headless(1, 25, 80);
+    let dir = std::env::temp_dir();
+    pane.set_tracked_cwd(Some(dir.clone()));
+    assert_eq!(pane.known_cwd(), Some(dir));
+}
