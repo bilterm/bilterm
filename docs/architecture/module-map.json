@@ -1742,6 +1742,12 @@
         {
           "file_count": 1,
           "kind": "file",
+          "line_count": 55,
+          "name": "links"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
           "line_count": 34,
           "name": "quick_terminal"
         },
@@ -1819,10 +1825,10 @@
         "wm"
       ],
       "entry": "src/config/mod.rs",
-      "file_count": 18,
+      "file_count": 19,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 2845,
+      "line_count": 2905,
       "name": "config",
       "soft_warnings": []
     },
@@ -2860,6 +2866,18 @@
         {
           "file_count": 1,
           "kind": "file",
+          "line_count": 87,
+          "name": "editor"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 42,
+          "name": "editor_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
           "line_count": 158,
           "name": "fileurl"
         },
@@ -2907,10 +2925,10 @@
         "url_open"
       ],
       "entry": "src/links/mod.rs",
-      "file_count": 7,
+      "file_count": 9,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 1708,
+      "line_count": 1838,
       "name": "links",
       "soft_warnings": []
     },
@@ -5907,10 +5925,10 @@
   "summary": {
     "cross_module_edge_count": 300,
     "dag_violation_count": 0,
-    "file_count": 941,
+    "file_count": 944,
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 271669
+    "total_lines": 271859
   }
 }
