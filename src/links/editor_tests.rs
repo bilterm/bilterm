@@ -50,3 +50,21 @@ fn pager_config_wins_and_only_less_gets_a_position() {
     assert_eq!(pager_argv(&argv(&["more"]), "/w/a", Some(3)), argv(&["more", "/w/a"]));
     assert_eq!(pager_argv(&argv(&["less.exe", "-R"]), "/w/a", Some(3)), argv(&["less.exe", "-R", "+3", "/w/a"]));
 }
+
+#[test]
+fn a_name_that_ends_like_a_position_is_never_given_to_a_position_parser() {
+    for f in ["/w/log:12", "/w/log:12:3"] {
+        assert_eq!(editor_argv(&argv(&["code"]), f, Some(42), None), argv(&["code", f]));
+        assert_eq!(editor_argv(&argv(&["code"]), f, None, None), argv(&["code", f]));
+        for e in [argv(&["hx"]), argv(&["/usr/bin/hx"]), argv(&["code", "-g"]), argv(&["code.exe", "--goto"])] {
+            let why = position_refusal(&e, f).unwrap();
+            assert!(why.contains("pager"), "{why}");
+        }
+        for e in ["vim", "code", "nano"] {
+            assert_eq!(position_refusal(&argv(&[e]), f), None, "{e}");
+        }
+    }
+    for f in ["/w/a.rs", "/w/log:", "/w/log:12a", "/w/12", "/w:12/log"] {
+        assert_eq!(position_refusal(&argv(&["hx"]), f), None, "{f}");
+    }
+}

@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
-use super::{opener_can_take, path_command, program_pane_config};
+use super::{Shell, opener_can_take, path_command, program_pane_config, shell_quote};
+use crate::wm::link_menu::{LinkMenuItem, LinkMenuOp};
 use crate::ext_browser::OpenerPlatform;
 use crate::action::Action;
 use crate::colon_command::parse_colon_command;
@@ -320,4 +321,186 @@ fn local_thin_client_gets_a_file_url_and_remote_client_is_refused() {
     }
     assert!(wm.take_client_url_opens().is_empty());
     assert!(log.lock().unwrap().is_empty());
+}
+
+// -- Hardening --
+
+const UNSAFE: &str = "cannot be quoted safely";
+
+/// `(name, local Unix result, remote result)`; `None` is a refusal.
+const HOSTILE: [(&str, Option<&str>, Option<&str>); 12] = [
+    (r"a\';id;#", None, None),
+    ("a'b", None, None),
+    ("a b", Some("'a b'"), Some("'a b'")),
+    ("$(id)", Some("'$(id)'"), None),
+    ("`id`", Some("'`id`'"), None),
+    ("a&calc&.txt", Some("'a&calc&.txt'"), None),
+    ("a;b", Some("'a;b'"), None),
+    ("a!b", None, None),
+    ("~/a b", Some("~/'a b'"), Some("~/'a b'")),
+    ("-rf", Some("-rf"), Some("-rf")),
+    ("café.txt", Some("café.txt"), Some("café.txt")),
+    ("a\u{2019};id", None, None),
+];
+
+#[test]
+fn hostile_names_are_quoted_for_every_shell_or_refused() {
+    for (name, posix, remote) in HOSTILE {
+        for (shell, want) in [(Shell::Posix, posix), (Shell::Remote, remote)] {
+            match (shell_quote(name, shell), want) {
+                (Ok(got), Some(want)) => assert_eq!(got, want, "{shell:?} {name}"),
+                (Err(e), None) => assert!(e.contains(UNSAFE) && e.contains("copy"), "{e}"),
+                (got, want) => panic!("{shell:?} {name}: {got:?}, want {want:?}"),
+            }
+        }
+    }
+    let win = |n| shell_quote(n, Shell::Windows).ok();
+    assert_eq!(win(r"C:\w\a.txt").as_deref(), Some(r"C:\w\a.txt"));
+    assert_eq!(win(r"C:\my dir\a,b").as_deref(), Some(r#""C:\my dir\a,b""#));
+    for bad in ["a&calc&.txt", "%PATH%", "a\"b", "a'b", "$(id)", "`id`", "a!b", "a;b", "a^b"] {
+        assert_eq!(win(bad), None, "{bad}");
+    }
+}
+
+#[test]
+fn a_remote_insert_is_exact_or_refused() {
+    for (name, _, remote) in HOSTILE {
+        let mut wm = WindowManager::new_headless(24, 80);
+        wm.active_pane_mut().set_remote_target(Some("u@box".into()));
+        let result = wm.apply_automation(op(name, OpenHow::Insert), None);
+        assert_eq!(result.is_ok(), remote.is_some(), "{name}: {result:?}");
+        assert_eq!(wm.active_pane().prompt().text(), remote.unwrap_or(""), "{name}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_local_insert_and_cd_are_exact_or_refused() {
+    let d = tempfile::tempdir().unwrap();
+    let root = crate::links::path::canonical(d.path()).unwrap();
+    for (i, (name, posix, _)) in HOSTILE.iter().enumerate() {
+        if name.contains('/') {
+            continue;
+        }
+        for dir in [false, true] {
+            let parent = root.join(format!("{i}-{dir}"));
+            std::fs::create_dir(&parent).unwrap();
+            let p = parent.join(name);
+            match dir {
+                true => std::fs::create_dir(&p).unwrap(),
+                false => std::fs::write(&p, "x").unwrap(),
+            }
+            let mut wm = WindowManager::new_headless(24, 200);
+            let result = wm.apply_automation(op(p.to_str().unwrap(), OpenHow::Insert), None);
+            let want = posix.map(|_| {
+                let full = p.to_str().unwrap();
+                let plain = full.chars().all(|c| c.is_alphanumeric() || "/._~-".contains(c));
+                let q = if plain { full.to_string() } else { format!("'{full}'") };
+                if dir { format!("cd {q} ") } else { q }
+            });
+            assert_eq!(result.is_ok(), want.is_some(), "{name}: {result:?}");
+            let typed = wm.active_pane().prompt().text();
+            assert!(!typed.contains('\n'));
+            assert_eq!(typed, want.unwrap_or_default(), "{name}");
+        }
+    }
+}
+
+#[test]
+fn insert_is_refused_on_the_alternate_screen() {
+    let mut wm = WindowManager::new_headless(24, 80);
+    wm.active_pane_mut().set_remote_target(Some("u@box".into()));
+    wm.active_pane_mut().process_pty_output(b"\x1b[?1049h");
+    let e = wm.apply_automation(op("/w/a", OpenHow::Insert), None).unwrap_err();
+    assert!(e.contains("a full-screen program is running, use copy"), "{e}");
+    assert!(wm.active_pane().prompt().text().is_empty());
+    wm.active_pane_mut().process_pty_output(b"\x1b[?1049l");
+    wm.active_pane_mut().set_prompt_mode(crate::pane::PromptMode::RegularTerminal);
+    wm.apply_automation(op("/w/a", OpenHow::Insert), None).unwrap();
+}
+
+#[test]
+fn an_api_caller_without_the_write_gate_learns_nothing_about_host_files() {
+    let (mut wm, d) = opening();
+    let confine = d.path().to_path_buf();
+    let full = file(d.path(), "a.txt", b"x\n");
+    wm.apply_automation(op("/no/such/file", OpenHow::Copy), Some(&confine)).unwrap();
+    assert!(wm.take_command_data().unwrap().contains("\"path\":\"/no/such/file\""));
+    assert_eq!(wm.active_pane().prompt().yank_buffer, "/no/such/file");
+    wm.apply_automation(op("/no/such/file", OpenHow::Insert), Some(&confine)).unwrap();
+    assert_eq!(wm.active_pane().prompt().text(), "/no/such/file");
+    for target in [full.display().to_string(), "/no/such/file".to_string()] {
+        let open = Action::LinkMenu(LinkMenuOp::Open { target: Some(target.clone()), at: None });
+        wm.apply_automation(open, Some(&confine)).unwrap();
+        let menu = wm.link_menu().expect("menu open");
+        assert_eq!(menu.items, [LinkMenuItem::Copy, LinkMenuItem::Path(OpenHow::Insert)]);
+        assert_eq!(menu.header, target);
+    }
+    // With the write gate the file is inspected as for a person.
+    wm.config_mut().api.allow_config_write = true;
+    let e = wm.apply_automation(op("/no/such/file", OpenHow::Copy), Some(&confine)).unwrap_err();
+    assert!(e.contains("no such"), "{e}");
+}
+
+#[test]
+fn every_opening_route_is_refused_over_the_api_by_default() {
+    let (mut wm, d) = opening();
+    let confine = d.path().to_path_buf();
+    let full = file(d.path(), "a.txt", b"x\n");
+    wm.apply(Action::LinkMenu(LinkMenuOp::Open { target: Some(full.display().to_string()), at: None })).unwrap();
+    let before = wm.pane_count();
+    let mut actions: Vec<Action> = OPENING.into_iter().map(|how| op(full.to_str().unwrap(), how)).collect();
+    actions.push(Action::OpenUrl { url: Some(crate::links::fileurl::file_url_for(&full)), browser: None });
+    actions.push(Action::LinkMenu(LinkMenuOp::Pick(Some(0))));
+    for action in actions {
+        let e = wm.apply_automation(action.clone(), Some(&confine)).unwrap_err();
+        assert!(e.contains("allow_config_write"), "{action:?}: {e}");
+    }
+    assert_eq!(wm.pane_count(), before);
+}
+
+#[test]
+fn a_program_that_cannot_start_leaves_panes_and_focus_as_they_were() {
+    let (mut wm, d) = opening();
+    let full = file(d.path(), "a.txt", b"x\n");
+    wm.apply_automation(op(d.path().to_str().unwrap(), OpenHow::NewPaneHere), None).unwrap();
+    // Programs are now really started, as on a session host.
+    wm.host_ptys = true;
+    let (count, focus) = (wm.pane_count(), wm.active_pane_id());
+    for (editor, named) in [("/no/such/editor", "/no/such/editor"), ("bilterm-no-such-editor", "not found in PATH")] {
+        wm.config_mut().links.editor = editor.into();
+        let e = wm.apply_automation(op(full.to_str().unwrap(), OpenHow::Editor), None).unwrap_err();
+        assert!(e.contains("cannot start") && e.contains(named), "{e}");
+        assert_eq!((wm.pane_count(), wm.active_pane_id()), (count, focus));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn hx_is_not_given_a_file_named_like_a_position() {
+    let (mut wm, d) = opening();
+    wm.config_mut().links.editor = "hx".into();
+    let odd = file(d.path(), "log:12", b"x\n");
+    let before = wm.pane_count();
+    let action = op(odd.to_str().unwrap(), OpenHow::Editor);
+    // The `:open-path` parser would read the suffix too, so the action carries the name whole.
+    let e = wm.apply_automation(action, None).unwrap_err();
+    assert!(e.contains("pager"), "{e}");
+    assert_eq!(wm.pane_count(), before);
+}
+
+#[test]
+fn a_path_menu_in_the_quick_terminal_inserts_there() {
+    let (mut wm, d) = opening();
+    let full = file(d.path(), "a.txt", b"x\n");
+    wm.toggle_quick_terminal();
+    assert!(wm.is_quick_terminal_visible());
+    wm.apply(Action::LinkMenu(LinkMenuOp::Open { target: Some(full.display().to_string()), at: None })).unwrap();
+    let menu = wm.link_menu().expect("menu open");
+    assert_eq!(menu.pane, 0);
+    let row = menu.items.iter().position(|i| *i == LinkMenuItem::Path(OpenHow::Insert)).unwrap();
+    wm.apply(Action::LinkMenu(LinkMenuOp::Pick(Some(row)))).unwrap();
+    let typed = wm.quick_terminal().pane.prompt().text();
+    assert!(typed.contains("a.txt"), "{typed:?}");
+    assert!(wm.panes().values().all(|p| p.prompt().text().is_empty()));
 }

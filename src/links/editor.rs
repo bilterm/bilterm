@@ -36,6 +36,25 @@ pub fn resolve_editor(config: &str, visual: Option<&str>, editor: Option<&str>) 
         .map_or(EditorChoice::Builtin, EditorChoice::External)
 }
 
+/// Why the editor `argv` must not be given `file`: it would open another file than that one.
+pub fn position_refusal(argv: &[String], file: &str) -> Option<String> {
+    if !reads_as_position(file) {
+        return None;
+    }
+    let reads = match program(argv) {
+        // Always parses `name:line`.
+        "hx" => true,
+        "code" => argv.iter().any(|a| a == "-g" || a == "--goto"),
+        _ => false,
+    };
+    reads.then(|| format!("{} would read the end of this file name as a line number, use the pager", program(argv)))
+}
+
+/// Whether `file` ends in `:<digits>`, which some editors take for a position.
+fn reads_as_position(file: &str) -> bool {
+    file.rsplit_once(':').is_some_and(|(_, n)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
 /// The full argv that opens `file` at `line`/`col` in the editor `argv`. An editor not in the
 /// table gets the file only.
 pub fn editor_argv(argv: &[String], file: &str, line: Option<u32>, col: Option<u32>) -> Vec<String> {
@@ -53,7 +72,7 @@ pub fn editor_argv(argv: &[String], file: &str, line: Option<u32>, col: Option<u
             out.extend([format!("+{line}"), file.to_string()]);
         }
         "hx" => out.push(suffixed),
-        "code" => {
+        "code" if !reads_as_position(file) => {
             if !out.iter().any(|a| a == "-g" || a == "--goto") {
                 out.push("-g".to_string());
             }

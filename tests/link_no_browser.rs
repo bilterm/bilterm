@@ -4,6 +4,7 @@
 use bilterm::action::Action;
 use bilterm::links::OpenHow;
 use bilterm::wm::WindowManager;
+use bilterm::wm::url_open::UrlOpenTarget;
 
 #[test]
 fn no_browser_variable_stops_app_and_reveal() {
@@ -18,4 +19,24 @@ fn no_browser_variable_stops_app_and_reveal() {
         let error = wm.apply_automation(action, None).unwrap_err();
         assert!(error.contains("BILTERM_NO_BROWSER"), "{how:?}: {error}");
     }
+
+    // Neither the launcher seam nor a local thin client may be used instead.
+    let launched = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = launched.clone();
+    wm.set_path_launcher(Some(Box::new(move |_, _| {
+        count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(())
+    })));
+    for client in [false, true] {
+        if client {
+            wm.set_url_open_target(UrlOpenTarget::Client { browsers: Vec::new(), can_open: true, local_files: true });
+        }
+        for how in [OpenHow::App, OpenHow::Reveal] {
+            let action = Action::OpenPath { path: file.display().to_string(), line: None, col: None, how };
+            let error = wm.apply_automation(action, None).unwrap_err();
+            assert!(error.contains("BILTERM_NO_BROWSER"), "client {client} {how:?}: {error}");
+        }
+    }
+    assert_eq!(launched.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert!(wm.take_client_url_opens().is_empty());
 }

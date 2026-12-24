@@ -13,7 +13,7 @@ use crate::editor::buffer::Pos;
 use crate::editor::{EditorOp, EditorState};
 use crate::error::{BiltermError, Result as BiltermResult};
 use crate::links::OpenHow;
-use crate::links::editor::{EditorChoice, editor_argv, pager_argv, resolve_editor, resolve_pager};
+use crate::links::editor::{EditorChoice, editor_argv, pager_argv, position_refusal, resolve_editor, resolve_pager};
 use crate::links::path::ResolveError;
 use crate::links::safety::{EntryKind, FileClass, classify_with, current_pathext};
 use crate::pane::{CompositePane, PaneId, PromptMode};
@@ -24,6 +24,12 @@ use crate::wm::url_open::{UrlOpenRequest, UrlOpenTarget};
 
 /// Longest path shown in a status or error message.
 const MESSAGE_PATH_CAP: usize = 200;
+
+#[path = "open_path_insert.rs"]
+mod insert;
+#[path = "program_lookup.rs"]
+mod program_lookup;
+use insert::{Shell, shell_quote};
 
 /// The `:open-path` text for an action. The verb is always written, so a path that ends in a verb
 /// word still parses back.
@@ -36,19 +42,6 @@ pub(crate) fn colon_form(path: &str, line: Option<u32>, col: Option<u32>, how: O
         (None, _) => String::new(),
     };
     format!(":open-path {quote}{path}{position}{quote} {}", how.as_str())
-}
-
-/// POSIX single quoting for anything outside `[A-Za-z0-9/._~-]`; a leading `~/` stays expandable.
-fn shell_quote(path: &str) -> String {
-    let plain = |c: char| c.is_ascii_alphanumeric() || "/._~-".contains(c);
-    if path.chars().all(plain) {
-        return path.to_string();
-    }
-    let (home, rest) = match path.strip_prefix("~/") {
-        Some(rest) => ("~/", rest),
-        None => ("", path),
-    };
-    format!("{home}'{}'", rest.replace('\'', r"'\''"))
 }
 
 fn refuse_control(path: &str) -> Result<(), String> {
@@ -112,7 +105,7 @@ fn path_command(platform: OpenerPlatform, path: &Path, reveal: bool) -> (String,
 
 /// Whether the opener reads `path` as one file name. `explorer` splits at `,` and `=`, so it could
 /// open another file than the one that was classified.
-fn opener_can_take(platform: OpenerPlatform, path: &str) -> bool {
+pub(crate) fn opener_can_take(platform: OpenerPlatform, path: &str) -> bool {
     platform != OpenerPlatform::Windows || !path.contains([',', '='])
 }
 
@@ -167,12 +160,6 @@ impl WindowManager {
         self.report_open_path(result, path)
     }
 
-    /// Types a remote pane's `path` into it, without looking at the local file system.
-    pub(crate) fn insert_remote_path(&mut self, pane_id: PaneId, path: &str) -> bool {
-        let result = refuse_control(path).and_then(|()| self.insert_into_pane(pane_id, &shell_quote(path), path));
-        self.report_open_path(result, path)
-    }
-
     fn report_open_path(&mut self, result: Result<Opened, String>, path: &str) -> bool {
         let (ok, msg, used, argv) = match result {
             Ok(o) => (true, format!("Open path: {}", o.message), o.path, o.argv),
@@ -212,11 +199,13 @@ impl WindowManager {
         // `0` is the quick terminal, which floats over the active pane.
         let remote = self.pane_origin(pane_id).is_remote()
             || (pane_id == 0 || pane_id == self.active_pane_id()) && self.link_source_is_remote();
-        if remote {
+        // Neither is a path looked up for an API caller who may not learn about host files.
+        if remote || self.api_path_blind() {
             return match how {
                 OpenHow::Copy => self.copy_path(pane_id, path),
-                OpenHow::Insert => self.insert_into_pane(pane_id, &shell_quote(path), path),
-                _ => Err(format!("path is on a remote host, only copy and insert work: {}", shown(path))),
+                OpenHow::Insert => self.insert_into_pane(pane_id, &shell_quote(path, Shell::Remote)?, path),
+                _ if remote => Err(format!("path is on a remote host, only copy and insert work: {}", shown(path))),
+                _ => Err("opening paths over the API needs [api] allow_config_write = true".to_string()),
             };
         }
         let (full_path, kind, class) = self.inspect_pane_path(pane_id, path)?;
@@ -233,8 +222,8 @@ impl WindowManager {
             OpenHow::Copy => self.copy_path(pane_id, full),
             OpenHow::Insert => {
                 let text = match kind {
-                    EntryKind::Dir => format!("cd {} ", shell_quote(full)),
-                    _ => shell_quote(full),
+                    EntryKind::Dir => format!("cd {} ", shell_quote(full, Shell::local())?),
+                    _ => shell_quote(full, Shell::local())?,
                 };
                 self.insert_into_pane(pane_id, &text, full)
             }
@@ -257,9 +246,18 @@ impl WindowManager {
         }
     }
 
+    /// An API caller without the write gate: paths are only text to it.
+    pub(crate) fn api_path_blind(&self) -> bool {
+        self.is_api_origin() && !self.config().api.allow_config_write
+    }
+
     /// Gives a file to the system opener (`App`) or shows it in the file manager (`Reveal`). The
     /// file is classified again here, at launch time.
     fn open_outside(&mut self, path: &Path, how: OpenHow) -> Result<Opened, String> {
+        // Before every route: the client, the test seam and the real launch.
+        if std::env::var_os("BILTERM_NO_BROWSER").is_some() {
+            return Err("BILTERM_NO_BROWSER is set".to_string());
+        }
         let target = checked(path, how)?;
         let reveal = how == OpenHow::Reveal;
         let full = target.to_str().ok_or("path is not valid UTF-8")?;
@@ -288,8 +286,6 @@ impl WindowManager {
         let done = Opened::new(format!("{verb} {}", shown(full)), full);
         if let Some(launch) = self.url_open.launcher.as_mut() {
             launch(&program, &args)?;
-        } else if std::env::var_os("BILTERM_NO_BROWSER").is_some() {
-            return Err("BILTERM_NO_BROWSER is set".to_string());
         } else if self.is_headless() {
             return Ok(Opened::new(format!("would have {verb} {} (headless)", shown(full)), full));
         } else {
@@ -303,6 +299,9 @@ impl WindowManager {
         let env = |name| std::env::var(name).ok();
         match resolve_editor(&self.config().links.editor, env("VISUAL").as_deref(), env("EDITOR").as_deref()) {
             EditorChoice::External(argv) => {
+                if let Some(why) = position_refusal(&argv, full) {
+                    return Err(format!("{why}: {}", shown(full)));
+                }
                 // `full` is canonical and absolute, so it cannot be read as an option
                 // (`editor_argv` adds no `--`).
                 let argv = editor_argv(&argv, full, line, col);
@@ -341,15 +340,24 @@ impl WindowManager {
         if argv.is_empty() {
             return Err(BiltermError::Config("no program to run".to_string()));
         }
+        // What is started for real is looked up first, so that a failure changes nothing.
+        let mut run = argv;
+        if !self.model_only_panes() {
+            let found = program_lookup::find_program(&run[0], std::env::var_os("PATH").as_deref()).map_err(BiltermError::Config)?;
+            run[0] = found.into_os_string().into_string().map_err(|_| BiltermError::Config("program path is not valid UTF-8".to_string()))?;
+        }
+        let (focused, zoomed) = (self.active_pane_id(), self.zoomed_pane);
         self.focus_and_raise(pane_id);
         // `no_pty`: no spare shell is started only to be replaced.
         let id = self.split_focused_with(SplitDirection::Vertical, Some(cwd.clone()), true)?;
         if !self.model_only_panes() {
             let (rows, cols) = self.panes.get(&id).map(|p| p.vt().size()).unwrap_or(self.default_size);
-            let mut live = match CompositePane::spawn(id, program_pane_config(argv, cwd, rows, cols)) {
+            let mut live = match CompositePane::spawn(id, program_pane_config(run, cwd, rows, cols)) {
                 Ok(pane) => pane,
                 Err(e) => {
                     self.remove_pane(id);
+                    self.focus_and_raise(focused);
+                    self.zoomed_pane = zoomed;
                     return Err(e);
                 }
             };
@@ -378,23 +386,6 @@ impl WindowManager {
         self.pane_mut(pane_id).ok_or("the pane is gone")?.record_yank(path);
         self.sync_clipboard_records();
         Ok(Opened::new(format!("copied {}", shown(path)), path))
-    }
-
-    /// Types `text` at the pane's prompt, or into its program; never submits it.
-    fn insert_into_pane(&mut self, pane_id: PaneId, text: &str, path: &str) -> Result<Opened, String> {
-        let pane = self.source_pane_mut(pane_id).ok_or("the pane is gone")?;
-        if pane.is_read_only() {
-            return Err("the pane is read only".to_string());
-        }
-        if pane.is_injection_password_locked() {
-            return Err("the pane is at a password prompt".to_string());
-        }
-        if pane.prompt_mode() == PromptMode::RegularTerminal || pane.vt().is_alternate_screen() {
-            pane.write_input(text.as_bytes()).map_err(|e| e.to_string())?;
-        } else {
-            pane.prompt_mut().insert_str(text);
-        }
-        Ok(Opened::new(format!("inserted {}", shown(path)), path))
     }
 }
 

@@ -2,14 +2,16 @@
 //! on a URL or a path and `:link-menu` (alias `:url-menu`) both land here.
 //!
 //! A path menu lists only what [`allowed_verbs`] permits for the file's class. For a remote pane the
-//! local file system is never looked at: the rows are Copy and Insert.
+//! local file system is never looked at: the rows are Copy and Insert. The same holds for an API
+//! caller without the write gate.
 
 use crate::links::path::{PathRef, parse_path_token, resolve, split_position};
 use crate::links::safety::FileClass;
+use crate::ext_browser::OpenerPlatform;
 use crate::links::{LinkTarget, OpenHow};
 use crate::pane::PaneId;
 use crate::wm::WindowManager;
-use crate::wm::open_path::{allowed_verbs, home_dir};
+use crate::wm::open_path::{allowed_verbs, home_dir, opener_can_take};
 use crate::wm::url_open::{UrlOpenTarget, looks_like_url};
 
 /// Longest URL or path kept in the header line.
@@ -125,6 +127,18 @@ fn class_note(class: &FileClass) -> Option<String> {
     }
 }
 
+/// Whether an app or reveal row for `path` could work where `target` opens things. Other rows
+/// always can.
+fn offered(how: OpenHow, platform: OpenerPlatform, path: &str, target: &UrlOpenTarget) -> bool {
+    if !matches!(how, OpenHow::App | OpenHow::Reveal) {
+        return true;
+    }
+    match target {
+        UrlOpenTarget::Client { local_files, .. } => *local_files,
+        UrlOpenTarget::Local => opener_can_take(platform, path),
+    }
+}
+
 /// What a menu is about, before it has a place on screen.
 struct Rows {
     target: LinkTarget,
@@ -175,6 +189,11 @@ impl WindowManager {
         self.pane_origin(source).is_remote() || self.link_source_is_remote()
     }
 
+    /// Whether paths seen in `source` are only text here: no look at the local file system.
+    fn link_path_is_opaque(&self, source: PaneId) -> bool {
+        self.link_pane_is_remote(source) || self.api_path_blind()
+    }
+
     fn open_link_menu(&mut self, target: Option<String>, at: Option<(u16, u16)>) {
         let Some(target) = target.or_else(|| self.link_target_here()) else {
             return self.link_status("URL menu: no URL here");
@@ -186,7 +205,7 @@ impl WindowManager {
         };
         let (LinkTarget::Url(shown) | LinkTarget::Path { raw: shown, .. }) = &target;
         let header = crate::vt::sanitize_display(shown, HEADER_CAP);
-        self.url_open.menu_remote = self.link_pane_is_remote(source);
+        self.url_open.menu_remote = self.link_path_is_opaque(source);
         self.url_open.menu = Some(LinkMenuState { target, header, note, pane: source, anchor: at, items, selected: 0 });
     }
 
@@ -222,19 +241,19 @@ impl WindowManager {
         if raw.is_empty() || raw.chars().any(char::is_control) {
             return Err("Link menu: not a usable path".to_string());
         }
-        if self.link_pane_is_remote(source) {
+        if self.link_path_is_opaque(source) {
+            let why = if self.link_pane_is_remote(source) { "Remote pane" } else { "API caller" };
             return Ok(Rows {
                 target: LinkTarget::Path { raw, line, col },
-                note: Some("Remote pane: copy or insert only".to_string()),
+                note: Some(format!("{why}: copy or insert only")),
                 items: vec![LinkMenuItem::Copy, LinkMenuItem::Path(OpenHow::Insert)],
             });
         }
         let (full, _, class) = self.inspect_pane_path(source, &raw).map_err(|e| format!("Link menu: {e}"))?;
         let full = full.into_os_string().into_string().map_err(|_| "Link menu: path is not valid UTF-8".to_string())?;
-        let local_files = !matches!(self.url_open.target, UrlOpenTarget::Client { local_files: false, .. });
         let items = allowed_verbs(&class)
             .iter()
-            .filter(|how| local_files || !matches!(how, OpenHow::App | OpenHow::Reveal))
+            .filter(|&&how| offered(how, OpenerPlatform::current(), &full, &self.url_open.target))
             .map(|&how| if how == OpenHow::Copy { LinkMenuItem::Copy } else { LinkMenuItem::Path(how) })
             .collect();
         Ok(Rows { target: LinkTarget::Path { raw: full, line, col }, note: class_note(&class), items })
@@ -243,7 +262,7 @@ impl WindowManager {
     /// The selection when it is a URL or a path, else the link under the copy cursor.
     fn link_target_here(&self) -> Option<String> {
         let pane = self.active_pane();
-        let remote = self.link_pane_is_remote(pane.id());
+        let remote = self.link_path_is_opaque(pane.id());
         let home = home_dir();
         let exists = |p: &PathRef| remote || resolve(&p.raw, pane.known_cwd().as_deref(), home.as_deref()).is_ok();
         if pane.copy_mode().has_selection() {
@@ -306,5 +325,24 @@ impl WindowManager {
         pane.record_yank(text);
         pane.set_status_message(Some(format!("Copied {kind}: {text}")));
         self.sync_clipboard_records();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn app_and_reveal_are_left_out_where_the_opener_would_misread_the_name() {
+        let client = |local_files| UrlOpenTarget::Client { browsers: Vec::new(), can_open: true, local_files };
+        for how in [OpenHow::App, OpenHow::Reveal] {
+            for bad in ["C:/w/x.exe,a.txt", "C:/w/a=b.txt"] {
+                assert!(!offered(how, OpenerPlatform::Windows, bad, &UrlOpenTarget::Local), "{bad}");
+                assert!(offered(how, OpenerPlatform::Linux, bad, &UrlOpenTarget::Local), "{bad}");
+                assert!(offered(how, OpenerPlatform::Windows, bad, &client(true)), "{bad}");
+            }
+            assert!(!offered(how, OpenerPlatform::Linux, "/w/a", &client(false)));
+        }
+        assert!(offered(OpenHow::Editor, OpenerPlatform::Windows, "C:/w/a,b", &UrlOpenTarget::Local));
     }
 }

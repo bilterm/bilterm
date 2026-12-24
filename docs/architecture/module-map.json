@@ -2877,13 +2877,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 88,
+          "line_count": 107,
           "name": "editor"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 52,
+          "line_count": 70,
           "name": "editor_tests"
         },
         {
@@ -2944,7 +2944,7 @@
       "file_count": 9,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 1900,
+      "line_count": 1937,
       "name": "links",
       "soft_warnings": []
     },
@@ -5178,7 +5178,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 310,
+          "line_count": 348,
           "name": "link_menu"
         },
         {
@@ -5208,13 +5208,19 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 403,
+          "line_count": 394,
           "name": "open_path"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 323,
+          "line_count": 79,
+          "name": "open_path_insert"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 506,
           "name": "open_path_tests"
         },
         {
@@ -5318,6 +5324,12 @@
           "kind": "file",
           "line_count": 359,
           "name": "panel_dock"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 84,
+          "name": "program_lookup"
         },
         {
           "file_count": 1,
@@ -5864,10 +5876,10 @@
         "vt"
       ],
       "entry": "src/wm/mod.rs",
-      "file_count": 254,
+      "file_count": 256,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 77910,
+      "line_count": 78285,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5967,10 +5979,10 @@
   "summary": {
     "cross_module_edge_count": 306,
     "dag_violation_count": 0,
-    "file_count": 949,
+    "file_count": 951,
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 273487
+    "total_lines": 273899
   }
 }
