@@ -73,7 +73,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 69: Ephemeral Worktree Swarm & DAG Runner (`SWARM-01..04`)** - Worktree agent spawner, DAG wave orchestrator, diff/merge, self-healing verify retry
 - [x] **Phase 70: Agent Mission Control HUD & Time-Travel (`HUD-01..04`)** - Mission Control HUD, replay scrubber, stall/loop watchdog, `UNI-R01` parity
 - [x] **Phase 71: Hierarchical Coordinate Addressing & Window Bar Coordinate Badge (`COORD-01..04`)** - 5-level `D:(W,S,Y,P)` addressing, universal parser/resolver, title-bar badge, `:coords`
-- [ ] **Phase 72: SOS Phase 3: Cross-Host Control** - Run one command on a named machine or a tag of machines and get per-host results (`--on`, tickets, host selectors)
+- [x] **Phase 72: SOS Phase 3: Cross-Host Control** - Run one command on a named machine or a tag of machines and get per-host results (`--on`, tickets, host selectors) (completed 2026-12-24; two-machine check deferred)
 - [ ] **Phase 72.1: Safe Link & Path Opening (`LINK-01..05`) (INSERTED)** - Right click or keyboard hints on URLs, file paths and `OSC 8` hyperlinks open them safely (editor/pager pane, launchable files refused, remote paths never opened locally)
 - [ ] **Phase 72.2: Stable Drawer & Guarded Session Moves (`STAB-01..05`) (INSERTED)** - Clicking in the navigator drawer never makes its rows jump, and a window changes session only on a clear request (drag threshold, confirmed cross-session drop, working undo)
 - [ ] **Phase 73: Multi-OS-Window M0 Remainder: Contracts, Headless State & Fallback** - Detach/Gather model, wire additions, tickets, all surfaces and the in-window fallback
@@ -1369,7 +1369,7 @@ QT2, TR2, BW2 and DW2 (commit `5d67287`) and QT3 (commit `6028551`) are shipped 
 **Goal**: An operator or agent can direct any control command at a named machine or a tag of machines and see an honest result per host.
 **Depends on**: Phase 71; SOS phases 1-2 (shipped outside GSD, PR #356)
 **Requirements**: SOS-01, SOS-02, SOS-03, SOS-04, SOS-05
-**Status**: Code merged in PR #362 (`dd2ef7b`), built without a GSD plan. Open: a check between two real machines. Record: `.planning/phases/72-sos-phase-3-cross-host-control/72-VERIFICATION.md`. Source: `docs/plans/swarm-of-swarms.md`.
+**Status**: Complete (2026-12-24). Code merged in PR #362 (`dd2ef7b`), built without a GSD plan. Deferred by owner decision: the check between two real machines (`.planning/STATE.md`, Deferred Items). Record: `.planning/phases/72-sos-phase-3-cross-host-control/72-VERIFICATION.md`. Source: `docs/plans/swarm-of-swarms.md`.
 **Success Criteria** (what must be TRUE):
 
   1. `bilterm ctl|agent|pane|say --on NAME|@tag`, and the RPC/MCP `on` param, run on the chosen host(s); selectors such as `monster:w1:p2` and `@gpu` resolve, an unknown host prefix gives a clear local error, down links still count as hosts, and a tag matching no host is reported as an empty match.
@@ -1622,7 +1622,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 (… 18) → 19 → 2
 | 69. Ephemeral Worktree Swarm & DAG Runner (`SWARM-01..04`) | 0/1 | Planned | - |
 | 70. Agent Mission Control HUD & Time-Travel (`HUD-01..04`) | 0/1 | Planned | - |
 | 71. Hierarchical Coordinate Addressing & Window Bar Coordinate Badge (`COORD-01..04`) | 0/1 | Planned | - |
-| 72. SOS Phase 3: Cross-Host Control | as-built | Code merged (PR #362); two-machine check open | - |
+| 72. SOS Phase 3: Cross-Host Control | as-built | Complete (PR #362); two-machine check deferred | 2026-12-24 |
 | 72.1. Safe Link & Path Opening (INSERTED) | 0/TBD | Not started | - |
 | 72.2. Stable Drawer & Guarded Session Moves (INSERTED) | 0/TBD | In progress | - |
 | 73. Multi-OS-Window M0 Remainder: Contracts, Headless State & Fallback | 0/TBD | Not started | - |
