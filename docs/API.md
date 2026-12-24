@@ -190,6 +190,51 @@ Anywhere a pane is addressed, an `@phrase` is accepted and resolved by the one `
 
 User synonyms: `<config dir>/semantic/concepts.txt` (`$XDG_CONFIG_HOME/bilterm/` or `~/.config/bilterm/`), one group per line, terms joined by `~`, `#` comments (`deploy~ship~release`). The file must be a regular file owned by you and not group or world writable (0600 recommended; a symlink is refused); at most 64 KiB are read and 256 groups used; a malformed line (a term that is not one word, fewer than two terms, more than 16, a term over 48 characters) is skipped. It extends the built-in table and is reloaded when its modification time or size changes.
 
+## Cross-host control: `hosts.*`, `on`, host-prefixed selectors
+
+Host links (`docs/plans/swarm-of-swarms.md`) let one bilterm drive others over ssh. Everything that
+reaches another host, including the two shorthands below, is a `hosts.call` and needs
+`[api] allow_config_write = true` for API callers. The remote host applies its own gates too.
+
+| Method | Params | Result |
+| :--- | :--- | :--- |
+| `hosts.list` | none | `{"hosts":[...],"up":n}` |
+| `hosts.connect` / `hosts.disconnect` / `hosts.reconnect` | `target`, `name?` / `name` / `name` | Open, close or reopen a link. |
+| `hosts.call` | `name` (link or `@tag`), `method`, `params?`, `async?` | One host: `{"host","method","result"}`. `@tag`: `{"results":[{"host","ok","result" or "error"}]}` (partial failure is not an error). `async`: `{"ticket","hosts"}`. |
+| `hosts.result` | `ticket` | `{"ticket","state":"pending" or "done",...}`. A read. |
+
+`@tag` means every link whose `[remotes.NAME]` profile has the tag; a link made with
+`:hosts connect NAME as OTHER` keeps `NAME`'s tags.
+
+**`on`.** Any method takes `"on": "NAME"` or `"on": "@tag"`: the call is sent to that host instead
+of running here. One host returns the remote result unchanged; a tag returns `{"results":[...]}`.
+`on` and the local `from_pane` are removed before sending. MCP tools accept the same argument.
+
+```json
+{"method": "pane.list", "params": {"on": "monster"}}
+{"method": "agent.prompt", "params": {"on": "@gpu", "selector": "@claude", "text": "run the tests"}}
+```
+
+**Host-prefixed selectors.** `monster:w1:p2`, `monster:@claude`, `monster`, `@gpu` and `@gpu:p1`
+in `selector`, a string `pane_id`, or `coord` forward the call with the prefix removed, on:
+`agent.prompt|approve|interrupt|wait|last_turn|hud|replay|guide`,
+`pane.read|send|send_keys|split|focus|zoom|mail_state|mail_ack`, `remote.status`, `sem.alias`,
+`coords.resolve|format`. Precedence:
+
+- A link name wins over a local spelling (a link named `w1` takes `w1:p2`), also while it is down.
+- `@x` is a tag only when a link carries tag `x` and `x` is not a state word (`@idle`, `@working`,
+  `@blocked`, `@done`, `@errored`, `@focused`, `@active`). Otherwise it is resolved here as before.
+- Anything else, including a mistyped host name, is resolved on this host.
+- `pane.send_keys` with a host selector needs `bytes` or `hex`; its `keys` form types into the active
+  pane, so use `on` for that.
+- `on` given: selectors are passed through untouched.
+
+Limits: `on` is refused for `hosts.*` (no nesting) and for the explorer's scoped token. A forwarded
+call waits at most 10 s and holds the control plane meanwhile, so long-polls (`agent.wait` mail form,
+`agent.events`) must use a shorter timeout. `on` is synchronous; use `hosts.call` with `async` for
+tickets (at most 512 host calls pending at once). `window.float` has its own boolean `on`; to float a
+remote window with an explicit value use `hosts.call`.
+
 ## Attach: `attach.clients`
 
 | Method | Params | Result |
@@ -1395,7 +1440,7 @@ The keyboard model (per-OS key profiles, the `Primary` modifier, leader and Wind
 All API-originated operations (invoked via RPC `wm.command` or MCP `bilterm_colon_command`) are subject to strict policy enforcement:
 1. **Default Off**: In `config.toml`, `[api] allow_config_write = false` by default.
 2. **Refusal Behavior**:
-   When `allow_config_write` is `false`, any attempt to execute `:set`, `:config save`, or `:appearance save` over JSON-RPC or MCP fails with the message below. Key-profile switches, Window mode and menu-bar opening (`keys.profile <name>`, `keys.window_mode`, `menu.open`) are gated by the same switch, as are host links (`hosts.connect`, `hosts.disconnect`, `hosts.reconnect`, `hosts.call` and their `:hosts` forms; `hosts.list` stays open, local operator use is never gated):
+   When `allow_config_write` is `false`, any attempt to execute `:set`, `:config save`, or `:appearance save` over JSON-RPC or MCP fails with the message below. Key-profile switches, Window mode and menu-bar opening (`keys.profile <name>`, `keys.window_mode`, `menu.open`) are gated by the same switch, as are host links (`hosts.connect`, `hosts.disconnect`, `hosts.reconnect`, `hosts.call`, `on` forwarding, host-prefixed selectors and their `:hosts` forms; `hosts.list` and `hosts.result` stay open, local operator use is never gated):
    ```
    config writes over the API are disabled; set [api] allow_config_write = true in config.toml
    ```

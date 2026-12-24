@@ -565,6 +565,8 @@ fn every_action_is_reachable_from_keymap_colon_or_rpc() {
             },
         )),
         Action::Hosts(crate::hosts::HostsOp::List),
+        Action::Hosts(crate::hosts::HostsOp::Result("00ff".into())),
+        Action::Hosts(crate::hosts::HostsOp::Call { name: "@gpu".into(), method: "a.b".into(), params: "{}".into(), async_call: true }),
         Action::AgentsHud(crate::wm::agents_hud_cmd::HudOp::Toggle),
         Action::AgentsReplay(crate::wm::agents_hud_cmd::ReplayOp::Open(1)),
         Action::AgentsWatchdog(crate::wm::agents_hud_cmd::WatchdogOp::Status),

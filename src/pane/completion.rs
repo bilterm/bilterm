@@ -361,7 +361,7 @@ const COLON_COMMANDS: &[(&str, &[&str])] = &[
     (":title", &[]),
     (":kill-pane", &[]),
     (":tab", &["new", "next", "prev", "close", "rename ", "select "]),
-    (":hosts", &["list", "connect ", "disconnect ", "reconnect ", "call "]),
+    (":hosts", &["list", "connect ", "disconnect ", "reconnect ", "call ", "result "]),
     (":dispatch", &["list", "status ", "cancel ", "spawn ", "batch "]),
     (":swarm", &["status", "load ", "clear", "run", "spawn ", "verify ", "diff ", "merge ", "clean "]),
     (":context", &["set ", "get ", "list", "clear "]),

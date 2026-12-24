@@ -128,12 +128,30 @@ impl HostLink {
         let _ = self.tx.send(Cmd::Reconnect);
     }
 
+    /// A handle that can make calls from another thread. It does not keep the link alive.
+    pub(super) fn caller(&self) -> Caller {
+        Caller { snap: self.snap.clone(), tx: self.tx.clone() }
+    }
+
+    /// See [`Caller::call`].
+    pub fn call(&self, method: &str, params_json: &str, wait: Duration) -> Result<JsonValue, String> {
+        self.caller().call(method, params_json, wait)
+    }
+}
+
+/// The calling half of a [`HostLink`]; the link still serves one request at a time.
+pub(super) struct Caller {
+    snap: Arc<Mutex<Snapshot>>,
+    tx: mpsc::UnboundedSender<Cmd>,
+}
+
+impl Caller {
     /// One JSON-RPC call on the remote host. Blocks the caller for at most `wait`; fails at once
     /// while the link is not up. A remote JSON-RPC `error` becomes `Err(message)`.
     pub fn call(&self, method: &str, params_json: &str, wait: Duration) -> Result<JsonValue, String> {
         super::validate_method(method)?;
         let params = JsonValue::parse(params_json.trim()).ok_or_else(|| "params are not valid JSON".to_string())?;
-        let s = self.snapshot();
+        let s = self.snap.lock().unwrap_or_else(|e| e.into_inner()).clone();
         if s.state != "up" {
             return Err(format!("host link '{}' is {}{}", s.name, s.state, s.last_error.map(|e| format!(" ({e})")).unwrap_or_default()));
         }
@@ -142,7 +160,10 @@ impl HostLink {
         let wait = wait.min(super::MAX_CALL_WAIT);
         let claimed = Arc::new(AtomicBool::new(false));
         self.tx.send(Cmd::Call { line, reply, deadline: Instant::now() + wait, claimed: claimed.clone() }).map_err(|_| "host link is closed".to_string())?;
-        let raw = rx.recv_timeout(wait).map_err(|_| {
+        let raw = rx.recv_timeout(wait).map_err(|e| {
+            if e == std_mpsc::RecvTimeoutError::Disconnected {
+                return format!("host link '{}' was closed; the outcome is unknown", s.name);
+            }
             let outcome = if claimed.swap(true, Ordering::SeqCst) { "the request was sent, so its outcome is unknown; check the remote before retrying" } else { "the request was not sent" };
             format!("no reply from '{}' within {}s ({outcome})", s.name, wait.as_secs())
         })??;

@@ -349,6 +349,10 @@ async fn scoped_rpc(
     if method == "explorer.focus" && !state.allow_focus() {
         return json_reply(stream, 429, &err_body("too many focus requests")).await;
     }
+    // The scoped token must not reach other hosts through `on`.
+    if obj.get("params").is_some_and(|p| p.get("on").is_some()) {
+        return json_reply(stream, 403, &err_body("'on' is not allowed for the explorer")).await;
+    }
     let id = match obj.get("id") {
         Some(v @ (JsonValue::Number(_) | JsonValue::String(_))) => v.clone(),
         _ => JsonValue::Null,

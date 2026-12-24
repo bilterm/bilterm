@@ -79,7 +79,15 @@ async fn real_main() -> color_eyre::Result<()> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     // `bilterm say [--voice V] [--speed X] [--pitch HZ] [--wav FILE] TEXT`: offline retro formant speech.
     if args.first().map(String::as_str) == Some("say") {
-        std::process::exit(bilterm::speech::cli::run(&args[1..]));
+        // `say --on HOST` goes through the running bilterm as `ctl speech.say`.
+        match bilterm::cli::on_flag::say_as_ctl(&args[1..], &mut std::io::stdin().lock()) {
+            Ok(Some(ctl)) => args = ctl,
+            Ok(None) => std::process::exit(bilterm::speech::cli::run(&args[1..])),
+            Err(msg) => {
+                eprintln!("bilterm say: {msg}");
+                std::process::exit(2);
+            }
+        }
     }
     // `bilterm agents-md [--install [PATH]]`: the embedded agent guide; needs no daemon.
     if args.first().map(String::as_str) == Some("agents-md") {
@@ -148,9 +156,9 @@ async fn real_main() -> color_eyre::Result<()> {
                bilterm dos <run|setup|doctor|status|remove|reset|snapshot|restore> ...   (opt-in FreeDOS pane & image lifecycle; requires feature `dos`)\n  \
                bilterm bridge <init|check|run> [--config PATH]   (opt-in Discord/Slack chat bridge; requires feature `chat-bridge`; CB1: run --mock only)\n  \
                bilterm run <PLAYBOOK.toml>\n  \
-               bilterm ctl [-t|--token-file <PATH>] [--daemon-name <NAME>] [ENDPOINT] <METHOD> [JSON_PARAMS]\n  \
-               bilterm agent|pane|workspace|coords|find <SUBCOMMAND> ...   (live control; run `bilterm agent` for usage)\n  \
-               bilterm say [--voice robot|tron|votrax|sam|dectalk] [--speed X] [--pitch HZ] [--wav FILE] TEXT   (offline retro speech synthesizer; no daemon needed)\n  \
+               bilterm ctl [-t|--token-file <PATH>] [--daemon-name <NAME>] [--on NAME|@tag] [ENDPOINT] <METHOD> [JSON_PARAMS]\n  \
+               bilterm agent|pane|workspace|coords|find <SUBCOMMAND> ...   (live control; run `bilterm agent` for usage; agent/pane take --on NAME|@tag)\n  \
+               bilterm say [--on NAME|@tag] [--voice robot|tron|votrax|sam|dectalk] [--speed X] [--pitch HZ] [--wav FILE] TEXT   (offline retro speech synthesizer; no daemon needed, except with --on)\n  \
                bilterm agents-md [--install [PATH]]   (print the control guide for AI agents, or add it to ./AGENTS.md; no daemon needed)\n  \
                bilterm plot [hires|line|bar|scatter|candlestick|heatmap] [CSV_VALUES] [-o <FILE.ppm|FILE.svg>] [-b <auto|kitty|sixel|iterm2|halfblock>]\n\
              Options:\n  \
@@ -373,6 +381,13 @@ async fn real_main() -> color_eyre::Result<()> {
             None
         };
 
+        let on = match bilterm::cli::on_flag::take_on(&mut rest) {
+            Ok(on) => on,
+            Err(msg) => {
+                eprintln!("bilterm: {msg}");
+                std::process::exit(2);
+            }
+        };
         let ctl_env = bilterm::cli::CliEnv::from_process();
         let ctl_runtime = bilterm::secure_fs::private_runtime_dir().ok();
         // An explicit endpoint as the first argument overrides the environment entirely.
@@ -388,7 +403,13 @@ async fn real_main() -> color_eyre::Result<()> {
             .or_else(|| default_socket_path().ok().map(|p| format!("unix:{}", p.display())))
             .unwrap_or_else(|| DEFAULT_TCP_LISTEN.to_string());
 
-        let (endpoint, method, params) = bilterm::api::parse_ctl_args(&rest, &default_ep);
+        let (endpoint, method, mut params) = bilterm::api::parse_ctl_args(&rest, &default_ep);
+        if let Some(on) = on
+            && let Err(msg) = bilterm::cli::on_flag::inject_on(&mut params, &on)
+        {
+            eprintln!("bilterm: {msg}");
+            std::process::exit(2);
+        }
         let resp = match send_rpc_request_with_token(&endpoint, &method, params.clone(), ctl_token.as_deref()).await {
             Ok(r) => r,
             // A named target is never auto-started or swapped for the default daemon.
@@ -697,13 +718,13 @@ async fn real_main() -> color_eyre::Result<()> {
     if let Some(shell) = switch_value(&args, &["-C", "--completions"]) {
         match shell {
             "bash" => println!(
-                "complete -W \"--fresh ctl daemon agent pane workspace coords find say agents-md --install ls plot --name --daemon-name -G --gui --tui -m --mcp -d --headless --daemon -l --listen --http --web-dir --cors-origin -r --allow-remote -t --token-file -S --snapshot-dir -p --playbook -h --help -v -V --version -g --gui-dump -C --completions -M --man --desktop-file -s --session -c --config\" bilterm"
+                "complete -W \"--fresh ctl daemon agent pane workspace coords find say agents-md --install ls plot --name --daemon-name --on -G --gui --tui -m --mcp -d --headless --daemon -l --listen --http --web-dir --cors-origin -r --allow-remote -t --token-file -S --snapshot-dir -p --playbook -h --help -v -V --version -g --gui-dump -C --completions -M --man --desktop-file -s --session -c --config\" bilterm"
             ),
             "zsh" => println!(
-                "#compdef bilterm\n_arguments '1:command:(ctl daemon agent pane workspace coords find say agents-md ls plot)' '--install[With agents-md: add the guide block to a file]:file:_files' '(-G --gui)'{{-G,--gui}}'[Launch standalone native GUI window]' '(-m --mcp)'{{-m,--mcp}}'[Run MCP server]' '(-d --headless --daemon)'{{-d,--headless,--daemon}}'[Headless daemon]' '(-l --listen)'{{-l,--listen}}'[Listen address]:addr:' '--name[Daemon name (with --headless)]:name:' '--daemon-name[Target named daemon (ctl/agent/pane/workspace/coords/daemon)]:name:' '--web-dir[Serve SPA from dir (with --http)]:dir:_files -/' '--cors-origin[Allowed CORS origin (with --http)]:origin:' '(-r --allow-remote)'{{-r,--allow-remote}}'[Allow remote TCP]' '(-t --token-file)'{{-t,--token-file}}'[Bearer token file]:file:_files' '(-S --snapshot-dir)'{{-S,--snapshot-dir}}'[Snapshot directory]:dir:_files -/' '(-p --playbook)'{{-p,--playbook}}'[Run TOML playbook]:file:_files' '(-h --help)'{{-h,--help}}'[Print help]' '(-v -V --version)'{{-v,-V,--version}}'[Print version]' '(-g --gui-dump)'{{-g,--gui-dump}}'[Dump GPU PPM]:file:_files' '(-C --completions)'{{-C,--completions}}'[Shell completions]:shell:(bash zsh fish)' '(-M --man)'{{-M,--man}}'[Print manpage]' '--desktop-file[Print .desktop launcher entry]' '(-s --session)'{{-s,--session}}'[History session name]:name:' '(-c --config)'{{-c,--config}}'[Config TOML file]:file:_files'"
+                "#compdef bilterm\n_arguments '1:command:(ctl daemon agent pane workspace coords find say agents-md ls plot)' '--install[With agents-md: add the guide block to a file]:file:_files' '(-G --gui)'{{-G,--gui}}'[Launch standalone native GUI window]' '(-m --mcp)'{{-m,--mcp}}'[Run MCP server]' '(-d --headless --daemon)'{{-d,--headless,--daemon}}'[Headless daemon]' '(-l --listen)'{{-l,--listen}}'[Listen address]:addr:' '--name[Daemon name (with --headless)]:name:' '--daemon-name[Target named daemon (ctl/agent/pane/workspace/coords/daemon)]:name:' '--on[Run on a linked host or @tag (ctl/agent/pane/say)]:host:' '--web-dir[Serve SPA from dir (with --http)]:dir:_files -/' '--cors-origin[Allowed CORS origin (with --http)]:origin:' '(-r --allow-remote)'{{-r,--allow-remote}}'[Allow remote TCP]' '(-t --token-file)'{{-t,--token-file}}'[Bearer token file]:file:_files' '(-S --snapshot-dir)'{{-S,--snapshot-dir}}'[Snapshot directory]:dir:_files -/' '(-p --playbook)'{{-p,--playbook}}'[Run TOML playbook]:file:_files' '(-h --help)'{{-h,--help}}'[Print help]' '(-v -V --version)'{{-v,-V,--version}}'[Print version]' '(-g --gui-dump)'{{-g,--gui-dump}}'[Dump GPU PPM]:file:_files' '(-C --completions)'{{-C,--completions}}'[Shell completions]:shell:(bash zsh fish)' '(-M --man)'{{-M,--man}}'[Print manpage]' '--desktop-file[Print .desktop launcher entry]' '(-s --session)'{{-s,--session}}'[History session name]:name:' '(-c --config)'{{-c,--config}}'[Config TOML file]:file:_files'"
             ),
             "fish" => println!(
-                "complete -c bilterm -n __fish_use_subcommand -a agents-md -d 'Print the control guide for AI agents'\ncomplete -c bilterm -n '__fish_seen_subcommand_from agents-md' -l install -r -d 'Add the guide block to a file (default AGENTS.md)'\ncomplete -c bilterm -s G -l gui -d 'Launch standalone native GUI window'\ncomplete -c bilterm -s m -l mcp -d 'Run MCP server'\ncomplete -c bilterm -s d -l headless -d 'Headless daemon'\ncomplete -c bilterm -s l -l listen -r -d 'Listen address'\ncomplete -c bilterm -l name -r -d 'Daemon name (with --headless)'\ncomplete -c bilterm -l daemon-name -r -d 'Target named daemon (client commands)'\ncomplete -c bilterm -l web-dir -r -d 'Serve SPA from dir (with --http)'\ncomplete -c bilterm -l cors-origin -r -d 'Allowed CORS origin (with --http)'\ncomplete -c bilterm -s r -l allow-remote -d 'Allow remote TCP'\ncomplete -c bilterm -s t -l token-file -r -d 'Bearer token file'\ncomplete -c bilterm -s S -l snapshot-dir -r -d 'Snapshot directory'\ncomplete -c bilterm -s p -l playbook -r -d 'Run TOML playbook'\ncomplete -c bilterm -s h -l help -d 'Print help'\ncomplete -c bilterm -s v -s V -l version -d 'Print version'\ncomplete -c bilterm -s g -l gui-dump -r -d 'Dump GPU PPM'\ncomplete -c bilterm -s C -l completions -x -a 'bash zsh fish' -d 'Shell completions'\ncomplete -c bilterm -s M -l man -d 'Print manpage'\ncomplete -c bilterm -l desktop-file -d 'Print .desktop launcher entry'\ncomplete -c bilterm -s s -l session -r -d 'History session name'\ncomplete -c bilterm -s c -l config -r -d 'Config TOML file'"
+                "complete -c bilterm -n __fish_use_subcommand -a agents-md -d 'Print the control guide for AI agents'\ncomplete -c bilterm -n '__fish_seen_subcommand_from agents-md' -l install -r -d 'Add the guide block to a file (default AGENTS.md)'\ncomplete -c bilterm -s G -l gui -d 'Launch standalone native GUI window'\ncomplete -c bilterm -s m -l mcp -d 'Run MCP server'\ncomplete -c bilterm -s d -l headless -d 'Headless daemon'\ncomplete -c bilterm -s l -l listen -r -d 'Listen address'\ncomplete -c bilterm -l name -r -d 'Daemon name (with --headless)'\ncomplete -c bilterm -l daemon-name -r -d 'Target named daemon (client commands)'\ncomplete -c bilterm -l on -r -d 'Run on a linked host or @tag (ctl/agent/pane/say)'\ncomplete -c bilterm -l web-dir -r -d 'Serve SPA from dir (with --http)'\ncomplete -c bilterm -l cors-origin -r -d 'Allowed CORS origin (with --http)'\ncomplete -c bilterm -s r -l allow-remote -d 'Allow remote TCP'\ncomplete -c bilterm -s t -l token-file -r -d 'Bearer token file'\ncomplete -c bilterm -s S -l snapshot-dir -r -d 'Snapshot directory'\ncomplete -c bilterm -s p -l playbook -r -d 'Run TOML playbook'\ncomplete -c bilterm -s h -l help -d 'Print help'\ncomplete -c bilterm -s v -s V -l version -d 'Print version'\ncomplete -c bilterm -s g -l gui-dump -r -d 'Dump GPU PPM'\ncomplete -c bilterm -s C -l completions -x -a 'bash zsh fish' -d 'Shell completions'\ncomplete -c bilterm -s M -l man -d 'Print manpage'\ncomplete -c bilterm -l desktop-file -d 'Print .desktop launcher entry'\ncomplete -c bilterm -s s -l session -r -d 'History session name'\ncomplete -c bilterm -s c -l config -r -d 'Config TOML file'"
             ),
             _ => eprintln!("Supported shells: bash, zsh, fish"),
         }

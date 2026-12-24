@@ -25,6 +25,14 @@ pub enum Selector {
     Named(String),
 }
 
+/// `@idle`, `@focused` and friends: state words that always name local panes.
+pub(super) fn is_reserved_word(name: &str) -> bool {
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "idle" | "working" | "blocked" | "done" | "errored" | "error" | "focused" | "active"
+    )
+}
+
 /// Parses a selector string.
 pub fn parse_selector(raw: &str) -> Result<Selector, String> {
     let s = raw.trim().to_ascii_lowercase();
@@ -106,25 +114,21 @@ impl AutomationControlPlane {
         selector: &str,
         exclude: Option<PaneId>,
     ) -> Result<PaneId, String> {
-        if let Some(name) = selector.trim().strip_prefix('@') {
-            let reserved = matches!(
-                name.to_ascii_lowercase().as_str(),
-                "idle" | "working" | "blocked" | "done" | "errored" | "error" | "focused" | "active"
-            );
-            if !reserved {
-                self.wm.sync_pane_names();
-                let mail = self.wm.agent_mail();
-                if let Some(id) = mail.pane_for_name(name).or_else(|| mail.pane_for_name(&name.to_ascii_lowercase()))
-                    && Some(id) != exclude
-                    && self.wm.pane(id).is_some()
-                {
-                    return Ok(id);
-                }
-                // Not a state word or an exact mailbox name: a semantic phrase. Only a unique,
-                // confident match is accepted; ambiguity and no-match are refused with candidates
-                // (a target is acted on, so it is never a guess).
-                return self.wm.resolve_target(selector, exclude);
+        if let Some(name) = selector.trim().strip_prefix('@')
+            && !is_reserved_word(name)
+        {
+            self.wm.sync_pane_names();
+            let mail = self.wm.agent_mail();
+            if let Some(id) = mail.pane_for_name(name).or_else(|| mail.pane_for_name(&name.to_ascii_lowercase()))
+                && Some(id) != exclude
+                && self.wm.pane(id).is_some()
+            {
+                return Ok(id);
             }
+            // Not a state word or an exact mailbox name: a semantic phrase. Only a unique,
+            // confident match is accepted; ambiguity and no-match are refused with candidates
+            // (a target is acted on, so it is never a guess).
+            return self.wm.resolve_target(selector, exclude);
         }
         let sel = parse_selector(selector)?;
         self.wm.update_agent_states(std::time::Instant::now());

@@ -23,6 +23,7 @@ bilterm say --voice tron "Shall we play a game?"
 bilterm say --wav hello.wav --voice sam "hello world"
 echo "build finished" | bilterm say -
 bilterm say --voices
+bilterm say --on monster "build finished"   # speak on a linked host (needs a running bilterm)
 ```
 
 ## 2. Voices and options

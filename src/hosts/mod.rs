@@ -10,14 +10,22 @@
 //! Requests are served one at a time per link (the RPC socket is request/reply). Everything a
 //! user can do here lowers to `Action::Hosts` and runs through `WindowManager::apply`.
 
+mod calls;
+#[cfg(test)]
+mod calls_tests;
 mod link;
 pub mod op;
+pub mod selector;
+#[cfg(all(test, unix))]
+pub(crate) mod test_support;
 
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+pub use calls::{CallStatus, CallTarget, HostResult};
 pub use link::{HostLink, LinkConfig, Snapshot};
 pub use op::HostsOp;
+pub use selector::{parse_host_selector, HostPart, HostSelector};
 
 /// Longest a `hosts.call` waits for the remote reply (the control plane is single-threaded, so
 /// this bounds how long one call can stall it; async fan-out is SOS phase 3).
@@ -31,6 +39,9 @@ pub const HOSTS_COMMAND_ENV: &str = "BILTERM_HOSTS_COMMAND";
 #[derive(Default)]
 pub struct HostLinks {
     links: BTreeMap<String, HostLink>,
+    tickets: calls::TicketStore,
+    /// Link name -> profile name, only where they differ (`connect .. as`).
+    profiles: BTreeMap<String, String>,
 }
 
 impl HostLinks {
@@ -45,6 +56,15 @@ impl HostLinks {
         }
         let template = std::env::var(HOSTS_COMMAND_ENV).ok();
         let link = HostLink::start(name, dest, opts, template, cfg)?;
+        self.profiles.remove(name);
+        self.links.insert(name.to_string(), link);
+        Ok(())
+    }
+
+    /// A link whose transport is `template` (tests; avoids the process-wide env override).
+    #[cfg(all(test, unix))]
+    pub(crate) fn connect_with_template(&mut self, name: &str, template: &str, cfg: LinkConfig) -> Result<(), String> {
+        let link = HostLink::start(name, name, crate::thin::transport::RemoteOpts::default(), Some(template.to_string()), cfg)?;
         self.links.insert(name.to_string(), link);
         Ok(())
     }
@@ -67,6 +87,7 @@ impl HostLinks {
 
     /// Stops and forgets `name`; `false` when there is no such link.
     pub fn disconnect(&mut self, name: &str) -> bool {
+        self.profiles.remove(name);
         self.links.remove(name).is_some()
     }
 

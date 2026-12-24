@@ -77,6 +77,9 @@ Directory for confined workspace snapshots (defaults to $XDG_STATE_HOME/bilterm/
 \fBctl\fR [\fB\-t\fR, \fB\-\-token\-file\fR \fIPATH\fR] [\fIENDPOINT\fR] \fIMETHOD\fR [\fIPARAMS_JSON\fR]
 Send a JSON-RPC 2.0 request to a running Bilterm instance and print the JSON result. Default endpoint is the local private Unix domain socket.
 .TP
+\fB\-\-on\fR \fINAME\fR|\fI@tag\fR
+With \fBctl\fR, \fBagent\fR, \fBpane\fR and \fBsay\fR: have the local Bilterm run the call on a linked host (see \fB:hosts connect\fR), or on every linked host with a tag. Needs \fB[api] allow_config_write = true\fR.
+.TP
 \fBrun\fR \fIPATH.toml\fR, \fB\-p\fR, \fB\-\-playbook\fR \fIPATH.toml\fR
 Execute a declarative TOML automation playbook against an embedded workspace and exit.
 .TP
