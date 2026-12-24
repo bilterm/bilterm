@@ -490,6 +490,23 @@ fn hx_is_not_given_a_file_named_like_a_position() {
 }
 
 #[test]
+fn batch_file_editors_and_pagers_are_not_given_a_name_cmd_would_read() {
+    let (mut wm, d) = opening();
+    wm.config_mut().links.editor = "ed.cmd".into();
+    wm.config_mut().links.pager = "pg.BAT".into();
+    let odd = file(d.path(), "a&calc&.txt", b"x\n");
+    let before = wm.pane_count();
+    for how in [OpenHow::Editor, OpenHow::Pager] {
+        let e = open(&mut wm, &odd, None, how).unwrap_err();
+        assert!(e.contains("batch file"), "{how:?}: {e}");
+    }
+    assert_eq!(wm.pane_count(), before);
+    let plain = file(d.path(), "a.txt", b"x\n");
+    open(&mut wm, &plain, None, OpenHow::Editor).unwrap();
+    assert_eq!(wm.pane_count(), before + 1);
+}
+
+#[test]
 fn a_path_menu_in_the_quick_terminal_inserts_there() {
     let (mut wm, d) = opening();
     let full = file(d.path(), "a.txt", b"x\n");

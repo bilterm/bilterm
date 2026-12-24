@@ -13,7 +13,7 @@ use crate::editor::buffer::Pos;
 use crate::editor::{EditorOp, EditorState};
 use crate::error::{BiltermError, Result as BiltermResult};
 use crate::links::OpenHow;
-use crate::links::editor::{EditorChoice, editor_argv, pager_argv, position_refusal, resolve_editor, resolve_pager};
+use crate::links::editor::{EditorChoice, batch_refusal, editor_argv, pager_argv, position_refusal, resolve_editor, resolve_pager};
 use crate::links::path::ResolveError;
 use crate::links::safety::{EntryKind, FileClass, classify_with, current_pathext};
 use crate::pane::{CompositePane, PaneId, PromptMode};
@@ -330,13 +330,13 @@ impl WindowManager {
     /// Runs `argv` in a new pane beside `pane_id`, in the directory of the file.
     fn open_in_program(&mut self, pane_id: PaneId, argv: Vec<String>, full_path: &Path, full: &str) -> Result<Opened, String> {
         let cwd = full_path.parent().unwrap_or(full_path).to_path_buf();
-        self.spawn_program_pane(pane_id, argv.clone(), cwd).map_err(|e| format!("cannot start {}: {e}", shown(&argv[0])))?;
+        self.spawn_program_pane(pane_id, argv.clone(), cwd, full).map_err(|e| format!("cannot start {}: {e}", shown(&argv[0])))?;
         Ok(Opened { argv, ..Opened::new(format!("opened {}", shown(full)), full) })
     }
 
     /// A pane whose program is `argv`; it closes like any other pane when the program exits.
-    /// Model-only managers create the pane without a PTY.
-    fn spawn_program_pane(&mut self, pane_id: PaneId, argv: Vec<String>, cwd: PathBuf) -> BiltermResult<PaneId> {
+    /// Model-only managers create the pane without a PTY. `file` is the opened file, as in `argv`.
+    fn spawn_program_pane(&mut self, pane_id: PaneId, argv: Vec<String>, cwd: PathBuf, file: &str) -> BiltermResult<PaneId> {
         if argv.is_empty() {
             return Err(BiltermError::Config("no program to run".to_string()));
         }
@@ -345,6 +345,10 @@ impl WindowManager {
         if !self.model_only_panes() {
             let found = program_lookup::find_program(&run[0], std::env::var_os("PATH").as_deref()).map_err(BiltermError::Config)?;
             run[0] = found.into_os_string().into_string().map_err(|_| BiltermError::Config("program path is not valid UTF-8".to_string()))?;
+        }
+        // Checked on the program that would really run: a bare name may resolve to a `.cmd`.
+        if let Some(why) = batch_refusal(&run[0], file) {
+            return Err(BiltermError::Config(why));
         }
         let (focused, zoomed) = (self.active_pane_id(), self.zoomed_pane);
         self.focus_and_raise(pane_id);

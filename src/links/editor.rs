@@ -36,18 +36,22 @@ pub fn resolve_editor(config: &str, visual: Option<&str>, editor: Option<&str>) 
         .map_or(EditorChoice::Builtin, EditorChoice::External)
 }
 
-/// Why the editor `argv` must not be given `file`: it would open another file than that one.
+/// Why the editor `argv` must not be given `file`: it might open another file than that one. A
+/// name that reads as a position goes only to editors known to take a file name literally.
 pub fn position_refusal(argv: &[String], file: &str) -> Option<String> {
-    if !reads_as_position(file) {
-        return None;
-    }
-    let reads = match program(argv) {
-        // Always parses `name:line`.
-        "hx" => true,
-        "code" => argv.iter().any(|a| a == "-g" || a == "--goto"),
-        _ => false,
-    };
-    reads.then(|| format!("{} would read the end of this file name as a line number, use the pager", program(argv)))
+    let literal = matches!(program(argv), "vi" | "vim" | "nvim" | "nano" | "micro" | "emacs" | "kak");
+    (reads_as_position(file) && !literal)
+        .then(|| format!("{} may read the end of this file name as a line number, use the pager", program(argv)))
+}
+
+/// Why the batch file `program` must not be given `file`: Windows runs it through `cmd.exe`, which
+/// reads some characters of an argument as commands.
+pub fn batch_refusal(program: &str, file: &str) -> Option<String> {
+    // Windows drops trailing dots and spaces from a file name.
+    let name = program.trim_end_matches(['.', ' ']).to_ascii_lowercase();
+    let batch = name.ends_with(".cmd") || name.ends_with(".bat");
+    (batch && file.contains(['&', '|', '<', '>', '^', '%', '"', '!', '(', ')']))
+        .then(|| "the program is a batch file and cmd.exe would read characters in this file name as commands, use the pager or copy".to_string())
 }
 
 /// Whether `file` ends in `:<digits>`, which some editors take for a position.

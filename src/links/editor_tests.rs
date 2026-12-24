@@ -52,19 +52,36 @@ fn pager_config_wins_and_only_less_gets_a_position() {
 }
 
 #[test]
-fn a_name_that_ends_like_a_position_is_never_given_to_a_position_parser() {
+fn a_name_that_ends_like_a_position_only_opens_in_editors_that_take_it_literally() {
     for f in ["/w/log:12", "/w/log:12:3"] {
         assert_eq!(editor_argv(&argv(&["code"]), f, Some(42), None), argv(&["code", f]));
         assert_eq!(editor_argv(&argv(&["code"]), f, None, None), argv(&["code", f]));
-        for e in [argv(&["hx"]), argv(&["/usr/bin/hx"]), argv(&["code", "-g"]), argv(&["code.exe", "--goto"])] {
-            let why = position_refusal(&e, f).unwrap();
-            assert!(why.contains("pager"), "{why}");
+        for e in ["hx", "/usr/bin/hx", "code", "code.exe", "zed", "subl", "cursor", "codium", "ed-x"] {
+            let why = position_refusal(&argv(&[e]), f).unwrap_or_else(|| panic!("{e} must be refused"));
+            assert!(why.contains("line number") && why.contains("pager"), "{why}");
         }
-        for e in ["vim", "code", "nano"] {
+        for e in ["vi", "vim", "/usr/bin/nvim", "nano", "micro", "emacs", "kak", "vim.exe"] {
             assert_eq!(position_refusal(&argv(&[e]), f), None, "{e}");
         }
     }
     for f in ["/w/a.rs", "/w/log:", "/w/log:12a", "/w/12", "/w:12/log"] {
-        assert_eq!(position_refusal(&argv(&["hx"]), f), None, "{f}");
+        for e in ["hx", "zed", "ed-x"] {
+            assert_eq!(position_refusal(&argv(&[e]), f), None, "{e} {f}");
+        }
+    }
+}
+
+#[test]
+fn a_batch_file_program_is_not_given_a_name_cmd_would_read() {
+    let programs = [r"C:\bin\code.cmd", r"C:\bin\x.BAT", "edit.Cmd", "/w/x.bat", r"C:\bin\x.cmd. "];
+    for p in programs {
+        for c in ['&', '|', '<', '>', '^', '%', '"', '!', '(', ')'] {
+            let why = batch_refusal(p, &format!(r"C:\w\a{c}calc.txt")).unwrap_or_else(|| panic!("{p} {c}"));
+            assert!(why.contains("batch file") && why.contains("pager") && why.contains("copy"), "{why}");
+        }
+        assert_eq!(batch_refusal(p, r"C:\my dir\a-b_c.txt"), None, "{p}");
+    }
+    for p in ["vim", r"C:\bin\code.exe", r"C:\a.cmd\vim", "cmd", "bat"] {
+        assert_eq!(batch_refusal(p, r"C:\w\a&calc&.txt"), None, "{p}");
     }
 }
