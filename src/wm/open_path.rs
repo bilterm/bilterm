@@ -20,6 +20,7 @@ use crate::pane::{CompositePane, PaneId, PromptMode};
 use crate::pty::PtyConfig;
 use crate::wm::WindowManager;
 use crate::wm::split_tree::SplitDirection;
+use crate::wm::url_open::{UrlOpenRequest, UrlOpenTarget};
 
 /// Longest path shown in a status or error message.
 const MESSAGE_PATH_CAP: usize = 200;
@@ -92,6 +93,38 @@ fn program_pane_config(argv: Vec<String>, cwd: PathBuf, rows: u16, cols: u16) ->
     let mut argv = argv.into_iter();
     let program = argv.next().unwrap_or_default();
     PtyConfig { program, args: argv.collect(), cwd: Some(cwd), rows, cols, ..PtyConfig::default() }
+}
+
+/// The system opener call for the classified `path`: open it, or with `reveal` show it in the file
+/// manager (on Linux, which cannot select a file, that opens its directory).
+fn path_command(platform: OpenerPlatform, path: &Path, reveal: bool) -> (String, Vec<String>) {
+    let text = |p: &Path| p.to_string_lossy().into_owned();
+    let (program, args) = match (platform, reveal) {
+        (OpenerPlatform::Linux, false) => ("xdg-open", vec![text(path)]),
+        (OpenerPlatform::Linux, true) => ("xdg-open", vec![text(path.parent().unwrap_or(path))]),
+        (OpenerPlatform::MacOs, false) => ("open", vec![text(path)]),
+        (OpenerPlatform::MacOs, true) => ("open", vec!["-R".to_string(), text(path)]),
+        (OpenerPlatform::Windows, false) => ("explorer", vec![text(path)]),
+        (OpenerPlatform::Windows, true) => ("explorer", vec![format!("/select,{}", text(path))]),
+    };
+    (program.to_string(), args)
+}
+
+/// Whether the opener reads `path` as one file name. `explorer` splits at `,` and `=`, so it could
+/// open another file than the one that was classified.
+fn opener_can_take(platform: OpenerPlatform, path: &str) -> bool {
+    platform != OpenerPlatform::Windows || !path.contains([',', '='])
+}
+
+/// Inspects and classifies `path` now, and returns its canonical form when `how` is allowed on it.
+fn checked(path: &Path, how: OpenHow) -> Result<PathBuf, String> {
+    let name = path.to_string_lossy();
+    let (target, meta) = crate::links::safety::inspect(path).map_err(|e| format!("cannot inspect {}: {e}", shown(&name)))?;
+    let class = classify_with(&target, &meta, OpenerPlatform::current(), &current_pathext());
+    if !allowed_verbs(&class).contains(&how) {
+        return Err(refusal(how, &class, &target.to_string_lossy()));
+    }
+    Ok(target)
 }
 
 /// What one verb did.
@@ -201,8 +234,51 @@ impl WindowManager {
                 self.split_focused_in(SplitDirection::Vertical, Some(full_path.clone())).map_err(|e| e.to_string())?;
                 Ok(Opened::new(format!("new pane in {}", shown(full)), full))
             }
-            other => Err(format!("'{}' is not available yet: {}", other.as_str(), shown(full))),
+            OpenHow::App | OpenHow::Reveal => self.open_outside(&full_path, verb),
+            // Resolved to a real verb above.
+            OpenHow::Default => Err(refusal(verb, &class, full)),
         }
+    }
+
+    /// Gives a file to the system opener (`App`) or shows it in the file manager (`Reveal`). The
+    /// file is classified again here, at launch time.
+    fn open_outside(&mut self, path: &Path, how: OpenHow) -> Result<Opened, String> {
+        let target = checked(path, how)?;
+        let reveal = how == OpenHow::Reveal;
+        let full = target.to_str().ok_or("path is not valid UTF-8")?;
+        if let UrlOpenTarget::Client { local_files, .. } = &self.url_open.target {
+            if !local_files {
+                return Err("only a local client may open files".to_string());
+            }
+            // The client is given the directory to show, which is checked like any target.
+            let open = match reveal {
+                true => checked(target.parent().unwrap_or(&target), how)?,
+                false => target.clone(),
+            };
+            let url = crate::links::fileurl::gate_file_url(&crate::links::fileurl::file_url_for(&open))?;
+            let message = self.dispatch_url_open(UrlOpenRequest { url, browser: None })?;
+            return Ok(Opened::new(message, full));
+        }
+        let platform = OpenerPlatform::current();
+        if !opener_can_take(platform, full) {
+            return Err(format!("the file manager would misread ',' or '=' in this path: {}", shown(full)));
+        }
+        if reveal && platform == OpenerPlatform::Linux {
+            checked(target.parent().unwrap_or(&target), how)?;
+        }
+        let (program, args) = path_command(platform, &target, reveal);
+        let verb = if reveal { "revealed" } else { "opened" };
+        let done = Opened::new(format!("{verb} {}", shown(full)), full);
+        if let Some(launch) = self.url_open.launcher.as_mut() {
+            launch(&program, &args)?;
+        } else if std::env::var_os("BILTERM_NO_BROWSER").is_some() {
+            return Err("BILTERM_NO_BROWSER is set".to_string());
+        } else if self.is_headless() {
+            return Ok(Opened::new(format!("would have {verb} {} (headless)", shown(full)), full));
+        } else {
+            crate::ext_browser::spawn_detached(&program, &args).map_err(|e| format!("could not launch {program}: {e}"))?;
+        }
+        Ok(done)
     }
 
     /// `full` must be the canonical absolute path from [`Self::inspect_pane_path`].

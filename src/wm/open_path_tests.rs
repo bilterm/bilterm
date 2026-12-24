@@ -1,10 +1,12 @@
 use std::path::{Path, PathBuf};
 
-use super::program_pane_config;
+use super::{opener_can_take, path_command, program_pane_config};
+use crate::ext_browser::OpenerPlatform;
 use crate::action::Action;
 use crate::colon_command::parse_colon_command;
 use crate::links::OpenHow;
 use crate::wm::WindowManager;
+use crate::wm::url_open::UrlOpenTarget;
 
 const OPENING: [OpenHow; 6] = [OpenHow::Default, OpenHow::Editor, OpenHow::Pager, OpenHow::App, OpenHow::Reveal, OpenHow::NewPaneHere];
 
@@ -230,4 +232,92 @@ fn launchable_text_opens_in_editor_but_launchable_binary_and_special_do_not() {
         }
     }
     assert_eq!(wm.pane_count(), before);
+}
+
+#[test]
+fn app_command_per_platform() {
+    use OpenerPlatform::*;
+    let f = Path::new("/w/d/a.txt");
+    assert_eq!(path_command(Linux, f, false), ("xdg-open".into(), vec!["/w/d/a.txt".into()]));
+    assert_eq!(path_command(Linux, f, true), ("xdg-open".into(), vec!["/w/d".into()]));
+    assert_eq!(path_command(MacOs, f, false), ("open".into(), vec!["/w/d/a.txt".into()]));
+    assert_eq!(path_command(MacOs, f, true), ("open".into(), vec!["-R".into(), "/w/d/a.txt".into()]));
+    assert_eq!(path_command(Windows, f, false), ("explorer".into(), vec!["/w/d/a.txt".into()]));
+    assert_eq!(path_command(Windows, f, true), ("explorer".into(), vec!["/select,/w/d/a.txt".into()]));
+    // explorer splits its command line at these, so it could open another file than the checked one
+    for bad in ["C:/w/x.exe,a.txt", "C:/w/x.exe=a.txt"] {
+        assert!(!opener_can_take(Windows, bad), "{bad}");
+        assert!(opener_can_take(Linux, bad), "{bad}");
+    }
+}
+
+type Launches = std::sync::Arc<std::sync::Mutex<Vec<(String, Vec<String>)>>>;
+
+fn record_launches(wm: &mut WindowManager) -> Launches {
+    let log = Launches::default();
+    let sink = log.clone();
+    wm.set_path_launcher(Some(Box::new(move |program, args| {
+        sink.lock().unwrap().push((program.to_string(), args.to_vec()));
+        Ok(())
+    })));
+    log
+}
+
+#[cfg(unix)]
+#[test]
+fn launchable_and_special_never_reach_the_path_launcher() {
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::PermissionsExt;
+    let (mut wm, d) = opening();
+    let log = record_launches(&mut wm);
+    let desktop = file(d.path(), "x.desktop", b"[Desktop Entry]\n");
+    let exec = file(d.path(), "tool", b"data\n");
+    std::fs::set_permissions(&exec, std::fs::Permissions::from_mode(0o755)).unwrap();
+    file(d.path(), "x.sh", b"echo\n");
+    let link = d.path().join("notes.txt");
+    std::os::unix::fs::symlink(d.path().join("x.sh"), &link).unwrap();
+    let fifo = d.path().join("pipe");
+    let name = std::ffi::CString::new(fifo.as_os_str().as_bytes()).unwrap();
+    // SAFETY: `name` is a NUL-terminated string that outlives the call.
+    assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+    let cases = [(desktop, "extension .desktop"), (exec, "executable bit"), (link, "extension .sh"), (fifo, "special file")];
+    for (path, rule) in cases {
+        for how in [OpenHow::App, OpenHow::Reveal] {
+            let e = open(&mut wm, &path, None, how).unwrap_err();
+            assert!(e.contains(rule), "{how:?}: {e}");
+        }
+    }
+    assert!(log.lock().unwrap().is_empty());
+    let text = file(d.path(), "a.txt", b"x\n");
+    open(&mut wm, &text, None, OpenHow::App).unwrap();
+    let launched = log.lock().unwrap().clone();
+    assert_eq!(launched.len(), 1);
+    assert!(launched[0].0 == "xdg-open" || launched[0].0 == "open", "{launched:?}");
+    assert_eq!(launched[0].1, [text.display().to_string()]);
+    let e = open(&mut wm, d.path(), None, OpenHow::App).unwrap_err();
+    assert!(e.contains("use reveal"), "{e}");
+    assert_eq!(log.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn local_thin_client_gets_a_file_url_and_remote_client_is_refused() {
+    let (mut wm, d) = opening();
+    let log = record_launches(&mut wm);
+    let text = file(d.path(), "a.txt", b"x\n");
+    let client = |local_files| UrlOpenTarget::Client { browsers: Vec::new(), can_open: true, local_files };
+    wm.set_url_open_target(client(true));
+    for (how, target) in [(OpenHow::App, text.as_path()), (OpenHow::Reveal, text.parent().unwrap())] {
+        open(&mut wm, &text, None, how).unwrap();
+        let queued = wm.take_client_url_opens();
+        assert_eq!(queued.len(), 1);
+        assert_eq!(queued[0].url, crate::links::fileurl::file_url_for(target));
+        assert!(queued[0].url.starts_with("file://"));
+    }
+    wm.set_url_open_target(client(false));
+    for how in [OpenHow::App, OpenHow::Reveal] {
+        let e = open(&mut wm, &text, None, how).unwrap_err();
+        assert!(e.contains("local client"), "{e}");
+    }
+    assert!(wm.take_client_url_opens().is_empty());
+    assert!(log.lock().unwrap().is_empty());
 }

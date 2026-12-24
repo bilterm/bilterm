@@ -22,6 +22,9 @@ pub struct UrlOpenRequest {
 /// Test seam replacing the real launcher for `Local` opens. Returns the status text.
 pub type UrlOpener = Box<dyn FnMut(&UrlOpenRequest) -> Result<String, String> + Send>;
 
+/// Test seam replacing the system opener for `:open-path` app and reveal: program and argv.
+pub type PathLauncher = Box<dyn FnMut(&str, &[String]) -> Result<(), String> + Send>;
+
 /// Where an open requested right now must happen.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum UrlOpenTarget {
@@ -37,7 +40,8 @@ pub enum UrlOpenTarget {
 /// Private per-WM state.
 #[derive(Default)]
 pub struct UrlOpenState {
-    target: UrlOpenTarget,
+    pub(super) target: UrlOpenTarget,
+    pub(super) launcher: Option<PathLauncher>,
     client_queue: Vec<UrlOpenRequest>,
     opener: Option<UrlOpener>,
     pub(super) menu: Option<super::link_menu::LinkMenuState>,
@@ -90,6 +94,11 @@ impl WindowManager {
         self.url_open.opener = opener;
     }
 
+    /// Replaces the system opener for paths (tests: never start a real program).
+    pub fn set_path_launcher(&mut self, launcher: Option<PathLauncher>) {
+        self.url_open.launcher = launcher;
+    }
+
     /// The URL the keyboard commands act on: the selected text when it is a URL, else the URL
     /// under the copy-mode cursor of the active pane.
     pub fn url_at_selection_or_cursor(&mut self) -> Option<String> {
@@ -113,7 +122,7 @@ impl WindowManager {
     }
 
     /// Routes one validated request; returns the status text.
-    fn dispatch_url_open(&mut self, req: UrlOpenRequest) -> Result<String, String> {
+    pub(super) fn dispatch_url_open(&mut self, req: UrlOpenRequest) -> Result<String, String> {
         match &self.url_open.target {
             UrlOpenTarget::Client { can_open: false, .. } => {
                 Err("this thin client cannot open URLs (update bilterm on the client); copy the URL instead".to_string())
