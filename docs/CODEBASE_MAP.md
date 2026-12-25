@@ -118,7 +118,7 @@ Enforced invariants:
 | --- | ---: |
 | Top-level modules | 44 |
 | Rust source files (`src/**/*.rs`) | 942 |
-| Total lines of code | 271,990 |
+| Total lines of code | 272,026 |
 | Cross-module dependency edges (`crate::`) | 300 |
 | Soft-limit warnings (`> 1000` LOC) | 19 |
 | Hard-limit violations (`> 1200` LOC) | 0 |
@@ -139,7 +139,7 @@ Enforced invariants:
 | `cli` | dir | `src/cli/mod.rs` | 14 | 3,188 | 13 | OK | 9 | 1 |
 | `clipboard` | file | `src/clipboard.rs` | 1 | 740 | 0 | OK | 1 | 8 |
 | `clipboard_image` | dir | `src/clipboard_image/mod.rs` | 4 | 1,221 | 3 | OK | 2 | 6 |
-| `colon_command` | dir | `src/colon_command/mod.rs` | 67 | 12,071 | 66 | WARN (2) | 25 | 9 |
+| `colon_command` | dir | `src/colon_command/mod.rs` | 67 | 12,084 | 66 | WARN (2) | 25 | 9 |
 | `command_registry` | file | `src/command_registry.rs` | 1 | 723 | 0 | OK | 4 | 1 |
 | `config` | dir | `src/config/mod.rs` | 19 | 2,955 | 18 | OK | 14 | 12 |
 | `daemon` | dir | `src/daemon/mod.rs` | 21 | 7,117 | 19 | OK | 8 | 11 |
@@ -163,7 +163,7 @@ Enforced invariants:
 | `secure_fs` | paired | `src/secure_fs.rs` | 2 | 1,046 | 1 | OK | 0 | 26 |
 | `speech` | dir | `src/speech/mod.rs` | 15 | 2,735 | 14 | OK | 2 | 4 |
 | `stt` | dir | `src/stt/mod.rs` | 6 | 2,013 | 5 | OK | 2 | 6 |
-| `swarm` | dir | `src/swarm/mod.rs` | 6 | 1,081 | 5 | OK | 1 | 2 |
+| `swarm` | dir | `src/swarm/mod.rs` | 6 | 1,104 | 5 | OK | 1 | 2 |
 | `thin` | dir | `src/thin/mod.rs` | 25 | 6,873 | 18 | OK | 19 | 8 |
 | `tmux` | dir | `src/tmux/mod.rs` | 10 | 3,435 | 9 | WARN (1) | 7 | 6 |
 | `traffic` | dir | `src/traffic/mod.rs` | 8 | 2,271 | 7 | OK | 0 | 13 |

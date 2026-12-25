@@ -2,7 +2,7 @@
 
 use crate::api::json::JsonValue;
 use crate::swarm::dag::NodeState;
-use crate::swarm::{SwarmOrchestrator, SwarmPlan};
+use crate::swarm::{SwarmError, SwarmOrchestrator, SwarmPlan};
 use crate::wm::WindowManager;
 use crate::wm::swarm_surface::SwarmOp;
 
@@ -23,7 +23,8 @@ fn state_name(s: Option<NodeState>) -> &'static str {
     s.map_or("unknown", NodeState::as_str)
 }
 
-fn load_plan(path: &str) -> Result<SwarmPlan, String> {
+/// `show_text` is false for callers that may not read host files: a TOML error quotes the file.
+fn load_plan(path: &str, show_text: bool) -> Result<SwarmPlan, String> {
     let meta = std::fs::metadata(path).map_err(|e| format!("swarm load: {e}"))?;
     if !meta.is_file() || meta.len() > MAX_PLAN_BYTES {
         return Err(format!(
@@ -31,7 +32,19 @@ fn load_plan(path: &str) -> Result<SwarmPlan, String> {
         ));
     }
     let src = std::fs::read_to_string(path).map_err(|e| format!("swarm load: {e}"))?;
-    SwarmPlan::parse(&src).map_err(|e| format!("swarm load: {e}"))
+    SwarmPlan::parse_located(&src).map_err(|(e, at)| match e {
+        SwarmError::Parse(_) if !show_text => hidden_parse_error(at),
+        e => format!("swarm load: {e}"),
+    })
+}
+
+fn hidden_parse_error(at: Option<(usize, usize)>) -> String {
+    let at = at.map_or_else(String::new, |(line, column)| {
+        format!(" at line {line}, column {column}")
+    });
+    format!(
+        "swarm load: TOML parse error{at} (details are hidden over the API; set [api] allow_config_write = true in config.toml)"
+    )
 }
 
 fn swarm_json(o: &SwarmOrchestrator) -> JsonValue {
@@ -83,7 +96,7 @@ pub fn execute_swarm(wm: &mut WindowManager, op: SwarmOp) -> bool {
         SwarmOp::Load(path) if path.trim().is_empty() => {
             fail(wm, "Usage: :swarm load <plan.toml>".to_string())
         }
-        SwarmOp::Load(path) => match load_plan(path.trim()) {
+        SwarmOp::Load(path) => match load_plan(path.trim(), wm.host_files_allowed()) {
             Ok(plan) => {
                 let o = SwarmOrchestrator::new(plan);
                 let data = swarm_json(&o);

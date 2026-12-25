@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - API callers can change only appearance settings with `:set`; before, `allow_config_write` also opened commands, paths, speech settings and key bindings. `:config save` from the API writes only those settings.
 - Changing the voice provider, and changing what a session saves or relaunches (`:session processes|cmd|shell|cwd|relaunch`), over the API needs `allow_config_write`. `voice.inject_wav` is refused on a daemon without host PTYs.
 - Appearance import and export, changing clipboard or command history persistence, turning agent messaging on or off, saving history to a chosen path, loading fonts from a path, URL or Google Fonts name, and looking up theme files by path or name over the API need `allow_config_write`.
+- Without `allow_config_write`, a plan file that fails to parse in `swarm.load` or `:swarm load` over the API is reported by line and column only, with no text from the file.
 
 ### Changed
 - API callers with `allow_config_write = true` can no longer `:set` keys outside the appearance list (see `docs/API.md`). The local prompt is not affected.

@@ -1353,7 +1353,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 120,
+          "line_count": 133,
           "name": "execute_swarm"
         },
         {
@@ -1651,7 +1651,7 @@
       "file_count": 67,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 12071,
+      "line_count": 12084,
       "name": "colon_command",
       "soft_warnings": [
         {
@@ -3593,7 +3593,7 @@
       "file_count": 6,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 1081,
+      "line_count": 1104,
       "name": "swarm",
       "soft_warnings": []
     },
@@ -5917,6 +5917,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 271990
+    "total_lines": 272026
   }
 }

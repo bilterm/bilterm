@@ -1277,3 +1277,78 @@ fn a_local_bare_name_is_found_again_after_an_api_call() {
         assert!(p.wm.config().custom_palette_override.is_some(), "status: {}", status(&p));
     });
 }
+
+fn write_plan(dir: &std::path::Path, name: &str, body: &str) -> String {
+    let file = dir.join(name);
+    std::fs::write(&file, body).unwrap();
+    format!(":swarm load {}", file.display())
+}
+
+const BAD_SYNTAX_PLAN: &str = "this is marker-syntax-4471 not toml\n";
+
+#[test]
+fn a_swarm_plan_parse_error_hides_file_text_without_the_flag() {
+    with_temp_xdg(|dir| {
+        let cmd = write_plan(dir, "bad.toml", BAD_SYNTAX_PLAN);
+        let path = dir.join("bad.toml").display().to_string();
+        for way in ["swarm.load", "wm.command", "mcp", "keys"] {
+            let mut p = plane(false);
+            let e = match way {
+                "swarm.load" => err_of(&call(&mut p, "swarm.load", &format!(r#"{{"path":{}}}"#, json_str(&path)))),
+                "wm.command" => err_of(&rpc(&mut p, &cmd)),
+                "mcp" => over(&mut p, Surface::Mcp, &cmd),
+                _ => {
+                    // Typed keys cannot carry every temp path, so run from the file's directory.
+                    let back = std::env::current_dir().unwrap();
+                    std::env::set_current_dir(dir).unwrap();
+                    let e = over(&mut p, Surface::Keys, ":swarm load bad.toml");
+                    std::env::set_current_dir(back).unwrap();
+                    e
+                }
+            };
+            assert!(!e.contains("marker-syntax-4471"), "{way}: [{e}]");
+            assert!(e.contains("line 1, column "), "{way}: [{e}]");
+            assert!(!status(&p).contains("marker-syntax-4471"), "{way}: [{}]", status(&p));
+        }
+    });
+}
+
+#[test]
+fn a_swarm_plan_type_or_key_error_quotes_nothing_without_the_flag() {
+    with_temp_xdg(|dir| {
+        for (name, body, marker) in [
+            ("type.toml", "[swarm]\nmax_parallel = \"marker-type-4472\"\n", "marker-type-4472"),
+            ("dup.toml", "marker_dup_4473 = 1\nmarker_dup_4473 = 2\n", "marker_dup_4473"),
+        ] {
+            let cmd = write_plan(dir, name, body);
+            let mut p = plane(false);
+            let e = err_of(&rpc(&mut p, &cmd));
+            assert!(e.contains("swarm load: TOML parse error at line 2, column "), "{name}: [{e}]");
+            assert!(!e.contains(marker), "{name}: [{e}]");
+            assert!(!status(&p).contains(marker), "{name}: [{}]", status(&p));
+        }
+    });
+}
+
+#[test]
+fn a_swarm_plan_parse_error_keeps_full_detail_with_the_flag_and_for_a_person() {
+    with_temp_xdg(|dir| {
+        let cmd = write_plan(dir, "bad.toml", BAD_SYNTAX_PLAN);
+        let e = err_of(&rpc(&mut plane(true), &cmd));
+        assert!(e.contains("marker-syntax-4471"), "[{e}]");
+        let mut wm = WindowManager::new_headless(24, 80);
+        run_local(&mut wm, &cmd);
+        let shown = wm.active_pane().status_message().unwrap_or_default();
+        assert!(shown.contains("marker-syntax-4471"), "[{shown}]");
+    });
+}
+
+#[test]
+fn a_valid_swarm_plan_loads_without_the_flag() {
+    with_temp_xdg(|dir| {
+        let cmd = write_plan(dir, "ok.toml", "[[node]]\nid = \"one\"\nprompt = \"do it\"\n");
+        let mut p = plane(false);
+        assert_eq!(err_of(&rpc(&mut p, &cmd)), "");
+        assert!(p.wm.swarm_surface().swarm.is_some(), "status: {}", status(&p));
+    });
+}

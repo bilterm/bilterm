@@ -94,6 +94,16 @@ struct RawPlan {
     node: Vec<WaveTask>,
 }
 
+/// 1-based line and character column of byte `offset` in `src`.
+fn line_column(src: &str, offset: usize) -> (usize, usize) {
+    let head = &src.as_bytes()[..offset.min(src.len())];
+    let line = 1 + head.iter().filter(|&&b| b == b'\n').count();
+    let tail = head.rsplit(|&b| b == b'\n').next().unwrap_or_default();
+    // Count characters, not bytes: skip UTF-8 continuation bytes.
+    let column = 1 + tail.iter().filter(|&&b| b & 0xC0 != 0x80).count();
+    (line, column)
+}
+
 /// A validated swarm plan.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SwarmPlan {
@@ -105,7 +115,20 @@ pub struct SwarmPlan {
 impl SwarmPlan {
     /// Parse and fully validate a `plan.toml` document.
     pub fn parse(src: &str) -> Result<Self, SwarmError> {
-        let raw: RawPlan = toml::from_str(src).map_err(|e| SwarmError::Parse(e.to_string()))?;
+        Self::parse_located(src).map_err(|(e, _)| e)
+    }
+
+    /// [`Self::parse`] that also reports the 1-based line and column of a TOML error, for callers
+    /// that must not quote the document.
+    pub(crate) fn parse_located(src: &str) -> Result<Self, (SwarmError, Option<(usize, usize)>)> {
+        let raw: RawPlan = toml::from_str(src).map_err(|e| {
+            let at = e.span().map(|span| line_column(src, span.start));
+            (SwarmError::Parse(e.to_string()), at)
+        })?;
+        Self::from_raw(raw).map_err(|e| (e, None))
+    }
+
+    fn from_raw(raw: RawPlan) -> Result<Self, SwarmError> {
         let max_parallel = raw.swarm.max_parallel.unwrap_or(DEFAULT_MAX_PARALLEL);
         if max_parallel == 0 || max_parallel > MAX_PARALLEL_CAP {
             return Err(SwarmError::Limit(format!(
