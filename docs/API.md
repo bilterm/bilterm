@@ -1454,16 +1454,31 @@ All API-originated operations (invoked via RPC `wm.command` or MCP `bilterm_colo
    the [api] section cannot be changed over the API
    ```
    This ensures that remote or automated agents cannot escalate their own privileges.
-6. **Allow list for `:set`**:
-   This rule covers `:set` and `:config save` only; over the API they reach only how Bilterm draws. With `allow_config_write = true`, `:set <key> <value>` succeeds only when the key is exactly one of the keys below. Every other key, and every whole section (for example `:set drawer {...}`), is refused with the flag on or off. `api` and `api.*` keys keep the message in item 5, `director` and `director.*` keys answer `the [director] section cannot be changed over the API`, and all others answer:
+6. **Which keys `:set` reaches**:
+   This rule covers `:set` and `:config save` only. By default they reach only how Bilterm draws. With `allow_config_write = true`, `:set <key> <value>` succeeds when the key is one of the built-in keys below or matches an entry in `[api] settable_keys` (item 6a). Every other key, and every whole section (for example `:set drawer {...}`), is refused with the flag on or off unless the owner list matches it. `api` and `api.*` keys keep the message in item 5, `director` and `director.*` keys answer `the [director] section cannot be changed over the API`, and all others answer:
    ```
-   `<key>` cannot be changed over the API: only appearance settings can be set
+   `<key>` cannot be changed over the API: add it to [api] settable_keys in config.toml
    ```
    The local keyboard and colon prompt can still set every key.
    - Top level: `cell_height_px`, `cell_width_px`, `crosshair_cursor`, `crosshair_fullscreen`, `crt_scanlines`, `cursor_blink`, `cursor_color`, `cursor_custom_char`, `cursor_style`, `cursor_text_color`, `drop_shadows`, `focal_zoom_feather_pct`, `focal_zoom_fullscreen`, `focal_zoom_mode`, `focal_zoom_pct`, `focal_zoom_pixelated`, `focal_zoom_rx`, `focal_zoom_ry`, `font_family`, `font_scale_pct`, `font_size_pt`, `glass_mode`, `glyphs`, `liquid_glass`, `modern_mode`, `prompt_outline`, `scrollbar`, `shadow_style`, `show_dos_fkey_bar`, `show_top_menubar`, `show_version_badge`, `snazzy_mode`, `spotlight_feather_pct`, `spotlight_fullscreen`, `spotlight_mode`, `spotlight_pixelated`, `spotlight_rx`, `spotlight_ry`, `theme`, `window_outline`, `window_outline_bold`.
    - `appearance.`: `active_custom`, `border`, `corner_radius_px`, `density`, `display_mode`, `drag_zones`, `focus_ring`, `glow_pct`, `lightcycle_speed`, `opacity_pct`, `profile`, `title`, `ui_font`.
    - `drawer.`: `classic_row_lines`, `color_by_session`, `edge`, `height_rows`, `layout`, `navigator_width_cols`, `open`, `row_lines`, `style`, `visibility`, `width_cols`.
-7. **Saving**: `:config save` over the API writes only the keys in the list above. Other differences in the running session, including ones a person made, are not written and are not reported in `written`. A person's `:config save` writes everything. `:appearance save` is unchanged.
+6a. **Owner list `[api] settable_keys`** (list of strings, default empty). The owner opens more keys by name in `config.toml`, or with `:set` at the local prompt. The API cannot change this list.
+    ```toml
+    [api]
+    allow_config_write = true
+    settable_keys = ["keys.profile", "stt.*"]
+    ```
+    - An exact dotted key, for example `keys.profile`, opens that key only.
+    - A section pattern `prefix.*` opens every key below `prefix.`, at any depth. `voice.*` does not match `voicemail.x`.
+    - `"*"` opens every key.
+
+    Entries are trimmed and case sensitive. Any other use of `*`, an empty entry or an entry with a space inside is a config error. Bilterm reports it and uses the built-in defaults for the whole file, so the API stays closed.
+
+    **Floor**: no entry opens the `[api]`, `[director]` or `[links]` sections, not even `"*"` or an exact entry. With the switch off the list has no effect. The list does not change the gates of the dedicated commands.
+
+    **Warning**: a key whose value is a command, a path or a key binding lets an API caller start programs. `"*"` gives API callers the reach they had before the allow list. Open only the keys you need.
+7. **Saving**: `:config save` over the API writes only the keys an API caller may set (the built-in list plus the owner list, minus the floor). Other differences in the running session, including ones a person made, are not written and are not reported in `written`. A person's `:config save` writes everything. `:appearance save` is unchanged.
 8. **Voice**: `voice.provider` and `:voice provider <kind>` over the API need `allow_config_write = true`: `voice provider changes over the API are disabled; set [api] allow_config_write = true in config.toml`. `voice.inject_wav` on a daemon without host PTYs is refused with a `no_host_ptys` error.
 9. **Session launch state**: over the API, `:session processes` (also `apps`, `restore-processes`, `save-apps`), `:session cmd|shell|cwd <value>` (and their aliases) and `:session relaunch` need `allow_config_write = true`: `session process, command, shell and directory changes over the API are disabled; set [api] allow_config_write = true in config.toml`. The forms without a value and `:session info` stay open.
 10. **Host files, history and agent messaging**: over the API these need `allow_config_write = true`. Each is refused with `<what> over the API are disabled; set [api] allow_config_write = true in config.toml`:

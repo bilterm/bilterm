@@ -32,6 +32,19 @@ pub struct ApiConfig {
     pub allow_quick_terminal_write: bool,
     /// Allows `on_done.hook` shell execution on dispatched jobs (default `false`). Never API-writable.
     pub allow_dispatch_hooks: bool,
+    /// Extra keys an API caller may `:set` and save when `allow_config_write` is on: exact dotted
+    /// keys, `prefix.*` or `*`. Never opens `[api]`, `[director]` or `[links]`. Never API-writable.
+    pub settable_keys: Vec<String>,
+}
+
+impl ApiConfig {
+    /// Refuses a `settable_keys` entry that has none of the three forms.
+    pub fn validate(&self) -> Result<(), String> {
+        match self.settable_keys.iter().find(|e| !super::api_settable::is_valid_entry(e)) {
+            Some(bad) => Err(format!("[api] settable_keys: bad entry {bad:?} (use a key, prefix.* or *)")),
+            None => Ok(()),
+        }
+    }
 }
 
 fn to_value(cfg: &BiltermConfig) -> Result<toml::Value, String> {
@@ -143,6 +156,7 @@ fn try_apply(cfg: &BiltermConfig, key: &str, val: toml::Value) -> Result<Bilterm
         return Err(format!("unknown config key `{key}`"));
     }
     crate::input::keyconflict::revalidate_after_set(key, &next)?;
+    next.api.validate()?;
     next.custom_palette_override = cfg.custom_palette_override.clone();
     next.cursor_blink_hidden = cfg.cursor_blink_hidden;
     Ok(next)

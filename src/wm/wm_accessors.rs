@@ -199,13 +199,13 @@ impl WindowManager {
         {
             return Some("the [links] section cannot be changed over the API".to_string());
         }
-        // Everything else is closed unless listed: API callers may only change how bilterm draws.
+        // Everything else is closed unless built in or named in `[api] settable_keys`.
         if let Action::ConfigSet(key, _) = action
-            && !crate::config::api_settable::is_api_settable(key.trim())
+            && !crate::config::api_settable::may_set_over_api(key.trim(), &self.config.api.settable_keys)
         {
             // The key is caller text: echo it short and without control characters.
             let key = crate::vt::sanitize_display(key.trim(), 80);
-            return Some(format!("`{key}` cannot be changed over the API: only appearance settings can be set"));
+            return Some(format!("`{key}` cannot be changed over the API: add it to [api] settable_keys in config.toml"));
         }
         if !self.config.api.allow_config_write {
             return Some("config writes over the API are disabled; set [api] allow_config_write = true in config.toml".to_string());

@@ -1352,3 +1352,196 @@ fn a_valid_swarm_plan_loads_without_the_flag() {
         assert!(p.wm.swarm_surface().swarm.is_some(), "status: {}", status(&p));
     });
 }
+
+// 14. The owner list: `[api] settable_keys` reopens named keys
+/// A plane whose owner list is `list` (TOML array text), as loaded from config.toml.
+fn owned(flag: bool, list: &str) -> AutomationControlPlane {
+    let mut p = plane(flag);
+    let text = format!("[api]\nallow_config_write = {flag}\nsettable_keys = {list}\n");
+    p.wm.config_mut().api = BiltermConfig::from_toml_str(&text).unwrap().api;
+    p
+}
+
+fn not_open(key: &str) -> String {
+    format!("`{key}` cannot be changed over the API: add it to [api] settable_keys in config.toml")
+}
+
+/// `true` when the RPC `:set` succeeds and changes the config.
+fn opens(list: &str, cmd: &str) -> bool {
+    let mut p = owned(true, list);
+    let before = p.wm.config().clone();
+    err_of(&rpc(&mut p, cmd)).is_empty() && *p.wm.config() != before
+}
+
+#[test]
+fn an_empty_owner_list_refuses_an_unlisted_key_on_every_surface() {
+    with_temp_xdg(|_| {
+        for s in SURFACES {
+            let mut p = owned(true, "[]");
+            let e = over(&mut p, s, ":set confirm_quit false");
+            assert!(e.contains(&not_open("confirm_quit")), "{s:?} [{e}]");
+            assert!(p.wm.config().confirm_quit, "{s:?}");
+        }
+    });
+}
+
+#[test]
+fn an_exact_entry_opens_that_key_and_no_other() {
+    with_temp_xdg(|_| {
+        for s in SURFACES {
+            let mut p = owned(true, r#"[" confirm_quit "]"#);
+            let e = over(&mut p, s, ":set confirm_quit false");
+            assert!(!p.wm.config().confirm_quit, "{s:?} [{e}]");
+        }
+        let list = r#"["confirm_quit"]"#;
+        assert!(!opens(list, ":set session_restore_processes true"));
+        assert!(!opens(list, ":set stt.provider mock"));
+    });
+}
+
+#[test]
+fn a_section_entry_opens_the_keys_below_it_and_no_look_alike() {
+    with_temp_xdg(|_| {
+        assert!(opens(r#"["stt.*"]"#, ":set stt.endpoint http://example.invalid/"));
+        assert!(opens(r#"["keys.*"]"#, ":set keys.which_key false"));
+        assert!(!opens(r#"["keys.*"]"#, ":set keybindings.Ctrl+G :help"));
+        assert!(!opens(r#"["stt.*"]"#, ":set confirm_quit false"));
+    });
+}
+
+#[test]
+fn a_star_entry_opens_an_unlisted_key() {
+    with_temp_xdg(|_| {
+        assert!(opens(r#"["*"]"#, ":set confirm_quit false"));
+    });
+}
+
+#[test]
+fn the_floor_stays_shut_whatever_the_owner_list_says() {
+    with_temp_xdg(|_| {
+        let explicit = r#"["*", "api", "api.*", "api.allow_config_write", "api.settable_keys",
+            "director.*", "director.advisor_timeout_secs", "links.*", "links.editor"]"#
+            .replace('\n', " ");
+        let cases = [
+            (":set api.allow_quick_terminal_write true", "[api]"),
+            (":set api.settable_keys [\"*\"]", "[api]"),
+            (":set api.allow_config_write true", "[api]"),
+            (":set api {allow_dispatch_hooks = true}", "[api]"),
+            (":set director.advisor_timeout_secs 5", "[director]"),
+            (":set links.editor vim", "[links]"),
+        ];
+        let mut open = Vec::new();
+        for list in [r#"["*"]"#, explicit.as_str()] {
+            for (cmd, section) in cases {
+                for s in SURFACES {
+                    let mut p = owned(true, list);
+                    let before = p.wm.config().clone();
+                    let e = over(&mut p, s, cmd);
+                    let same = p.wm.config().api == before.api
+                        && p.wm.config().links == before.links
+                        && p.wm.config().director == before.director;
+                    if !e.contains(&format!("the {section} section cannot be changed over the API")) || !same {
+                        open.push(format!("{s:?} {cmd} [{e}]"));
+                    }
+                }
+            }
+        }
+        assert!(open.is_empty(), "floor open: {}", open.join("; "));
+    });
+}
+
+#[test]
+fn with_the_switch_off_a_star_entry_opens_nothing() {
+    with_temp_xdg(|_| {
+        for s in SURFACES {
+            let mut p = owned(false, r#"["*"]"#);
+            let e = over(&mut p, s, ":set confirm_quit false");
+            assert!(e.contains(DISABLED), "{s:?} [{e}]");
+            assert!(p.wm.config().confirm_quit, "{s:?}");
+        }
+    });
+}
+
+fn api_save(p: &mut AutomationControlPlane) -> String {
+    let r = rpc(p, ":config save");
+    assert_eq!(err_of(&r), "");
+    r.get("result").and_then(|x| x.get("data")).and_then(|d| d.get("written")).expect("written").to_json_string()
+}
+
+fn floor_changes(wm: &mut WindowManager) {
+    run_local(wm, ":set links.editor vim");
+    run_local(wm, ":set director.advisor_timeout_secs 5");
+    run_local(wm, ":set api.allow_clipboard_image true");
+}
+
+#[test]
+fn api_config_save_writes_an_owner_opened_key_and_nothing_unopened() {
+    with_temp_xdg(|dir| {
+        let mut p = owned(true, r#"["confirm_quit"]"#);
+        person_changes(&mut p.wm);
+        floor_changes(&mut p.wm);
+        assert_eq!(err_of(&rpc(&mut p, ":set confirm_quit false")), "");
+        assert_eq!(api_save(&mut p), r#"["confirm_quit"]"#);
+        let text = std::fs::read_to_string(dir.join("bilterm").join("config.toml")).unwrap();
+        assert!(text.contains("confirm_quit = false"), "{text}");
+        for bad in ["cli_command", "session_restore_processes", "[api]", "[links]", "[director]"] {
+            assert!(!text.contains(bad), "{bad} persisted: {text}");
+        }
+    });
+}
+
+#[test]
+fn api_config_save_with_a_star_entry_still_writes_no_floor_key() {
+    with_temp_xdg(|dir| {
+        let mut p = owned(true, r#"["*"]"#);
+        person_changes(&mut p.wm);
+        floor_changes(&mut p.wm);
+        let written = api_save(&mut p);
+        assert!(written.contains("stt.cli_command") && written.contains("session_restore_processes"), "{written}");
+        let text = std::fs::read_to_string(dir.join("bilterm").join("config.toml")).unwrap();
+        for bad in ["[api]", "settable_keys", "[links]", "[director]"] {
+            assert!(!text.contains(bad), "{bad} persisted: {text}");
+        }
+    });
+}
+
+#[test]
+fn a_person_sets_the_owner_list_and_any_key_at_the_local_prompt() {
+    with_temp_xdg(|_| {
+        let mut wm = WindowManager::new_headless(24, 80);
+        run_local(&mut wm, r#":set api.settable_keys ["keys.profile", "stt.*"]"#);
+        run_local(&mut wm, ":set confirm_quit false");
+        assert!(!wm.config().confirm_quit);
+        let got = dotted::get_key(wm.config(), "api.settable_keys").unwrap();
+        assert!(got.contains("keys.profile") && got.contains("stt.*"), "{got}");
+    });
+}
+
+const MALFORMED: &[&str] = &["", "   ", "**", "confirm*", "confirm_*", "*.confirm_quit", ".*", "confirm _quit", "stt.**"];
+
+#[test]
+fn malformed_entries_open_nothing() {
+    with_temp_xdg(|_| {
+        for entry in MALFORMED {
+            let list = format!("[{}]", json_str(entry));
+            assert!(!opens(&list, ":set confirm_quit false"), "{entry:?}");
+            assert!(!opens(&list, ":set stt.provider mock"), "{entry:?}");
+        }
+    });
+}
+
+#[test]
+fn a_malformed_entry_is_reported_as_a_config_error() {
+    with_temp_xdg(|dir| {
+        let file = dir.join("bad.toml");
+        for entry in MALFORMED {
+            let list = format!("[{}]", json_str(entry));
+            std::fs::write(&file, format!("[api]\nsettable_keys = {list}\n")).unwrap();
+            let e = BiltermConfig::load(&file).expect_err(entry);
+            assert!(e.contains("[api] settable_keys"), "{e}");
+            let mut wm = WindowManager::new_headless(24, 80);
+            run_local(&mut wm, &format!(":set api.settable_keys {list}"));
+            assert_eq!(dotted::get_key(wm.config(), "api.settable_keys").unwrap(), "[]", "{entry:?}");
+        }
+    });
+}

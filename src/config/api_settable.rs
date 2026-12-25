@@ -1,7 +1,10 @@
 //! Keys an API caller may change with `:set` and persist with `:config save`.
 //!
-//! API callers may only change how bilterm draws. This is an allow list: a new config field is
-//! closed to the API until someone adds it here.
+//! By default API callers may only change how bilterm draws: a new config field is closed to the
+//! API until someone adds it here, or the owner names it in `[api] settable_keys`.
+//!
+//! Entry forms: an exact dotted key, `prefix.*` (every key below `prefix.`), or `*`. The `[api]`,
+//! `[director]` and `[links]` sections are a fixed floor that no entry opens.
 
 /// Exact leaf keys, sorted.
 pub const API_SETTABLE_KEYS: &[&str] = &[
@@ -77,6 +80,35 @@ pub fn is_api_settable(key: &str) -> bool {
     API_SETTABLE_KEYS.binary_search(&key).is_ok()
 }
 
+/// Sections no owner entry opens.
+const FLOOR: &[&str] = &["api", "director", "links"];
+
+/// `true` when `entry` (trimmed) has one of the three `[api] settable_keys` forms.
+pub(crate) fn is_valid_entry(entry: &str) -> bool {
+    let entry = entry.trim();
+    let body = entry.strip_suffix(".*").unwrap_or(entry);
+    entry == "*" || (!body.is_empty() && !body.contains('*') && !body.contains(char::is_whitespace))
+}
+
+fn entry_matches(entry: &str, key: &str) -> bool {
+    let entry = entry.trim();
+    if !is_valid_entry(entry) {
+        return false;
+    }
+    match entry.strip_suffix('*') {
+        // "" for `*`, otherwise `prefix.` including the dot.
+        Some(prefix) => key.starts_with(prefix),
+        None => entry == key,
+    }
+}
+
+/// `true` when an API caller may change `key` with the config write switch on: outside the floor,
+/// and either built in or matched by an owner entry.
+pub fn may_set_over_api(key: &str, owner: &[String]) -> bool {
+    let section = key.split('.').next().unwrap_or(key);
+    !FLOOR.contains(&section) && (is_api_settable(key) || owner.iter().any(|e| entry_matches(e, key)))
+}
+
 /// The refusal for a gated API action.
 pub(crate) fn api_refusal(what: &str) -> String {
     format!("{what} over the API are disabled; set [api] allow_config_write = true in config.toml")
@@ -100,6 +132,36 @@ mod tests {
         let cfg = BiltermConfig::default();
         for key in API_SETTABLE_KEYS {
             assert!(dotted::get_key(&cfg, key).is_ok(), "{key}");
+        }
+    }
+
+    fn may(entry: &str, key: &str) -> bool {
+        may_set_over_api(key, &[entry.to_string()])
+    }
+
+    #[test]
+    fn the_three_entry_forms_match() {
+        assert!(may("keys.profile", "keys.profile") && may(" keys.profile ", "keys.profile"));
+        assert!(!may("keys.profile", "keys.profiles") && !may("Keys.profile", "keys.profile"));
+        assert!(may("voice.*", "voice.a") && may("voice.*", "voice.a.b"));
+        assert!(!may("voice.*", "voicemail.x") && !may("voice.*", "voice"));
+        assert!(may("*", "leader_key"));
+    }
+
+    #[test]
+    fn no_entry_opens_the_floor() {
+        for key in ["api", "api.settable_keys", "director", "director.advisor_cmd", "links", "links.editor"] {
+            assert!(!may("*", key) && !may(key, key), "{key}");
+        }
+    }
+
+    #[test]
+    fn a_malformed_entry_matches_nothing() {
+        for entry in ["", "  ", "**", "voice*", "voice.**", "*.a", ".*", "a b", "a.*.b"] {
+            assert!(!is_valid_entry(entry), "{entry:?}");
+            for key in ["voice.a", "a", "a.b", "voicemail"] {
+                assert!(!may(entry, key), "{entry:?} {key}");
+            }
         }
     }
 }

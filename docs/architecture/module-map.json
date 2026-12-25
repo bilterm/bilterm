@@ -1259,7 +1259,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 117,
+          "line_count": 118,
           "name": "execute_config"
         },
         {
@@ -1660,7 +1660,7 @@
       "file_count": 68,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 12143,
+      "line_count": 12144,
       "name": "colon_command",
       "soft_warnings": [
         {
@@ -1703,7 +1703,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 105,
+          "line_count": 167,
           "name": "api_settable"
         },
         {
@@ -1739,7 +1739,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 370,
+          "line_count": 384,
           "name": "dotted"
         },
         {
@@ -1843,7 +1843,7 @@
       "file_count": 20,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 3035,
+      "line_count": 3112,
       "name": "config",
       "soft_warnings": []
     },
@@ -5989,6 +5989,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 274410
+    "total_lines": 274488
   }
 }

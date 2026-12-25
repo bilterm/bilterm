@@ -5,7 +5,7 @@
 
 use crate::api::JsonValue;
 use crate::colon_command::ColonCommand;
-use crate::config::{api_settable::is_api_settable, dotted, BiltermConfig};
+use crate::config::{api_settable::may_set_over_api, dotted, BiltermConfig};
 use crate::wm::WindowManager;
 
 fn status(wm: &mut WindowManager, msg: String) {
@@ -23,7 +23,8 @@ fn save(wm: &mut WindowManager, prefix: Option<&str>) {
     };
     // An API `:config save` persists only what an API caller may set; a person's save writes all.
     let saved = if prefix.is_none() && wm.is_api_origin() {
-        dotted::save_changes_filtered(wm.config(), &path, &is_api_settable)
+        let owner = &wm.config().api.settable_keys;
+        dotted::save_changes_filtered(wm.config(), &path, &|k| may_set_over_api(k, owner))
     } else {
         dotted::save_changes(wm.config(), &path, prefix)
     };

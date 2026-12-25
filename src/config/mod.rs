@@ -443,6 +443,7 @@ impl BiltermConfig {
         };
         let cfg = Self::from_toml_str(&raw).map_err(|e| format!("invalid {}: {e}", path.display()))?;
         cfg.keys.validate().map_err(|e| format!("invalid {}: {e}", path.display()))?;
+        cfg.api.validate().map_err(|e| format!("invalid {}: {e}", path.display()))?;
         cfg.agents.watchdog.validate().map_err(|e| format!("invalid {}: {e}", path.display()))?;
         cfg.director.validate().map_err(|e| format!("invalid {}: {e}", path.display()))?;
         Ok(Some(cfg))
