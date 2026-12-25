@@ -25,7 +25,7 @@ pub(crate) fn resolve_recording_path(
 /// [`resolve_recording_path`] against `wm`'s confine dir; on rejection records the automation
 /// error, shows it on the active pane, and returns `None`.
 fn confined_recording_path(wm: &mut WindowManager, p: &str) -> Option<std::path::PathBuf> {
-    match resolve_recording_path(wm.automation_confine_dir(), p) {
+    match wm.write_confine_dir().and_then(|dir| resolve_recording_path(dir, p)) {
         Ok(path) => wm.check_api_write_target(&path).ok().map(|()| path),
         Err(e) => {
             wm.record_automation_error(e.clone());

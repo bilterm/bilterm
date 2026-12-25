@@ -343,11 +343,8 @@ impl CompositePane {
 impl WindowManager {
     /// Executes a `:canvas <subcommand>` on the active pane (`TEK-01`, `CANV-01`).
     pub fn execute_canvas_action(&mut self, subcommand: &str) -> String {
-        let confine = self.automation_confine_dir().map(std::path::Path::to_path_buf);
-        match self
-            .active_pane_mut()
-            .execute_canvas_command_in(subcommand, confine.as_deref())
-        {
+        let confine = self.write_confine_dir().map(|dir| dir.map(std::path::Path::to_path_buf));
+        match confine.and_then(|dir| self.active_pane_mut().execute_canvas_command_in(subcommand, dir.as_deref())) {
             Ok(msg) => msg,
             Err(msg) => {
                 self.record_automation_error(msg.clone());

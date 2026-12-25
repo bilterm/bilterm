@@ -55,7 +55,7 @@ impl WindowManager {
     pub fn editor_write_denied(&self, op: &crate::editor::EditorOp) -> Option<String> {
         let api = &self.config.api;
         if op.touches_files() && !api.allow_config_write {
-            return Some("editor file access over the API is disabled; set [api] allow_config_write = true in config.toml".to_string());
+            return Some(crate::editor::API_FILES_DISABLED.to_string());
         }
         if op.shares_artifacts() && !api.allow_config_write && !api.allow_artifact_write {
             return Some("editor artifact and broadcast over the API are disabled; set [api] allow_artifact_write = true (or allow_config_write = true) in config.toml".to_string());
@@ -265,6 +265,28 @@ impl WindowManager {
     /// Directory the running automation action is confined to, if any.
     pub fn automation_confine_dir(&self) -> Option<&Path> {
         self.automation_confine_dir.as_deref()
+    }
+
+    /// Where a file name the caller gives must land. `Err` for an API caller that has no such
+    /// directory: it may not name a file at all.
+    pub(crate) fn write_confine_dir(&self) -> Result<Option<&Path>, String> {
+        match self.automation_confine_dir.as_deref() {
+            None if self.api_origin => Err("this API call cannot choose a file".to_string()),
+            dir => Ok(dir),
+        }
+    }
+
+    /// Typed keys of an API caller: file names they give land in `dir`, as for `wm.command`.
+    pub fn set_automation_confine_dir(&mut self, dir: Option<PathBuf>) {
+        self.automation_confine_dir = dir;
+    }
+
+    /// Who is driving an editor window right now.
+    pub(crate) fn editor_caller(&self) -> crate::editor::Caller {
+        match self.api_origin {
+            true => crate::editor::Caller::Api { files: self.config.api.allow_config_write },
+            false => crate::editor::Caller::Person,
+        }
     }
 
     /// Records the first error of the running automation action (surfaced by [`Self::apply_automation`]).

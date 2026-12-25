@@ -117,9 +117,11 @@ fn editor_key(wm: &mut WindowManager, key: KeyEvent) -> Result<AppAction> {
     if alt && !ctrl && key.code == KeyCode::Enter {
         return apply(wm, PromptPopupOp::Submit);
     }
+    let caller = wm.editor_caller();
     let Some(ed) = wm.prompt_popup_editor_mut() else {
         return apply(wm, PromptPopupOp::Hide);
     };
+    ed.caller = caller;
     let plain_edit = ed.mode == crate::editor::Mode::Edit && !ed.render_mode && ed.buf.selection().is_none();
     if key.code == KeyCode::Esc && plain_edit {
         return apply(wm, PromptPopupOp::Hide);

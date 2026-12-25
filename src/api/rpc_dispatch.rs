@@ -215,7 +215,10 @@ impl AutomationControlPlane {
                 // Redaction is decided before dispatch: the chords may leave the prompt state.
                 let target = self.wm.active_pane_id();
                 let redact = self.wm.pane_mut(target).is_some_and(|p| p.is_password_prompt());
+                // Typed keys are confined like `wm.command`: a file name they give lands in the snapshot dir.
+                let confine = self.resolved_snapshot_dir().ok();
                 self.wm.set_api_origin(true);
+                self.wm.set_automation_confine_dir(confine);
                 let _ = self.wm.take_key_refused();
                 let sent = (|| {
                     for (sent, chord) in chords.iter().enumerate() {
@@ -236,6 +239,7 @@ impl AutomationControlPlane {
                     Ok::<(), String>(())
                 })();
                 self.wm.set_api_origin(false);
+                self.wm.set_automation_confine_dir(None);
                 sent?;
                 self.wm.record_traffic_with(
                     source,

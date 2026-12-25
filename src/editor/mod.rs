@@ -37,6 +37,17 @@ pub enum EditorKind {
 }
 
 /// Pending modal input line.
+/// Who is driving the editor. An API caller's saves follow the rules of `editor.save`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Caller {
+    Person,
+    /// Over the API; `files` is `[api] allow_config_write`.
+    Api { files: bool },
+}
+
+/// Refusal for an API caller's editor file access while `[api] allow_config_write` is off.
+pub(crate) const API_FILES_DISABLED: &str = "editor file access over the API is disabled; set [api] allow_config_write = true in config.toml";
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Mode {
     Edit,
@@ -112,8 +123,8 @@ pub struct EditorState {
     pub(crate) close_armed: bool,
     /// Painted inside the popup prompt editor: no menu bar, short status line.
     pub(crate) embedded: bool,
-    /// Set by the window manager on each input: the current caller came over the API.
-    pub(crate) api_caller: bool,
+    /// Who sent the current input; the window manager sets it before each one.
+    pub(crate) caller: Caller,
 }
 
 pub(crate) type RowsCache = ((u64, u64), usize, Vec<artifact::RenderedRow>);
@@ -162,7 +173,7 @@ impl EditorState {
             view: (24, 80),
             close_armed: false,
             embedded: false,
-            api_caller: false,
+            caller: Caller::Person,
         }
     }
 
@@ -282,12 +293,17 @@ impl EditorState {
         Ok(format!("saved {}", path.display()))
     }
 
-    /// An API caller may not write the config file.
+    /// An API caller saves only with the switch on, never the config file, and only under the
+    /// window's working directory: the rules of `editor.save`, for typed keys too.
     fn check_target(&self, path: &Path) -> Result<(), SaveError> {
-        if self.api_caller && crate::config::protected::is_config_file(path) {
+        let Caller::Api { files } = self.caller else { return Ok(()) };
+        if !files {
+            return Err(SaveError::Failed(API_FILES_DISABLED.into()));
+        }
+        if crate::config::protected::is_config_file(path) {
             return Err(SaveError::Failed(crate::config::protected::CONFIG_WRITE_REFUSED.into()));
         }
-        Ok(())
+        io::confine_to_root(path, &self.cwd).map(|_| ()).map_err(SaveError::Failed)
     }
 
     /// Saves under `path`; an existing target needs `force`. A scratchpad becomes a file buffer.

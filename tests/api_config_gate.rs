@@ -1658,7 +1658,8 @@ fn recordings_theme_exports_and_snapshots_cannot_write_the_config_file() {
             check(cmd, e);
         }
         check("ppm_path", err_of(&call(&mut confined(), "workspace.snapshot", r#"{"ppm_path":"config.toml"}"#)));
-        let mut p = plane(true);
+        // Typed keys are confined to the snapshot folder too.
+        let mut p = confined();
         type_over_api(&mut p, ":record start config.toml");
         let e = status(&p);
         type_over_api(&mut p, ":record stop");
@@ -1702,5 +1703,114 @@ fn a_config_file_given_on_the_command_line_is_protected_too() {
         let e = err_of(&rpc(&mut plane(true), ":appearance export mine.toml"));
         assert!(e.contains(CONFIG_REFUSED), "{e}");
         assert_eq!(std::fs::read_to_string(dir.join("mine.toml")).unwrap(), CONFIG_TEXT);
+    });
+}
+
+// 16. Typed keys follow the file rules of the RPC forms
+
+const EDITOR_FILES: &str = "editor file access over the API is disabled";
+
+fn type_text(p: &mut AutomationControlPlane, text: &str) {
+    for c in text.chars() {
+        type_key(p, &c.to_string());
+    }
+}
+
+fn editor_message(p: &AutomationControlPlane) -> String {
+    p.wm.active_pane().editor().and_then(|e| e.message.clone()).unwrap_or_default()
+}
+
+#[test]
+fn typed_editor_keys_cannot_save_a_file_without_the_flag() {
+    in_temp_cwd(|dir| {
+        for opener in ["Ctrl+o", "Ctrl+s"] {
+            let mut p = plane(false);
+            assert_eq!(err_of(&rpc(&mut p, ":edit")), "");
+            type_text(&mut p, "x");
+            type_key(&mut p, opener);
+            type_text(&mut p, "typed.txt");
+            type_key(&mut p, "Enter");
+            let wrote = dir.join("typed.txt").exists();
+            let _ = std::fs::remove_file(dir.join("typed.txt"));
+            assert!(!wrote, "{opener} wrote a file");
+            assert!(editor_message(&p).contains(EDITOR_FILES), "{opener}: [{}]", editor_message(&p));
+        }
+    });
+}
+
+#[test]
+fn typed_editor_save_as_stays_under_the_working_directory_with_the_flag() {
+    in_temp_cwd(|dir| {
+        let name = format!("biltermgateescape{}.txt", std::process::id());
+        let outside = std::env::current_dir().unwrap().parent().unwrap().join(&name);
+        let mut p = plane(true);
+        assert_eq!(err_of(&rpc(&mut p, ":edit")), "");
+        type_key(&mut p, "Ctrl+o");
+        type_text(&mut p, &format!("../{name}"));
+        type_key(&mut p, "Enter");
+        let escaped = outside.exists();
+        let _ = std::fs::remove_file(&outside);
+        assert!(!escaped, "typed save-as left the working directory: [{}]", editor_message(&p));
+        assert!(editor_message(&p).contains("API callers may only use files under"), "[{}]", editor_message(&p));
+        // Inside the working directory it still saves.
+        type_key(&mut p, "Ctrl+o");
+        type_text(&mut p, "inside.txt");
+        type_key(&mut p, "Enter");
+        assert!(dir.join("inside.txt").exists(), "[{}]", editor_message(&p));
+    });
+}
+
+#[test]
+fn a_typed_record_start_cannot_choose_a_folder() {
+    in_temp_cwd(|dir| {
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        for flag in [false, true] {
+            let mut p = plane(flag);
+            for target in ["typed.cast", "sub/typed.cast"] {
+                type_over_api(&mut p, &format!(":record start {target}"));
+                type_over_api(&mut p, ":record stop");
+                let wrote = dir.join(target).exists();
+                let _ = std::fs::remove_file(dir.join(target));
+                assert!(!wrote, "flag {flag}: typed :record start {target} wrote into the working directory");
+            }
+        }
+    });
+}
+
+#[test]
+fn a_typed_canvas_export_cannot_choose_a_folder() {
+    in_temp_cwd(|dir| {
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        for flag in [false, true] {
+            let mut p = plane(flag);
+            for target in ["typed.svg", "sub/typed.svg"] {
+                type_over_api(&mut p, &format!(":canvas export {target}"));
+                let wrote = dir.join(target).exists();
+                let _ = std::fs::remove_file(dir.join(target));
+                assert!(!wrote, "flag {flag}: typed :canvas export {target} wrote into the working directory");
+            }
+        }
+    });
+}
+
+/// A guard, not a fix: the compose popup offers no save-as today, and must not grow one for typed keys.
+#[test]
+fn typed_keys_cannot_save_the_compose_draft_to_a_file() {
+    in_temp_cwd(|dir| {
+        for flag in [false, true] {
+            let mut p = plane(flag);
+            assert_eq!(err_of(&rpc(&mut p, ":compose open")), "");
+            type_text(&mut p, "x");
+            // The draft is kept between popups, so only its end is known.
+            assert!(p.wm.prompt_popup_text().ends_with('x'), "the popup takes typed keys");
+            for chord in ["Ctrl+o", "Ctrl+Alt+o", "Ctrl+Alt+s"] {
+                type_key(&mut p, chord);
+                type_text(&mut p, "draft.txt");
+                type_key(&mut p, "Enter");
+                let wrote = dir.join("draft.txt").exists();
+                let _ = std::fs::remove_file(dir.join("draft.txt"));
+                assert!(!wrote, "flag {flag}: {chord} in the compose popup wrote a file");
+            }
+        }
     });
 }
