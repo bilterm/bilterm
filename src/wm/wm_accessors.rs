@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use ratatui::buffer::Buffer;
 
 use super::{agent_mail, context_bus, prompt_queue, swarm_surface, Modal, WindowManager};
-use crate::action::{Action, KeysOp};
+use crate::action::{Action, AppearanceOp, KeysOp};
+use crate::wm::agent_mail::AgentMailOp;
+use crate::wm::clipboard_window::ClipboardWindowOp;
 use crate::wm::director::LearningOp;
 
 impl WindowManager {
@@ -112,6 +114,18 @@ impl WindowManager {
             return (!self.config.api.allow_config_write)
                 .then(|| "voice provider changes over the API are disabled; set [api] allow_config_write = true in config.toml".to_string());
         }
+        // Host files at caller-given paths, pane and clipboard history on disk, and agent messaging.
+        let guarded = match action {
+            Action::AppearanceManage(AppearanceOp::Import(_) | AppearanceOp::Export(_)) => Some("appearance import and export"),
+            Action::ClipboardWindow(ClipboardWindowOp::SetPersist(_)) => Some("clipboard history persistence changes"),
+            Action::HistoryToggle(_) | Action::HistoryMaxFiles(_) => Some("command history persistence changes"),
+            Action::AgentMail(AgentMailOp::Enable(Some(_))) => Some("agent messaging changes"),
+            _ => None,
+        };
+        if let Some(what) = guarded {
+            return (!self.config.api.allow_config_write)
+                .then(|| format!("{what} over the API are disabled; set [api] allow_config_write = true in config.toml"));
+        }
         // DOS lifecycle verbs that download, delete or overwrite images are mutations too.
         let dos_mutates = match action {
             Action::DosSetup { .. } | Action::DosRemove { .. } | Action::DosReset { .. } | Action::DosRestore { .. } => true,
@@ -172,12 +186,28 @@ impl WindowManager {
         if let Action::ConfigSet(key, _) = action
             && !crate::config::api_settable::is_api_settable(key.trim())
         {
-            return Some(format!("`{}` cannot be changed over the API: only appearance settings can be set", key.trim()));
+            // The key is caller text: echo it short and without control characters.
+            let key = crate::vt::sanitize_display(key.trim(), 80);
+            return Some(format!("`{key}` cannot be changed over the API: only appearance settings can be set"));
         }
         if !self.config.api.allow_config_write {
             return Some("config writes over the API are disabled; set [api] allow_config_write = true in config.toml".to_string());
         }
         None
+    }
+
+    /// Executor-side gate: typed keys (`pane.send_keys`) skip the check in `apply_automation`.
+    /// Returns `true`, having reported why, when an API-originated `action` must not run.
+    pub(crate) fn refuse_api_write(&mut self, action: &Action) -> bool {
+        if !self.is_api_origin() {
+            return false;
+        }
+        let Some(err) = self.config_write_denied(action) else {
+            return false;
+        };
+        self.record_automation_error(err.clone());
+        self.active_pane_mut().set_status_message(Some(err));
+        true
     }
 
     /// `true` while an API-originated action is executing.

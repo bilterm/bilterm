@@ -523,3 +523,303 @@ fn api_cannot_bind_a_chord_to_a_command_that_opens_the_quick_terminal() {
         }
     });
 }
+
+// 10. Host files and on-disk persistence
+#[derive(Clone, Copy, Debug)]
+enum Surface {
+    Rpc,
+    Mcp,
+    Keys,
+}
+const SURFACES: [Surface; 3] = [Surface::Rpc, Surface::Mcp, Surface::Keys];
+
+/// Runs `cmd` over one API surface; returns the error (or status line) the caller sees.
+fn over(p: &mut AutomationControlPlane, s: Surface, cmd: &str) -> String {
+    match s {
+        Surface::Rpc => err_of(&rpc(p, cmd)),
+        Surface::Mcp => {
+            let (is_err, text) = mcp(p, cmd);
+            if is_err { text } else { String::new() }
+        }
+        Surface::Keys => {
+            type_over_api(p, cmd);
+            status(p)
+        }
+    }
+}
+
+fn refused(e: &str, what: &str) -> bool {
+    e.contains(&format!("{what} over the API are disabled; set [api] allow_config_write = true in config.toml"))
+}
+
+/// Typed keys arrive lowercased, so these cases name files relative to a temp working directory.
+fn in_temp_cwd(f: impl FnOnce(&std::path::Path)) {
+    with_temp_xdg(|dir| {
+        let back = std::env::current_dir().unwrap();
+        std::env::set_current_dir(dir).unwrap();
+        let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(std::path::Path::new("."))));
+        std::env::set_current_dir(back).unwrap();
+        if let Err(e) = out {
+            std::panic::resume_unwind(e);
+        }
+    });
+}
+
+const APPEARANCE_FILES: &str = "appearance import and export";
+
+#[test]
+fn appearance_export_needs_the_flag() {
+    in_temp_cwd(|dir| {
+        let mut open = Vec::new();
+        for s in SURFACES {
+            let absent = dir.join("absent.toml");
+            let existing = dir.join("existing.toml");
+            std::fs::write(&existing, "keep me").unwrap();
+            for path in [&absent, &existing] {
+                let e = over(&mut plane(false), s, &format!(":appearance export {}", path.display()));
+                if !refused(&e, APPEARANCE_FILES) {
+                    open.push(format!("{s:?} [{e}]"));
+                }
+            }
+            if absent.exists() || std::fs::read_to_string(&existing).unwrap() != "keep me" {
+                open.push(format!("{s:?} touched a file"));
+            }
+            let _ = std::fs::remove_file(&absent);
+        }
+        assert!(open.is_empty(), "export open: {}", open.join("; "));
+    });
+}
+
+#[test]
+fn appearance_import_refusal_does_not_depend_on_the_file() {
+    in_temp_cwd(|dir| {
+        let existing = dir.join("existing.toml");
+        std::fs::write(&existing, "marker_line = [").unwrap();
+        let good = dir.join("good.toml");
+        std::fs::write(&good, "profile = \"legacy\"\nopacity_pct = 55\n").unwrap();
+        let mut open = Vec::new();
+        for s in SURFACES {
+            let mut seen = Vec::new();
+            for path in [existing.clone(), dir.join("missing.toml"), good.clone()] {
+                let mut p = plane(false);
+                let before = p.wm.config().appearance.clone();
+                let e = over(&mut p, s, &format!(":appearance import {}", path.display()));
+                if !refused(&e, APPEARANCE_FILES) || p.wm.config().appearance != before {
+                    open.push(format!("{s:?} [{e}]"));
+                }
+                seen.push(e);
+            }
+            if seen.windows(2).any(|w| w[0] != w[1]) {
+                open.push(format!("{s:?} refusals differ: {seen:?}"));
+            }
+        }
+        assert!(open.is_empty(), "import open: {}", open.join("; "));
+    });
+}
+
+#[test]
+fn appearance_files_work_with_the_flag_on_and_for_a_person() {
+    in_temp_cwd(|dir| {
+        for (i, s) in SURFACES.into_iter().enumerate() {
+            let path = dir.join(format!("out{i}.toml"));
+            let mut p = plane(true);
+            over(&mut p, s, &format!(":appearance export {}", path.display()));
+            assert!(path.exists(), "{s:?}: {}", status(&p));
+            std::fs::write(&path, "opacity_pct = 55\n").unwrap();
+            over(&mut p, s, &format!(":appearance import {}", path.display()));
+            assert_eq!(p.wm.config().appearance.opacity_pct, Some(55), "{s:?}: {}", status(&p));
+        }
+        let path = dir.join("person.toml");
+        let mut wm = WindowManager::new_headless(24, 80);
+        run_local(&mut wm, &format!(":appearance export {}", path.display()));
+        assert!(path.exists());
+    });
+}
+
+/// With the flag off `cmd` must be refused on every surface and leave `state` alone.
+fn assert_gated(cmds: &[&str], what: &str, setup: fn(&mut WindowManager), state: fn(&WindowManager) -> String) {
+    with_temp_xdg(|_| {
+        let mut open = Vec::new();
+        for cmd in cmds {
+            for s in SURFACES {
+                let mut p = plane(false);
+                setup(&mut p.wm);
+                let before = state(&p.wm);
+                let e = over(&mut p, s, cmd);
+                let after = state(&p.wm);
+                if !refused(&e, what) || after != before {
+                    open.push(format!("{s:?} {cmd} [{e}] {before} -> {after}"));
+                }
+            }
+        }
+        assert!(open.is_empty(), "open: {}", open.join("; "));
+    });
+}
+
+/// With the flag on, and for a person, `cmd` changes `state`.
+fn assert_allowed(cmd: &str, setup: fn(&mut WindowManager), state: fn(&WindowManager) -> String) {
+    with_temp_xdg(|_| {
+        for s in SURFACES {
+            let mut p = plane(true);
+            setup(&mut p.wm);
+            let before = state(&p.wm);
+            let e = over(&mut p, s, cmd);
+            assert_ne!(state(&p.wm), before, "{s:?} {cmd}: [{e}]");
+        }
+        let mut wm = WindowManager::new_headless(24, 80);
+        setup(&mut wm);
+        let before = state(&wm);
+        run_local(&mut wm, cmd);
+        assert_ne!(state(&wm), before, "person {cmd}");
+    });
+}
+
+fn clip_state(wm: &WindowManager) -> String {
+    wm.config().clipboard_history_persist.to_string()
+}
+
+#[test]
+fn clipboard_persist_needs_the_flag() {
+    let cmds = [":clipboard persist on", ":clipboard persist", ":select clipboard persist on"];
+    assert_gated(&cmds, "clipboard history persistence changes", |_| {}, clip_state);
+    assert_gated(
+        &[":clipboard persist off", ":select clipboard persist off"],
+        "clipboard history persistence changes",
+        |wm| wm.config_mut().clipboard_history_persist = true,
+        clip_state,
+    );
+}
+
+#[test]
+fn clipboard_persist_works_with_the_flag() {
+    for cmd in [":clipboard persist", ":select clipboard persist"] {
+        assert_allowed(cmd, |_| {}, clip_state);
+    }
+}
+
+fn mail_state(wm: &WindowManager) -> String {
+    wm.agent_mail().is_enabled().to_string()
+}
+
+#[test]
+fn agent_enable_needs_the_flag() {
+    assert_gated(&[":agent enable on"], "agent messaging changes", |wm| wm.set_agent_messaging_enabled(false), mail_state);
+    assert_gated(&[":agent enable off"], "agent messaging changes", |wm| wm.set_agent_messaging_enabled(true), mail_state);
+}
+
+#[test]
+fn agent_enable_works_with_the_flag_and_the_bare_form_stays_open() {
+    assert_allowed(":agent enable on", |wm| wm.set_agent_messaging_enabled(false), mail_state);
+    with_temp_xdg(|_| {
+        for s in SURFACES {
+            let e = over(&mut plane(false), s, ":agent enable");
+            assert!(!e.contains("allow_config_write"), "{s:?} [{e}]");
+        }
+    });
+}
+
+fn history_state(wm: &WindowManager) -> String {
+    format!("{} {}", wm.config().history_enabled, wm.config().history_max_files)
+}
+
+#[test]
+fn history_persistence_needs_the_flag() {
+    let what = "command history persistence changes";
+    assert_gated(&[":history on"], what, |wm| wm.config_mut().history_enabled = false, history_state);
+    assert_gated(
+        &[":history off", ":history toggle", ":history max-files 3"],
+        what,
+        |wm| wm.config_mut().history_enabled = true,
+        history_state,
+    );
+}
+
+#[test]
+fn history_persistence_works_with_the_flag() {
+    assert_allowed(":history toggle", |_| {}, history_state);
+    assert_allowed(":history max-files 3", |_| {}, history_state);
+}
+
+// 11. Typed voice provider, session forms, unset allowed keys, echoed keys
+#[test]
+fn voice_provider_typed_over_the_api_needs_the_flag() {
+    with_temp_xdg(|_| {
+        let mut p = plane(false);
+        let before = p.wm.config().stt.provider.clone();
+        type_over_api(&mut p, ":voice provider mock");
+        assert!(status(&p).contains("allow_config_write"), "status: [{}]", status(&p));
+        assert_eq!(p.wm.config().stt.provider, before);
+    });
+}
+
+#[test]
+fn bare_session_forms_stay_open() {
+    with_temp_xdg(|_| {
+        for verb in ["cmd", "shell", "cwd", "info"] {
+            let mut p = plane(false);
+            let e = err_of(&rpc(&mut p, &format!(":session {verb}")));
+            assert_eq!(e, "", "{verb}: status [{}]", status(&p));
+        }
+    });
+}
+
+#[test]
+fn session_aliases_with_a_value_are_refused() {
+    with_temp_xdg(|_| {
+        for cmd in ["command sleep 9", "app sleep 9", "program sleep 9", "dir /usr", "workdir /usr", "restart-apps now"] {
+            let mut p = plane(false);
+            let e = err_of(&rpc(&mut p, &format!(":session {cmd}")));
+            assert!(e.contains("allow_config_write"), "{cmd}: [{e}]");
+            assert_eq!(p.wm.active_pane().prompt().running_command, None, "{cmd}");
+        }
+    });
+}
+
+#[test]
+fn allowed_keys_unset_by_default_can_be_set() {
+    with_temp_xdg(|_| {
+        let listed = dotted::list_keys(&BiltermConfig::default());
+        let unset: Vec<&str> =
+            allowed().into_iter().filter(|k| !listed.iter().any(|(l, _)| l == k)).collect();
+        let values = [
+            ("cursor_color", "#ff0000"),
+            ("cursor_text_color", "#00ff00"),
+            ("appearance.profile", "legacy"),
+            ("appearance.opacity_pct", "55"),
+            ("appearance.glow_pct", "40"),
+            ("appearance.corner_radius_px", "3"),
+            ("appearance.title", "focused"),
+            ("appearance.drag_zones", "false"),
+            ("drawer.open", "true"),
+            ("appearance.ui_font", "myfont"),
+            ("appearance.active_custom", "mine"),
+        ];
+        let mut bad = Vec::new();
+        for key in unset {
+            let Some((_, value)) = values.iter().find(|(k, _)| *k == key) else {
+                bad.push(format!("{key}: no test value"));
+                continue;
+            };
+            let mut p = plane(true);
+            run_local(&mut p.wm, ":appearance duplicate obsidian mine");
+            let e = err_of(&rpc(&mut p, &format!(":set {key} {value}")));
+            let got = dotted::get_key(p.wm.config(), key).unwrap_or_default();
+            if !e.is_empty() || !got.contains(value) {
+                bad.push(format!("{key}={value}: error [{e}] got [{got}]"));
+            }
+        }
+        assert!(bad.is_empty(), "{}", bad.join("; "));
+    });
+}
+
+#[test]
+fn a_refused_key_is_echoed_short_and_without_control_characters() {
+    with_temp_xdg(|_| {
+        let long = format!("zz\u{1b}\u{7}{}", "a".repeat(500));
+        let action = bilterm::action::Action::ConfigSet(long, "1".to_string());
+        let e = plane(true).wm.config_write_denied(&action).expect("refused");
+        assert!(e.contains(REFUSED), "{e}");
+        assert!(!e.chars().any(char::is_control), "control characters: {e:?}");
+        assert!(e.matches('a').count() < 100, "not capped: {} chars", e.chars().count());
+    });
+}

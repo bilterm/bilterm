@@ -1215,7 +1215,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 538,
+          "line_count": 542,
           "name": "execute"
         },
         {
@@ -1383,7 +1383,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 1190,
+          "line_count": 1194,
           "name": "execute_wm"
         },
         {
@@ -1651,12 +1651,12 @@
       "file_count": 67,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 12038,
+      "line_count": 12046,
       "name": "colon_command",
       "soft_warnings": [
         {
           "file": "src/colon_command/execute_wm.rs",
-          "lines": 1190
+          "lines": 1194
         },
         {
           "file": "src/colon_command/parse_visual.rs",
@@ -4753,7 +4753,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 430,
+          "line_count": 435,
           "name": "agent_mail_apply"
         },
         {
@@ -4915,7 +4915,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 903,
+          "line_count": 906,
           "name": "clipboard_window"
         },
         {
@@ -5743,7 +5743,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 363,
+          "line_count": 393,
           "name": "wm_accessors"
         },
         {
@@ -5813,7 +5813,7 @@
       "file_count": 251,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 76936,
+      "line_count": 76974,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5843,7 +5843,7 @@
     },
     {
       "file": "src/colon_command/execute_wm.rs",
-      "lines": 1190
+      "lines": 1194
     },
     {
       "file": "src/colon_command/parse_visual.rs",
@@ -5917,6 +5917,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 271813
+    "total_lines": 271859
   }
 }

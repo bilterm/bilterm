@@ -1454,7 +1454,7 @@ All API-originated operations (invoked via RPC `wm.command` or MCP `bilterm_colo
    ```
    This ensures that remote or automated agents cannot escalate their own privileges.
 6. **Allow list for `:set`**:
-   API callers may only change how Bilterm draws. With `allow_config_write = true`, `:set <key> <value>` succeeds only when the key is exactly one of the keys below. Every other key, and every whole section (for example `:set drawer {...}`), is refused with the flag on or off:
+   This rule covers `:set` and `:config save` only; over the API they reach only how Bilterm draws. With `allow_config_write = true`, `:set <key> <value>` succeeds only when the key is exactly one of the keys below. Every other key, and every whole section (for example `:set drawer {...}`), is refused with the flag on or off. `api` and `api.*` keys keep the message in item 5, `director` and `director.*` keys answer `the [director] section cannot be changed over the API`, and all others answer:
    ```
    `<key>` cannot be changed over the API: only appearance settings can be set
    ```
@@ -1465,6 +1465,12 @@ All API-originated operations (invoked via RPC `wm.command` or MCP `bilterm_colo
 7. **Saving**: `:config save` over the API writes only the keys in the list above. Other differences in the running session, including ones a person made, are not written and are not reported in `written`. A person's `:config save` writes everything. `:appearance save` is unchanged.
 8. **Voice**: `voice.provider` and `:voice provider <kind>` over the API need `allow_config_write = true`: `voice provider changes over the API are disabled; set [api] allow_config_write = true in config.toml`. `voice.inject_wav` on a daemon without host PTYs is refused with a `no_host_ptys` error.
 9. **Session launch state**: over the API, `:session processes` (also `apps`, `restore-processes`, `save-apps`), `:session cmd|shell|cwd <value>` (and their aliases) and `:session relaunch` need `allow_config_write = true`: `session process, command, shell and directory changes over the API are disabled; set [api] allow_config_write = true in config.toml`. The forms without a value and `:session info` stay open.
+10. **Host files, history and agent messaging**: over the API these need `allow_config_write = true`. Each is refused with `<what> over the API are disabled; set [api] allow_config_write = true in config.toml`:
+    - `appearance import and export`: `:appearance import <path>`, `:appearance export <path>`.
+    - `clipboard history persistence changes`: `:clipboard persist [on|off]` and `:select clipboard persist [on|off]`.
+    - `command history persistence changes`: `:history on|off|toggle` and `:history max-files <n>`.
+    - `agent messaging changes`: `:agent enable on|off`. `:agent enable` without a value only reports the state and stays open.
+11. **Still open with the switch off**: `:exit-guard`, `:trigger`, `:session on-empty`, the dedicated appearance commands other than import, export and save, and some other commands that take a file path are not behind this switch.
 
 ---
 

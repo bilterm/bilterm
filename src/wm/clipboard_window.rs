@@ -831,6 +831,9 @@ impl WindowManager {
                 )));
             }
             ClipboardWindowOp::SetPersist(val) => {
+                if self.refuse_api_write(&crate::action::Action::ClipboardWindow(ClipboardWindowOp::SetPersist(val))) {
+                    return;
+                }
                 let next = val.unwrap_or(!self.config().clipboard_history_persist);
                 self.config_mut().clipboard_history_persist = next;
                 self.sync_history_config();

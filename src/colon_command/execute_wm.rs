@@ -247,6 +247,10 @@ pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bo
             wm.toggle_version_info();
             false
         }
+        ref gated @ (ColonCommand::HistoryToggle(_)
+        | ColonCommand::HistoryMaxFiles(_)
+        | ColonCommand::AppearanceManage(crate::action::AppearanceOp::Import(_) | crate::action::AppearanceOp::Export(_)))
+            if wm.refuse_api_write(gated) => false,
         ColonCommand::HistoryToggle(val) => {
             let next = val.unwrap_or(!wm.config().history_enabled);
             wm.config_mut().history_enabled = next;
