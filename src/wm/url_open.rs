@@ -52,6 +52,9 @@ pub struct UrlOpenState {
 /// Most opens queued for a client within one applied event (a burst is a bug, not a user).
 const MAX_CLIENT_QUEUE: usize = 4;
 
+/// What an API caller without `[api] allow_config_write` is told when it asks for an open.
+pub(crate) const API_OPEN_DISABLED: &str = "opening the system browser over the API is disabled; set [api] allow_config_write = true in config.toml";
+
 /// Whether a colon argument is a URL rather than a browser id or a keyword.
 pub(crate) fn looks_like_url(t: &str) -> bool {
     t.contains("://") || t.to_ascii_lowercase().starts_with("mailto:")
@@ -180,6 +183,9 @@ impl WindowManager {
     pub fn execute_open_url(&mut self, url: Option<&str>, browser: Option<&str>) -> bool {
         let candidate = url.map(str::to_string).or_else(|| self.url_at_selection_or_cursor());
         let result = match candidate {
+            // Checked here too: injected keys and clicks reach this without the RPC gate, and the
+            // refusal must come before anything that looks at a file.
+            _ if self.api_path_blind() => Err(API_OPEN_DISABLED.to_string()),
             None => Err("no URL here (select one, or give it: :open-url <url>)".to_string()),
             Some(raw) => match crate::url_open::validate_open_url(&raw) {
                 Err(e) => Err(e),

@@ -25,7 +25,7 @@ use crate::input::mouse_select::MouseRoute;
 use crate::links::path::{PathRef, resolve};
 use crate::links::{LinkSpan, LinkTarget, OpenHow};
 use crate::pane::{CompositePane, CopyOrigin, CopySelectionKind};
-use crate::wm::link_menu::{LinkMenuOp, target_text};
+use crate::wm::link_menu::LinkMenuOp;
 use crate::wm::open_path::home_dir;
 use crate::wm::{Focus, WindowManager};
 
@@ -97,14 +97,15 @@ pub(super) fn select_clicked_link(pane: &mut CompositePane, cfg: &LinkClick, mod
     Some(action)
 }
 
-/// A right press on a link in the canvas (local route only): the target to show the menu for.
+/// A right press on a link in the canvas (local route only): how to open the menu at `at`.
 pub(super) fn right_click_link(
     pane: &CompositePane,
     mouse: MouseEvent,
     pane_inner: Rect,
     route: MouseRoute,
     cfg: &LinkClick,
-) -> Option<String> {
+    at: (u16, u16),
+) -> Option<LinkMenuOp> {
     if !matches!(mouse.kind, MouseEventKind::Down(MouseButton::Right))
         || !matches!(route, MouseRoute::Local(_))
         || !cfg.modifier_held(mouse.modifiers)
@@ -120,8 +121,8 @@ pub(super) fn right_click_link(
         return None;
     }
     Some(match cfg.span_at(pane, mouse.row - canvas.y, mouse.column - canvas.x)?.target {
-        LinkTarget::Url(url) => url,
-        LinkTarget::Path { raw, line, col } => target_text(&raw, line, col),
+        LinkTarget::Url(url) => LinkMenuOp::Open { target: Some(url), at: Some(at) },
+        LinkTarget::Path { raw, line, col } => LinkMenuOp::OpenFound { path: PathRef { raw, line, col }, at: Some(at) },
     })
 }
 

@@ -11,8 +11,8 @@ use crate::ext_browser::OpenerPlatform;
 use crate::links::{LinkTarget, OpenHow};
 use crate::pane::PaneId;
 use crate::wm::WindowManager;
-use crate::wm::open_path::{allowed_verbs, home_dir, opener_can_take};
-use crate::wm::url_open::{UrlOpenTarget, looks_like_url};
+use crate::wm::open_path::{allowed_verbs, home_dir, opener_can_take, refuse_control};
+use crate::wm::url_open::{API_OPEN_DISABLED, UrlOpenTarget, looks_like_url};
 
 /// Longest URL or path kept in the header line.
 const HEADER_CAP: usize = 200;
@@ -79,6 +79,9 @@ pub enum LinkMenuOp {
     /// Open the menu for `target`, a URL or `path[:line[:col]]` (default: the selection, else the
     /// link under the copy cursor), hanging from screen cell `at` (mouse) or centred.
     Open { target: Option<String>, at: Option<(u16, u16)> },
+    /// Open the menu for a path a hit test already split from its position. It is never split
+    /// again: a name may itself end in `:<digits>`.
+    OpenFound { path: PathRef, at: Option<(u16, u16)> },
     Next,
     Prev,
     /// Run row `n` (`None` = the selected row).
@@ -96,6 +99,9 @@ impl LinkMenuOp {
                 let word = t.split_whitespace().next().unwrap_or_default();
                 let quote = if MENU_WORDS.contains(&word) { "\"" } else { "" };
                 format!(":link-menu {quote}{t}{quote}")
+            }
+            Self::OpenFound { path, .. } => {
+                Self::Open { target: Some(target_text(&path.raw, path.line, path.col)), at: None }.colon_form()
             }
             Self::Next => ":link-menu next".to_string(),
             Self::Prev => ":link-menu prev".to_string(),
@@ -139,6 +145,14 @@ fn offered(how: OpenHow, platform: OpenerPlatform, path: &str, target: &UrlOpenT
     }
 }
 
+/// A link to show the menu for.
+enum Found {
+    /// As typed or selected: a URL, or `path[:line[:col]]`.
+    Text(String),
+    /// A path the hit test has already split from its position.
+    Path(PathRef),
+}
+
 /// What a menu is about, before it has a place on screen.
 struct Rows {
     target: LinkTarget,
@@ -155,7 +169,8 @@ impl WindowManager {
     /// Executor for `Action::LinkMenu`. Never quits.
     pub fn apply_link_menu(&mut self, op: LinkMenuOp) -> bool {
         match op {
-            LinkMenuOp::Open { target, at } => self.open_link_menu(target, at),
+            LinkMenuOp::Open { target, at } => self.open_link_menu(target.map(Found::Text), at),
+            LinkMenuOp::OpenFound { path, at } => self.open_link_menu(Some(Found::Path(path)), at),
             LinkMenuOp::Next | LinkMenuOp::Prev => {
                 if let Some(m) = self.url_open.menu.as_mut() {
                     let n = m.items.len().max(1);
@@ -163,6 +178,11 @@ impl WindowManager {
                 }
             }
             LinkMenuOp::Close => self.url_open.menu = None,
+            // Injected keys and clicks reach this without the RPC gate.
+            LinkMenuOp::Pick(_) if self.api_path_blind() => {
+                self.record_automation_error(API_OPEN_DISABLED.to_string());
+                self.link_status(API_OPEN_DISABLED);
+            }
             LinkMenuOp::Pick(idx) => return self.pick_link_row(idx),
             LinkMenuOp::CopyTarget => {
                 // Never routed through `Pick`: that is write-gated for API callers and can open.
@@ -170,8 +190,8 @@ impl WindowManager {
                     self.copy_link(menu.pane, &menu.target);
                     return false;
                 }
-                let source = self.active_pane().id();
-                match self.link_target_here().and_then(|t| self.link_rows(source, &t).ok()) {
+                let source = self.link_source_pane_id();
+                match self.link_target_here(source).and_then(|t| self.link_rows(source, t).ok()) {
                     Some(rows) => self.copy_link(source, &rows.target),
                     None => self.link_status("URL menu: no URL here"),
                 }
@@ -194,12 +214,12 @@ impl WindowManager {
         self.link_pane_is_remote(source) || self.api_path_blind()
     }
 
-    fn open_link_menu(&mut self, target: Option<String>, at: Option<(u16, u16)>) {
-        let Some(target) = target.or_else(|| self.link_target_here()) else {
+    fn open_link_menu(&mut self, found: Option<Found>, at: Option<(u16, u16)>) {
+        let source = self.link_source_pane_id();
+        let Some(found) = found.or_else(|| self.link_target_here(source)) else {
             return self.link_status("URL menu: no URL here");
         };
-        let source = self.active_pane().id();
-        let Rows { target, note, items } = match self.link_rows(source, &target) {
+        let Rows { target, note, items } = match self.link_rows(source, found) {
             Ok(rows) => rows,
             Err(e) => return self.link_status(&e),
         };
@@ -210,10 +230,13 @@ impl WindowManager {
     }
 
     /// The rows for `target`, a URL or a path seen in pane `source`.
-    fn link_rows(&self, source: PaneId, target: &str) -> Result<Rows, String> {
-        if !looks_like_url(target) {
-            return self.path_rows(source, split_position(target));
-        }
+    fn link_rows(&self, source: PaneId, found: Found) -> Result<Rows, String> {
+        let target = match found {
+            Found::Path(path) => return self.path_rows(source, path),
+            Found::Text(text) if !looks_like_url(&text) => return self.path_rows(source, split_position(&text)),
+            Found::Text(url) => url,
+        };
+        let target = target.as_str();
         let url = crate::url_open::validate_open_url(target).map_err(|_| "URL menu: not an openable URL".to_string())?;
         if crate::links::fileurl::is_file_url(&url) {
             return Ok(self.file_url_rows(source, url));
@@ -238,9 +261,10 @@ impl WindowManager {
     /// The rows for a path. A remote pane's path is never looked up on this machine.
     fn path_rows(&self, source: PaneId, found: PathRef) -> Result<Rows, String> {
         let PathRef { raw, line, col } = found;
-        if raw.is_empty() || raw.chars().any(char::is_control) {
+        if raw.is_empty() {
             return Err("Link menu: not a usable path".to_string());
         }
+        refuse_control(&raw).map_err(|e| format!("Link menu: {e}"))?;
         if self.link_path_is_opaque(source) {
             let why = if self.link_pane_is_remote(source) { "Remote pane" } else { "API caller" };
             return Ok(Rows {
@@ -251,6 +275,8 @@ impl WindowManager {
         }
         let (full, _, class) = self.inspect_pane_path(source, &raw).map_err(|e| format!("Link menu: {e}"))?;
         let full = full.into_os_string().into_string().map_err(|_| "Link menu: path is not valid UTF-8".to_string())?;
+        // The resolved name is what gets copied, and it may differ from what was asked.
+        refuse_control(&full).map_err(|e| format!("Link menu: {e}"))?;
         let items = allowed_verbs(&class)
             .iter()
             .filter(|&&how| offered(how, OpenerPlatform::current(), &full, &self.url_open.target))
@@ -259,16 +285,17 @@ impl WindowManager {
         Ok(Rows { target: LinkTarget::Path { raw: full, line, col }, note: class_note(&class), items })
     }
 
-    /// The selection when it is a URL or a path, else the link under the copy cursor.
-    fn link_target_here(&self) -> Option<String> {
-        let pane = self.active_pane();
-        let remote = self.link_path_is_opaque(pane.id());
+    /// The selection when it is a URL or a path, else the link under the copy cursor, in pane
+    /// `source`.
+    fn link_target_here(&self, source: PaneId) -> Option<Found> {
+        let pane = self.source_pane(source)?;
+        let remote = self.link_path_is_opaque(source);
         let home = home_dir();
         let exists = |p: &PathRef| remote || resolve(&p.raw, pane.known_cwd().as_deref(), home.as_deref()).is_ok();
         if pane.copy_mode().has_selection() {
             let text = pane.copy_mode().extract_selected_text(&pane.vt().snapshot());
             if let Ok(url) = crate::url_open::validate_open_url(&text) {
-                return Some(url);
+                return Some(Found::Text(url));
             }
             let text = text.trim();
             let is_path = match remote {
@@ -276,13 +303,13 @@ impl WindowManager {
                 false => !text.is_empty() && !text.contains('\n') && exists(&split_position(text)),
             };
             if is_path {
-                return Some(text.to_string());
+                return Some(Found::Text(text.to_string()));
             }
         }
         let (row, col) = (pane.copy_mode().cursor_row, pane.copy_mode().cursor_col);
         Some(match pane.vt().link_span_at(row, col, &exists)?.target {
-            LinkTarget::Url(url) => url,
-            LinkTarget::Path { raw, line, col } => target_text(&raw, line, col),
+            LinkTarget::Url(url) => Found::Text(url),
+            LinkTarget::Path { raw, line, col } => Found::Path(PathRef { raw, line, col }),
         })
     }
 
@@ -303,9 +330,7 @@ impl WindowManager {
                 }
             }
             (LinkMenuItem::Path(how), LinkTarget::Path { raw, line, col }) => {
-                // New panes go beside a workspace pane; only typing goes to the quick terminal.
-                let pane = if menu.pane == 0 && *how != OpenHow::Insert { self.active_pane_id() } else { menu.pane };
-                return self.open_path_from(pane, raw, *line, *col, *how);
+                return self.open_path_from(menu.pane, raw, *line, *col, *how);
             }
             _ => {}
         }

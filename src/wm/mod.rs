@@ -889,7 +889,7 @@ impl WindowManager {
         // A closed window ends the explorer tokens it was opened with (ids repeat per session,
         // so this can only over-revoke: the page is reopened with `:explorer open`).
         self.explorer.revoke_pane(target_id);
-        self.fleet.remove_pane_references(target_id);
+        self.forget_pane_references(target_id);
         self.agent_mail.remove_pane(target_id);
         self.pane_mail.remove(target_id);
         self.prompt_queue.remove_pane(target_id);

@@ -270,3 +270,315 @@ fn launchable_file_is_refused_on_every_surface() {
         assert!(log.lock().unwrap().is_empty(), "{:?}", log.lock().unwrap());
     }
 }
+
+// --- review findings: injected input, one source pane, hidden characters ---
+
+/// `pane.send_keys` with these chords.
+fn send_keys(plane: &mut AutomationControlPlane, chords: &[&str]) {
+    let keys = JsonValue::Array(chords.iter().map(|c| JsonValue::String((*c).to_string())).collect());
+    let reply = plane.handle_jsonrpc_line(&request("pane.send_keys", JsonValue::obj(vec![("keys", keys)])));
+    assert!(JsonValue::parse(&reply).expect("json").get("error").is_none(), "{reply}");
+}
+
+/// Types `line` and Enter through `pane.send_keys`.
+fn type_over_api(plane: &mut AutomationControlPlane, line: &str) {
+    let chars: Vec<String> = line.chars().map(|c| if c == ' ' { "Space".to_string() } else { c.to_string() }).collect();
+    let mut chords: Vec<&str> = chars.iter().map(String::as_str).collect();
+    chords.push("Enter");
+    send_keys(plane, &chords);
+}
+
+fn status(wm: &WindowManager) -> String {
+    wm.active_pane().status_message().unwrap_or_default().to_string()
+}
+
+fn enter(wm: &mut WindowManager) {
+    handle_wm_key_event(wm, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)).unwrap();
+}
+
+fn click(wm: &mut WindowManager, button: MouseButton, needle: &str) {
+    let (column, row) = find(wm, needle);
+    for kind in [MouseEventKind::Down(button), MouseEventKind::Up(button)] {
+        let ev = MouseEvent { kind, column: column + 2, row, modifiers: KeyModifiers::NONE };
+        handle_wm_mouse_event(wm, ev, Rect::new(0, 0, W, H)).unwrap();
+        if button == MouseButton::Right {
+            break;
+        }
+    }
+}
+
+fn print(wm: &mut WindowManager, text: &str) {
+    wm.active_pane_mut().process_pty_output(format!("\r\n\r\n\r\n{text}\r\n").as_bytes());
+}
+
+/// Tells the focused pane its working directory (OSC 7).
+fn cd(wm: &mut WindowManager, dir: &Path) {
+    let dir = bilterm::links::path::canonical(dir).unwrap();
+    wm.active_pane_mut().process_pty_output(format!("\x1b]7;file://localhost{}\x07", dir.display()).as_bytes());
+    assert_eq!(wm.active_pane().known_cwd(), Some(dir));
+}
+
+#[test]
+fn send_keys_cannot_pick_a_row_of_an_api_opened_menu() {
+    for key in ["Enter", "1"] {
+        let (mut plane, log) = plane(false);
+        rpc(&mut plane, ":link-menu https://x.example/").unwrap();
+        send_keys(&mut plane, &[key]);
+        assert!(log.lock().unwrap().is_empty(), "{key}: {:?}", log.lock().unwrap());
+        assert!(status(&plane.wm).contains("allow_config_write"), "{}", status(&plane.wm));
+    }
+    // A person at the keyboard picks from the same menu.
+    let (mut plane, log) = plane(false);
+    rpc(&mut plane, ":link-menu https://x.example/").unwrap();
+    enter(&mut plane.wm);
+    assert_eq!(*log.lock().unwrap(), ["https://x.example/"]);
+}
+
+#[test]
+fn send_keys_cannot_type_an_open_past_the_gate_or_probe_for_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = write(dir.path(), "report.pdf", "x\n");
+    let mut seen = Vec::new();
+    for path in [file.clone(), dir.path().join("absent.pdf")] {
+        let (mut plane, log) = plane(false);
+        type_over_api(&mut plane, &format!(":open-url {}", bilterm::links::fileurl::file_url_for(&path)));
+        assert!(log.lock().unwrap().is_empty(), "{:?}", log.lock().unwrap());
+        seen.push(status(&plane.wm));
+    }
+    assert!(seen[0].contains("allow_config_write"), "{seen:?}");
+    assert_eq!(seen[0], seen[1], "the refusal does not say whether the file exists");
+
+    let (mut plane, _log) = plane(false);
+    type_over_api(&mut plane, ":web external https://x.example/");
+    let s = status(&plane.wm);
+    assert!(s.contains("allow_config_write") && !s.contains("would open"), "{s}");
+}
+
+#[test]
+fn injected_mouse_input_under_api_origin_opens_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = write(dir.path(), "a.txt", "x\n").display().to_string();
+    for target in ["https://x.example/", file.as_str()] {
+        let (mut plane, log) = plane(false);
+        plane.wm.config_mut().links.path_click = bilterm::config::links::PathClick::Open;
+        print(&mut plane.wm, target);
+        let before = plane.wm.pane_count();
+        plane.wm.set_api_origin(true);
+        click(&mut plane.wm, MouseButton::Left, target);
+        click(&mut plane.wm, MouseButton::Right, target);
+        assert!(plane.wm.link_menu().is_some());
+        enter(&mut plane.wm);
+        assert!(log.lock().unwrap().is_empty(), "{:?}", log.lock().unwrap());
+        assert_eq!(plane.wm.pane_count(), before, "{target}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn left_and_right_click_agree_on_a_name_ending_in_a_number() {
+    let dir = tempfile::tempdir().unwrap();
+    write(dir.path(), "a", "1\n2\n3\n");
+    let file = write(dir.path(), "a:12", "1\n2\n3\n").display().to_string();
+    let line = r#"File "a:12", line 3"#;
+    let expected = vec!["vim".to_string(), "+3".to_string(), file];
+    for how in ["left", "right", "keyboard"] {
+        let (mut plane, _log) = plane(true);
+        plane.wm.config_mut().links.path_click = bilterm::config::links::PathClick::Open;
+        cd(&mut plane.wm, dir.path());
+        print(&mut plane.wm, line);
+        match how {
+            "left" => click(&mut plane.wm, MouseButton::Left, "a:12"),
+            "right" => {
+                click(&mut plane.wm, MouseButton::Right, "a:12");
+                enter(&mut plane.wm);
+            }
+            _ => {
+                let (column, row) = find(&plane.wm, "a:12");
+                let (left, top) = find(&plane.wm, "File ");
+                assert_eq!(row, top);
+                let pane = plane.wm.active_pane_mut();
+                // The printed line is the fourth row of the pane.
+                pane.copy_mode_mut().cursor_row = 3;
+                pane.copy_mode_mut().cursor_col = column - left + 1;
+                colon(&mut plane.wm, ":link-menu").unwrap();
+                colon(&mut plane.wm, ":link-menu pick 1").unwrap();
+            }
+        }
+        assert_eq!(command_argv(&mut plane.wm), expected, "{how}");
+    }
+}
+
+#[test]
+fn open_path_and_link_menu_resolve_against_the_same_pane() {
+    let (workspace, quick) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let in_workspace = write(workspace.path(), "f.txt", "w\n").display().to_string();
+    let in_quick = write(quick.path(), "f.txt", "q\n").display().to_string();
+    let both = || {
+        let (mut plane, log) = plane(true);
+        cd(&mut plane.wm, workspace.path());
+        plane.wm.toggle_quick_terminal();
+        cd(&mut plane.wm, quick.path());
+        (plane, log)
+    };
+    let menu_path = |wm: &WindowManager| match &wm.link_menu().expect("menu").target {
+        bilterm::links::LinkTarget::Path { raw, .. } => raw.clone(),
+        other => panic!("{other:?}"),
+    };
+
+    // A person: the quick terminal has the keyboard.
+    let (mut p, _log) = both();
+    colon(&mut p.wm, ":link-menu f.txt").unwrap();
+    assert_eq!(menu_path(&p.wm), in_quick);
+    colon(&mut p.wm, ":link-menu close").unwrap();
+    colon(&mut p.wm, ":open-path f.txt copy").unwrap();
+    assert_eq!(p.wm.quick_terminal().pane.prompt().yank_buffer, in_quick);
+    colon(&mut p.wm, ":open-path f.txt").unwrap();
+    assert_eq!(command_argv(&mut p.wm).last(), Some(&in_quick));
+
+    // An API caller who may not write to the quick terminal stays in the workspace.
+    let (mut p, _log) = both();
+    rpc(&mut p, ":link-menu f.txt").unwrap();
+    assert_eq!(menu_path(&p.wm), in_workspace);
+    rpc(&mut p, ":open-path f.txt insert").unwrap();
+    assert!(p.wm.quick_terminal().pane.prompt().text().is_empty());
+    let got = argv(&rpc(&mut p, ":open-path f.txt").unwrap()).expect("argv");
+    assert_eq!(got.last(), Some(&in_workspace));
+}
+
+#[test]
+fn replacing_the_session_or_removing_the_pane_closes_the_link_menu() {
+    for name in [None, Some("other")] {
+        let (mut plane, _log) = plane(true);
+        colon(&mut plane.wm, ":link-menu https://x.example/").unwrap();
+        match name {
+            Some(n) => drop(plane.wm.create_new_session(Some(n), false).unwrap()),
+            None => drop(plane.wm.create_new_session(Some("blank"), true).unwrap()),
+        }
+        assert!(plane.wm.link_menu().is_none(), "{name:?}");
+    }
+    let (mut plane, _log) = plane(true);
+    colon(&mut plane.wm, ":split").unwrap();
+    colon(&mut plane.wm, ":link-menu https://x.example/").unwrap();
+    let source = plane.wm.link_menu().expect("menu").pane;
+    assert!(plane.wm.remove_pane(source));
+    assert!(plane.wm.link_menu().is_none());
+}
+
+#[test]
+fn invisible_and_direction_changing_characters_are_refused_for_every_verb() {
+    let (mut plane, _log) = plane(true);
+    for c in ['\u{200b}', '\u{200f}', '\u{202a}', '\u{202e}', '\u{2060}', '\u{2069}', '\u{feff}'] {
+        for verb in ["default", "editor", "pager", "app", "reveal", "here", "copy", "insert"] {
+            let action = parse_colon_command(&format!(":open-path /w/a{c}b {verb}")).unwrap().unwrap();
+            let e = plane.wm.apply_automation(action, None).unwrap_err();
+            assert!(e.contains("invisible or direction-changing"), "{c:?} {verb}: {e}");
+        }
+        colon(&mut plane.wm, &format!(":link-menu /w/a{c}b")).unwrap();
+        assert!(plane.wm.link_menu().is_none(), "{c:?}");
+    }
+    assert!(plane.wm.active_pane().prompt().text().is_empty());
+    assert!(plane.wm.active_pane().prompt().yank_buffer.is_empty());
+}
+
+#[test]
+fn a_batch_editor_is_not_given_a_name_that_cmd_would_read() {
+    let dir = tempfile::tempdir().unwrap();
+    for editor in ["cmd /c x.cmd", "cmd.exe /c ed", "wrap x.BAT", "ed.cmd"] {
+        for name in ["a&b.txt", "a;b.txt", "a,b.txt", "a=b.txt"] {
+            let file = write(dir.path(), name, "x\n");
+            let (mut plane, _log) = plane(true);
+            plane.wm.config_mut().links.editor = editor.into();
+            let before = plane.wm.pane_count();
+            let e = rpc(&mut plane, &format!(":open-path {} editor", file.display())).expect_err(editor);
+            assert!(e.contains("batch"), "{editor} {name}: {e}");
+            assert_eq!(plane.wm.pane_count(), before);
+        }
+    }
+    // The file being opened does not make an ordinary editor a batch program.
+    let file = write(dir.path(), "a;b.cmd", "x\n");
+    let (mut plane, _log) = plane(true);
+    rpc(&mut plane, &format!(":open-path {} editor", file.display())).unwrap();
+}
+
+#[test]
+fn a_remote_pane_naming_an_existing_local_file_gets_copy_and_insert_only() {
+    let dir = tempfile::tempdir().unwrap();
+    write(dir.path(), "a.txt", "x\n");
+    let local = bilterm::links::path::canonical(dir.path()).unwrap().display().to_string();
+    for surface in ["right click", "link-menu", "open-path"] {
+        let (mut plane, log) = plane(true);
+        cd(&mut plane.wm, dir.path());
+        plane.wm.active_pane_mut().set_remote_target(Some("u@box".into()));
+        print(&mut plane.wm, "./a.txt:3");
+        let before = plane.wm.pane_count();
+        match surface {
+            "right click" => click(&mut plane.wm, MouseButton::Right, "./a.txt:3"),
+            "link-menu" => colon(&mut plane.wm, ":link-menu ./a.txt:3").unwrap(),
+            _ => {
+                let e = rpc(&mut plane, ":open-path ./a.txt:3").expect_err(surface);
+                assert!(e.contains("remote") && !e.contains(&local), "{e}");
+                let copied = rpc(&mut plane, ":open-path ./a.txt copy").unwrap().to_json_string();
+                assert!(!copied.contains(&local), "{copied}");
+            }
+        }
+        if surface != "open-path" {
+            let menu = plane.wm.link_menu().expect(surface);
+            assert_eq!(menu.items, [LinkMenuItem::Copy, LinkMenuItem::Path(OpenHow::Insert)], "{surface}");
+            assert!(!format!("{menu:?}").contains(&local), "{menu:?}");
+        }
+        assert_eq!(plane.wm.pane_count(), before, "{surface}");
+        assert!(!status(&plane.wm).contains(&local));
+        assert!(log.lock().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn a_relative_path_opens_the_same_editor_argv_on_every_surface() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = write(dir.path(), "a.txt", "1\n2\n3\n").display().to_string();
+    for surface in ["right click", "link-menu", "open-path", "rpc", "mcp"] {
+        let (mut plane, log) = plane(true);
+        cd(&mut plane.wm, dir.path());
+        let got = match surface {
+            "right click" => {
+                print(&mut plane.wm, "./a.txt:3");
+                click(&mut plane.wm, MouseButton::Right, "./a.txt:3");
+                enter(&mut plane.wm);
+                command_argv(&mut plane.wm)
+            }
+            "link-menu" => {
+                colon(&mut plane.wm, ":link-menu ./a.txt:3").unwrap();
+                colon(&mut plane.wm, ":link-menu pick 1").unwrap();
+                command_argv(&mut plane.wm)
+            }
+            "open-path" => {
+                colon(&mut plane.wm, ":open-path ./a.txt:3").unwrap();
+                command_argv(&mut plane.wm)
+            }
+            "rpc" => argv(&rpc(&mut plane, ":open-path ./a.txt:3").unwrap()).expect("argv"),
+            _ => argv(&JsonValue::parse(&mcp(&mut plane, ":open-path ./a.txt:3").unwrap()).expect("json")).expect("argv"),
+        };
+        assert_eq!(got, ["vim", "+3", file.as_str()], "{surface}");
+        assert!(log.lock().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn a_launchable_file_reaches_no_launcher_from_a_menu_row_or_a_click() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = write(dir.path(), "x.desktop", "[Desktop Entry]\n").display().to_string();
+    for row in 0..5 {
+        let (mut plane, log) = plane(true);
+        print(&mut plane.wm, &file);
+        click(&mut plane.wm, MouseButton::Right, &file);
+        assert!(plane.wm.link_menu().is_some());
+        colon(&mut plane.wm, &format!(":link-menu pick {}", row + 1)).unwrap();
+        assert!(log.lock().unwrap().is_empty(), "row {row}: {:?}", log.lock().unwrap());
+    }
+    let (mut plane, log) = plane(true);
+    plane.wm.config_mut().links.path_click = bilterm::config::links::PathClick::Open;
+    print(&mut plane.wm, &file);
+    click(&mut plane.wm, MouseButton::Left, &file);
+    assert_eq!(command_argv(&mut plane.wm), ["vim", file.as_str()]);
+    assert!(log.lock().unwrap().is_empty());
+}

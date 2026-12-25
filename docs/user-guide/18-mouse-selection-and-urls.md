@@ -116,7 +116,9 @@ To give a path yourself, use `:open-path` or `:link-menu`, or select it first. S
 
 1. An absolute path is used as it is.
 2. `~/` is your home directory on the machine bilterm runs on.
-3. Anything else is joined to the pane's working directory (from `OSC 7`, else the running process, else a `cd` bilterm saw).
+3. Anything else is joined to the working directory of the source pane (from `OSC 7`, else the running process, else a `cd` bilterm saw).
+
+The source pane is the one with the keyboard, for `:open-path` and `:link-menu` alike. While the quick terminal is open, that is the quick terminal. An API caller without `[api] allow_quick_terminal_write` gets the workspace pane instead.
 
 If the pane's directory is unknown, the open is refused and you are asked for an absolute path. bilterm never guesses with its own directory. Symlinks are followed, and the file that was found is the one that is checked and opened.
 
@@ -185,7 +187,7 @@ The pager gets `+LINE` only when it is `less`.
 Two more refusals protect the file name:
 
 - A name that ends in `:<digits>` opens only in `vi`, `vim`, `nvim`, `nano`, `micro`, `emacs`, `kak` or the built-in editor. Other editors could read the digits as a line number and open a different file. Use the pager.
-- On Windows, a `.cmd` or `.bat` editor or pager is run by `cmd.exe`, so a file name with any of `& | < > ^ % " ! ( )` is refused. Use the pager (if it is not a batch file) or copy the path.
+- On Windows, a `.cmd` or `.bat` editor or pager is run by `cmd.exe`, so a file name with any of `& | < > ^ % " ! ( ) , ; =` is refused. This applies when any word of the command ends in `.cmd` or `.bat`, or the program is `cmd`. Use the pager (if it is not a batch file) or copy the path.
 
 ### Insert
 
@@ -221,14 +223,16 @@ pager = ""
 
 ## API and MCP callers
 
+The same rules hold for keys sent with `pane.send_keys`: a typed command or a menu key opens nothing that the command itself could not.
+
 | Request | Without `[api] allow_config_write` | With it |
 |---------|------------------------------------|---------|
 | `:open-path ... copy` / `insert` | Allowed, on the raw text. The path is not resolved or looked up. | Resolved and checked, as for you |
 | `:open-path` with any other verb, or none | Refused | Allowed, same rules as for you |
-| `:link-menu` (open, `next`, `prev`, `close`) | Allowed. A path menu has only Copy and Insert. | Full menu |
+| `:link-menu` (open, `next`, `prev`, `close`) | Allowed. A path menu has only Copy and Insert. A `file://` URL gets the same two rows. | Full menu |
 | `:link-menu copy` | Allowed, raw text | Allowed |
 | `:link-menu pick` (every row, Copy too) | Refused | Allowed |
-| `:open-url` | Refused | Allowed |
+| `:open-url`, `:web external` | Refused | Allowed |
 | `:set links.*` | Refused | Refused |
 
 The built-in editor opens only files inside the workspace for API callers.
@@ -239,6 +243,8 @@ The built-in editor opens only files inside the workspace for API callers.
 - A `file://` URL must name this machine (empty host, `localhost` or its host name). bilterm decodes it, checks the file as above, and passes the opener the URL of exactly that file. Launchable and special files are refused, and so is a `file://` URL from a remote pane. A thin client checks it again.
 - No file reaches the system opener without this check.
 - Only `http`, `https`, `file` and `mailto` URLs are opened. URLs with spaces, quotes or control characters, URLs starting with `-`, and URLs over 8 KiB are refused.
+- A path with control, zero-width or direction-changing characters is refused for every action.
+- The link menu closes when its pane is removed or its session is replaced or left.
 - Program output alone never opens a browser or a file: an open needs your click, key, command, or an allowed API call.
 
 ## Limits

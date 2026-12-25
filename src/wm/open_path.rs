@@ -44,9 +44,15 @@ pub(crate) fn colon_form(path: &str, line: Option<u32>, col: Option<u32>, how: O
     format!(":open-path {quote}{path}{position}{quote} {}", how.as_str())
 }
 
-fn refuse_control(path: &str) -> Result<(), String> {
+/// Refuses a path whose text could be read, or shown, as something else than it is.
+pub(crate) fn refuse_control(path: &str) -> Result<(), String> {
     if path.chars().any(char::is_control) {
         return Err("path contains control characters".to_string());
+    }
+    // Zero-width and bidirectional format characters: not `is_control`, but never visible.
+    let hidden = |c| matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}');
+    if path.chars().any(hidden) {
+        return Err("path contains invisible or direction-changing characters".to_string());
     }
     Ok(())
 }
@@ -149,9 +155,16 @@ impl WindowManager {
         }
     }
 
-    /// Runs `how` on `path` as seen in the active pane. Never quits.
+    /// The one pane `:open-path` and `:link-menu` read paths from: the pane with the keyboard. An
+    /// API caller who may not write to the quick terminal gets the workspace pane instead.
+    pub(crate) fn link_source_pane_id(&self) -> PaneId {
+        let barred = self.is_api_origin() && !self.config().api.allow_quick_terminal_write;
+        if self.quick_terminal.visible && !barred { 0 } else { self.active_pane_id() }
+    }
+
+    /// Runs `how` on `path` as seen in the source pane. Never quits.
     pub fn execute_open_path(&mut self, path: &str, line: Option<u32>, col: Option<u32>, how: OpenHow) -> bool {
-        self.open_path_from(self.active_pane_id(), path, line, col, how)
+        self.open_path_from(self.link_source_pane_id(), path, line, col, how)
     }
 
     /// Runs `how` on `path` as seen in `pane_id` (its origin and working directory apply).
@@ -218,6 +231,8 @@ impl WindowManager {
             other if verbs.contains(&other) => other,
             other => return Err(refusal(other, &class, full)),
         };
+        // New panes go beside a workspace pane; only typing goes to the quick terminal.
+        let beside = if pane_id == 0 { self.active_pane_id() } else { pane_id };
         match verb {
             OpenHow::Copy => self.copy_path(pane_id, full),
             OpenHow::Insert => {
@@ -227,16 +242,16 @@ impl WindowManager {
                 };
                 self.insert_into_pane(pane_id, &text, full)
             }
-            OpenHow::Editor => self.open_in_editor(pane_id, &full_path, full, line, col),
+            OpenHow::Editor => self.open_in_editor(beside, &full_path, full, line, col),
             OpenHow::Pager => {
                 let argv = resolve_pager(&self.config().links.pager, std::env::var("PAGER").ok().as_deref());
                 // `full` is canonical and absolute, so it cannot be read as an option
                 // (`pager_argv` adds no `--`).
                 let argv = pager_argv(&argv, full, line);
-                self.open_in_program(pane_id, argv, &full_path, full)
+                self.open_in_program(beside, argv, &full_path, full)
             }
             OpenHow::NewPaneHere => {
-                self.focus_and_raise(pane_id);
+                self.focus_and_raise(beside);
                 self.split_focused_in(SplitDirection::Vertical, Some(full_path.clone())).map_err(|e| e.to_string())?;
                 Ok(Opened::new(format!("new pane in {}", shown(full)), full))
             }
@@ -347,7 +362,7 @@ impl WindowManager {
             run[0] = found.into_os_string().into_string().map_err(|_| BiltermError::Config("program path is not valid UTF-8".to_string()))?;
         }
         // Checked on the program that would really run: a bare name may resolve to a `.cmd`.
-        if let Some(why) = batch_refusal(&run[0], file) {
+        if let Some(why) = batch_refusal(&run, file) {
             return Err(BiltermError::Config(why));
         }
         let (focused, zoomed) = (self.active_pane_id(), self.zoomed_pane);
@@ -378,7 +393,7 @@ impl WindowManager {
     }
 
     /// The pane a path was seen in; `0` is the quick terminal.
-    fn source_pane(&self, id: PaneId) -> Option<&CompositePane> {
+    pub(crate) fn source_pane(&self, id: PaneId) -> Option<&CompositePane> {
         if id == 0 { Some(&self.quick_terminal.pane) } else { self.pane(id) }
     }
 
@@ -387,7 +402,7 @@ impl WindowManager {
     }
 
     fn copy_path(&mut self, pane_id: PaneId, path: &str) -> Result<Opened, String> {
-        self.pane_mut(pane_id).ok_or("the pane is gone")?.record_yank(path);
+        self.source_pane_mut(pane_id).ok_or("the pane is gone")?.record_yank(path);
         self.sync_clipboard_records();
         Ok(Opened::new(format!("copied {}", shown(path)), path))
     }

@@ -128,7 +128,7 @@ impl WindowManager {
             Action::WebOpenExternal { .. } | Action::OpenUrl { .. } | Action::LinkMenu(crate::wm::link_menu::LinkMenuOp::Pick(_))
         ) {
             return (!self.config.api.allow_config_write)
-                .then(|| "opening the system browser over the API is disabled; set [api] allow_config_write = true in config.toml".to_string());
+                .then(|| crate::wm::url_open::API_OPEN_DISABLED.to_string());
         }
         // Every path verb but copy and insert starts a program or reads a host file.
         if let Action::OpenPath { how, .. } = action

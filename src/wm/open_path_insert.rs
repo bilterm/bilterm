@@ -58,6 +58,10 @@ impl WindowManager {
 
     /// Types `text` at the pane's prompt, or into its shell; never submits it.
     pub(super) fn insert_into_pane(&mut self, pane_id: PaneId, text: &str, path: &str) -> Result<Opened, String> {
+        // A person may have opened the menu there; an injected pick still needs that gate.
+        if pane_id == 0 && self.is_api_origin() && !self.config().api.allow_quick_terminal_write {
+            return Err("quick terminal writes over the API are disabled; set [api] allow_quick_terminal_write = true in config.toml".to_string());
+        }
         let pane = self.source_pane_mut(pane_id).ok_or("the pane is gone")?;
         if pane.is_read_only() {
             return Err("the pane is read only".to_string());

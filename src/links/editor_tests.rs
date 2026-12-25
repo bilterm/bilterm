@@ -75,13 +75,25 @@ fn a_name_that_ends_like_a_position_only_opens_in_editors_that_take_it_literally
 fn a_batch_file_program_is_not_given_a_name_cmd_would_read() {
     let programs = [r"C:\bin\code.cmd", r"C:\bin\x.BAT", "edit.Cmd", "/w/x.bat", r"C:\bin\x.cmd. "];
     for p in programs {
-        for c in ['&', '|', '<', '>', '^', '%', '"', '!', '(', ')'] {
-            let why = batch_refusal(p, &format!(r"C:\w\a{c}calc.txt")).unwrap_or_else(|| panic!("{p} {c}"));
+        for c in ['&', '|', '<', '>', '^', '%', '"', '!', '(', ')', ',', ';', '='] {
+            let why = batch_refusal(&[p.to_string()], &format!(r"C:\w\a{c}calc.txt")).unwrap_or_else(|| panic!("{p} {c}"));
             assert!(why.contains("batch file") && why.contains("pager") && why.contains("copy"), "{why}");
         }
-        assert_eq!(batch_refusal(p, r"C:\my dir\a-b_c.txt"), None, "{p}");
+        assert_eq!(batch_refusal(&[p.to_string()], r"C:\my dir\a-b_c.txt"), None, "{p}");
     }
-    for p in ["vim", r"C:\bin\code.exe", r"C:\a.cmd\vim", "cmd", "bat"] {
-        assert_eq!(batch_refusal(p, r"C:\w\a&calc&.txt"), None, "{p}");
+    for p in ["vim", r"C:\bin\code.exe", r"C:\a.cmd\vim", "cmdr", "bat"] {
+        assert_eq!(batch_refusal(&[p.to_string()], r"C:\w\a&calc&.txt"), None, "{p}");
     }
+}
+
+#[test]
+fn any_batch_word_or_cmd_makes_the_command_a_batch_program() {
+    let words = |c: &str| c.split_whitespace().map(str::to_string).collect::<Vec<_>>();
+    for command in ["cmd /c x", r"C:\Windows\System32\CMD.EXE /c ed", "wrap x.cmd", r#"wrap "x.bat" -w"#] {
+        assert!(batch_refusal(&words(command), r"C:\w\a&b.txt").is_some(), "{command}");
+    }
+    // The file's own words do not count.
+    let mut argv = words("code -g");
+    argv.push(r"C:\w\a&b.cmd:3".to_string());
+    assert_eq!(batch_refusal(&argv, r"C:\w\a&b.cmd"), None);
 }
