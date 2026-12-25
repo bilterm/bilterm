@@ -370,6 +370,17 @@ fn injected_mouse_input_under_api_origin_opens_nothing() {
         enter(&mut plane.wm);
         assert!(log.lock().unwrap().is_empty(), "{:?}", log.lock().unwrap());
         assert_eq!(plane.wm.pane_count(), before, "{target}");
+        if target == file {
+            // The API's own menu only copies. A person's starts the editor from its first row.
+            colon(&mut plane.wm, ":link-menu close").unwrap();
+            plane.wm.set_api_origin(false);
+            click(&mut plane.wm, MouseButton::Right, target);
+            assert_eq!(plane.wm.link_menu().expect("menu").items[0], LinkMenuItem::Path(OpenHow::Editor));
+            plane.wm.set_api_origin(true);
+            enter(&mut plane.wm);
+            assert!(status(&plane.wm).contains("allow_config_write"), "{}", status(&plane.wm));
+            assert_eq!(plane.wm.pane_count(), before, "{target}");
+        }
     }
 }
 
@@ -465,16 +476,73 @@ fn replacing_the_session_or_removing_the_pane_closes_the_link_menu() {
 }
 
 #[test]
+fn switching_the_session_or_moving_the_pane_closes_the_link_menu() {
+    for how in ["switch", "move"] {
+        let (mut plane, _log) = plane(true);
+        let first = plane.wm.config().history_session.clone();
+        plane.wm.create_new_session(Some("other"), false).unwrap();
+        plane.wm.switch_to_session_preserving_panes(&first).unwrap();
+        colon(&mut plane.wm, ":split").unwrap();
+        colon(&mut plane.wm, ":link-menu https://x.example/").unwrap();
+        let source = plane.wm.link_menu().expect("menu").pane;
+        if how == "switch" {
+            plane.wm.switch_to_session_preserving_panes("other").unwrap();
+        } else {
+            plane.wm.move_window_to_session(Some(source), "other", false).unwrap();
+        }
+        assert!(plane.wm.link_menu().is_none(), "{how}");
+    }
+}
+
+#[test]
+fn a_file_url_naming_a_hidden_character_is_not_opened() {
+    let dir = tempfile::tempdir().unwrap();
+    let plain = write(dir.path(), "plain.txt", "x\n");
+    let hidden = write(dir.path(), "a\u{202e}fdp.txt", "x\n");
+    for (file, opens) in [(&plain, true), (&hidden, false)] {
+        let url = bilterm::links::fileurl::file_url_for(file);
+        for surface in ["open-url", "left click"] {
+            let (mut plane, log) = plane(true);
+            if surface == "open-url" {
+                colon(&mut plane.wm, &format!(":open-url {url}")).unwrap();
+            } else {
+                print(&mut plane.wm, &url);
+                click(&mut plane.wm, MouseButton::Left, "file://");
+            }
+            assert_eq!(log.lock().unwrap().len(), usize::from(opens), "{surface} {url}");
+            if !opens {
+                assert!(status(&plane.wm).contains("invisible or direction-changing"), "{surface}: {}", status(&plane.wm));
+            }
+        }
+    }
+}
+
+#[test]
+fn a_url_with_a_raw_hidden_character_is_not_opened() {
+    for c in ['\u{200b}', '\u{202e}', '\u{2028}', '\u{e0041}'] {
+        let (mut plane, log) = plane(true);
+        // Not a colon command: its parser splits at U+2028, which is white space.
+        plane.wm.apply(Action::OpenUrl { url: Some(format!("https://x.example/a{c}b")), browser: None }).unwrap();
+        assert!(log.lock().unwrap().is_empty(), "{c:?}: {:?}", log.lock().unwrap());
+        assert!(status(&plane.wm).contains("invisible or direction-changing"), "{c:?}: {}", status(&plane.wm));
+    }
+}
+
+#[test]
 fn invisible_and_direction_changing_characters_are_refused_for_every_verb() {
+    let dir = tempfile::tempdir().unwrap();
     let (mut plane, _log) = plane(true);
-    for c in ['\u{200b}', '\u{200f}', '\u{202a}', '\u{202e}', '\u{2060}', '\u{2069}', '\u{feff}'] {
+    for c in ['\u{061c}', '\u{200b}', '\u{200f}', '\u{2028}', '\u{2029}', '\u{202a}', '\u{202e}', '\u{2060}', '\u{2069}', '\u{feff}', '\u{e0041}'] {
+        // The file exists: only the character refusal can keep it from being opened.
+        let path = write(dir.path(), &format!("a{c}b"), "x\n").display().to_string();
         for verb in ["default", "editor", "pager", "app", "reveal", "here", "copy", "insert"] {
-            let action = parse_colon_command(&format!(":open-path /w/a{c}b {verb}")).unwrap().unwrap();
+            let action = parse_colon_command(&format!(":open-path {path} {verb}")).unwrap().unwrap();
             let e = plane.wm.apply_automation(action, None).unwrap_err();
             assert!(e.contains("invisible or direction-changing"), "{c:?} {verb}: {e}");
         }
-        colon(&mut plane.wm, &format!(":link-menu /w/a{c}b")).unwrap();
+        colon(&mut plane.wm, &format!(":link-menu {path}")).unwrap();
         assert!(plane.wm.link_menu().is_none(), "{c:?}");
+        assert!(status(&plane.wm).contains("invisible or direction-changing"), "{c:?}: {}", status(&plane.wm));
     }
     assert!(plane.wm.active_pane().prompt().text().is_empty());
     assert!(plane.wm.active_pane().prompt().yank_buffer.is_empty());

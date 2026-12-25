@@ -5,6 +5,11 @@ pub mod fileurl;
 pub mod path;
 pub mod safety;
 
+/// Invisible or direction-changing: not seen on screen, yet part of a path or URL.
+pub fn is_hidden_char(c: char) -> bool {
+    matches!(c, '\u{061c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}' | '\u{e0000}'..='\u{e007f}')
+}
+
 /// What to do with a path (`Action::OpenPath`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OpenHow {

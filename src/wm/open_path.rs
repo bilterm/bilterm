@@ -12,7 +12,7 @@ use crate::ext_browser::OpenerPlatform;
 use crate::editor::buffer::Pos;
 use crate::editor::{EditorOp, EditorState};
 use crate::error::{BiltermError, Result as BiltermResult};
-use crate::links::OpenHow;
+use crate::links::{OpenHow, is_hidden_char};
 use crate::links::editor::{EditorChoice, batch_refusal, editor_argv, pager_argv, position_refusal, resolve_editor, resolve_pager};
 use crate::links::path::ResolveError;
 use crate::links::safety::{EntryKind, FileClass, classify_with, current_pathext};
@@ -50,8 +50,7 @@ pub(crate) fn refuse_control(path: &str) -> Result<(), String> {
         return Err("path contains control characters".to_string());
     }
     // Zero-width and bidirectional format characters: not `is_control`, but never visible.
-    let hidden = |c| matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}');
-    if path.chars().any(hidden) {
+    if path.chars().any(is_hidden_char) {
         return Err("path contains invisible or direction-changing characters".to_string());
     }
     Ok(())

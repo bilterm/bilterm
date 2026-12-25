@@ -47,8 +47,8 @@ pub fn position_refusal(argv: &[String], file: &str) -> Option<String> {
 /// Why the command `argv` must not be given `file`: it runs through `cmd.exe` (it is `cmd`, or
 /// one of its words is a batch file), which reads some characters of an argument as commands.
 pub fn batch_refusal(argv: &[String], file: &str) -> Option<String> {
-    // Windows drops trailing dots and spaces from a file name.
-    let name = |word: &str| word.trim_matches('"').trim_end_matches(['.', ' ']).to_ascii_lowercase();
+    // Windows drops trailing dots and spaces from a file name; quotes may surround either.
+    let name = |word: &str| word.trim_start_matches(['"', '\'', ' ']).trim_end_matches(['"', '\'', '.', ' ']).to_ascii_lowercase();
     let shell = argv.first().is_some_and(|p| matches!(name(p).rsplit(['/', '\\']).next(), Some("cmd" | "cmd.exe")));
     // The words that carry `file` itself say nothing about the program.
     let script = argv.iter().enumerate().any(|(i, word)| {

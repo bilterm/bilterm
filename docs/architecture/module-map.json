@@ -2883,13 +2883,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 99,
+          "line_count": 103,
           "name": "editor_tests"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 158,
+          "line_count": 163,
           "name": "fileurl"
         },
         {
@@ -2944,7 +2944,7 @@
       "file_count": 9,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 1975,
+      "line_count": 1989,
       "name": "links",
       "soft_warnings": []
     },
@@ -4543,7 +4543,7 @@
       "file_count": 1,
       "hard_violations": [],
       "kind": "file",
-      "line_count": 324,
+      "line_count": 327,
       "name": "url_open",
       "soft_warnings": []
     },
@@ -5208,7 +5208,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 413,
+          "line_count": 412,
           "name": "open_path"
         },
         {
@@ -5879,7 +5879,7 @@
       "file_count": 256,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 78368,
+      "line_count": 78367,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5983,6 +5983,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 274020
+    "total_lines": 274036
   }
 }

@@ -118,7 +118,7 @@ Enforced invariants:
 | --- | ---: |
 | Top-level modules | 44 |
 | Rust source files (`src/**/*.rs`) | 951 |
-| Total lines of code | 274,020 |
+| Total lines of code | 274,036 |
 | Cross-module dependency edges (`crate::`) | 306 |
 | Soft-limit warnings (`> 1000` LOC) | 19 |
 | Hard-limit violations (`> 1200` LOC) | 0 |
@@ -153,7 +153,7 @@ Enforced invariants:
 | `launcher` | file | `src/launcher.rs` | 1 | 384 | 0 | OK | 4 | 3 |
 | `launcher_terminal` | file | `src/launcher_terminal.rs` | 1 | 331 | 0 | OK | 0 | 1 |
 | `lib` | file | `src/lib.rs` | 1 | 43 | 0 | OK | 0 | 0 |
-| `links` | dir | `src/links/mod.rs` | 9 | 1,975 | 8 | OK | 2 | 11 |
+| `links` | dir | `src/links/mod.rs` | 9 | 1,989 | 8 | OK | 2 | 11 |
 | `main` | file | `src/main.rs` | 1 | 1,085 | 0 | WARN (1) | 0 | 0 |
 | `mcp_console` | dir | `src/mcp_console/mod.rs` | 1 | 811 | 0 | OK | 3 | 3 |
 | `pane` | dir | `src/pane/mod.rs` | 47 | 16,948 | 32 | WARN (2) | 11 | 14 |
@@ -168,10 +168,10 @@ Enforced invariants:
 | `tmux` | dir | `src/tmux/mod.rs` | 10 | 3,435 | 9 | WARN (1) | 7 | 6 |
 | `traffic` | dir | `src/traffic/mod.rs` | 8 | 2,271 | 7 | OK | 0 | 13 |
 | `ui` | dir | `src/ui/mod.rs` | 113 | 38,925 | 89 | WARN (3) | 21 | 12 |
-| `url_open` | file | `src/url_open.rs` | 1 | 324 | 0 | OK | 2 | 5 |
+| `url_open` | file | `src/url_open.rs` | 1 | 327 | 0 | OK | 2 | 5 |
 | `version_info` | file | `src/version_info.rs` | 1 | 76 | 0 | OK | 0 | 6 |
 | `vt` | dir | `src/vt/mod.rs` | 23 | 9,703 | 22 | WARN (1) | 5 | 12 |
-| `wm` | dir | `src/wm/mod.rs` | 256 | 78,368 | 181 | WARN (3) | 29 | 18 |
+| `wm` | dir | `src/wm/mod.rs` | 256 | 78,367 | 181 | WARN (3) | 29 | 18 |
 
 ### Directory & Paired Submodule Breakdown
 

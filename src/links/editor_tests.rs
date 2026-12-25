@@ -92,6 +92,10 @@ fn any_batch_word_or_cmd_makes_the_command_a_batch_program() {
     for command in ["cmd /c x", r"C:\Windows\System32\CMD.EXE /c ed", "wrap x.cmd", r#"wrap "x.bat" -w"#] {
         assert!(batch_refusal(&words(command), r"C:\w\a&b.txt").is_some(), "{command}");
     }
+    for word in [r#""x.bat" "#, "x.bat.", "x.bat ", r#""x.cmd". "#, r#" "x.BAT." "#, "'x.cmd'"] {
+        let argv = ["wrap".to_string(), word.to_string()];
+        assert!(batch_refusal(&argv, r"C:\w\a&b.txt").is_some(), "{word:?}");
+    }
     // The file's own words do not count.
     let mut argv = words("code -g");
     argv.push(r"C:\w\a&b.cmd:3".to_string());

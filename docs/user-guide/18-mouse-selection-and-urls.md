@@ -243,7 +243,7 @@ The built-in editor opens only files inside the workspace for API callers.
 - A `file://` URL must name this machine (empty host, `localhost` or its host name). bilterm decodes it, checks the file as above, and passes the opener the URL of exactly that file. Launchable and special files are refused, and so is a `file://` URL from a remote pane. A thin client checks it again.
 - No file reaches the system opener without this check.
 - Only `http`, `https`, `file` and `mailto` URLs are opened. URLs with spaces, quotes or control characters, URLs starting with `-`, and URLs over 8 KiB are refused.
-- A path with control, zero-width or direction-changing characters is refused for every action.
+- A path with control, invisible or direction-changing characters (zero-width and bidirectional format characters, line and paragraph separators, the byte order mark, Unicode tag characters) is refused for every action. A `file://` URL that names such a path, also percent-encoded, is not opened; its link menu can only copy the URL. A URL that itself contains such a character is not opened, and no link menu is offered for it.
 - The link menu closes when its pane is removed or its session is replaced or left.
 - Program output alone never opens a browser or a file: an open needs your click, key, command, or an allowed API call.
 
