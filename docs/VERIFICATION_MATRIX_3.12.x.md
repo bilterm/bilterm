@@ -22,7 +22,7 @@ On macOS 27 with the broken default SDK, prefix commands with
 
 - macOS (this Mac): unit, arch and ~270 targeted integration tests pass. One Mac-only failure, `phase50_1_e2e::sources_ordered_live_saved_log_and_identical_across_surfaces` (long TMPDIR path), and a pre-existing clippy `large_enum_variant` on rustc 1.90.
 - Linux (monster, rustc 1.100, `scripts/verify.sh`, 296 stages): all pass after updating two stale test assumptions (`session_order_model`, `phase50_1_e2e` secrets fixture).
-- Windows x64 (win-devvm, release `cargo test --no-fail-fast`): smoke test passes. Changed tree: 4387 passed, 10 failed. Baseline (origin/main 55be5908): 4356 passed, 10 failed. The failing set is identical (`*` = the 10 pre-existing failures: app_icon x2, url_open linux browsers, dispatch notify hook, overlays x2 (CRLF source split), restore_run final_tests live-holders, dispatch_surfaces osc133, quick_terminal_surfaces qt2 x2), so this work adds no Windows failures and 31 passing tests.
+- Windows x64 (win-devvm, release `cargo test --no-fail-fast`): smoke test passes. Changed tree: 4387 passed, 10 failed. Baseline (origin/main 55be5908): 4356 passed, 10 failed. The failing set is identical (`*` = the 10 pre-existing failures: app_icon x2, url_open linux browsers, dispatch notify hook, overlays x2 (CRLF source split), restore_run final_tests live-holders, dispatch_surfaces osc133, quick_terminal_surfaces qt2 x2), so this work adds no Windows failures and 31 passing tests. Re-run on the tree merged with origin/main 2f51716f (SOS phase 3): 4411 passed, 10 failed, same failing set, smoke test passes; Linux `scripts/verify.sh` on the same tree: PASS 296/296.
 - Not run: Windows ARM64, om1, any visual GUI check.
 
 ## Known gaps (do not claim verified)
