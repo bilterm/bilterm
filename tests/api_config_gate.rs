@@ -823,3 +823,198 @@ fn a_refused_key_is_echoed_short_and_without_control_characters() {
         assert!(e.matches('a').count() < 100, "not capped: {} chars", e.chars().count());
     });
 }
+
+// 12. Caller-given paths: history save, fonts, themes
+const HISTORY_PATH: &str = "history save to a path";
+const FONT_PATH: &str = "font loading from a path or URL";
+const THEME_PATH: &str = "theme import and browse from a path";
+
+#[test]
+fn history_save_to_a_path_needs_the_flag() {
+    in_temp_cwd(|dir| {
+        let mut open = Vec::new();
+        for s in SURFACES {
+            let absent = dir.join("absent.sh");
+            let existing = dir.join("existing.sh");
+            std::fs::write(&existing, "keep me").unwrap();
+            for name in ["absent.sh", "existing.sh", "sub/deeper.sh"] {
+                for verb in ["save", "export"] {
+                    let e = over(&mut plane(false), s, &format!(":history {verb} ./{name}"));
+                    if !refused(&e, HISTORY_PATH) {
+                        open.push(format!("{s:?} {verb} {name} [{e}]"));
+                    }
+                }
+            }
+            if absent.exists() || dir.join("sub").exists() || std::fs::read_to_string(&existing).unwrap() != "keep me" {
+                open.push(format!("{s:?} touched a file"));
+            }
+            let _ = std::fs::remove_file(&absent);
+            let _ = std::fs::remove_dir_all(dir.join("sub"));
+        }
+        assert!(open.is_empty(), "history save open: {}", open.join("; "));
+    });
+}
+
+#[test]
+fn history_save_works_with_the_flag_and_the_bare_form_stays_open() {
+    in_temp_cwd(|dir| {
+        for (i, s) in SURFACES.into_iter().enumerate() {
+            over(&mut plane(true), s, &format!(":history save ./out{i}.sh"));
+            assert!(dir.join(format!("out{i}.sh")).exists(), "{s:?}");
+            let e = over(&mut plane(false), s, ":history save");
+            assert!(!e.contains("allow_config_write"), "{s:?} [{e}]");
+        }
+        let mut wm = WindowManager::new_headless(24, 80);
+        run_local(&mut wm, ":history save ./person.sh");
+        assert!(dir.join("person.sh").exists());
+    });
+}
+
+/// Refused on every surface, identically for a path that exists and one that does not.
+fn assert_path_refused(forms: &[&str], paths: [&str; 2], what: &str, state: fn(&AutomationControlPlane) -> String) {
+    let mut open = Vec::new();
+    for form in forms {
+        for s in SURFACES {
+            let mut seen = Vec::new();
+            for path in paths {
+                let mut p = plane(false);
+                let before = state(&p);
+                let cmd = form.replace("{}", path);
+                let e = over(&mut p, s, &cmd);
+                if !refused(&e, what) || state(&p) != before {
+                    open.push(format!("{s:?} {cmd} [{e}]"));
+                }
+                seen.push(e);
+            }
+            if seen[0] != seen[1] {
+                open.push(format!("{s:?} {form}: replies differ"));
+            }
+        }
+    }
+    assert!(open.is_empty(), "open: {}", open.join("; "));
+}
+
+fn font_state(p: &AutomationControlPlane) -> String {
+    format!("{:?} {}", p.wm.active_pane().font_options(), p.wm.config().font_family)
+}
+
+#[test]
+fn font_add_and_scan_need_the_flag() {
+    in_temp_cwd(|dir| {
+        std::fs::write(dir.join("real.ttf"), "not really a font").unwrap();
+        std::fs::create_dir_all(dir.join("realdir")).unwrap();
+        let files = ["./real.ttf", "./gone.ttf"];
+        assert_path_refused(
+            &[":font add {}", ":font load {}", ":font file {}", ":font pane 1 add {}", ":font all add {}"],
+            files,
+            FONT_PATH,
+            font_state,
+        );
+        assert_path_refused(&[":font scan {}", ":font dir {}"], ["./realdir", "./gonedir"], FONT_PATH, font_state);
+        let url = ["http://127.0.0.1:9/a.ttf", "http://127.0.0.1:9/b.ttf"];
+        for u in url {
+            let mut p = plane(false);
+            let e = err_of(&rpc(&mut p, &format!(":font add {u}")));
+            assert!(refused(&e, FONT_PATH), "{u}: [{e}]");
+        }
+    });
+}
+
+#[test]
+fn the_fontsize_method_cannot_load_fonts_without_the_flag() {
+    in_temp_cwd(|_| {
+        for command in ["add ./gone.ttf", "scan ./gonedir", "all add ./gone.ttf"] {
+            let mut p = plane(false);
+            let size = p.wm.config().font_size_pt;
+            let e = err_of(&call(&mut p, "workspace.fontsize", &format!(r#"{{"size":30,"command":"{command}"}}"#)));
+            assert!(refused(&e, FONT_PATH), "{command}: [{e}]");
+            assert_eq!(p.wm.config().font_size_pt, size, "{command}: partly applied");
+        }
+    });
+}
+
+#[test]
+fn font_commands_work_with_the_flag_and_without_a_path() {
+    in_temp_cwd(|dir| {
+        std::fs::create_dir_all(dir.join("realdir")).unwrap();
+        for s in SURFACES {
+            let mut p = plane(true);
+            over(&mut p, s, ":font scan ./realdir");
+            assert!(p.wm.fonts_window_mut().last_status.as_deref().unwrap_or("").contains("SCANNED FONTS DIR"), "{s:?}");
+            for cmd in [":font scan", ":font list", ":font ibm3270"] {
+                let e = over(&mut plane(false), s, cmd);
+                assert!(!e.contains("allow_config_write"), "{s:?} {cmd} [{e}]");
+            }
+        }
+    });
+}
+
+fn theme_state(p: &AutomationControlPlane) -> String {
+    let id = p.wm.active_pane_id();
+    format!(
+        "{:?} {} {:?} {}",
+        p.wm.config().theme,
+        p.wm.config().custom_palette_override.is_some(),
+        p.wm.pane_chrome(id),
+        p.wm.mcp_console().active
+    )
+}
+
+fn write_theme_file(path: &std::path::Path) {
+    use bilterm::ui::theme::ThemePreset;
+    use bilterm::ui::theme_import::{OpenColorScheme, export_open_theme_toml};
+    let preset = ThemePreset::all()[2];
+    std::fs::write(path, export_open_theme_toml(&OpenColorScheme::from_preset(preset))).unwrap();
+}
+
+const THEME_FORMS: &[&str] = &[
+    ":theme import {}",
+    ":theme load {}",
+    ":theme {}",
+    ":theme list {}",
+    ":theme browse {}",
+    ":browse {}",
+    ":theme global {}",
+    ":itermcolors {}",
+    ":window theme {}",
+    ":window theme import {}",
+    ":window theme browse {}",
+    ":window browse {}",
+    ":theme window {}",
+];
+
+#[test]
+fn theme_paths_need_the_flag() {
+    in_temp_cwd(|dir| {
+        write_theme_file(&dir.join("real.toml"));
+        assert_path_refused(THEME_FORMS, ["./real.toml", "./gone.toml"], THEME_PATH, theme_state);
+    });
+}
+
+#[test]
+fn theme_paths_work_with_the_flag_and_names_stay_open() {
+    in_temp_cwd(|dir| {
+        write_theme_file(&dir.join("real.toml"));
+        for s in SURFACES {
+            for form in [":theme import {}", ":window theme {}"] {
+                let mut p = plane(true);
+                let before = theme_state(&p);
+                let e = over(&mut p, s, &form.replace("{}", "./real.toml"));
+                assert_ne!(theme_state(&p), before, "{s:?} {form} [{e}]");
+            }
+            for cmd in [
+                ":theme browse",
+                ":theme import",
+                ":theme list",
+                ":theme dracula",
+                ":theme global dracula",
+                ":window theme dracula",
+                ":window theme browse",
+                ":window theme",
+            ] {
+                let e = over(&mut plane(false), s, cmd);
+                assert!(!e.contains("allow_config_write"), "{s:?} {cmd} [{e}]");
+            }
+        }
+    });
+}

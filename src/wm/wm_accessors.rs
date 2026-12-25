@@ -120,6 +120,10 @@ impl WindowManager {
             Action::ClipboardWindow(ClipboardWindowOp::SetPersist(_)) => Some("clipboard history persistence changes"),
             Action::HistoryToggle(_) | Action::HistoryMaxFiles(_) => Some("command history persistence changes"),
             Action::AgentMail(AgentMailOp::Enable(Some(_))) => Some("agent messaging changes"),
+            Action::HistorySave(Some(_)) => Some("history save to a path"),
+            Action::PaneFontCommand(sub) if font_reads_source(sub) => Some("font loading from a path or URL"),
+            Action::ThemeCommand(sub) if theme_reads_path(sub) => Some("theme import and browse from a path"),
+            Action::WindowStyle(sub) if window_theme_reads_path(sub) => Some("theme import and browse from a path"),
             _ => None,
         };
         if let Some(what) = guarded {
@@ -389,5 +393,54 @@ impl WindowManager {
                 }
             }
         }
+    }
+}
+
+/// `:font [all|pane <id>] add|file|load <path|url>` and `scan|dir <dir>`.
+fn font_reads_source(sub: &str) -> bool {
+    let words: Vec<&str> = sub.split_whitespace().collect();
+    let rest = match words.first().copied() {
+        Some("all") => words.get(1..),
+        Some("pane") => words.get(2..),
+        _ => words.get(0..),
+    };
+    matches!(rest, Some(["add" | "file" | "load" | "scan" | "dir", _, ..]))
+}
+
+/// A theme argument that names a file rather than a theme. Lexical: nothing is expanded or touched.
+fn is_path_like(arg: &str) -> bool {
+    let arg = arg.trim().trim_matches('"').trim_matches('\'').to_ascii_lowercase();
+    arg.contains(['/', '\\', '*', '~'])
+        || arg.starts_with('.')
+        || [".itermcolors", ".toml", ".yaml", ".yml"].iter().any(|ext| arg.ends_with(ext))
+}
+
+/// `:theme` forms that read a caller-given path. Theme names, pickers and `export` stay open.
+fn theme_reads_path(sub: &str) -> bool {
+    let words: Vec<&str> = sub.split_whitespace().collect();
+    let Some((&first, rest)) = words.split_first() else {
+        return false;
+    };
+    match first {
+        "cursor" | "export" | "save" | "config" | "where" => false,
+        "import" | "load" | "browse" | "files" | "dir" | "open" | "explorer" => !rest.is_empty(),
+        "list" | "ls" | "itermcolors" | "iterm2colors" => {
+            !rest.is_empty() && !matches!(rest, ["list" | "ls" | "itermcolors" | "iterm2colors"])
+        }
+        "global" | "all" => is_path_like(&rest.join(" ")),
+        _ => is_path_like(sub),
+    }
+}
+
+/// `:window theme ...`, under the same rule as [`theme_reads_path`].
+fn window_theme_reads_path(sub: &str) -> bool {
+    let words: Vec<&str> = sub.split_whitespace().collect();
+    let Some((&("theme" | "themes"), rest)) = words.split_first() else {
+        return false;
+    };
+    match rest.first().map(|w| w.to_ascii_lowercase()).as_deref() {
+        None | Some("list" | "ls" | "menu" | "itermcolors" | "iterm2colors") => false,
+        Some("browse" | "files" | "dir" | "open" | "explorer" | "import" | "load") => rest.len() > 1,
+        Some(_) => is_path_like(&rest.join(" ")),
     }
 }

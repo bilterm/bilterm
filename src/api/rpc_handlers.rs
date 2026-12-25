@@ -31,6 +31,12 @@ impl AutomationControlPlane {
         &mut self,
         params: &JsonValue,
     ) -> std::result::Result<JsonValue, String> {
+        // This method skips `apply`, so the font source gate is checked here, before any change.
+        if let Some(cmd) = params.get("command").and_then(JsonValue::as_str)
+            && let Some(err) = self.wm.config_write_denied(&crate::action::Action::PaneFontCommand(cmd.to_string()))
+        {
+            return Err(err);
+        }
         if let Some(action) = params.get("action").and_then(JsonValue::as_str) {
             match action.trim().to_ascii_lowercase().as_str() {
                 "in" | "up" | "+" | "zoom_in" => {

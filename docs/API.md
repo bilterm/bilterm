@@ -1470,7 +1470,10 @@ All API-originated operations (invoked via RPC `wm.command` or MCP `bilterm_colo
     - `clipboard history persistence changes`: `:clipboard persist [on|off]` and `:select clipboard persist [on|off]`.
     - `command history persistence changes`: `:history on|off|toggle` and `:history max-files <n>`.
     - `agent messaging changes`: `:agent enable on|off`. `:agent enable` without a value only reports the state and stays open.
-11. **Still open with the switch off**: `:exit-guard`, `:trigger`, `:session on-empty`, the dedicated appearance commands other than import, export and save, and some other commands that take a file path are not behind this switch.
+    - `history save to a path`: `:history save <path>` (also `export`). Without a path it writes to Bilterm's private runtime directory and stays open.
+    - `font loading from a path or URL`: `:font add|file|load <path|url>`, `:font scan|dir <dir>` (also after `all` or `pane <id>`), and the same text in the `command` parameter of `workspace.fontsize`.
+    - `theme import and browse from a path`: `:theme`, `:browse` and `:window theme` forms that import or browse an argument, or take a path or theme file name. Theme names and the picker without an argument stay open.
+11. **Still open with the switch off**: `:exit-guard`, `:trigger`, `:session on-empty`, the dedicated appearance commands other than import, export and save, `swarm.load` (`:swarm load <path>`), `video.open` (`:video open <source>`), `browser.open` and `browser.window` (`:browser open <url>`), `:font google <name>`, and the rows of an already open theme picker.
 
 ---
 

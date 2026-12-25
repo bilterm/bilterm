@@ -383,7 +383,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 197,
+          "line_count": 203,
           "name": "rpc_handlers"
         },
         {
@@ -611,7 +611,7 @@
       "file_count": 73,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 18606,
+      "line_count": 18612,
       "name": "api",
       "soft_warnings": [
         {
@@ -1383,7 +1383,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 1194,
+          "line_count": 1195,
           "name": "execute_wm"
         },
         {
@@ -1651,12 +1651,12 @@
       "file_count": 67,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 12046,
+      "line_count": 12047,
       "name": "colon_command",
       "soft_warnings": [
         {
           "file": "src/colon_command/execute_wm.rs",
-          "lines": 1194
+          "lines": 1195
         },
         {
           "file": "src/colon_command/parse_visual.rs",
@@ -5743,7 +5743,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 393,
+          "line_count": 446,
           "name": "wm_accessors"
         },
         {
@@ -5813,7 +5813,7 @@
       "file_count": 251,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 76974,
+      "line_count": 77027,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5843,7 +5843,7 @@
     },
     {
       "file": "src/colon_command/execute_wm.rs",
-      "lines": 1194
+      "lines": 1195
     },
     {
       "file": "src/colon_command/parse_visual.rs",
@@ -5917,6 +5917,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 271859
+    "total_lines": 271919
   }
 }

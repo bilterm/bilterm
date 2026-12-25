@@ -248,7 +248,8 @@ pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bo
             false
         }
         ref gated @ (ColonCommand::HistoryToggle(_)
-        | ColonCommand::HistoryMaxFiles(_)
+        | ColonCommand::HistoryMaxFiles(_) | ColonCommand::HistorySave(_) | ColonCommand::PaneFontCommand(_)
+        | ColonCommand::ThemeCommand(_) | ColonCommand::WindowStyle(_)
         | ColonCommand::AppearanceManage(crate::action::AppearanceOp::Import(_) | crate::action::AppearanceOp::Export(_)))
             if wm.refuse_api_write(gated) => false,
         ColonCommand::HistoryToggle(val) => {
