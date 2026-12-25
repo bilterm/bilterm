@@ -1461,7 +1461,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 374,
+          "line_count": 394,
           "name": "parse_director"
         },
         {
@@ -1651,7 +1651,7 @@
       "file_count": 67,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 12031,
+      "line_count": 12051,
       "name": "colon_command",
       "soft_warnings": [
         {
@@ -2379,13 +2379,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 379,
+          "line_count": 399,
           "name": "director_console"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 625,
+          "line_count": 734,
           "name": "director_console_tests"
         },
         {
@@ -2750,7 +2750,7 @@
       "file_count": 71,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 17344,
+      "line_count": 17473,
       "name": "input",
       "soft_warnings": [
         {
@@ -2922,12 +2922,12 @@
       "file_count": 1,
       "hard_violations": [],
       "kind": "file",
-      "line_count": 1085,
+      "line_count": 1086,
       "name": "main",
       "soft_warnings": [
         {
           "file": "src/main.rs",
-          "lines": 1085
+          "lines": 1086
         }
       ]
     },
@@ -4172,7 +4172,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 1086,
+          "line_count": 1090,
           "name": "help_catalog"
         },
         {
@@ -4474,7 +4474,7 @@
       "file_count": 114,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 39227,
+      "line_count": 39231,
       "name": "ui",
       "soft_warnings": [
         {
@@ -4483,7 +4483,7 @@
         },
         {
           "file": "src/ui/help_catalog.rs",
-          "lines": 1086
+          "lines": 1090
         },
         {
           "file": "src/ui/mod.rs",
@@ -4951,7 +4951,7 @@
         {
           "file_count": 14,
           "kind": "dir",
-          "line_count": 5544,
+          "line_count": 5739,
           "name": "director"
         },
         {
@@ -4973,9 +4973,9 @@
           "name": "dos_pane"
         },
         {
-          "file_count": 12,
+          "file_count": 13,
           "kind": "paired",
-          "line_count": 4000,
+          "line_count": 4104,
           "name": "drawer"
         },
         {
@@ -4993,7 +4993,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 117,
+          "line_count": 118,
           "name": "exit_handoff"
         },
         {
@@ -5467,7 +5467,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 164,
+          "line_count": 326,
           "name": "session_font"
         },
         {
@@ -5816,10 +5816,10 @@
         "vt"
       ],
       "entry": "src/wm/mod.rs",
-      "file_count": 254,
+      "file_count": 255,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 77617,
+      "line_count": 78083,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5828,7 +5828,7 @@
         },
         {
           "file": "src/wm/mod.rs",
-          "lines": 1186
+          "lines": 1190
         },
         {
           "file": "src/wm/session.rs",
@@ -5877,7 +5877,7 @@
     },
     {
       "file": "src/main.rs",
-      "lines": 1085
+      "lines": 1086
     },
     {
       "file": "src/pane/completion.rs",
@@ -5897,7 +5897,7 @@
     },
     {
       "file": "src/ui/help_catalog.rs",
-      "lines": 1086
+      "lines": 1090
     },
     {
       "file": "src/ui/mod.rs",
@@ -5913,7 +5913,7 @@
     },
     {
       "file": "src/wm/mod.rs",
-      "lines": 1186
+      "lines": 1190
     },
     {
       "file": "src/wm/session.rs",
@@ -5927,10 +5927,10 @@
   "summary": {
     "cross_module_edge_count": 300,
     "dag_violation_count": 0,
-    "file_count": 945,
+    "file_count": 946,
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 272827
+    "total_lines": 273447
   }
 }
