@@ -64,7 +64,7 @@ Every gesture has a command, so the same thing works from the keyboard, the pale
 | `:link-menu next` / `prev` / `pick [N]` / `close` | Drive the menu. |
 | `:link-menu copy` | Copy the URL or path of the open menu, else the one under the copy-mode cursor. |
 
-`:linkmenu` and `:urlmenu` also work. Over the API (`wm.command`, MCP) opening a browser is a host-side effect, so `:open-url` and `:link-menu pick` are refused unless `[api] allow_config_write = true`, like `:web external`. See [API and MCP callers](#api-and-mcp-callers).
+`:linkmenu` and `:urlmenu` also work. Over the API (`wm.command`, MCP) opening a browser is a host-side effect, so `:open-url` is refused unless `[api] allow_config_write = true`, like `:web external`. Without it the link menu can only be closed or its target copied. See [API and MCP callers](#api-and-mcp-callers).
 
 ### Settings
 
@@ -229,7 +229,8 @@ The same rules hold for keys sent with `pane.send_keys`: a typed command or a me
 |---------|------------------------------------|---------|
 | `:open-path ... copy` / `insert` | Allowed, on the raw text. The path is not resolved or looked up. | Resolved and checked, as for you |
 | `:open-path` with any other verb, or none | Refused | Allowed, same rules as for you |
-| `:link-menu` (open, `next`, `prev`, `close`) | Allowed. A path menu has only Copy and Insert. A `file://` URL gets the same two rows. | Full menu |
+| `:link-menu` (open), `next`, `prev` | Refused | Allowed |
+| `:link-menu close` | Allowed | Allowed |
 | `:link-menu copy` | Allowed, raw text | Allowed |
 | `:link-menu pick` (every row, Copy too) | Refused | Allowed |
 | `:open-url`, `:web external` | Refused | Allowed |
@@ -246,6 +247,7 @@ The built-in editor opens only files inside the workspace for API callers.
 - A path with control, invisible or direction-changing characters (zero-width and bidirectional format characters, line and paragraph separators, the byte order mark, Unicode tag characters) is refused for every action. A `file://` URL that names such a path, also percent-encoded, is not opened; its link menu can only copy the URL. A URL that itself contains such a character is not opened, and no link menu is offered for it.
 - The link menu closes when its pane is removed or its session is replaced or left.
 - Program output alone never opens a browser or a file: an open needs your click, key, command, or an allowed API call.
+- An API caller without `[api] allow_config_write` cannot open or steer the link menu, so it cannot put a link under your next `Enter`.
 
 ## Limits
 

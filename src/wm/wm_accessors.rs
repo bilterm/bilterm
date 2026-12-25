@@ -123,12 +123,15 @@ impl WindowManager {
                 .then(|| "restore now/all over the API are disabled; set [api] allow_config_write = true in config.toml".to_string());
         }
         // Launching a host process (the system browser) is outside the workspace: gate it for API callers.
-        if matches!(
-            action,
-            Action::WebOpenExternal { .. } | Action::OpenUrl { .. } | Action::LinkMenu(crate::wm::link_menu::LinkMenuOp::Pick(_))
-        ) {
+        if matches!(action, Action::WebOpenExternal { .. } | Action::OpenUrl { .. }) {
             return (!self.config.api.allow_config_write)
                 .then(|| crate::wm::url_open::API_OPEN_DISABLED.to_string());
+        }
+        // What the link menu shows is what the person's next Enter runs.
+        if let Action::LinkMenu(op) = action
+            && op.needs_write_gate()
+        {
+            return (!self.config.api.allow_config_write).then(|| crate::wm::link_menu::API_MENU_DISABLED.to_string());
         }
         // Every path verb but copy and insert starts a program or reads a host file.
         if let Action::OpenPath { how, .. } = action

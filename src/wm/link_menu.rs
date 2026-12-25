@@ -2,8 +2,8 @@
 //! on a URL or a path and `:link-menu` (alias `:url-menu`) both land here.
 //!
 //! A path menu lists only what [`allowed_verbs`] permits for the file's class. For a remote pane the
-//! local file system is never looked at: the rows are Copy and Insert. The same holds for an API
-//! caller without the write gate.
+//! local file system is never looked at: the rows are Copy and Insert. An API caller without the
+//! write gate cannot open or steer the menu, only close it or copy its target.
 
 use crate::links::path::{PathRef, parse_path_token, resolve, split_position};
 use crate::links::safety::FileClass;
@@ -12,7 +12,12 @@ use crate::links::{LinkTarget, OpenHow};
 use crate::pane::PaneId;
 use crate::wm::WindowManager;
 use crate::wm::open_path::{allowed_verbs, home_dir, opener_can_take, refuse_control};
-use crate::wm::url_open::{API_OPEN_DISABLED, UrlOpenTarget, looks_like_url};
+use crate::wm::url_open::{UrlOpenTarget, looks_like_url};
+
+/// Why an API caller without the write gate is refused: the person's next Enter runs what the menu
+/// shows.
+pub(crate) const API_MENU_DISABLED: &str =
+    "the link menu over the API is disabled (close and copy work); set [api] allow_config_write = true in config.toml";
 
 /// Longest URL or path kept in the header line.
 const HEADER_CAP: usize = 200;
@@ -92,6 +97,11 @@ pub enum LinkMenuOp {
 }
 
 impl LinkMenuOp {
+    /// Whether an API caller needs `[api] allow_config_write` for this op.
+    pub(crate) fn needs_write_gate(&self) -> bool {
+        !matches!(self, Self::Close | Self::CopyTarget)
+    }
+
     pub fn colon_form(&self) -> String {
         match self {
             Self::Open { target: None, .. } => ":link-menu".to_string(),
@@ -169,6 +179,11 @@ impl WindowManager {
     /// Executor for `Action::LinkMenu`. Never quits.
     pub fn apply_link_menu(&mut self, op: LinkMenuOp) -> bool {
         match op {
+            // Injected keys and clicks reach this without the RPC gate.
+            _ if op.needs_write_gate() && self.api_path_blind() => {
+                self.record_automation_error(API_MENU_DISABLED.to_string());
+                self.link_status(API_MENU_DISABLED);
+            }
             LinkMenuOp::Open { target, at } => self.open_link_menu(target.map(Found::Text), at),
             LinkMenuOp::OpenFound { path, at } => self.open_link_menu(Some(Found::Path(path)), at),
             LinkMenuOp::Next | LinkMenuOp::Prev => {
@@ -178,11 +193,6 @@ impl WindowManager {
                 }
             }
             LinkMenuOp::Close => self.url_open.menu = None,
-            // Injected keys and clicks reach this without the RPC gate.
-            LinkMenuOp::Pick(_) if self.api_path_blind() => {
-                self.record_automation_error(API_OPEN_DISABLED.to_string());
-                self.link_status(API_OPEN_DISABLED);
-            }
             LinkMenuOp::Pick(idx) => return self.pick_link_row(idx),
             LinkMenuOp::CopyTarget => {
                 // Never routed through `Pick`: that is write-gated for API callers and can open.
@@ -266,10 +276,10 @@ impl WindowManager {
         }
         refuse_control(&raw).map_err(|e| format!("Link menu: {e}"))?;
         if self.link_path_is_opaque(source) {
-            let why = if self.link_pane_is_remote(source) { "Remote pane" } else { "API caller" };
+            // Without the write gate an API caller only copies these rows, so the note is remote-only.
             return Ok(Rows {
                 target: LinkTarget::Path { raw, line, col },
-                note: Some(format!("{why}: copy or insert only")),
+                note: self.link_pane_is_remote(source).then(|| "Remote pane: copy or insert only".to_string()),
                 items: vec![LinkMenuItem::Copy, LinkMenuItem::Path(OpenHow::Insert)],
             });
         }

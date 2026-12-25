@@ -430,11 +430,11 @@ fn an_api_caller_without_the_write_gate_learns_nothing_about_host_files() {
     wm.apply_automation(op("/no/such/file", OpenHow::Insert), Some(&confine)).unwrap();
     assert_eq!(wm.active_pane().prompt().text(), "/no/such/file");
     for target in [full.display().to_string(), "/no/such/file".to_string()] {
+        // No menu, and the refusal is the same whether or not the file exists.
         let open = Action::LinkMenu(LinkMenuOp::Open { target: Some(target.clone()), at: None });
-        wm.apply_automation(open, Some(&confine)).unwrap();
-        let menu = wm.link_menu().expect("menu open");
-        assert_eq!(menu.items, [LinkMenuItem::Copy, LinkMenuItem::Path(OpenHow::Insert)]);
-        assert_eq!(menu.header, target);
+        let e = wm.apply_automation(open, Some(&confine)).unwrap_err();
+        assert!(e.contains("link menu") && e.contains("allow_config_write"), "{target}: {e}");
+        assert!(wm.link_menu().is_none());
     }
     // With the write gate the file is inspected as for a person.
     wm.config_mut().api.allow_config_write = true;

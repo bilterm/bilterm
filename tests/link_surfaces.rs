@@ -180,9 +180,9 @@ fn write_gate_refuses_open_verbs_over_rpc_and_mcp() {
     let mut refused: Vec<String> = ["editor", "pager", "app", "reveal", "here"].iter().map(|v| format!(":open-path {path} {v}")).collect();
     refused.push(format!(":open-path {path}"));
 
-    // A menu may be opened without the gate, but no row of it may be run, not even Copy.
-    rpc(&mut plane, &format!(":link-menu {path}")).unwrap();
-    assert_eq!(plane.wm.link_menu().expect("menu").items, [LinkMenuItem::Copy, LinkMenuItem::Path(OpenHow::Insert)]);
+    // No menu may be opened without the gate, and no row of a person's menu run, not even Copy.
+    colon(&mut plane.wm, &format!(":link-menu {path}")).unwrap();
+    refused.push(format!(":link-menu {path}"));
     refused.extend([":link-menu pick".to_string(), ":link-menu pick 1".to_string(), ":link-menu pick 2".to_string()]);
 
     for cmd in &refused {
@@ -319,19 +319,62 @@ fn cd(wm: &mut WindowManager, dir: &Path) {
 }
 
 #[test]
-fn send_keys_cannot_pick_a_row_of_an_api_opened_menu() {
-    for key in ["Enter", "1"] {
-        let (mut plane, log) = plane(false);
-        rpc(&mut plane, ":link-menu https://x.example/").unwrap();
-        send_keys(&mut plane, &[key]);
-        assert!(log.lock().unwrap().is_empty(), "{key}: {:?}", log.lock().unwrap());
-        assert!(status(&plane.wm).contains("allow_config_write"), "{}", status(&plane.wm));
+fn an_api_caller_without_the_write_gate_cannot_open_the_link_menu() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = write(dir.path(), "a.txt", "x\n").display().to_string();
+    for target in ["https://x.example/", file.as_str()] {
+        let cmd = format!(":link-menu {target}");
+        for surface in ["rpc", "mcp", "send_keys"] {
+            let (mut plane, log) = plane(false);
+            let before = plane.wm.pane_count();
+            let refusal = match surface {
+                "rpc" => rpc(&mut plane, &cmd).expect_err(&cmd),
+                "mcp" => mcp(&mut plane, &cmd).expect_err(&cmd),
+                _ => {
+                    type_over_api(&mut plane, &cmd);
+                    status(&plane.wm)
+                }
+            };
+            assert!(refusal.contains("allow_config_write"), "{surface} {target}: {refusal}");
+            assert!(plane.wm.link_menu().is_none(), "{surface} {target}");
+            enter(&mut plane.wm);
+            assert!(log.lock().unwrap().is_empty(), "{surface} {target}: {:?}", log.lock().unwrap());
+            assert_eq!(plane.wm.pane_count(), before, "{surface} {target}");
+        }
     }
-    // A person at the keyboard picks from the same menu.
-    let (mut plane, log) = plane(false);
+    // With the gate the menu opens and the person's Enter runs its first row.
+    let (mut plane, log) = plane(true);
     rpc(&mut plane, ":link-menu https://x.example/").unwrap();
+    assert!(plane.wm.link_menu().is_some());
     enter(&mut plane.wm);
     assert_eq!(*log.lock().unwrap(), ["https://x.example/"]);
+}
+
+#[test]
+fn an_api_caller_without_the_write_gate_cannot_steer_a_persons_menu() {
+    let (mut plane, log) = plane(false);
+    colon(&mut plane.wm, ":link-menu https://x.example/").unwrap();
+    let opened = plane.wm.link_menu().expect("menu").clone();
+    for cmd in [":link-menu next", ":link-menu prev", ":link-menu https://other.example/", ":link-menu pick"] {
+        let e = rpc(&mut plane, cmd).expect_err(cmd);
+        assert!(e.contains("allow_config_write"), "{cmd}: {e}");
+        assert_eq!(plane.wm.link_menu(), Some(&opened), "{cmd}");
+    }
+    for key in ["Down", "Up", "Enter"] {
+        send_keys(&mut plane, &[key]);
+        assert_eq!(plane.wm.link_menu(), Some(&opened), "{key}");
+        assert!(status(&plane.wm).contains("allow_config_write"), "{key}: {}", status(&plane.wm));
+    }
+    assert!(log.lock().unwrap().is_empty(), "{:?}", log.lock().unwrap());
+
+    // Closing and copying stay open to the caller.
+    rpc(&mut plane, ":link-menu close").unwrap();
+    assert!(plane.wm.link_menu().is_none());
+    colon(&mut plane.wm, ":link-menu https://x.example/").unwrap();
+    rpc(&mut plane, ":link-menu copy").unwrap();
+    assert_eq!(plane.wm.active_pane().prompt().yank_buffer, "https://x.example/");
+    assert!(plane.wm.link_menu().is_none());
+    assert!(log.lock().unwrap().is_empty());
 }
 
 #[test]
@@ -366,21 +409,22 @@ fn injected_mouse_input_under_api_origin_opens_nothing() {
         plane.wm.set_api_origin(true);
         click(&mut plane.wm, MouseButton::Left, target);
         click(&mut plane.wm, MouseButton::Right, target);
-        assert!(plane.wm.link_menu().is_some());
+        assert!(plane.wm.link_menu().is_none(), "{target}");
+        assert!(status(&plane.wm).contains("allow_config_write"), "{}", status(&plane.wm));
         enter(&mut plane.wm);
         assert!(log.lock().unwrap().is_empty(), "{:?}", log.lock().unwrap());
         assert_eq!(plane.wm.pane_count(), before, "{target}");
-        if target == file {
-            // The API's own menu only copies. A person's starts the editor from its first row.
-            colon(&mut plane.wm, ":link-menu close").unwrap();
-            plane.wm.set_api_origin(false);
-            click(&mut plane.wm, MouseButton::Right, target);
-            assert_eq!(plane.wm.link_menu().expect("menu").items[0], LinkMenuItem::Path(OpenHow::Editor));
-            plane.wm.set_api_origin(true);
-            enter(&mut plane.wm);
-            assert!(status(&plane.wm).contains("allow_config_write"), "{}", status(&plane.wm));
-            assert_eq!(plane.wm.pane_count(), before, "{target}");
-        }
+        // A person's menu starts a program from its first row; an injected Enter does not.
+        plane.wm.set_api_origin(false);
+        click(&mut plane.wm, MouseButton::Right, target);
+        let first = plane.wm.link_menu().expect("menu").items[0].clone();
+        let expected = if target == file { LinkMenuItem::Path(OpenHow::Editor) } else { LinkMenuItem::OpenUrl(None) };
+        assert_eq!(first, expected);
+        plane.wm.set_api_origin(true);
+        enter(&mut plane.wm);
+        assert!(status(&plane.wm).contains("allow_config_write"), "{}", status(&plane.wm));
+        assert!(log.lock().unwrap().is_empty(), "{:?}", log.lock().unwrap());
+        assert_eq!(plane.wm.pane_count(), before, "{target}");
     }
 }
 

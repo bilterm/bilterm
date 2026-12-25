@@ -426,7 +426,10 @@ fn a_client_without_local_files_is_offered_no_app_or_reveal() {
 fn api_callers_cannot_open_a_path_through_the_menu() {
     let (mut wm, d) = wm_in_tree("x");
     let confine = d.path().to_path_buf();
-    wm.apply_automation(Action::LinkMenu(LinkMenuOp::Open { target: Some(full(&d, "a.rs")), at: None }), Some(&confine)).unwrap();
+    let open = Action::LinkMenu(LinkMenuOp::Open { target: Some(full(&d, "a.rs")), at: None });
+    assert!(wm.apply_automation(open.clone(), Some(&confine)).is_err());
+    assert!(wm.link_menu().is_none());
+    wm.apply(open).unwrap();
     let panes = wm.pane_count();
     for row in 0..text_rows().len() {
         assert!(wm.apply_automation(Action::LinkMenu(LinkMenuOp::Pick(Some(row))), Some(&confine)).is_err(), "row {row}");

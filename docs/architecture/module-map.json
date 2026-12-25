@@ -2713,7 +2713,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 437,
+          "line_count": 440,
           "name": "url_mouse_tests"
         },
         {
@@ -2767,7 +2767,7 @@
       "file_count": 71,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 17502,
+      "line_count": 17505,
       "name": "input",
       "soft_warnings": [
         {
@@ -5178,7 +5178,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 373,
+          "line_count": 383,
           "name": "link_menu"
         },
         {
@@ -5808,7 +5808,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 365,
+          "line_count": 368,
           "name": "wm_accessors"
         },
         {
@@ -5879,7 +5879,7 @@
       "file_count": 256,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 78367,
+      "line_count": 78380,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5983,6 +5983,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 274036
+    "total_lines": 274052
   }
 }
