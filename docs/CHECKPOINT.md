@@ -1,53 +1,48 @@
-# Checkpoint — PR #364 (drawer/restore/director/font fixes) + Windows re-run — 2026-12-24
-**Status:** PR #364 open; all verification done (Windows merged-tree re-run: 4411 pass / 10 known fails, VM stopped)
+# Checkpoint — PR #364 (drawer order, saved windows, fonts, director) — 2026-12-24
+**Status:** IN PROGRESS — full macOS `scripts/verify.sh` is running locally; everything else done and pushed
 
 ## Goal (user's words)
-> "found a few lingering bugs and missing features: 1. agy sessions don't restart. 2. way to remove (or delete) a session in the slide-out drawer (`:drawer`), plus right-click delete. 3. session list should not jump around on macOS (stay put like Linux; ensure Windows too). 4. clicking [SAVED] sessions causes reordering/visual chaos. 5. separator between live sessions on top and saved below. 6. clear indications of active session and window. 7. double-check on macOS that all but the active window is slightly dimmed. also: purpose of multiple bilterm daemons, do they share session info?"
-> 8. "director window needs to be able to float and persist atop other windows (like the agent window does)"
-> 9/9a. restart/restore remembers cwd, agent session id (agy, claude, pi, opencode...), shell history (configurable limit), pid, process name.
-> 10/10a/10b. "full verification matrix", "full test suite", "verify on MacOS, Linux, Windows, etc."
-> 12. "do font changes actually work on MacOS???"
-> Latest: "what's next? check with remote" → "yes, merge origin/main and rerun the suite on monster" → "re-run Windows on win-devvm" → "commit this to a branch" → "push the branch and open a PR" → "checkpoint when safe"
+> Original list: agy restart; session delete in drawer + right-click; session list must not jump on macOS (stay put like Linux/Windows); [SAVED] click chaos; active session/window clearly marked; macOS dimming; director window floats; restore remembers cwd/agent ids/history/pid; verification matrix + test suite on macOS/Linux/Windows; do fonts work on macOS.
+> Latest: "check all of the ":" colon commands on MacOS. write a full test suite. for example, the ":drawer " commands don't work well on MacOS like they do on Linux. I'm trying to expand all sessions so I can see all windows and it isn't working on MacOS. also the sessions jump around to the top based on what is active. I want the order fixed. want to still be able to drag and rearrange."
+> Last asks: "yes, do steps 1 and 3 now" (fix PR description line; re-run full macOS suite).
 
 ## Decisions and corrections (verbatim)
-- "Font persistence: should :font write the choice to your config, or into the saved session? ==> YES" — implemented BOTH.
-- "Missing fonts: should a missing font show a visible "not installed, using Menlo" notice? ==> YES" — implemented (not in thin GUI clients).
-- "these can run on om1 or monster linux with their facilities for VMs, Windows VMs, etc" — monster/om1/win-devvm authorized.
-- "sling the correct SSH keys so bigmac can get to om1 and om1 can get to bigmac and monster" — done, public keys only (`~/.ssh/id_ed25519_fleet` on bigmac).
-- "yes, merge origin/main and rerun the suite on monster" — done.
-- "commit this to a branch" / "push the branch and open a PR" — done (below).
+- "I want the order fixed. want to still be able to drag and rearrange." — removed live-first regrouping AND the `── saved ──` divider (cannot coexist with a fixed order); order = persisted `session_order`, changed only by `:session move` / drag.
+- "yes trace the saved-session path to settle the daemon question" — answered: saved dir `$XDG_STATE_HOME/bilterm/sessions` (or `~/.local/state/bilterm/sessions`), no daemon name in path → named daemons SHARE saved sessions; live windows per daemon; registry only lists daemons.
+- Interactive answers: font in session "Only after :font/zoom"; zoom writes "Debounce ~1s"; clippy "Box the large variant"; director "Drag, resize and remember open state" — all implemented.
+- Earlier: "Font persistence ... ==> YES" (config + session), "Missing fonts ... notice ==> YES"; monster/om1/win-devvm authorized; commit/push/PR #364 authorized.
 
 ## Done (with evidence)
-- main fast-forwarded to origin/main `2f51716f` (v3.12.0 + SOS phase 3 + docs); my work stashed/popped; only generated `docs/CODEBASE_MAP.md` and `docs/architecture/module-map.json` conflicted → took upstream, regenerated with `python3 scripts/arch-check.py --update`. Backup patch: `/private/tmp/claude-501/s/790163709153/scratchpad/backup/{work.patch,untracked.tar}`.
-- Linux, merged tree, monster `~/bilterm-verify`: `scripts/verify.sh` → `PASS 296/296 554s`.
-- Committed `303aa53f` on branch `fix/drawer-restore-director-font-3.12.x`; pushed; PR **#364** https://github.com/bilterm/bilterm/pull/364 (OPEN, base main). Repo is `bilterm/bilterm` (origin URL `bsommers/bilterm` redirects; `gh pr create` needed `--repo bilterm/bilterm --head ...`).
-- Earlier (pre-merge) Windows x64: changed tree 4387 pass / 10 fail vs baseline `origin/main` 4356 pass / 10 fail — identical failing set (ui::app_icon ×2, url_open linux browsers, dispatch notify hook, wm::overlays::tests ×2 (CRLF), restore_run final_tests, dispatch_surfaces::osc133_*, quick_terminal_surfaces::qt2_* ×2).
-- macOS: unit + arch PASS, ~270 targeted integration tests PASS (before merge; not re-run after merge).
+- Branch `fix/drawer-restore-director-font-3.12.x` @ ca6c0180, pushed; PR **#364** OPEN https://github.com/bilterm/bilterm/pull/364 (repo is bilterm/bilterm; use `--repo bilterm/bilterm`). Description updated (fixed order, saved windows, 4 decisions, daemon answer, verification; Windows line corrected to 4436/10). Comments: Windows merged-tree (4411/10) and latest (4436/10).
+- Drawer: fixed order (`src/wm/drawer/navigator.rs`), `DrawerRowKind::SavedWindow` + `src/wm/drawer/saved_windows.rs` (cache `saved_windows`, `saved_expanded` set; expand/collapse all, fold/unfold via `toggle_navigator_fold`), Divider removed. Tests `tests/drawer_session_groups.rs` (9), restored original `tests/drawer_stable_session_order.rs`, `tests/session_order_model.rs`.
+- Forks' work (all merged in tree and committed): `tests/colon_command_sweep.rs` (13 tests, ~1421 forms parse, ~1126 applied; no colon bugs found; no cfg(target_os) gating in parsers), font policy (`src/wm/session_font.rs`, debounce in `ui/typography.rs`, `tests/session_font_save_policy.rs`), `Box<PtySession>` (`src/pane/transport.rs`, `pane/mod.rs`), director drag/resize/persist (`src/wm/director/window.rs`, `<session_dir>/ui/director_window.toml`).
+- Linux monster: `scripts/verify.sh` → **PASS 298/298** (after regenerating module map via `python3 scripts/arch-check.py --update`; first run failed only on stale arch map).
+- Windows x64 win-devvm on latest commits: **4436 passed / 10 failed**, same 10 as baseline (4356/10); smoke passes; VM shut off.
+- macOS: lib 2140 pass; drawer/navigator/session-order suites pass; colon sweep 13 pass.
 
 ## Dead ends (don't retry)
-- Default cargo on this Mac without `SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk` → tapi linker error. Use `CARGO_INCREMENTAL=0`; rm `target/verify` before `--only`; disk ~98% full.
-- `build-windows-vm.sh` without `WIN_DEVVM_DIR=$HOME/src/infra/win-devvm` → "win-devvm not found" immediately.
-- `pgrep -f` over ssh matches its own command line → false "running"; check the log instead.
-- zsh: unquoted string vars do not word-split; use arrays. Do not `pkill -f build-windows-vm` inside an ssh command (kills own shell).
-- Stopping win-devvm mid-run drops the connection.
+- macOS default SDK link error → `export SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk CARGO_INCREMENTAL=0`; `rm -rf target/verify` before `--only`.
+- `build-windows-vm.sh` needs `WIN_DEVVM_DIR=$HOME/src/infra/win-devvm`; launching right after VM boot → "Connection to 127.0.0.1 closed" (wait, relaunch). `pgrep -f`/ps over ssh can match its own command line; check the log instead.
+- Live-first grouping + divider caused the "jumping" — do not reintroduce without an order-safe design.
+- zsh: no word-splitting of unquoted vars (use arrays); don't `pkill -f` inside ssh.
 
 ## Working-tree state
-- Branch: fix/drawer-restore-director-font-3.12.x @ 303aa53f (pushed). `git status --short`: only this `docs/CHECKPOINT.md` edit (uncommitted).
+- Branch fix/drawer-restore-director-font-3.12.x @ ca6c0180 (pushed). `git status --short`: only untracked `.planning/phases/72-sos-phase-3-cross-host-control/72-0{1,2,3}-PLAN.md` (not mine, left alone); this CHECKPOINT.md edit uncommitted.
 - Stashes: `stash@{0}` pre-reconcile 2026-12-14 (old, not mine).
-- Background: none. win-devvm is shut off. Scratch left on monster: `~/bilterm-verify` (tag `v-local-verify`), `~/bilterm-baseline`; never pushed.
+- Background: **local `bash scripts/verify.sh` (pid 1147)** running full macOS verify, log `/private/tmp/claude-501/s/790163709153/scratchpad/verify-mac.log` (empty until the result line) and `target/verify/`; monitor br80cn85k (30 min) watches it. win-devvm is shut off. Scratch on monster: `~/bilterm-verify` (tag `v-local-verify`), `~/bilterm-baseline`; never pushed. Ports: none. All subagents finished.
 
 ## Authorizations and scope (RE-CONFIRM after reset)
-- Authorized this session: builds/tests on monster and om1 incl. win-devvm; commit to a branch, push it, open PR #364.
-- NOT authorized: merging PR #364, tagging/releasing, pushing to main, stopping programs I did not start. Further outward-facing actions need fresh confirmation.
+- Authorized: builds/tests on monster/om1/win-devvm; commits/pushes to the PR branch and PR comments/description edits on #364.
+- NOT authorized: merging PR #364, tagging/releasing, pushing to main, stopping programs I did not start. Fresh confirmation for other outward-facing actions.
 
 ## Open items
-1. DONE: Windows merged-tree re-run 4411 pass / 10 fail (same 10 as baseline); VM stopped; posted to PR #364 and matrix updated.
-2. Daemon question still half-answered: registry only lists daemons (pid/socket/session counts); live state per daemon; whether saved session files are shared between named daemons is UNVERIFIED (read the save path).
-3. User decisions pending: save font in session only after runtime change? debounce `config.toml` write on zoom? clippy `large_enum_variant` (`src/pane/transport.rs:50`, rustc 1.90 only)? director drag/resize + persist open state?
-4. Not run: Windows ARM64, om1, any visual GUI check; macOS tests after the merge; Mac-only `phase50_1_e2e::sources_ordered...` failure unbaselined. `src/wm/session.rs` 1011 lines (soft limit).
+1. Read the macOS verify result (`tail target/verify` / the log); on FAIL read `target/verify/<stage>/fail.txt`. Known Mac-only failure `phase50_1_e2e::sources_ordered_live_saved_log_and_identical_across_surfaces` (long macOS TMPDIR overflows a fixed-width frame; passes on Linux) — baseline it on `origin/main` (0b16d7d5 now) to see if it is mine. If something changed, update the matrix doc / PR.
+2. User should eyeball the macOS GUI (expand/collapse all, saved-window rows, order stays put, drag reorder, markers/dimming, fonts, director drag/resize); nobody has seen the GUI on any OS.
+3. Origin/main is at 0b16d7d5 (moved since our base 2f51716f); PR may need a merge of main before merge.
+4. Open questions to the user: bring back a live/saved separator in some order-safe form? Missing-font notice in thin GUI clients? Windows ARM64/om1 never run.
 
 ## Baseline check
-- Linux `scripts/verify.sh` → PASS 296/296 (merged tree). macOS/Windows: see Done.
+- Linux `scripts/verify.sh` PASS 298/298; Windows 4436/10 (known); macOS full verify pending.
 
 ## Exact next command
-`gh pr view 364 --repo bilterm/bilterm --comments` (check review feedback), then decide the open font/clippy/director items.
+`tail -3 /private/tmp/claude-501/s/790163709153/scratchpad/verify-mac.log; ls /Users/bill/src/tools/bilterm/target/verify | head`

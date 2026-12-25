@@ -20,7 +20,7 @@ On macOS 27 with the broken default SDK, prefix commands with
 
 ## Cross-OS results (2026-12-23)
 
-- macOS (this Mac): unit, arch and ~270 targeted integration tests pass. One Mac-only failure, `phase50_1_e2e::sources_ordered_live_saved_log_and_identical_across_surfaces` (long TMPDIR path), and a pre-existing clippy `large_enum_variant` on rustc 1.90.
+- macOS (this Mac), full `scripts/verify.sh` on ca6c0180: 296 of 298 stages pass, including the new drawer, colon-sweep and font-policy suites and clippy. The 2 failures, `remote_cli::remote_with_a_broken_config_reports_it` and `session_transfer::a_connect_and_close_probe_is_not_a_refused_offer`, fail identically on a clean `origin/main` (0b16d7d5), so they are not caused by this PR. They reproduce on every macOS run and have not been investigated.
 - Linux (monster, rustc 1.100, `scripts/verify.sh`, 296 stages): all pass after updating two stale test assumptions (`session_order_model`, `phase50_1_e2e` secrets fixture).
 - Windows x64 (win-devvm, release `cargo test --no-fail-fast`): smoke test passes. Changed tree: 4387 passed, 10 failed. Baseline (origin/main 55be5908): 4356 passed, 10 failed. The failing set is identical (`*` = the 10 pre-existing failures: app_icon x2, url_open linux browsers, dispatch notify hook, overlays x2 (CRLF source split), restore_run final_tests live-holders, dispatch_surfaces osc133, quick_terminal_surfaces qt2 x2), so this work adds no Windows failures and 31 passing tests. Re-run on the tree merged with origin/main 2f51716f (SOS phase 3): 4411 passed, 10 failed, same failing set, smoke test passes; Linux `scripts/verify.sh` on the same tree: PASS 296/296.
 - Not run: Windows ARM64, om1, any visual GUI check.
@@ -30,7 +30,7 @@ On macOS 27 with the broken default SDK, prefix commands with
 - gemini, aider, goose, amp, qwen, crush, copilot, ollama are deliberately parked on restore (no safe id).
 - pi and opencode only resume when started with `--session <id>`; there is no on-disk scrape (not verifiable here).
 - The codex scrape was tested against fixtures, not a real `~/.codex/sessions`.
-- Director floating window is not draggable/resizable and its open state is not saved across restarts.
+- Director window drag/resize/persist is covered by tests only; no one has dragged it in a real GUI.
 - Automated tests ran on macOS, Linux and Windows x64; no GUI rendering (active markers, dimming, fonts) was viewed by a person on any OS. Rows 6 and 7 are test-level passes only.
 - Windows ARM64 and om1 were not run.
 
