@@ -26,7 +26,7 @@ pub(crate) fn resolve_recording_path(
 /// error, shows it on the active pane, and returns `None`.
 fn confined_recording_path(wm: &mut WindowManager, p: &str) -> Option<std::path::PathBuf> {
     match resolve_recording_path(wm.automation_confine_dir(), p) {
-        Ok(path) => Some(path),
+        Ok(path) => wm.check_api_write_target(&path).ok().map(|()| path),
         Err(e) => {
             wm.record_automation_error(e.clone());
             wm.active_pane_mut().set_status_message(Some(e));
@@ -251,6 +251,7 @@ pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bo
         | ColonCommand::HistoryMaxFiles(_) | ColonCommand::HistorySave(_)
         | ColonCommand::AppearanceManage(crate::action::AppearanceOp::Import(_) | crate::action::AppearanceOp::Export(_)))
             if wm.refuse_api_write(gated) => false,
+        ColonCommand::HistorySave(Some(ref p)) if wm.check_api_write_target(std::path::Path::new(p)).is_err() => false,
         ColonCommand::HistoryToggle(val) => {
             let next = val.unwrap_or(!wm.config().history_enabled);
             wm.config_mut().history_enabled = next;
@@ -539,7 +540,7 @@ pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bo
                 }
                 AppearanceOp::Export(path) => {
                     let expanded = crate::ui::file_browser::expand_user_path(&path);
-                    wm.config().appearance.export_file(&expanded)
+                    wm.check_api_write_target(&expanded).and_then(|()| wm.config().appearance.export_file(&expanded))
                 }
             };
             match res {

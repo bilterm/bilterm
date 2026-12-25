@@ -773,7 +773,8 @@ pub fn execute_theme_or_browser_command(wm: &mut crate::wm::WindowManager, subcm
                     return;
                 }
                 let target = wm.export_confine_base_dir().join(dest);
-                let msg = match crate::secure_fs::write_private_file(&target, toml_out.as_bytes()) {
+                let allowed = wm.check_api_write_target(&target).map_err(std::io::Error::other);
+                let msg = match allowed.and_then(|()| crate::secure_fs::write_private_file(&target, toml_out.as_bytes())) {
                     Ok(()) => format!("Exported open theme TOML to {}", target.display()),
                     Err(e) => format!("Theme export error: {e}"),
                 };

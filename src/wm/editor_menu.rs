@@ -72,7 +72,9 @@ impl WindowManager {
         if let Some(op) = delegated {
             return self.apply_editor_op(op);
         }
+        let api_caller = self.is_api_origin();
         let Some(ed) = self.panes.get_mut(&id).and_then(|p| p.editor_mut()) else { return };
+        ed.api_caller = api_caller;
         ed.message = None;
         match cmd {
             MenuCmd::Save => ed.save_or_prompt(false),

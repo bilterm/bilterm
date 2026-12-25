@@ -422,8 +422,10 @@ impl WindowManager {
     }
 
     fn editor_run(&mut self, id: PaneId, op: EditorOp) {
+        let api_caller = self.is_api_origin();
         let Some(pane) = self.panes.get_mut(&id) else { return };
         let Some(ed) = pane.editor_mut() else { return };
+        ed.api_caller = api_caller;
         let mut extra: Vec<(&str, JsonValue)> = Vec::new();
         let result: std::result::Result<String, String> = match op {
             EditorOp::Save { force } => {
@@ -494,7 +496,9 @@ impl WindowManager {
         if let Some(r) = self.editor_menu_key(id, key) {
             return Some(r);
         }
+        let api_caller = self.is_api_origin();
         let ed = self.panes.get_mut(&id)?.editor_mut()?;
+        ed.api_caller = api_caller;
         let consumed = ed.handle_key(key);
         if consumed {
             self.after_editor_change();

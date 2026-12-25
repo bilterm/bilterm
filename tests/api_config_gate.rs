@@ -1545,3 +1545,162 @@ fn a_malformed_entry_is_reported_as_a_config_error() {
         }
     });
 }
+
+// 15. No path route writes bilterm's own config file
+const CONFIG_REFUSED: &str = "bilterm's config file cannot be written over the API";
+const CONFIG_TEXT: &str = "# keep me\nfont_size_pt = 14\n";
+
+/// Runs `f` with the config file present and the config folder as working directory.
+fn in_config_dir(f: impl FnOnce(&std::path::Path)) {
+    with_temp_xdg(|root| {
+        let dir = root.join("bilterm");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("config.toml"), CONFIG_TEXT).unwrap();
+        let back = std::env::current_dir().unwrap();
+        std::env::set_current_dir(&dir).unwrap();
+        let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&dir)));
+        std::env::set_current_dir(back).unwrap();
+        if let Err(e) = out {
+            std::panic::resume_unwind(e);
+        }
+    });
+}
+
+fn config_bytes(dir: &std::path::Path) -> String {
+    std::fs::read_to_string(dir.join("config.toml")).unwrap()
+}
+
+/// The config file by its own name and by every other name the platform offers.
+fn config_names(dir: &std::path::Path) -> Vec<&'static str> {
+    #[allow(unused_mut)]
+    let mut names = vec!["config.toml"];
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(dir.join("config.toml"), dir.join("link.toml")).unwrap();
+        std::fs::hard_link(dir.join("config.toml"), dir.join("hard.toml")).unwrap();
+        names.extend(["link.toml", "hard.toml"]);
+    }
+    names
+}
+
+fn editor_on(name: &str) -> AutomationControlPlane {
+    let mut p = plane(true);
+    assert_eq!(err_of(&rpc(&mut p, &format!(":edit {name}"))), "");
+    assert_eq!(err_of(&rpc(&mut p, ":editor insert zz")), "");
+    p
+}
+
+#[test]
+fn an_api_editor_save_cannot_write_the_config_file() {
+    in_config_dir(|dir| {
+        let mut open = Vec::new();
+        let mut check = |label: String, e: String| {
+            if !e.contains(CONFIG_REFUSED) || config_bytes(dir) != CONFIG_TEXT {
+                open.push(format!("{label} [{e}]"));
+                std::fs::write(dir.join("config.toml"), CONFIG_TEXT).unwrap();
+            }
+        };
+        for name in config_names(dir) {
+            let e = err_of(&call(&mut editor_on(name), "editor.save", r#"{"force":true}"#));
+            check(format!("editor.save {name}"), e);
+            let e = rpc(&mut editor_on(name), ":editor save --force").to_json_string();
+            check(format!("wm.command save {name}"), e);
+            let (_, text) = mcp(&mut editor_on(name), ":editor save");
+            check(format!("mcp save {name}"), text);
+            let mut p = editor_on(name);
+            type_key(&mut p, "Ctrl+s");
+            let shown = p.wm.active_pane().editor().and_then(|e| e.message.clone()).unwrap_or_default();
+            check(format!("typed Ctrl+S {name}"), shown);
+            let mut p = editor_on("other.txt");
+            let e = err_of(&call(&mut p, "editor.save_as", &format!(r#"{{"path":"{name}","force":true}}"#)));
+            check(format!("editor.save_as {name}"), e);
+            let e = rpc(&mut p, &format!(":editor saveas {name} --force")).to_json_string();
+            check(format!("wm.command saveas {name}"), e);
+        }
+        assert!(open.is_empty(), "open: {}", open.join("; "));
+    });
+}
+
+#[test]
+fn appearance_export_and_history_save_cannot_write_the_config_file() {
+    in_config_dir(|dir| {
+        let mut open = Vec::new();
+        for name in config_names(dir) {
+            for cmd in [":appearance export", ":history save"] {
+                for s in SURFACES {
+                    let e = over(&mut plane(true), s, &format!("{cmd} {name}"));
+                    if !e.contains(CONFIG_REFUSED) || config_bytes(dir) != CONFIG_TEXT {
+                        open.push(format!("{s:?} {cmd} {name} [{e}]"));
+                        std::fs::write(dir.join("config.toml"), CONFIG_TEXT).unwrap();
+                    }
+                }
+            }
+        }
+        assert!(open.is_empty(), "open: {}", open.join("; "));
+    });
+}
+
+#[test]
+fn recordings_theme_exports_and_snapshots_cannot_write_the_config_file() {
+    in_config_dir(|dir| {
+        let mut open = Vec::new();
+        let mut check = |label: &str, e: String| {
+            if !e.contains(CONFIG_REFUSED) || config_bytes(dir) != CONFIG_TEXT {
+                open.push(format!("{label} [{e}]"));
+                std::fs::write(dir.join("config.toml"), CONFIG_TEXT).unwrap();
+            }
+        };
+        let confined = || plane(true).with_snapshot_dir(dir.to_path_buf());
+        for cmd in [":record start config.toml", ":record pane config.toml", ":theme export config.toml"] {
+            let mut p = confined();
+            let e = err_of(&rpc(&mut p, cmd));
+            let _ = rpc(&mut p, ":record stop");
+            check(cmd, e);
+        }
+        check("ppm_path", err_of(&call(&mut confined(), "workspace.snapshot", r#"{"ppm_path":"config.toml"}"#)));
+        let mut p = plane(true);
+        type_over_api(&mut p, ":record start config.toml");
+        let e = status(&p);
+        type_over_api(&mut p, ":record stop");
+        check("typed record", e);
+        assert!(open.is_empty(), "open: {}", open.join("; "));
+    });
+}
+
+#[test]
+fn a_sibling_file_in_the_config_folder_is_still_written() {
+    in_config_dir(|dir| {
+        assert_eq!(err_of(&call(&mut editor_on("notes.txt"), "editor.save", "{}")), "");
+        let mut p = editor_on("typed.txt");
+        type_key(&mut p, "Ctrl+s");
+        assert_eq!(err_of(&rpc(&mut plane(true), ":appearance export look.toml")), "");
+        assert_eq!(err_of(&rpc(&mut plane(true), ":history save cmds.sh")), "");
+        for name in ["notes.txt", "typed.txt", "look.toml", "cmds.sh"] {
+            assert!(dir.join(name).is_file(), "{name}");
+        }
+    });
+}
+
+#[test]
+fn a_person_can_still_write_the_config_file() {
+    in_config_dir(|dir| {
+        let mut wm = WindowManager::new_headless(24, 80);
+        run_local(&mut wm, ":edit config.toml");
+        run_local(&mut wm, ":editor insert # mine ");
+        run_local(&mut wm, ":editor save");
+        assert!(config_bytes(dir).contains("# mine"), "{}", config_bytes(dir));
+        run_local(&mut wm, ":appearance export config.toml");
+        assert!(!config_bytes(dir).contains("# mine"));
+    });
+}
+
+#[test]
+fn a_config_file_given_on_the_command_line_is_protected_too() {
+    in_config_dir(|dir| {
+        std::fs::write(dir.join("mine.toml"), CONFIG_TEXT).unwrap();
+        bilterm::config::protected::note_config_path(&dir.join("mine.toml"));
+        let e = err_of(&rpc(&mut plane(true), ":appearance export mine.toml"));
+        assert!(e.contains(CONFIG_REFUSED), "{e}");
+        assert_eq!(std::fs::read_to_string(dir.join("mine.toml")).unwrap(), CONFIG_TEXT);
+    });
+}

@@ -245,6 +245,18 @@ impl WindowManager {
         Some(err)
     }
 
+    /// Call right before a write to a path the caller chose: an API caller may not write the
+    /// config file. The refusal is recorded and shown.
+    pub(crate) fn check_api_write_target(&mut self, path: &Path) -> Result<(), String> {
+        if !self.is_api_origin() || !crate::config::protected::is_config_file(path) {
+            return Ok(());
+        }
+        let err = crate::config::protected::CONFIG_WRITE_REFUSED.to_string();
+        self.record_automation_error(err.clone());
+        self.active_pane_mut().set_status_message(Some(err.clone()));
+        Err(err)
+    }
+
     /// `true` while an API-originated action is executing.
     pub fn is_api_origin(&self) -> bool {
         self.api_origin

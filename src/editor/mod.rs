@@ -112,6 +112,8 @@ pub struct EditorState {
     pub(crate) close_armed: bool,
     /// Painted inside the popup prompt editor: no menu bar, short status line.
     pub(crate) embedded: bool,
+    /// Set by the window manager on each input: the current caller came over the API.
+    pub(crate) api_caller: bool,
 }
 
 pub(crate) type RowsCache = ((u64, u64), usize, Vec<artifact::RenderedRow>);
@@ -160,6 +162,7 @@ impl EditorState {
             view: (24, 80),
             close_armed: false,
             embedded: false,
+            api_caller: false,
         }
     }
 
@@ -270,6 +273,7 @@ impl EditorState {
         let Some(path) = self.path.clone() else {
             return Err(SaveError::Failed("no file name: use save-as (:editor saveas <path>)".into()));
         };
+        self.check_target(&path)?;
         let stamp = io::save(&path, &self.disk_text(), false, self.stamp, force)?;
         self.stamp = Some(stamp);
         self.external_change = false;
@@ -278,8 +282,17 @@ impl EditorState {
         Ok(format!("saved {}", path.display()))
     }
 
+    /// An API caller may not write the config file.
+    fn check_target(&self, path: &Path) -> Result<(), SaveError> {
+        if self.api_caller && crate::config::protected::is_config_file(path) {
+            return Err(SaveError::Failed(crate::config::protected::CONFIG_WRITE_REFUSED.into()));
+        }
+        Ok(())
+    }
+
     /// Saves under `path`; an existing target needs `force`. A scratchpad becomes a file buffer.
     pub fn save_as(&mut self, path: &Path, force: bool) -> Result<String, SaveError> {
+        self.check_target(path)?;
         let same = self.path.as_deref() == Some(path);
         let stamp = io::save(path, &self.disk_text(), !same, if same { self.stamp } else { None }, force)?;
         self.stamp = Some(stamp);
