@@ -42,7 +42,7 @@ fn window_handler(overlay: Overlay) -> Option<MouseHandler> {
         | Overlay::McpConsole
         | Overlay::ContextMenu
         | Overlay::RenameDialog
-        | Overlay::UrlMenu => return None,
+        | Overlay::LinkMenu => return None,
     })
 }
 

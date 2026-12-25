@@ -140,6 +140,8 @@ pub mod group_view;
 pub mod traffic_monitor;
 pub mod traffic_monitor_geometry;
 pub mod url_open;
+pub mod link_menu;
+pub mod open_path;
 mod traffic_view;
 pub mod v2_runtime;
 mod media_tick;
@@ -892,7 +894,7 @@ impl WindowManager {
         // A closed window ends the explorer tokens it was opened with (ids repeat per session,
         // so this can only over-revoke: the page is reopened with `:explorer open`).
         self.explorer.revoke_pane(target_id);
-        self.fleet.remove_pane_references(target_id);
+        self.forget_pane_references(target_id);
         self.agent_mail.remove_pane(target_id);
         self.pane_mail.remove(target_id);
         self.prompt_queue.remove_pane(target_id);

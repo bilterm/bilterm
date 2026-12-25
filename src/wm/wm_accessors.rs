@@ -123,12 +123,22 @@ impl WindowManager {
                 .then(|| "restore now/all over the API are disabled; set [api] allow_config_write = true in config.toml".to_string());
         }
         // Launching a host process (the system browser) is outside the workspace: gate it for API callers.
-        if matches!(
-            action,
-            Action::WebOpenExternal { .. } | Action::OpenUrl { .. } | Action::UrlMenu(crate::wm::url_open::UrlMenuOp::Pick(_))
-        ) {
+        if matches!(action, Action::WebOpenExternal { .. } | Action::OpenUrl { .. }) {
             return (!self.config.api.allow_config_write)
-                .then(|| "opening the system browser over the API is disabled; set [api] allow_config_write = true in config.toml".to_string());
+                .then(|| crate::wm::url_open::API_OPEN_DISABLED.to_string());
+        }
+        // What the link menu shows is what the person's next Enter runs.
+        if let Action::LinkMenu(op) = action
+            && op.needs_write_gate()
+        {
+            return (!self.config.api.allow_config_write).then(|| crate::wm::link_menu::API_MENU_DISABLED.to_string());
+        }
+        // Every path verb but copy and insert starts a program or reads a host file.
+        if let Action::OpenPath { how, .. } = action
+            && !matches!(how, crate::links::OpenHow::Copy | crate::links::OpenHow::Insert)
+        {
+            return (!self.config.api.allow_config_write)
+                .then(|| "opening paths over the API is disabled (copy and insert work); set [api] allow_config_write = true in config.toml".to_string());
         }
         // Reading the host clipboard image and pasting a file path into a pane is a host-side effect.
         if matches!(action, Action::ClipboardWindow(crate::wm::clipboard_window::ClipboardWindowOp::PasteImage)) {
@@ -162,6 +172,12 @@ impl WindowManager {
             && (key.trim() == "director" || key.trim().starts_with("director."))
         {
             return Some("the [director] section cannot be changed over the API".to_string());
+        }
+        // `[links] editor` and `pager` are commands that a path open starts.
+        if let Action::ConfigSet(key, _) = action
+            && (key.trim() == "links" || key.trim().starts_with("links."))
+        {
+            return Some("the [links] section cannot be changed over the API".to_string());
         }
         if !self.config.api.allow_config_write {
             return Some("config writes over the API are disabled; set [api] allow_config_write = true in config.toml".to_string());

@@ -177,8 +177,8 @@ async fn thin_client_click_opens_on_the_client_not_the_host() {
     let ev = ClientEvent::Mouse { kind: MouseKind::Down, button: Some(MouseButton::Right), col: at.0, row: at.1, mods: 0 };
     a.send(&ClientMsg::Event { ev }).await;
     r.ticks(2).await;
-    let items = r.plane.wm.url_menu().expect("menu").items.clone();
-    assert_eq!(items[1], crate::wm::url_open::UrlMenuItem::Open(Some("firefox".into())));
+    let items = r.plane.wm.link_menu().expect("menu").items.clone();
+    assert_eq!(items[1], crate::wm::link_menu::LinkMenuItem::OpenUrl(Some("firefox".into())));
     a.send(&ClientMsg::Event { ev: ClientEvent::Key { code: "down".into(), mods: 0, kind: KeyKind::Press, text: None } }).await;
     a.send(&ClientMsg::Event { ev: ClientEvent::Key { code: "enter".into(), mods: 0, kind: KeyKind::Press, text: None } }).await;
     r.ticks(3).await;

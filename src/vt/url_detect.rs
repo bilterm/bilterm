@@ -43,11 +43,11 @@ impl UrlSpan {
 }
 
 /// A grapheme of a logical line and the cell it came from (`last_col` covers a wide character).
-struct Glyph<'a> {
-    text: &'a str,
-    row: u16,
-    col: u16,
-    last_col: u16,
+pub(super) struct Glyph<'a> {
+    pub(super) text: &'a str,
+    pub(super) row: u16,
+    pub(super) col: u16,
+    pub(super) last_col: u16,
 }
 
 /// `true` for a character that may appear inside an on-screen URL.
@@ -58,7 +58,7 @@ fn is_url_char(g: &str) -> bool {
 }
 
 /// Logical lines: runs of rows joined while the previous row soft-wraps.
-fn logical_lines(rows: &[RowText]) -> Vec<Vec<Glyph<'_>>> {
+pub(super) fn logical_lines(rows: &[RowText]) -> Vec<Vec<Glyph<'_>>> {
     let mut lines = Vec::new();
     let mut cur: Vec<Glyph<'_>> = Vec::new();
     for (r, row) in rows.iter().enumerate() {
