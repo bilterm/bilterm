@@ -1,6 +1,5 @@
-//! Navigator drawer: running sessions above a divider, saved-only below; `:drawer delete` and the
-//! context menu delete a session after a confirming repeat; the selection follows a session that
-//! changes group.
+//! Navigator drawer: the session order is fixed (persisted, user-arranged) whatever is active or
+//! saved; `:drawer delete` and the context menu delete a session after a confirming repeat.
 
 use bilterm::colon_command::parse_colon_command;
 use bilterm::wm::drawer::{DrawerNavOp, NavigatorMenuEntry};
@@ -37,53 +36,42 @@ fn setup(dir: &std::path::Path, names: &[&str], active: &str) -> WindowManager {
     wm
 }
 
-/// Session and divider rows in drawer order, as text (`~` marks the divider).
+/// Session rows in drawer order.
 fn layout(wm: &WindowManager) -> Vec<String> {
     wm.drawer_rows()
         .into_iter()
         .filter_map(|r| match r.kind {
             DrawerRowKind::SessionHeader(n) => Some(n),
-            DrawerRowKind::Divider(_) => Some("~".to_string()),
             _ => None,
         })
         .collect()
 }
 
 #[test]
-fn saved_sessions_sit_below_a_divider() {
-    let dir = tempfile::tempdir().unwrap();
-    let wm = setup(dir.path(), &["alpha", "beta", "gamma"], "beta");
-    let l = layout(&wm);
-    let div = l.iter().position(|n| n == "~").expect("a divider between running and saved");
-    assert_eq!(l[..div], ["beta"], "{l:?}");
-    assert_eq!(l[div + 1..], ["alpha", "gamma"], "{l:?}");
-    assert_eq!(l.iter().filter(|n| *n == "~").count(), 1);
-}
-
-#[test]
-fn no_divider_when_every_session_is_running_or_none_is() {
-    let dir = tempfile::tempdir().unwrap();
-    let wm = setup(dir.path(), &[], "solo");
-    assert!(!layout(&wm).contains(&"~".to_string()), "{:?}", layout(&wm));
-}
-
-#[test]
-fn activating_a_saved_session_keeps_each_group_stable() {
+fn the_order_never_depends_on_which_session_is_active() {
     let dir = tempfile::tempdir().unwrap();
     let mut wm = setup(dir.path(), &["alpha", "beta", "gamma"], "beta");
-    let saved = |wm: &WindowManager| {
-        let l = layout(wm);
-        let div = l.iter().position(|n| n == "~").unwrap_or(l.len());
-        l[div.min(l.len())..].iter().filter(|n| *n != "~").cloned().collect::<Vec<_>>()
-    };
-    assert_eq!(saved(&wm), ["alpha", "gamma"]);
-    // The newly active session crosses the divider; the sessions left below keep their order.
-    // (The headless switch here does not park `beta`, so it counts as saved.)
-    wm.config_mut().history_session = "alpha".to_string();
-    run(&mut wm, ":drawer");
-    assert_eq!(saved(&wm), ["beta", "gamma"]);
-    let l = layout(&wm);
-    assert!(l.iter().position(|n| n == "alpha") < l.iter().position(|n| n == "~"), "{l:?}");
+    let before = layout(&wm);
+    assert_eq!(before.len(), 3, "{before:?}");
+    for active in ["alpha", "gamma", "beta", "gamma", "alpha"] {
+        wm.config_mut().history_session = active.to_string();
+        run(&mut wm, ":drawer");
+        assert_eq!(layout(&wm), before, "activating {active} moved a row");
+    }
+}
+
+#[test]
+fn a_dragged_order_is_kept_across_activation() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut wm = setup(dir.path(), &["alpha", "beta", "gamma"], "beta");
+    run(&mut wm, ":session move gamma top");
+    let moved = layout(&wm);
+    assert_eq!(moved.first().map(String::as_str), Some("gamma"), "{moved:?}");
+    for active in ["alpha", "beta", "gamma"] {
+        wm.config_mut().history_session = active.to_string();
+        run(&mut wm, ":drawer");
+        assert_eq!(layout(&wm), moved, "activating {active} undid the arrangement");
+    }
 }
 
 #[test]
@@ -137,13 +125,68 @@ fn context_menu_offers_delete_session() {
     assert!(!dir.path().join("alpha.toml").exists());
 }
 
+/// Titles of the saved-window rows in drawer order.
+fn saved_windows(wm: &WindowManager) -> Vec<(String, String)> {
+    wm.drawer_rows()
+        .into_iter()
+        .filter_map(|r| match r.kind {
+            DrawerRowKind::SavedWindow { session, .. } => Some((session, r.title)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A saved session `name` with `titles` as windows, made by saving a headless workspace.
+fn save_session_with_windows(dir: &std::path::Path, name: &str, titles: &[&str]) {
+    let mut other = WindowManager::new_headless(30, 100);
+    other.config_mut().session_dir = Some(dir.to_str().unwrap().to_string());
+    for i in 1..titles.len() {
+        let _ = i;
+        run(&mut other, ":drawer new-pane");
+    }
+    other.save_session(name).unwrap();
+}
+
 #[test]
-fn divider_row_does_nothing_when_activated() {
+fn expand_all_lists_the_windows_of_saved_sessions_and_collapse_all_hides_them() {
     let dir = tempfile::tempdir().unwrap();
-    let mut wm = setup(dir.path(), &["alpha", "beta"], "beta");
-    let idx = wm.drawer_rows().iter().position(|r| matches!(r.kind, DrawerRowKind::Divider(_))).unwrap();
+    save_session_with_windows(dir.path(), "alpha", &["build", "logs"]);
+    let mut wm = setup(dir.path(), &["beta"], "beta");
+    assert!(saved_windows(&wm).is_empty(), "saved sessions start folded");
+    run(&mut wm, ":drawer expand all");
+    let w: Vec<_> = saved_windows(&wm).into_iter().filter(|(s, _)| s == "alpha").collect();
+    assert_eq!(w.len(), 2, "expand all must list both saved windows of alpha: {:?}", layout(&wm));
+    run(&mut wm, ":drawer collapse all");
+    assert!(saved_windows(&wm).is_empty());
+}
+
+#[test]
+fn folding_a_saved_session_row_toggles_only_that_session() {
+    let dir = tempfile::tempdir().unwrap();
+    save_session_with_windows(dir.path(), "alpha", &["one"]);
+    save_session_with_windows(dir.path(), "gamma", &["two"]);
+    let mut wm = setup(dir.path(), &["beta"], "beta");
+    let idx = wm
+        .drawer_rows()
+        .iter()
+        .position(|r| matches!(&r.kind, DrawerRowKind::SessionHeader(n) if n == "alpha"))
+        .unwrap();
     let _ = wm.apply_drawer_nav(DrawerNavOp::Row(idx));
+    let _ = wm.apply_drawer_nav(DrawerNavOp::Unfold);
+    let w = saved_windows(&wm);
+    assert!(!w.is_empty() && w.iter().all(|(s, _)| s == "alpha"), "only alpha unfolds: {w:?}");
+}
+
+#[test]
+fn activating_a_saved_window_row_restores_its_session_without_moving_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    save_session_with_windows(dir.path(), "alpha", &["one"]);
+    let mut wm = setup(dir.path(), &["beta"], "beta");
+    run(&mut wm, ":drawer expand all");
     let before = layout(&wm);
+    let idx = wm.drawer_rows().iter().position(|r| matches!(r.kind, DrawerRowKind::SavedWindow { .. })).unwrap();
+    let _ = wm.apply_drawer_nav(DrawerNavOp::Row(idx));
     let _ = wm.apply_drawer_nav(DrawerNavOp::Activate);
-    assert_eq!(layout(&wm), before);
+    assert_eq!(wm.config().history_session, "alpha");
+    assert_eq!(layout(&wm), before, "restoring a saved session must not reorder the list");
 }

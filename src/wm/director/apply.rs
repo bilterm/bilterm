@@ -352,6 +352,16 @@ impl WindowManager {
                 }
                 serde_json::json!({ "open": self.is_director_console_visible(), "floating": false }).to_string()
             }
+            DirectorOp::Move { pos } => {
+                self.set_director_window_pos(pos);
+                serde_json::json!({ "floating": self.director.window.active, "x": pos.map(|p| p[0]), "y": pos.map(|p| p[1]) })
+                    .to_string()
+            }
+            DirectorOp::Size { size } => {
+                self.set_director_window_size(size);
+                serde_json::json!({ "floating": self.director.window.active, "w": size.map(|s| s[0]), "h": size.map(|s| s[1]) })
+                    .to_string()
+            }
             DirectorOp::Status => {
                 let count = self.director.queue_sorted("", now_ms, false).len();
                 serde_json::json!({

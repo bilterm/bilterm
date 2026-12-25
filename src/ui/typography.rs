@@ -407,7 +407,7 @@ impl WindowManager {
         let mut msg = format!(
             "PANE #{active_id} FONT SIZE: {pt}pt ({pct}%) [cell {cw}x{ch}px, screen {vt_cols}x{vt_rows}]"
         );
-        if let Some(why) = self.persist_font_settings(&["font_size_pt", "font_scale_pct"]) {
+        if let Some(why) = self.persist_font_settings_debounced(&["font_size_pt", "font_scale_pct"], std::time::Instant::now()) {
             msg.push_str(&format!(" ({why})"));
         }
         let pane = self.active_pane_mut();

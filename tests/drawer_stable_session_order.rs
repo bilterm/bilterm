@@ -51,13 +51,13 @@ fn activating_a_saved_session_does_not_hoist_it() {
     let _ = wm.apply(parse_colon_command(":drawer").unwrap().unwrap());
     let baseline = saved_only(&wm);
     assert_eq!(baseline, ["alpha", "beta", "gamma"]);
-    // The active session sits in the running group above the divider; the sessions left below it
-    // never change their relative order.
     for active in ["beta", "gamma", "alpha", "gamma"] {
         wm.config_mut().history_session = active.to_string();
         let _ = wm.apply(parse_colon_command(":drawer").unwrap().unwrap());
-        let below: Vec<String> = saved_only(&wm).into_iter().filter(|n| n != active).collect();
-        let expected: Vec<String> = baseline.iter().filter(|n| *n != active).cloned().collect();
-        assert_eq!(below, expected, "activating {active} reordered the drawer");
+        assert_eq!(
+            saved_only(&wm),
+            baseline,
+            "activating {active} reordered the drawer"
+        );
     }
 }

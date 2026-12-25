@@ -22,6 +22,7 @@ pub mod nav;
 pub mod menu;
 pub mod preview;
 mod ops;
+mod saved_windows;
 mod drag;
 pub(crate) mod viewport;
 pub use drag::DropHint;
@@ -176,9 +177,9 @@ pub enum DrawerRowKind {
     RemoteSession { host: String, name: String },
     /// A pane running on a linked machine. Read-only.
     RemotePane { host: String, id: i64 },
-    /// A label between the running sessions above and the saved-only ones below. Not selectable
-    /// for any action: activating it does nothing.
-    Divider(String),
+    /// A window of a saved-only session, read from its saved layout. Activating it restores the
+    /// session (the window itself only exists after the restore).
+    SavedWindow { session: String, id: PaneId },
 }
 
 /// `title` without the ` [#id]` suffix some pane titles embed: every surface that lists a pane
@@ -223,6 +224,7 @@ impl DrawerRow {
     pub fn formatted_line(&self) -> String {
         let gutter = if self.gutter.is_empty() { " " } else { self.gutter };
         match &self.kind {
+            DrawerRowKind::SavedWindow { .. } => format!("{gutter}   {}", self.title),
             DrawerRowKind::SessionHeader(name) => {
                 let mut line = format!("{gutter} {} {name}", self.spinner);
                 for b in self.mode_badges.iter().chain(self.transport_badges.iter()) {
@@ -251,7 +253,6 @@ impl DrawerRow {
                 }
                 line
             }
-            DrawerRowKind::Divider(_) => self.title.clone(),
             DrawerRowKind::HostLink(_) => {
                 let mut line = format!("{gutter} {} {} {}", self.spinner, self.title, self.cmd_badge);
                 for t in &self.transport_badges {
@@ -339,6 +340,10 @@ pub struct WorkspaceDrawer {
     /// after [`Self::invalidate_saved_sessions`], so one frame or event sees one list and the
     /// directory is not rescanned by every layout helper.
     saved_sessions: std::cell::RefCell<Option<Vec<String>>>,
+    /// Saved-only sessions whose windows are listed (unfolded). Drawer state only: never saved.
+    pub(crate) saved_expanded: std::collections::BTreeSet<String>,
+    /// Window titles of saved sessions, read on first use after an invalidation.
+    saved_windows: std::cell::RefCell<std::collections::BTreeMap<String, Vec<(PaneId, String)>>>,
     /// Persisted session order snapshot (same lifetime as `saved_sessions`).
     session_order_cache: std::cell::RefCell<Option<Vec<String>>>,
     /// Pane and tick of a pending Navigator close of a Working pane (WR-06).
@@ -367,9 +372,24 @@ impl WorkspaceDrawer {
         list
     }
 
+    /// Windows of the saved session `name`, loaded by `load` on first use after an invalidation.
+    pub(crate) fn cached_saved_windows(
+        &self,
+        name: &str,
+        load: impl FnOnce() -> Vec<(PaneId, String)>,
+    ) -> Vec<(PaneId, String)> {
+        if let Some(v) = self.saved_windows.borrow().get(name) {
+            return v.clone();
+        }
+        let v = load();
+        self.saved_windows.borrow_mut().insert(name.to_string(), v.clone());
+        v
+    }
+
     /// Drops the saved-session snapshot (any action may create, rename or delete a session).
     pub(crate) fn invalidate_saved_sessions(&self) {
         *self.saved_sessions.borrow_mut() = None;
+        self.saved_windows.borrow_mut().clear();
         *self.session_order_cache.borrow_mut() = None;
     }
 

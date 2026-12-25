@@ -175,7 +175,6 @@ impl WindowManager {
                 DrawerRowKind::LayoutGroup(_) => {
                     self.toggle_layout_mode();
                 }
-                DrawerRowKind::Divider(_) => {}
                 DrawerRowKind::HostLink(name)
                 | DrawerRowKind::RemoteSession { host: name, .. }
                 | DrawerRowKind::RemotePane { host: name, .. } => {
@@ -196,7 +195,7 @@ impl WindowManager {
                             .set_status_message(Some(format!("Selected fleet node @{name_clone}")));
                     }
                 }
-                DrawerRowKind::SessionHeader(name) => {
+                DrawerRowKind::SessionHeader(name) | DrawerRowKind::SavedWindow { session: name, .. } => {
                     if name != &self.config.history_session {
                         let name_clone = name.clone();
                         if let Ok((sess, count, _)) = self.switch_or_create_session(&name_clone) {

@@ -300,11 +300,31 @@ pub fn handle_director_window_mouse(
     workspace_area: Rect,
 ) -> Option<AppAction> {
     let outer = wm.director_window_rect(workspace_area)?;
+    // A held grab (move by the top border, resize by the right/bottom edge or corner) follows the
+    // pointer wherever it goes, including off the window.
+    if wm.director_window().grab.is_some() {
+        match mouse.kind {
+            MouseEventKind::Drag(MouseButton::Left) => {
+                wm.drag_director_window(workspace_area, mouse.column, mouse.row);
+                return Some(AppAction::Handled);
+            }
+            MouseEventKind::Up(_) => {
+                wm.end_director_grab();
+                return Some(AppAction::Handled);
+            }
+            _ => {}
+        }
+    }
     if !crate::wm::rect_contains(outer, mouse.column, mouse.row) {
         return None;
     }
     if matches!(mouse.kind, MouseEventKind::Down(_)) {
         wm.take_keyboard(crate::wm::keyboard_focus::KeyboardOwner::Director);
+    }
+    if matches!(mouse.kind, MouseEventKind::Down(MouseButton::Left))
+        && wm.begin_director_grab(workspace_area, mouse.column, mouse.row)
+    {
+        return Some(AppAction::Handled);
     }
     handle_director_console_mouse(wm, mouse, outer).or(Some(AppAction::Handled))
 }

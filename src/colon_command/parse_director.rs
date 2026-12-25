@@ -65,6 +65,16 @@ fn parse_tool(parts: &[&str], rest: &str) -> Result<ToolRegistryOp, String> {
     }
 }
 
+/// `<a> <b>` after the verb, or `default` (`None`) for the built-in placement.
+fn parse_pair(parts: &[&str], usage: &str) -> Result<Option<[u16; 2]>, String> {
+    let err = || format!("Usage: :director {usage} | default");
+    if parts.get(2) == Some(&"default") && parts.len() == 3 {
+        return Ok(None);
+    }
+    let (Some(a), Some(b), 4) = (parts.get(2), parts.get(3), parts.len()) else { return Err(err()) };
+    Ok(Some([a.parse().map_err(|_| err())?, b.parse().map_err(|_| err())?]))
+}
+
 fn parse_director(parts: &[&str]) -> Result<DirectorOp, String> {
     if let Some(res) = super::parse_director_learning::parse_learning(parts) {
         return res;
@@ -75,6 +85,10 @@ fn parse_director(parts: &[&str]) -> Result<DirectorOp, String> {
         Some("close" | "hide") => Ok(DirectorOp::Close),
         Some("float" | "pin" | "window") => Ok(DirectorOp::Float),
         Some("unfloat" | "unpin" | "modal") => Ok(DirectorOp::Unfloat),
+        Some("move") => {
+            Ok(DirectorOp::Move { pos: parse_pair(parts, "move <col> <row>")? })
+        }
+        Some("size") => Ok(DirectorOp::Size { size: parse_pair(parts, "size <cols> <rows>")? }),
         Some("status") => Ok(DirectorOp::Status),
         Some("queue" | "list") => {
             let tail = parts.get(2..).unwrap_or(&[]);
@@ -324,6 +338,12 @@ mod tests {
             DirectorOp::Open,
             DirectorOp::Close,
             DirectorOp::Toggle,
+            DirectorOp::Float,
+            DirectorOp::Unfloat,
+            DirectorOp::Move { pos: Some([3, 4]) },
+            DirectorOp::Move { pos: None },
+            DirectorOp::Size { size: Some([70, 20]) },
+            DirectorOp::Size { size: None },
             DirectorOp::Status,
             DirectorOp::Queue {
                 filter: None,

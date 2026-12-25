@@ -1008,6 +1008,7 @@ async fn real_main() -> color_eyre::Result<()> {
     }
     // Crash recovery: a leftover running marker means the last run of this session died.
     app.wm.load_persisted_session_tree();
+    app.wm.load_director_window();
     let fresh_flags = blank_session_flag || new_session_flag;
     // Nothing else brought terminals back: resume what the last clean quit saved.
     let resume_clean_quit = !(fresh_flags || reattached || restored_saved || explicit_profile.is_some());

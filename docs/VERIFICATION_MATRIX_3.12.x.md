@@ -9,9 +9,9 @@ On macOS 27 with the broken default SDK, prefix commands with
 |---|---|---|---|---|---|
 | 1 | agy windows restart (history.jsonl join, current flags, `--resume`) | `src/wm/agent_scrape_tests.rs::agy_history_gives_two_panes_their_own_conversations`, `agent_resume_tests.rs::agy_current_flags_survive_and_prompts_do_not` | PASS | PASS (full verify.sh, monster) | PASS* |
 | 2 | Delete a session from the drawer: `D`, `:drawer delete [name]`, right-click "Delete session" (confirm by repeating) | `tests/drawer_session_groups.rs` (delete, disarm, last-session, menu) ; `tests/phase50_navigator_drawer.rs` (op parity) | PASS | PASS (full verify.sh, monster) | PASS* |
-| 3 | Session rows stay put (no jumping) | `tests/drawer_stable_session_order.rs`, `tests/drawer_session_groups.rs::activating_a_saved_session_keeps_each_group_stable` | PASS | PASS (full verify.sh, monster) | PASS* |
-| 4 | Clicking a `[SAVED]` row: selection follows the session, saved group order unchanged | same as 3 (+ `drawer_select_session_row`) | PASS | PASS (full verify.sh, monster) | PASS* |
-| 5 | Divider between running (top) and saved (bottom) | `tests/drawer_session_groups.rs::saved_sessions_sit_below_a_divider`, `no_divider_when_*`, `divider_row_does_nothing_when_activated` | PASS | PASS (full verify.sh, monster) | PASS* |
+| 3 | Session rows stay put (no jumping) | `tests/drawer_stable_session_order.rs`, `tests/drawer_session_groups.rs::the_order_never_depends_on_which_session_is_active`, `a_dragged_order_is_kept_across_activation` | PASS | PASS (full verify.sh, monster) | PASS* |
+| 4 | Clicking a `[SAVED]` row: selection follows the session, order unchanged | same as 3 (+ `drawer_select_session_row`) | PASS | PASS (full verify.sh, monster) | PASS* |
+| 5 | Saved-session windows listed on `:drawer expand all` (replaces the live/saved divider: order is fixed instead) | `tests/drawer_session_groups.rs::expand_all_lists_the_windows_of_saved_sessions_and_collapse_all_hides_them`, `folding_a_saved_session_row_toggles_only_that_session`, `activating_a_saved_window_row_restores_its_session_without_moving_rows` | PASS | PASS (full verify.sh, monster) | PASS* |
 | 6 | Active session/window clearly marked (marker + bold) | `src/ui/drawer/navigator_tests.rs`, `tests/phase50_navigator_drawer.rs` render tests; manual check in GUI | PASS (TUI) | PASS (full verify.sh, monster) | PASS* |
 | 7 | Inactive windows dimmed, including GUI `DIM` modifier | `tests/focus_dim.rs`, `src/ui/focus_dim.rs` (`dim_fg_rgba`), `src/thin/gui_paint.rs` tests; golden `drawer_classic_parity__gui_surface_left` re-baselined | PASS | PASS (full verify.sh, monster) | PASS* |
 | 8 | Director window floats and persists above panes | `src/input/director_console_tests.rs` (6 new), `src/wm/overlays_tests.rs`, `tests/director_surfaces.rs` | PASS | PASS (full verify.sh, monster) | PASS* |
@@ -31,7 +31,7 @@ On macOS 27 with the broken default SDK, prefix commands with
 - pi and opencode only resume when started with `--session <id>`; there is no on-disk scrape (not verifiable here).
 - The codex scrape was tested against fixtures, not a real `~/.codex/sessions`.
 - Director floating window is not draggable/resizable and its open state is not saved across restarts.
-- Automated tests ran on macOS, Linux and Windows x64; no GUI rendering (active markers, dimming, fonts, divider) was viewed by a person on any OS. Rows 6 and 7 are test-level passes only.
+- Automated tests ran on macOS, Linux and Windows x64; no GUI rendering (active markers, dimming, fonts) was viewed by a person on any OS. Rows 6 and 7 are test-level passes only.
 - Windows ARM64 and om1 were not run.
 
 ## How to run the other OSes

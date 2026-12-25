@@ -366,6 +366,8 @@ impl WindowManager {
         for node in &mut self.daemon_state.session_tree.nodes {
             node.collapsed = false;
         }
+        let saved = self.drawer.cached_saved_sessions(|| self.list_sessions());
+        self.drawer.saved_expanded.extend(saved);
         self.reselect_navigator_row(anchor.as_ref());
         true
     }
@@ -386,6 +388,7 @@ impl WindowManager {
         for node in &mut self.daemon_state.session_tree.nodes {
             node.collapsed = true;
         }
+        self.drawer.saved_expanded.clear();
         self.reselect_navigator_row(root.map(DrawerRowKind::SessionHeader).as_ref());
         true
     }
@@ -447,6 +450,25 @@ impl WindowManager {
         self.apply(Action::SessionTreeCommand(format!("rename {target} {trimmed}"))).is_ok()
     }
 
+    /// Folds or unfolds one session row: a saved-only session toggles its drawer-only flag, any
+    /// other one its session-tree node (created first when the active session has none yet).
+    fn toggle_navigator_fold(&mut self, name: &str) {
+        if self.is_saved_only_session(name) {
+            let open = !self.drawer.saved_expanded.remove(name);
+            if open {
+                self.drawer.saved_expanded.insert(name.to_string());
+            }
+            if let Some(node) = self.daemon_state.session_tree.node_mut(name) {
+                node.collapsed = !open;
+            }
+            return;
+        }
+        if self.daemon_state.session_tree.node(name).is_none() {
+            self.daemon_state.session_tree.upsert_session(name, SessionNodeKind::Independent, None);
+        }
+        self.daemon_state.session_tree.toggle_fold(name);
+    }
+
     /// Folds the selected session row; a pane (or other nested) row folds its enclosing session row and
     /// moves the selection onto it. Returns `false` when the selection has nothing to fold.
     fn fold_selected_navigator_row(&mut self) -> bool {
@@ -456,7 +478,7 @@ impl WindowManager {
         };
         let target = match rows[sel].kind {
             DrawerRowKind::SessionHeader(_) => Some(sel),
-            DrawerRowKind::Pane(_) | DrawerRowKind::LayoutGroup(_) => {
+            DrawerRowKind::Pane(_) | DrawerRowKind::LayoutGroup(_) | DrawerRowKind::SavedWindow { .. } => {
                 let depth = rows[sel].navigator.as_ref().map_or(0, |m| m.depth);
                 (0..sel).rev().find(|&i| {
                     matches!(rows[i].kind, DrawerRowKind::SessionHeader(_))
@@ -470,11 +492,7 @@ impl WindowManager {
         if rows[idx].navigator.as_ref().is_some_and(|m| !m.has_children) {
             return false;
         }
-        // The active session may not have a tree node yet (it is synthesised for the row walk).
-        if self.daemon_state.session_tree.node(&name).is_none() {
-            self.daemon_state.session_tree.upsert_session(&name, SessionNodeKind::Independent, None);
-        }
-        self.daemon_state.session_tree.toggle_fold(&name);
+        self.toggle_navigator_fold(&name);
         self.drawer.selected_index = idx;
         self.clamp_drawer_selection();
         true
@@ -491,11 +509,8 @@ impl WindowManager {
             return false;
         }
         if meta.collapsed {
-            // The active session may not have a tree node yet (it is synthesised for the row walk).
-            if self.daemon_state.session_tree.node(name).is_none() {
-                self.daemon_state.session_tree.upsert_session(name, SessionNodeKind::Independent, None);
-            }
-            self.daemon_state.session_tree.toggle_fold(name);
+            let name = name.clone();
+            self.toggle_navigator_fold(&name);
             self.clamp_drawer_selection();
             return true;
         }
