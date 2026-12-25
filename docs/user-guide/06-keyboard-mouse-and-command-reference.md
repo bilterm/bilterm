@@ -446,7 +446,7 @@ The previous defaults stay available on the `legacy` profile and, for one releas
 | `n` / `c` / `+` / `w` | `:drawer new-pane` (`new-window`) | Split the focused pane into a new window |
 | `r` / `R` | `:drawer rename [name]` | Rename the selected session (without a name the prompt opens prefilled) |
 | `x` / `Delete` | `:drawer close-pane` | Close the selected pane (`:drawer close` still minimizes the drawer) |
-| `K` | `:drawer end [session]` | End the selected session: its windows close, its saved layout stays. Repeat to confirm; any other key cancels. In navigator style this replaces the classic `K` (move up); use `Shift+Up` or `Alt+Up` |
+| `X` | `:drawer end [session]` | End the selected session: its windows close, its saved layout stays. Repeat to confirm; any other key cancels |
 | `D` | `:drawer delete [session]` | End the selected session and delete its saved layout. Repeat to confirm; any other key cancels |
 | `PageUp` / `PageDown` | `:drawer scroll -5`, `:drawer scroll 5` | Move the selection by five rows |
 | `{` / `}` | `:drawer widen -2`, `:drawer widen 2` | Narrow or widen the drawer (`navigator_width_cols`) |

@@ -121,7 +121,7 @@ Table `NAVIGATOR_DRAWER_BINDINGS` in `src/input/keymap.rs`. Keys it does not cla
 | `A` | Split the selected pane |
 | `r`, `R` | Rename the selected session (opens the prompt) |
 | `x`, `Delete` | Close the selected pane |
-| `K` | End the selected session and keep its saved layout (repeat to confirm). Replaces the classic `K` (move up); use `Shift+Up` or `Alt+Up` |
+| `X` | End the selected session and keep its saved layout (repeat to confirm) |
 | `D` | Delete the selected session and its saved layout (repeat to confirm) |
 | `PageUp` / `PageDown` | Move the selection by -5 / +5 rows |
 | `{` / `}` | Narrow / widen the drawer by 2 columns |
@@ -229,7 +229,7 @@ All of these lower to the same internal action as their key and mouse twin. `:na
 | `:drawer new-pane` | `n` `c` `+` `w` | footer `+` | Split the focused pane |
 | `:drawer rename [name]` | `r`, `R` | footer `r`, menu | Rename the selected session (prompt without a name) |
 | `:drawer close-pane` | `x`, `Delete` | footer `x`, menu | Close the selected pane |
-| `:drawer end [session]` | `K` | menu "End session" | End the session; its saved layout stays. Repeat to confirm. The only session and a session that is not running are refused |
+| `:drawer end [session]` | `X` | menu "End session" | End the session; its saved layout stays. Repeat to confirm. The only session and a session that is not running are refused |
 | `:drawer delete [session]` | `D` | menu "Delete session" | End the session and delete its saved layout. Repeat to confirm |
 | `:drawer expand all` | `E` | | Unfold everything |
 | `:drawer collapse all` | `C` | | Fold to workspace rows (again unfolds) |

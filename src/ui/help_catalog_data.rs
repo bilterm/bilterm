@@ -91,7 +91,7 @@ pub const HELP_LINES: &[(&str, &str)] = &[
     (":drawer new-pane", "Navigator drawer: split the focused pane into a new window (keys n c + w)"),
     (":drawer rename [name]", "Navigator drawer: rename the selected session, or open the prompt (key r)"),
     (":drawer close-pane", "Navigator drawer: close the selected pane (keys x / Delete)"),
-    (":drawer end", "Navigator drawer: end the selected session, keep its saved layout (key K, repeat to confirm)"),
+    (":drawer end", "Navigator drawer: end the selected session, keep its saved layout (key X, repeat to confirm)"),
     (":drawer delete", "Navigator drawer: delete the selected session and its saved layout (key D, repeat to confirm)"),
     (":drawer expand all", "Navigator drawer: unfold every workspace and session (key E; also :navigator expand all)"),
     (":drawer collapse all", "Navigator drawer: fold everything to workspace rows; again unfolds (key C; also :navigator collapse all)"),

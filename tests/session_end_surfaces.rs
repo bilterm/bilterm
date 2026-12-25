@@ -70,8 +70,8 @@ fn select(wm: &mut WindowManager, session: &str) {
     let _ = wm.apply_drawer_nav(DrawerNavOp::Row(idx));
 }
 
-fn press_k(wm: &mut WindowManager) {
-    let _ = handle_wm_key_event(wm, KeyEvent::new(KeyCode::Char('K'), KeyModifiers::SHIFT));
+fn press_end_key(wm: &mut WindowManager) {
+    let _ = handle_wm_key_event(wm, KeyEvent::new(KeyCode::Char('X'), KeyModifiers::SHIFT));
 }
 
 fn end_entry() -> NavigatorMenuEntry {
@@ -95,17 +95,31 @@ fn drawer_end_colon_arms_then_ends_and_keeps_the_saved_layout() {
 }
 
 #[test]
-fn drawer_key_k_arms_then_ends_the_selected_session() {
+fn drawer_key_x_arms_then_ends_the_selected_session() {
     let dir = tempfile::tempdir().unwrap();
     let mut wm = setup(dir.path(), &["alpha"], &[], "beta");
     run(&mut wm, ":drawer focus");
     select(&mut wm, "alpha");
-    press_k(&mut wm);
+    press_end_key(&mut wm);
     assert!(running(&wm, "alpha"));
     assert!(status(&wm).contains("alpha"), "{}", status(&wm));
-    press_k(&mut wm);
+    press_end_key(&mut wm);
     assert!(!running(&wm, "alpha"), "{}", status(&wm));
     assert!(dir.path().join("alpha.toml").exists());
+}
+
+/// `K` moves the selected session up in the drawer: pressing it twice must never end a session.
+#[test]
+fn key_k_keeps_moving_rows_and_never_ends_a_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut wm = setup(dir.path(), &["alpha"], &[], "beta");
+    run(&mut wm, ":drawer focus");
+    select(&mut wm, "alpha");
+    for _ in 0..2 {
+        let _ = handle_wm_key_event(&mut wm, KeyEvent::new(KeyCode::Char('K'), KeyModifiers::SHIFT));
+        assert!(!status(&wm).contains("End session"), "{}", status(&wm));
+    }
+    assert!(running(&wm, "alpha"), "{}", status(&wm));
 }
 
 #[test]
