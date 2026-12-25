@@ -1,5 +1,5 @@
-//! Clickable URLs, WM side (`URL-01`): the open decision, the right-click browser menu and the
-//! queue of opens bound for a thin client.
+//! Clickable URLs, WM side (`URL-01`): the open decision and the queue of opens bound for a thin
+//! client. The right-click menu is in `link_menu.rs`.
 //!
 //! Every open lowers to `Action::OpenUrl` (click, menu pick, `:open-url`, RPC/MCP `wm.command`)
 //! and lands in [`WindowManager::execute_open_url`]. Where the browser starts depends on
@@ -22,6 +22,9 @@ pub struct UrlOpenRequest {
 /// Test seam replacing the real launcher for `Local` opens. Returns the status text.
 pub type UrlOpener = Box<dyn FnMut(&UrlOpenRequest) -> Result<String, String> + Send>;
 
+/// Test seam replacing the system opener for `:open-path` app and reveal: program and argv.
+pub type PathLauncher = Box<dyn FnMut(&str, &[String]) -> Result<(), String> + Send>;
+
 /// Where an open requested right now must happen.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum UrlOpenTarget {
@@ -34,81 +37,32 @@ pub enum UrlOpenTarget {
     Client { browsers: Vec<String>, can_open: bool, local_files: bool },
 }
 
-/// One row of the URL menu.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum UrlMenuItem {
-    /// Open with this browser id (`None` = the system default).
-    Open(Option<String>),
-    /// Copy the URL to the clipboard.
-    Copy,
-}
-
-impl UrlMenuItem {
-    pub fn label(&self) -> String {
-        match self {
-            Self::Open(None) => "Open in default browser".to_string(),
-            Self::Open(Some(id)) => format!("Open in {}", crate::url_open::browser_label(id)),
-            Self::Copy => "Copy URL".to_string(),
-        }
-    }
-}
-
-/// The open URL menu.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct UrlMenuState {
-    pub url: String,
-    /// Screen cell the menu hangs from (`None`: centred).
-    pub anchor: Option<(u16, u16)>,
-    pub items: Vec<UrlMenuItem>,
-    pub selected: usize,
-}
-
-/// `Action::UrlMenu` operations (`:url-menu ...`, right-click on a URL, menu keys and clicks).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum UrlMenuOp {
-    /// Open the menu for `url` (default: the selected URL or the URL under the copy cursor),
-    /// hanging from screen cell `at` (mouse) or centred (keyboard / colon).
-    Open { url: Option<String>, at: Option<(u16, u16)> },
-    Next,
-    Prev,
-    /// Run row `n` (`None` = the selected row).
-    Pick(Option<usize>),
-    Close,
-}
-
-impl UrlMenuOp {
-    pub fn colon_form(&self) -> String {
-        match self {
-            Self::Open { url: None, .. } => ":url-menu".to_string(),
-            Self::Open { url: Some(u), .. } => format!(":url-menu {u}"),
-            Self::Next => ":url-menu next".to_string(),
-            Self::Prev => ":url-menu prev".to_string(),
-            Self::Pick(None) => ":url-menu pick".to_string(),
-            Self::Pick(Some(n)) => format!(":url-menu pick {}", n + 1),
-            Self::Close => ":url-menu close".to_string(),
-        }
-    }
-}
-
 /// Private per-WM state.
 #[derive(Default)]
 pub struct UrlOpenState {
-    target: UrlOpenTarget,
+    pub(super) target: UrlOpenTarget,
+    pub(super) launcher: Option<PathLauncher>,
     client_queue: Vec<UrlOpenRequest>,
     opener: Option<UrlOpener>,
-    menu: Option<UrlMenuState>,
+    pub(super) menu: Option<super::link_menu::LinkMenuState>,
     /// The open menu's URL was offered by a remote pane.
-    menu_remote: bool,
+    pub(super) menu_remote: bool,
 }
 
 /// Most opens queued for a client within one applied event (a burst is a bug, not a user).
 const MAX_CLIENT_QUEUE: usize = 4;
 
-/// Parses `:open-url [BROWSER] [URL]` and `:url-menu ...` (`None` for any other head).
+/// What an API caller without `[api] allow_config_write` is told when it asks for an open.
+pub(crate) const API_OPEN_DISABLED: &str = "opening the system browser over the API is disabled; set [api] allow_config_write = true in config.toml";
+
+/// Whether a colon argument is a URL rather than a browser id or a keyword.
+pub(crate) fn looks_like_url(t: &str) -> bool {
+    t.contains("://") || t.to_ascii_lowercase().starts_with("mailto:")
+}
+
+/// Parses `:open-url [BROWSER] [URL]` (`None` for any other head).
 pub fn parse_url_colon(head: &str, args: &[&str]) -> Option<Result<Action, String>> {
     const OPEN_USAGE: &str = "Usage: :open-url [default|<browser-id>] [url]";
-    const MENU_USAGE: &str = "Usage: :url-menu [url | next | prev | pick [N] | close]";
-    let looks_like_url = |t: &str| t.contains("://") || t.to_ascii_lowercase().starts_with("mailto:");
     match head {
         "open-url" | "openurl" => {
             let (mut url, mut browser) = (None, None);
@@ -123,17 +77,6 @@ pub fn parse_url_colon(head: &str, args: &[&str]) -> Option<Result<Action, Strin
             }
             Some(Ok(Action::OpenUrl { url, browser: browser.flatten() }))
         }
-        "url-menu" | "urlmenu" => Some(match args {
-            [] => Ok(UrlMenuOp::Open { url: None, at: None }),
-            ["next"] => Ok(UrlMenuOp::Next),
-            ["prev"] => Ok(UrlMenuOp::Prev),
-            ["close"] => Ok(UrlMenuOp::Close),
-            ["pick"] => Ok(UrlMenuOp::Pick(None)),
-            ["pick", n] => n.parse::<usize>().ok().filter(|n| *n >= 1).map(|n| UrlMenuOp::Pick(Some(n - 1))).ok_or_else(|| MENU_USAGE.to_string()),
-            [u] if looks_like_url(u) => Ok(UrlMenuOp::Open { url: Some((*u).to_string()), at: None }),
-            _ => Err(MENU_USAGE.to_string()),
-        }
-        .map(Action::UrlMenu)),
         _ => None,
     }
 }
@@ -154,9 +97,9 @@ impl WindowManager {
         self.url_open.opener = opener;
     }
 
-    /// The open URL menu, if any.
-    pub fn url_menu(&self) -> Option<&UrlMenuState> {
-        self.url_open.menu.as_ref()
+    /// Replaces the system opener for paths (tests: never start a real program).
+    pub fn set_path_launcher(&mut self, launcher: Option<PathLauncher>) {
+        self.url_open.launcher = launcher;
     }
 
     /// The URL the keyboard commands act on: the selected text when it is a URL, else the URL
@@ -174,7 +117,7 @@ impl WindowManager {
     }
 
     /// Browser ids offered for the current target.
-    fn url_open_browser_ids(&self) -> Vec<String> {
+    pub(super) fn url_open_browser_ids(&self) -> Vec<String> {
         match &self.url_open.target {
             UrlOpenTarget::Local => crate::url_open::installed_browser_ids(),
             UrlOpenTarget::Client { browsers, .. } => browsers.clone(),
@@ -182,7 +125,7 @@ impl WindowManager {
     }
 
     /// Routes one validated request; returns the status text.
-    fn dispatch_url_open(&mut self, req: UrlOpenRequest) -> Result<String, String> {
+    pub(super) fn dispatch_url_open(&mut self, req: UrlOpenRequest) -> Result<String, String> {
         match &self.url_open.target {
             UrlOpenTarget::Client { can_open: false, .. } => {
                 Err("this thin client cannot open URLs (update bilterm on the client); copy the URL instead".to_string())
@@ -214,7 +157,7 @@ impl WindowManager {
 
     /// Whether the pane a link was just picked in shows another machine. The quick terminal floats
     /// over the active pane, so while it is open either one may be the source.
-    fn link_source_is_remote(&self) -> bool {
+    pub(crate) fn link_source_is_remote(&self) -> bool {
         let quick = &self.quick_terminal;
         self.pane_origin(self.active_pane_id()).is_remote()
             || quick.visible && (quick.pane.remote_target().is_some() || quick.pane.remote_input_tap())
@@ -240,6 +183,9 @@ impl WindowManager {
     pub fn execute_open_url(&mut self, url: Option<&str>, browser: Option<&str>) -> bool {
         let candidate = url.map(str::to_string).or_else(|| self.url_at_selection_or_cursor());
         let result = match candidate {
+            // Checked here too: injected keys and clicks reach this without the RPC gate, and the
+            // refusal must come before anything that looks at a file.
+            _ if self.api_path_blind() => Err(API_OPEN_DISABLED.to_string()),
             None => Err("no URL here (select one, or give it: :open-url <url>)".to_string()),
             Some(raw) => match crate::url_open::validate_open_url(&raw) {
                 Err(e) => Err(e),
@@ -257,53 +203,6 @@ impl WindowManager {
         let data = format!("{{\"ok\":{ok},\"message\":{}}}", crate::api::JsonValue::String(msg.clone()).to_json_string());
         self.set_command_data(data);
         self.active_pane_mut().set_status_message(Some(msg));
-        false
-    }
-
-    /// Executor for `Action::UrlMenu`. Never quits.
-    pub fn apply_url_menu(&mut self, op: UrlMenuOp) -> bool {
-        match op {
-            UrlMenuOp::Open { url, at } => {
-                let Some(url) = url.or_else(|| self.url_at_selection_or_cursor()) else {
-                    self.active_pane_mut().set_status_message(Some("URL menu: no URL here".to_string()));
-                    return false;
-                };
-                let Ok(url) = crate::url_open::validate_open_url(&url) else {
-                    self.active_pane_mut().set_status_message(Some("URL menu: not an openable URL".to_string()));
-                    return false;
-                };
-                let mut items = vec![UrlMenuItem::Open(None)];
-                if !url.to_ascii_lowercase().starts_with("mailto:") {
-                    items.extend(self.url_open_browser_ids().into_iter().take(crate::url_open::MAX_BROWSERS).map(|b| UrlMenuItem::Open(Some(b))));
-                }
-                items.push(UrlMenuItem::Copy);
-                self.url_open.menu_remote = self.link_source_is_remote();
-                self.url_open.menu = Some(UrlMenuState { url, anchor: at, items, selected: 0 });
-            }
-            UrlMenuOp::Next | UrlMenuOp::Prev => {
-                if let Some(m) = self.url_open.menu.as_mut() {
-                    let n = m.items.len().max(1);
-                    m.selected = if op == UrlMenuOp::Next { (m.selected + 1) % n } else { (m.selected + n - 1) % n };
-                }
-            }
-            UrlMenuOp::Close => self.url_open.menu = None,
-            UrlMenuOp::Pick(idx) => {
-                let Some(menu) = self.url_open.menu.take() else { return false };
-                match menu.items.get(idx.unwrap_or(menu.selected)) {
-                    Some(UrlMenuItem::Open(_)) if self.url_open.menu_remote && crate::links::fileurl::is_file_url(&menu.url) => {
-                        self.active_pane_mut().set_status_message(Some("Open URL: refusing to open a file:// URL from a remote pane".to_string()));
-                    }
-                    Some(UrlMenuItem::Open(b)) => return self.execute_open_url(Some(&menu.url), b.as_deref()),
-                    Some(UrlMenuItem::Copy) => {
-                        let pane = self.active_pane_mut();
-                        pane.record_yank(&menu.url);
-                        pane.set_status_message(Some(format!("Copied URL: {}", menu.url)));
-                        self.sync_clipboard_records();
-                    }
-                    None => {}
-                }
-            }
-        }
         false
     }
 }

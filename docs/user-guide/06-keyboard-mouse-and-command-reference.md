@@ -300,7 +300,9 @@ The previous defaults stay available on the `legacy` profile and, for one releas
 | **`Alt + LeftClick + Drag` over `OutputCanvas`** | **2D Rectangular Block Selection**: Drag-select a rectangular region on the canvas (even inside `RawPtyPassthrough` apps); keeps highlight visible on release and yanks the block to the system/OSC 52 clipboard (or plain `LeftDrag` when `:rect mode on` is active) |
 | **`Ctrl + LeftClick` on `OutputCanvas` URL / `OSC 8` link** | Copy URL to clipboard via `OSC 52` (`:links`) |
 | **LeftClick on a URL in `OutputCanvas`** | Select the whole URL (wrapped rows included) and open it in the default browser (`:open-url`; `[browser] url_click`). A drag never opens. In mouse-reporting apps use `Shift + LeftClick`. See [Chapter 18](18-mouse-selection-and-urls.md) |
-| **RightClick on a URL in `OutputCanvas`** | Menu: open in the default or an installed browser, or copy the URL (`:url-menu`) |
+| **RightClick on a URL in `OutputCanvas`** | Menu: open in the default or an installed browser, or copy the URL (`:link-menu`, alias `:url-menu`) |
+| **LeftClick on a file path in `OutputCanvas`** | Select the whole path; open it with `[links] path_click = "open"`. See [Chapter 18](18-mouse-selection-and-urls.md) |
+| **RightClick on a file path in `OutputCanvas`** | File menu: editor, pager, default app, file manager, new pane, copy or insert, as the file's class allows (`:link-menu`) |
 | **Click Bottom DOS Function-Key Bar (`F1 Help` .. `F12 Raw`)** | Execute the clicked function-key action immediately |
 | **Navigator drawer: click a row** | Switch to that row's pane and give it the keyboard; the drawer stays open (`:drawer row <n>` then `:drawer enter`) |
 | **Navigator drawer: click a fold marker (`▾` / `▸`, ASCII `-` / `+`)** | Fold or unfold that workspace or session (`:drawer fold`) |
@@ -367,7 +369,8 @@ The previous defaults stay available on the `legacy` profile and, for one releas
 | `:yank` | — | *(none)* | Copy active selection, command block, or screen via `OSC 52` clipboard |
 | `:links` | `:url`, `:urls` | *(none)* | Yank explicit `OSC 8` hyperlink or detected URL on the canvas via `OSC 52` |
 | `:open-url` | `:openurl` | `[default\|<browser-id>] [url]` | Open the selected URL (or the one under the copy cursor, or `url`) in the default or a named installed browser ([Chapter 18](18-mouse-selection-and-urls.md)) |
-| `:url-menu` | `:urlmenu` | `[url \| next \| prev \| pick [N] \| close]` | Open or drive the URL browser menu (right click on a URL) |
+| `:link-menu` | `:url-menu`, `:linkmenu`, `:urlmenu` | `[url \| path[:line[:col]] \| next \| prev \| pick [N] \| close \| copy]` | Open or drive the menu for a URL or file path (right click on a link) |
+| `:open-path` | *(none)* | `<path>[:line[:col]] [default\|editor\|pager\|app\|reveal\|here\|copy\|insert]` | Open, copy or insert a file path ([Chapter 18](18-mouse-selection-and-urls.md)) |
 | `:hints` | `:hint`, `:fields` | *(none)* | Toggle QuickSelect 3270 Field Hints (`[a]..[z]`) |
 | `:clear` | — | *(none)* | Clear `OutputCanvas` and reset scrollback |
 | `:scrollback` | `:sb` | `[info \| status \| clear]` | Display active pane scrollback line/memory telemetry or clear scrollback history |

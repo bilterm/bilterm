@@ -14,6 +14,10 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::widgets::Widget;
 
+fn open_path_sample(how: crate::links::OpenHow) -> Action {
+    Action::OpenPath { path: "/tmp/x".to_string(), line: None, col: None, how }
+}
+
 fn assert_action_reachable(action: &Action) {
     let in_keymap = DEFAULT_LEADER_BINDINGS.iter().any(|(_, a)| a == action)
         || DEFAULT_GLOBAL_BINDINGS.iter().any(|(_, _, a)| a == action)
@@ -243,7 +247,8 @@ fn assert_action_reachable(action: &Action) {
         Action::Web(WebOp::OpenBrowser) => Some(":web open"),
         Action::WebOpenExternal { .. } => Some(":web external https://example.com"),
         Action::OpenUrl { .. } => Some(":open-url https://example.com"),
-        Action::UrlMenu(_) => Some(":url-menu close"),
+        Action::LinkMenu(_) => Some(":link-menu close"),
+        Action::OpenPath { .. } => Some(":open-path /tmp/x copy"),
         Action::Web(WebOp::SetPort(_)) => Some(":web port 9000"),
         Action::Web(WebOp::Stop) => Some(":web stop"),
         Action::Explorer(_) => Some(":explorer list"),
@@ -680,12 +685,21 @@ fn every_action_is_reachable_from_keymap_colon_or_rpc() {
         Action::WebOpenExternal { url: Some("https://example.com".to_string()) },
         Action::OpenUrl { url: None, browser: None },
         Action::OpenUrl { url: Some("https://example.com".to_string()), browser: Some("firefox".to_string()) },
-        Action::UrlMenu(crate::wm::url_open::UrlMenuOp::Open { url: Some("https://example.com".to_string()), at: None }),
-        Action::UrlMenu(crate::wm::url_open::UrlMenuOp::Next),
-        Action::UrlMenu(crate::wm::url_open::UrlMenuOp::Prev),
-        Action::UrlMenu(crate::wm::url_open::UrlMenuOp::Pick(Some(1))),
-        Action::UrlMenu(crate::wm::url_open::UrlMenuOp::Pick(None)),
-        Action::UrlMenu(crate::wm::url_open::UrlMenuOp::Close),
+        Action::LinkMenu(crate::wm::link_menu::LinkMenuOp::Open { target: Some("https://example.com".to_string()), at: None }),
+        Action::LinkMenu(crate::wm::link_menu::LinkMenuOp::Next),
+        Action::LinkMenu(crate::wm::link_menu::LinkMenuOp::Prev),
+        Action::LinkMenu(crate::wm::link_menu::LinkMenuOp::Pick(Some(1))),
+        Action::LinkMenu(crate::wm::link_menu::LinkMenuOp::Pick(None)),
+        Action::LinkMenu(crate::wm::link_menu::LinkMenuOp::Close),
+        Action::LinkMenu(crate::wm::link_menu::LinkMenuOp::CopyTarget),
+        open_path_sample(crate::links::OpenHow::Default),
+        open_path_sample(crate::links::OpenHow::Editor),
+        open_path_sample(crate::links::OpenHow::Pager),
+        open_path_sample(crate::links::OpenHow::App),
+        open_path_sample(crate::links::OpenHow::Reveal),
+        open_path_sample(crate::links::OpenHow::NewPaneHere),
+        open_path_sample(crate::links::OpenHow::Copy),
+        open_path_sample(crate::links::OpenHow::Insert),
         Action::Web(WebOp::SetPort(9000)),
         Action::Web(WebOp::Stop),
         Action::Explorer(crate::action::ExplorerOp::List),

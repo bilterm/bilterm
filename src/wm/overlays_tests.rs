@@ -39,7 +39,7 @@ const fn renderers(overlay: Overlay) -> &'static [&'static str] {
         Overlay::McpConsole => &["render_mcp_console_overlay"],
         Overlay::ContextMenu => &["render_standalone_context_menu"],
         Overlay::RenameDialog => &["render_rename_dialog"],
-        Overlay::UrlMenu => &["render_url_menu"],
+        Overlay::LinkMenu => &["render_link_menu"],
     }
 }
 

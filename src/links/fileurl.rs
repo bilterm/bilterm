@@ -51,8 +51,13 @@ pub fn parse_file_url(url: &str, host: &str) -> Result<PathBuf, String> {
         return Err("file:// URL names another host".to_string());
     }
     let bytes = percent_decode(path.as_bytes())?;
-    if bytes.iter().any(u8::is_ascii_control) {
+    // The same refusal as for a typed path, before anything looks the file up.
+    let decoded = String::from_utf8_lossy(&bytes);
+    if decoded.chars().any(char::is_control) {
         return Err("file:// URL contains a control character".to_string());
+    }
+    if decoded.chars().any(crate::links::is_hidden_char) {
+        return Err("file:// URL contains invisible or direction-changing characters".to_string());
     }
     path_from_bytes(bytes)
 }
