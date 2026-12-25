@@ -95,9 +95,13 @@ impl AutomationControlPlane {
             "mock" => SttBackendKind::Mock,
             other => return Err(format!("unknown provider '{other}'")),
         };
+        let action = Action::Voice(VoiceOp::SetProvider { provider: kind });
+        if let Some(err) = self.wm.config_write_denied(&action) {
+            return Err(err);
+        }
         let _ = self
             .wm
-            .apply(Action::Voice(VoiceOp::SetProvider { provider: kind }))
+            .apply(action)
             .map_err(|e| e.to_string())?;
         Ok(voice_status_json(self.wm.stt_status()))
     }

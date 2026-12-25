@@ -1,6 +1,6 @@
 //! Execution logic for `:voice` and `:stt` colon commands and `Action::Voice` (`STT-01..03`).
 
-use crate::action::VoiceOp;
+use crate::action::{Action, VoiceOp};
 use crate::stt::VoicePreflight;
 use crate::wm::WindowManager;
 
@@ -135,6 +135,14 @@ pub fn execute_voice_command(wm: &mut WindowManager, op: &VoiceOp) {
             wm.active_pane_mut().set_status_message(Some(msg));
         }
         VoiceOp::SetProvider { provider } => {
+            // `wm.command` and API-typed keys reach here; `voice.provider` checks in `rpc_voice`.
+            if wm.is_api_origin()
+                && let Some(err) = wm.config_write_denied(&Action::Voice(op.clone()))
+            {
+                wm.record_automation_error(err.clone());
+                wm.active_pane_mut().set_status_message(Some(err));
+                return;
+            }
             let kind = *provider;
             wm.config_mut().stt.provider = kind.as_str().to_string();
             wm.stt_status_mut().active_provider = kind;

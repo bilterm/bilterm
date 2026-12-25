@@ -124,7 +124,7 @@ fn api_writes_work_when_enabled_and_save_to_temp_config() {
         assert!(written.to_json_string().contains("appearance.profile"));
         let path = dir.join("bilterm").join("config.toml");
         let text = std::fs::read_to_string(&path).unwrap();
-        assert!(text.contains("midnight") && text.contains("allow_config_write"), "{text}");
+        assert!(text.contains("midnight") && !text.contains("allow_config_write"), "{text}");
         let (is_err, _) = mcp(&mut plane, ":set font_size_pt 20");
         assert!(!is_err);
         assert_eq!(plane.wm.config().font_size_pt, 20);

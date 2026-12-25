@@ -1453,6 +1453,18 @@ All API-originated operations (invoked via RPC `wm.command` or MCP `bilterm_colo
    the [api] section cannot be changed over the API
    ```
    This ensures that remote or automated agents cannot escalate their own privileges.
+6. **Allow list for `:set`**:
+   API callers may only change how Bilterm draws. With `allow_config_write = true`, `:set <key> <value>` succeeds only when the key is exactly one of the keys below. Every other key, and every whole section (for example `:set drawer {...}`), is refused with the flag on or off:
+   ```
+   `<key>` cannot be changed over the API: only appearance settings can be set
+   ```
+   The local keyboard and colon prompt can still set every key.
+   - Top level: `cell_height_px`, `cell_width_px`, `crosshair_cursor`, `crosshair_fullscreen`, `crt_scanlines`, `cursor_blink`, `cursor_color`, `cursor_custom_char`, `cursor_style`, `cursor_text_color`, `drop_shadows`, `focal_zoom_feather_pct`, `focal_zoom_fullscreen`, `focal_zoom_mode`, `focal_zoom_pct`, `focal_zoom_pixelated`, `focal_zoom_rx`, `focal_zoom_ry`, `font_family`, `font_scale_pct`, `font_size_pt`, `glass_mode`, `glyphs`, `liquid_glass`, `modern_mode`, `prompt_outline`, `scrollbar`, `shadow_style`, `show_dos_fkey_bar`, `show_top_menubar`, `show_version_badge`, `snazzy_mode`, `spotlight_feather_pct`, `spotlight_fullscreen`, `spotlight_mode`, `spotlight_pixelated`, `spotlight_rx`, `spotlight_ry`, `theme`, `window_outline`, `window_outline_bold`.
+   - `appearance.`: `active_custom`, `border`, `corner_radius_px`, `density`, `display_mode`, `drag_zones`, `focus_ring`, `glow_pct`, `lightcycle_speed`, `opacity_pct`, `profile`, `title`, `ui_font`.
+   - `drawer.`: `classic_row_lines`, `color_by_session`, `edge`, `height_rows`, `layout`, `navigator_width_cols`, `open`, `row_lines`, `style`, `visibility`, `width_cols`.
+7. **Saving**: `:config save` over the API writes only the keys in the list above. Other differences in the running session, including ones a person made, are not written and are not reported in `written`. A person's `:config save` writes everything. `:appearance save` is unchanged.
+8. **Voice**: `voice.provider` and `:voice provider <kind>` over the API need `allow_config_write = true`: `voice provider changes over the API are disabled; set [api] allow_config_write = true in config.toml`. `voice.inject_wav` on a daemon without host PTYs is refused with a `no_host_ptys` error.
+9. **Session launch state**: over the API, `:session processes` (also `apps`, `restore-processes`, `save-apps`), `:session cmd|shell|cwd <value>` (and their aliases) and `:session relaunch` need `allow_config_write = true`: `session process, command, shell and directory changes over the API are disabled; set [api] allow_config_write = true in config.toml`. The forms without a value and `:session info` stay open.
 
 ---
 

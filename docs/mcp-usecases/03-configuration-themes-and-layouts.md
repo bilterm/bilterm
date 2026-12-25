@@ -48,7 +48,7 @@ For security (`SEC-R01`), config-mutating commands (`:set <key> <value>`, `:conf
 allow_config_write = true
 ```
 
-*(Note: The `[api]` section itself is never modifiable over the API).* When `allow_config_write = true` is set, agents can modify keys and persist them:
+When `allow_config_write = true` is set, agents can change appearance settings and persist them. Only the keys in the [API allow list](../API.md#api-security-switch-api-allow_config_write) can be set; every other key (including `[api]`, key bindings, commands and paths) is refused, and `:config save` from the API writes only listed keys:
 
 ```bash
 bilterm ctl wm.command '{"command":":set theme dracula"}'

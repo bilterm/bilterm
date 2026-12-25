@@ -1,4 +1,5 @@
 pub mod agents;
+pub mod api_settable;
 pub mod hosts;
 pub mod tools;
 pub mod director;

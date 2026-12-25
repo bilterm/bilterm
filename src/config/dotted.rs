@@ -196,9 +196,13 @@ fn table_for<'a>(
 /// the file is missing), optionally restricted to keys starting with `prefix`. Comments, formatting
 /// and unrelated keys are preserved. Returns the keys written (or removed).
 pub fn save_changes(cfg: &BiltermConfig, path: &Path, prefix: Option<&str>) -> Result<Vec<String>, String> {
+    save_changes_filtered(cfg, path, &|k| prefix.is_none_or(|p| k.starts_with(p)))
+}
+
+/// [`save_changes`] restricted to the keys `wanted` accepts.
+pub fn save_changes_filtered(cfg: &BiltermConfig, path: &Path, wanted: &dyn Fn(&str) -> bool) -> Result<Vec<String>, String> {
     let disk_cfg = BiltermConfig::load(path)?.unwrap_or_default();
     let (running, disk) = (flat(cfg)?, flat(&disk_cfg)?);
-    let wanted = |k: &str| prefix.is_none_or(|p| k.starts_with(p));
     let text = match std::fs::read_to_string(path) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),

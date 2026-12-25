@@ -107,6 +107,11 @@ impl WindowManager {
             return (!matches!(op, crate::hosts::HostsOp::List | crate::hosts::HostsOp::Result(_)) && !self.config.api.allow_config_write)
                 .then(|| "host link changes and calls over the API are disabled; set [api] allow_config_write = true in config.toml".to_string());
         }
+        // Changing the speech provider redirects where recorded audio is sent.
+        if matches!(action, Action::Voice(crate::action::VoiceOp::SetProvider { .. })) {
+            return (!self.config.api.allow_config_write)
+                .then(|| "voice provider changes over the API are disabled; set [api] allow_config_write = true in config.toml".to_string());
+        }
         // DOS lifecycle verbs that download, delete or overwrite images are mutations too.
         let dos_mutates = match action {
             Action::DosSetup { .. } | Action::DosRemove { .. } | Action::DosReset { .. } | Action::DosRestore { .. } => true,
@@ -162,6 +167,12 @@ impl WindowManager {
             && (key.trim() == "director" || key.trim().starts_with("director."))
         {
             return Some("the [director] section cannot be changed over the API".to_string());
+        }
+        // Everything else is closed unless listed: API callers may only change how bilterm draws.
+        if let Action::ConfigSet(key, _) = action
+            && !crate::config::api_settable::is_api_settable(key.trim())
+        {
+            return Some(format!("`{}` cannot be changed over the API: only appearance settings can be set", key.trim()));
         }
         if !self.config.api.allow_config_write {
             return Some("config writes over the API are disabled; set [api] allow_config_write = true in config.toml".to_string());

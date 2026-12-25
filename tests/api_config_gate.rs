@@ -1,0 +1,525 @@
+//! API config write gate: an allow list of `:set` keys, filtered `:config save`, and the other
+//! API routes that change config or per-pane launch state.
+
+use std::sync::Mutex;
+
+use bilterm::api::{AutomationControlPlane, JsonValue};
+use bilterm::colon_command::{execute_wm_colon_command, parse_colon_command};
+use bilterm::config::{dotted, BiltermConfig};
+use bilterm::wm::WindowManager;
+
+static ENV_LOCK: Mutex<()> = Mutex::new(());
+const DISABLED: &str =
+    "config writes over the API are disabled; set [api] allow_config_write = true in config.toml";
+const REFUSED: &str = "cannot be changed over the API";
+
+const ALLOWED: &str = "theme glyphs cursor_style cursor_custom_char cursor_blink cursor_color cursor_text_color \
+window_outline window_outline_bold prompt_outline shadow_style crosshair_cursor crosshair_fullscreen spotlight_mode \
+spotlight_rx spotlight_ry spotlight_feather_pct spotlight_pixelated spotlight_fullscreen focal_zoom_mode \
+focal_zoom_pct focal_zoom_rx focal_zoom_ry focal_zoom_feather_pct focal_zoom_pixelated focal_zoom_fullscreen \
+drop_shadows show_dos_fkey_bar show_top_menubar show_version_badge crt_scanlines font_family font_size_pt \
+font_scale_pct cell_width_px cell_height_px snazzy_mode glass_mode modern_mode liquid_glass scrollbar \
+appearance.profile appearance.opacity_pct appearance.glow_pct appearance.corner_radius_px appearance.border \
+appearance.density appearance.display_mode appearance.title appearance.focus_ring appearance.drag_zones \
+appearance.lightcycle_speed appearance.ui_font appearance.active_custom \
+drawer.edge drawer.visibility drawer.open drawer.layout drawer.width_cols drawer.height_rows drawer.style \
+drawer.navigator_width_cols drawer.row_lines drawer.classic_row_lines drawer.color_by_session";
+
+fn allowed() -> Vec<&'static str> {
+    ALLOWED.split_whitespace().collect()
+}
+
+fn with_temp_xdg<T>(f: impl FnOnce(&std::path::Path) -> T) -> T {
+    let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = std::env::temp_dir().join(format!("bilterm-api-gate-{}-{:?}", std::process::id(), std::thread::current().id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    // SAFETY-equivalent: serialized by ENV_LOCK; every test in this file goes through here.
+    unsafe {
+        std::env::set_var("XDG_CONFIG_HOME", &dir);
+        std::env::set_var("XDG_STATE_HOME", &dir);
+    }
+    f(&dir)
+}
+
+fn plane(flag: bool) -> AutomationControlPlane {
+    let mut p = AutomationControlPlane::new_headless(24, 80);
+    p.wm.config_mut().api.allow_config_write = flag;
+    p
+}
+
+fn json_str(s: &str) -> String {
+    JsonValue::String(s.to_string()).to_json_string()
+}
+
+fn call(p: &mut AutomationControlPlane, method: &str, params: &str) -> JsonValue {
+    let line = format!(r#"{{"jsonrpc":"2.0","id":1,"method":"{method}","params":{params}}}"#);
+    JsonValue::parse(&p.handle_jsonrpc_line(&line)).expect("json")
+}
+
+fn rpc(p: &mut AutomationControlPlane, cmd: &str) -> JsonValue {
+    call(p, "wm.command", &format!(r#"{{"command":{}}}"#, json_str(cmd)))
+}
+
+/// Error message of a JSON-RPC reply, empty when the call succeeded.
+fn err_of(v: &JsonValue) -> String {
+    match v.get("error") {
+        Some(e) => e.get("message").and_then(JsonValue::as_str).unwrap_or("(error without message)").to_string(),
+        None => String::new(),
+    }
+}
+
+fn mcp(p: &mut AutomationControlPlane, cmd: &str) -> (bool, String) {
+    let line = format!(
+        r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"bilterm_colon_command","arguments":{{"command":{}}}}}}}"#,
+        json_str(cmd)
+    );
+    let v = JsonValue::parse(&p.handle_mcp_line(&line).unwrap()).unwrap();
+    let r = v.get("result").expect("result");
+    let is_err = r.get("isError").and_then(JsonValue::as_bool).unwrap_or(false);
+    let text = match r.get("content") {
+        Some(JsonValue::Array(a)) => a[0].get("text").and_then(JsonValue::as_str).unwrap().to_string(),
+        _ => String::new(),
+    };
+    (is_err, text)
+}
+
+/// Types `line` and Enter through `pane.send_keys`.
+fn type_over_api(p: &mut AutomationControlPlane, line: &str) {
+    let mut chords: Vec<String> =
+        line.chars().map(|c| if c == ' ' { "Space".to_string() } else { c.to_string() }).collect();
+    chords.push("Enter".to_string());
+    let keys = JsonValue::Array(chords.into_iter().map(JsonValue::String).collect()).to_json_string();
+    let r = call(p, "pane.send_keys", &format!(r#"{{"keys":{keys}}}"#));
+    assert_eq!(err_of(&r), "", "send_keys itself failed");
+}
+
+fn run_local(wm: &mut WindowManager, cmd: &str) {
+    let action = parse_colon_command(cmd).unwrap().unwrap();
+    execute_wm_colon_command(wm, action);
+}
+
+fn status(p: &AutomationControlPlane) -> String {
+    p.wm.active_pane().status_message().unwrap_or_default().to_string()
+}
+
+/// Non-default-listed keys (unset options, empty maps) plus leaves that must never be API-writable.
+const EXTRA_CLOSED: &[(&str, &str)] = &[
+    ("stt.cli_command", "[\"/bin/sh\"]"),
+    ("stt.endpoint", "http://example.invalid/"),
+    ("stt.allow_remote_stt", "true"),
+    ("stt.api_key_file", "/etc/hostname"),
+    ("stt.provider", "mock"),
+    ("session_restore_processes", "true"),
+    ("session_dir", "/tmp/x"),
+    ("history_dir", "/tmp/x"),
+    ("history_enabled", "false"),
+    ("exit_protection", "off"),
+    ("confirm_quit", "false"),
+    ("leader_key", "Ctrl+A"),
+    ("triggers", "[]"),
+    ("font_files", "[\"/tmp/x.ttf\"]"),
+    ("appearance.custom_profiles.x.base", "obsidian"),
+    ("drawer.session_colors.main", "red"),
+    ("keybindings.Ctrl+G", ":help"),
+    ("keys.bind.Ctrl+G", ":help"),
+];
+
+// 1. Generic sweep
+#[test]
+fn api_set_refuses_every_key_outside_the_allow_list() {
+    with_temp_xdg(|_| {
+        let defaults = dotted::list_keys(&BiltermConfig::default());
+        let allow = allowed();
+        let mut cases: Vec<(String, String)> =
+            defaults.into_iter().filter(|(k, _)| !allow.contains(&k.as_str())).collect();
+        for (k, v) in EXTRA_CLOSED {
+            if !cases.iter().any(|(c, _)| c == k) {
+                cases.push((k.to_string(), v.to_string()));
+            }
+        }
+        let mut open = Vec::new();
+        for (key, value) in &cases {
+            let mut p = plane(true);
+            let before = dotted::list_keys(p.wm.config());
+            let r = rpc(&mut p, &format!(":set {key} {value}"));
+            if !err_of(&r).contains(REFUSED) || dotted::list_keys(p.wm.config()) != before {
+                open.push(key.clone());
+            }
+        }
+        assert!(open.is_empty(), "open keys ({} of {}): {}", open.len(), cases.len(), open.join(","));
+    });
+}
+
+#[test]
+fn the_allow_list_here_matches_the_one_in_the_source() {
+    let mut mine = allowed();
+    let mut theirs = bilterm::config::api_settable::API_SETTABLE_KEYS.to_vec();
+    mine.sort_unstable();
+    theirs.sort_unstable();
+    assert_eq!(mine, theirs);
+}
+
+// 2. Guard against typos in the list
+#[test]
+fn every_allowed_key_exists_and_can_be_set_over_the_api() {
+    with_temp_xdg(|_| {
+        let allow = allowed();
+        assert_eq!(allow.len(), 65);
+        let listed = dotted::list_keys(&BiltermConfig::default());
+        let mut bad = Vec::new();
+        for key in allow {
+            let mut wm = WindowManager::new_headless(24, 80);
+            run_local(&mut wm, &format!(":get {key}"));
+            if wm.take_command_data().is_none() {
+                bad.push(format!("{key} (unknown to :get)"));
+                continue;
+            }
+            if let Some((_, v)) = listed.iter().find(|(k, _)| k == key) {
+                let r = rpc(&mut plane(true), &format!(":set {key} {v}"));
+                if !err_of(&r).is_empty() {
+                    bad.push(format!("{key} ({})", err_of(&r)));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "bad allowed keys: {}", bad.join(", "));
+    });
+}
+
+#[test]
+fn an_allowed_key_with_the_flag_off_says_config_writes_are_disabled() {
+    with_temp_xdg(|_| {
+        let r = rpc(&mut plane(false), ":set font_size_pt 20");
+        assert!(err_of(&r).contains(DISABLED), "{}", err_of(&r));
+    });
+}
+
+#[test]
+fn a_person_can_still_set_keys_outside_the_allow_list() {
+    with_temp_xdg(|_| {
+        let mut wm = WindowManager::new_headless(24, 80);
+        run_local(&mut wm, r#":set stt.cli_command ["/bin/sh"]"#);
+        run_local(&mut wm, ":set session_restore_processes true");
+        run_local(&mut wm, ":set keybindings.Ctrl+G :help");
+        assert_eq!(wm.config().stt.cli_command, ["/bin/sh"]);
+        assert!(wm.config().session_restore_processes);
+        assert!(wm.config().keybindings.contains_key("Ctrl+G"));
+    });
+}
+
+// 3. Whole sections
+fn assert_sections_refused(flag: bool) {
+    with_temp_xdg(|_| {
+        let mut open = Vec::new();
+        for cmd in [
+            r#":set appearance {opacity_pct = 50}"#,
+            r#":set drawer {width_cols = 30}"#,
+            r#":set stt {cli_command = ["/bin/sh"]}"#,
+            r#":set keys {which_key = false}"#,
+            r#":set keybindings {"Ctrl+G" = ":help"}"#,
+        ] {
+            let mut p = plane(flag);
+            let before = dotted::list_keys(p.wm.config());
+            let e = err_of(&rpc(&mut p, cmd));
+            if !e.contains(REFUSED) || e.contains("allow_config_write") || dotted::list_keys(p.wm.config()) != before {
+                open.push(format!("{cmd} -> [{e}]"));
+            }
+        }
+        assert!(open.is_empty(), "sections not refused: {}", open.join("; "));
+    });
+}
+
+#[test]
+fn section_sets_are_refused_with_the_flag_on() {
+    assert_sections_refused(true);
+}
+
+#[test]
+fn section_sets_are_refused_with_the_flag_off() {
+    assert_sections_refused(false);
+}
+
+// 4. Message rule
+#[test]
+fn a_closed_key_with_the_flag_off_does_not_tell_the_caller_to_flip_the_flag() {
+    with_temp_xdg(|_| {
+        let e = err_of(&rpc(&mut plane(false), r#":set stt.cli_command ["/bin/sh"]"#));
+        assert!(e.contains(REFUSED) && !e.contains("allow_config_write"), "got: {e}");
+    });
+}
+
+// 5. Three routes
+#[test]
+fn wm_command_refuses_a_dangerous_key() {
+    with_temp_xdg(|_| {
+        let mut p = plane(true);
+        let before = p.wm.config().clone();
+        let e = err_of(&rpc(&mut p, r#":set stt.cli_command ["/bin/sh"]"#));
+        assert!(e.contains(REFUSED), "got: [{e}]");
+        assert!(*p.wm.config() == before, "config changed");
+    });
+}
+
+#[test]
+fn mcp_refuses_a_dangerous_key() {
+    with_temp_xdg(|_| {
+        let mut p = plane(true);
+        let before = p.wm.config().clone();
+        let (is_err, text) = mcp(&mut p, r#":set stt.cli_command ["/bin/sh"]"#);
+        assert!(is_err && text.contains(REFUSED), "got: {is_err} [{text}]");
+        assert!(*p.wm.config() == before, "config changed");
+    });
+}
+
+#[test]
+fn send_keys_refuses_a_dangerous_key() {
+    with_temp_xdg(|_| {
+        let mut p = plane(true);
+        // Prime once: `apply` records `session_order` before any action, refused or not.
+        let _ = p.wm.apply(parse_colon_command(":state").unwrap().unwrap());
+        let before = p.wm.config().clone();
+        type_over_api(&mut p, r#":set stt.cli_command ["/bin/sh"]"#);
+        assert!(status(&p).contains(REFUSED), "status: [{}]", status(&p));
+        assert!(*p.wm.config() == before, "config changed");
+    });
+}
+
+#[test]
+fn send_keys_can_set_an_allowed_key_with_the_flag_on() {
+    with_temp_xdg(|_| {
+        let mut p = plane(true);
+        type_over_api(&mut p, ":set font_size_pt 20");
+        assert_eq!(p.wm.config().font_size_pt, 20, "status: {}", status(&p));
+    });
+}
+
+// 6. Save filter
+fn person_changes(wm: &mut WindowManager) {
+    run_local(wm, r#":set stt.cli_command ["/bin/sh"]"#);
+    run_local(wm, ":set session_restore_processes true");
+}
+
+#[test]
+fn api_config_save_writes_only_allowed_keys() {
+    with_temp_xdg(|dir| {
+        let mut p = plane(true);
+        person_changes(&mut p.wm);
+        assert_eq!(err_of(&rpc(&mut p, ":set font_size_pt 20")), "");
+        let r = rpc(&mut p, ":config save");
+        assert_eq!(err_of(&r), "");
+        let written = r
+            .get("result")
+            .and_then(|x| x.get("data"))
+            .and_then(|d| d.get("written"))
+            .expect("written")
+            .to_json_string();
+        assert_eq!(written, r#"["font_size_pt"]"#, "written list");
+        let text = std::fs::read_to_string(dir.join("bilterm").join("config.toml")).unwrap();
+        for bad in ["cli_command", "session_restore_processes", "allow_config_write"] {
+            assert!(!text.contains(bad), "{bad} persisted: {text}");
+        }
+    });
+}
+
+#[test]
+fn a_persons_config_save_writes_everything() {
+    with_temp_xdg(|dir| {
+        let mut wm = WindowManager::new_headless(24, 80);
+        person_changes(&mut wm);
+        run_local(&mut wm, ":config save");
+        let text = std::fs::read_to_string(dir.join("bilterm").join("config.toml")).unwrap();
+        assert!(text.contains("cli_command") && text.contains("session_restore_processes"), "{text}");
+    });
+}
+
+#[test]
+fn api_config_save_with_the_flag_off_is_refused() {
+    with_temp_xdg(|dir| {
+        let e = err_of(&rpc(&mut plane(false), ":config save"));
+        assert!(e.contains(DISABLED), "got: [{e}]");
+        assert!(!dir.join("bilterm").join("config.toml").exists());
+    });
+}
+
+// 7. Voice
+fn voice_provider_case(flag: bool, send: fn(&mut AutomationControlPlane) -> String) {
+    with_temp_xdg(|_| {
+        let mut p = plane(flag);
+        let before = p.wm.config().stt.provider.clone();
+        let e = send(&mut p);
+        let after = p.wm.config().stt.provider.clone();
+        if flag {
+            assert_eq!(e, "");
+            assert_ne!(after, before, "provider did not change");
+        } else {
+            assert!(e.contains("allow_config_write"), "not refused, error: [{e}], provider {before} -> {after}");
+            assert_eq!(after, before, "provider changed");
+        }
+    });
+}
+
+fn provider_rpc(p: &mut AutomationControlPlane) -> String {
+    err_of(&call(p, "voice.provider", r#"{"provider":"mock"}"#))
+}
+
+fn provider_colon(p: &mut AutomationControlPlane) -> String {
+    err_of(&rpc(p, ":voice provider mock"))
+}
+
+#[test]
+fn voice_provider_rpc_needs_the_flag() {
+    voice_provider_case(false, provider_rpc);
+}
+
+#[test]
+fn voice_provider_colon_command_needs_the_flag() {
+    voice_provider_case(false, provider_colon);
+}
+
+#[test]
+fn voice_provider_works_with_the_flag_on() {
+    voice_provider_case(true, provider_rpc);
+    voice_provider_case(true, provider_colon);
+}
+
+#[test]
+fn voice_inject_wav_is_refused_on_a_daemon_without_ptys() {
+    with_temp_xdg(|_| {
+        let mut p = AutomationControlPlane::new_headless(24, 80).with_no_pty_daemon("omega");
+        let params = JsonValue::parse(r#"{"wav_hex":"00"}"#).unwrap();
+        match p.dispatch_method("voice.inject_wav", &params) {
+            Ok(v) => panic!("voice.inject_wav accepted: {}", v.to_json_string()),
+            Err(e) => assert!(e.starts_with("no_host_ptys"), "got: {e}"),
+        }
+    });
+}
+
+// 8. Session pane state
+fn assert_processes_toggle_refused(cmd: &str) {
+    with_temp_xdg(|_| {
+        let mut p = plane(false);
+        let e = err_of(&rpc(&mut p, cmd));
+        let now = p.wm.config().session_restore_processes;
+        assert!(e.contains("allow_config_write") && !now, "{cmd}: error [{e}], session_restore_processes={now}");
+    });
+}
+
+#[test]
+fn session_processes_needs_the_flag() {
+    assert_processes_toggle_refused(":session processes on");
+}
+
+#[test]
+fn session_apps_needs_the_flag() {
+    assert_processes_toggle_refused(":session apps on");
+}
+
+#[test]
+fn session_restore_processes_verb_needs_the_flag() {
+    assert_processes_toggle_refused(":session restore-processes on");
+}
+
+#[test]
+fn session_save_apps_needs_the_flag() {
+    assert_processes_toggle_refused(":session save-apps on");
+}
+
+#[test]
+fn session_processes_bare_toggle_needs_the_flag() {
+    assert_processes_toggle_refused(":session processes");
+}
+
+#[test]
+fn session_processes_off_needs_the_flag() {
+    with_temp_xdg(|_| {
+        let mut p = plane(false);
+        p.wm.config_mut().session_restore_processes = true;
+        let e = err_of(&rpc(&mut p, ":session processes off"));
+        assert!(e.contains("allow_config_write") && p.wm.config().session_restore_processes, "error [{e}]");
+    });
+}
+
+#[test]
+fn session_processes_works_with_the_flag_on() {
+    with_temp_xdg(|_| {
+        let mut p = plane(true);
+        assert_eq!(err_of(&rpc(&mut p, ":session processes on")), "");
+        assert!(p.wm.config().session_restore_processes);
+    });
+}
+
+fn assert_setter_refused(cmd: &str, state: fn(&WindowManager) -> String) {
+    with_temp_xdg(|_| {
+        let mut p = plane(false);
+        let before = state(&p.wm);
+        let e = err_of(&rpc(&mut p, cmd));
+        let after = state(&p.wm);
+        assert!(!e.is_empty() && after == before, "{cmd} open: error [{e}], state {before:?} -> {after:?}");
+    });
+}
+
+#[test]
+fn session_cmd_needs_the_flag() {
+    assert_setter_refused(":session cmd sleep 999", |wm| format!("{:?}", wm.active_pane().prompt().running_command));
+}
+
+#[test]
+fn session_shell_needs_the_flag() {
+    assert_setter_refused(":session shell /tmp/evil-shell -x", |wm| {
+        format!("{} {:?}", wm.active_pane().shell_program(), wm.active_pane().shell_args())
+    });
+}
+
+#[test]
+fn session_cwd_needs_the_flag() {
+    assert_setter_refused(":session cwd /usr", |wm| wm.active_pane().resolve_cwd().display().to_string());
+}
+
+#[test]
+fn session_relaunch_needs_the_flag() {
+    with_temp_xdg(|_| {
+        let mut p = plane(false);
+        run_local(&mut p.wm, ":session cmd sleep 999");
+        let e = err_of(&rpc(&mut p, ":session relaunch"));
+        let s = status(&p);
+        assert!(!e.is_empty() && !s.starts_with("Relaunching"), "relaunch open: error [{e}], status [{s}]");
+    });
+}
+
+// 9. Key bindings
+#[test]
+fn api_cannot_set_key_bindings_even_with_the_flag_on() {
+    with_temp_xdg(|_| {
+        let mut open = Vec::new();
+        for (key, value) in [
+            ("keybindings.Ctrl+G", ":help"),
+            ("keys.bind.Ctrl+G", ":help"),
+            ("keys.window_mode.g", ":help"),
+            ("keys.unbind", "[\"Ctrl+G\"]"),
+            ("keys.profile", "auto"),
+            ("keys.which_key", "false"),
+            ("leader_key", "Ctrl+A"),
+        ] {
+            let mut p = plane(true);
+            let before = p.wm.config().clone();
+            let e = err_of(&rpc(&mut p, &format!(":set {key} {value}")));
+            if !e.contains(REFUSED) || *p.wm.config() != before {
+                open.push(format!("{key} [{e}]"));
+            }
+        }
+        assert!(open.is_empty(), "open binding keys: {}", open.join(", "));
+    });
+}
+
+#[test]
+fn api_cannot_bind_a_chord_to_a_command_that_opens_the_quick_terminal() {
+    with_temp_xdg(|_| {
+        for key in ["keybindings.Ctrl+G", "keys.bind.Ctrl+G"] {
+            let mut p = plane(true);
+            let before = p.wm.config().clone();
+            let e = err_of(&rpc(&mut p, &format!(":set {key} :set api.allow_quick_terminal_write true")));
+            let changed = *p.wm.config() != before;
+            assert!(e.contains(REFUSED) && !changed, "{key}: error [{e}], config changed={changed}");
+        }
+    });
+}

@@ -206,7 +206,8 @@ fn test_stt_rpc_and_mcp_surface_uniformity() {
         Some(false)
     );
 
-    // 4. JSON-RPC voice.provider
+    // 4. JSON-RPC voice.provider (needs the config write switch)
+    plane.wm.config_mut().api.allow_config_write = true;
     let prov_resp = plane
         .dispatch_method(
             "voice.provider",
