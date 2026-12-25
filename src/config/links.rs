@@ -68,7 +68,8 @@ mod tests {
             let denied = wm.config_write_denied(&Action::ConfigSet(key.into(), value.into()));
             assert!(denied.is_some_and(|why| why.contains("[links]")), "{key} must be refused");
         }
-        // A key that only starts with the same letters is not the section.
-        assert!(wm.config_write_denied(&Action::ConfigSet("linkshadow".into(), "1".into())).is_none());
+        // A key that only starts with the same letters is not the section: the allow list refuses it.
+        let other = wm.config_write_denied(&Action::ConfigSet("linkshadow".into(), "1".into()));
+        assert!(other.is_some_and(|why| why.contains("linkshadow") && !why.contains("[links]")));
     }
 }
