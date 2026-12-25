@@ -10,6 +10,7 @@ pub mod policy;
 pub mod op;
 pub mod scanner;
 pub mod types;
+pub mod window;
 mod apply;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -44,6 +45,7 @@ pub struct DirectorState {
     pub(crate) emitted_blockers: BTreeMap<PaneTargetKey, u64>,
     pub(crate) pending_blocker_events: Vec<DirectorBlockerEvent>,
     pub console: DirectorConsoleState,
+    pub(crate) window: window::DirectorWindowState,
     pub(crate) dirty_active: bool,
     pub(crate) learning: LearningState,
 }

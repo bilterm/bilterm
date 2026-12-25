@@ -404,9 +404,12 @@ impl WindowManager {
         let (rows, cols) = self.default_size;
         let _ = self.resize_all(Rect::new(0, 0, cols.max(1), rows.max(1)));
         let (vt_rows, vt_cols) = self.active_pane().vt().size();
-        let msg = format!(
+        let mut msg = format!(
             "PANE #{active_id} FONT SIZE: {pt}pt ({pct}%) [cell {cw}x{ch}px, screen {vt_cols}x{vt_rows}]"
         );
+        if let Some(why) = self.persist_font_settings_debounced(&["font_size_pt", "font_scale_pct"], std::time::Instant::now()) {
+            msg.push_str(&format!(" ({why})"));
+        }
         let pane = self.active_pane_mut();
         if passthrough {
             pane.set_last_osc52_sequence(Some(encode_host_font_passthrough(pt, pct)));
@@ -536,14 +539,20 @@ impl WindowManager {
                     self.config_mut().font_scale_pct = pct;
                 }
             }
-            return Ok(format!("ALL PANES {last_msg}"));
+            let note = self.persist_font_settings(&["font_family", "font_size_pt", "font_scale_pct"]);
+            return Ok(format!("ALL PANES {last_msg}{}", note.map(|n| format!(" ({n})")).unwrap_or_default()));
         }
         let res = self.active_pane_mut().execute_font_command(&cfg, raw);
-        if res.is_ok() {
+        if let Ok(msg) = &res {
             let opts = self.active_pane().font_options().clone();
             self.config_mut().font_family = opts.family.display_name().to_string();
             let (rows, cols) = self.default_size;
             let _ = self.resize_all(Rect::new(0, 0, cols.max(1), rows.max(1)));
+            let keys = ["font_family", "font_size_pt", "font_scale_pct"];
+            return match self.persist_font_settings(&keys) {
+                Some(why) => Ok(format!("{msg} ({why})")),
+                None => res,
+            };
         }
         res
     }

@@ -105,6 +105,8 @@ pub mod quick_terminal;
 pub mod registry;
 pub mod rename_dialog;
 pub mod session;
+pub(crate) mod session_checkpoint;
+pub mod session_font;
 pub mod browser_window;
 #[cfg(feature = "dos")]
 mod dos_pane;
@@ -285,6 +287,8 @@ pub struct WindowManager {
     fleet: FleetRegistry,
     next_pane_id: PaneId,
     headless_mode: bool,
+    /// Font write-back and "changed at runtime" state (`session_font.rs`).
+    font_persist: session_font::FontPersist,
     /// Session-host mode: headless but panes own real PTYs (`host_mode.rs`); default off.
     host_ptys: bool,
     /// Daemon name this host runs under (set by the daemon; refuses transfers to itself).
@@ -578,6 +582,7 @@ impl WindowManager {
             resilience: Default::default(),
             restore_run: Default::default(),
             layout_profiles_mem: BTreeMap::new(),
+            font_persist: Default::default(),
             last_blink_toggle: Instant::now(),
             pane_chrome: BTreeMap::new(),
             window_manage: window_manage::WindowManageState::default(),
@@ -969,6 +974,7 @@ impl WindowManager {
         }
         changed |= self.sync_scrollbar_rows();
         self.update_drawer_telemetry();
+        let _ = self.flush_font_persist(Instant::now(), false);
         let tm_ms = self.link_now_ms();
         if self.traffic_tick(tm_ms) {
             changed = true;

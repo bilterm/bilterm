@@ -108,7 +108,7 @@ fn canonical_agent(agent: &str) -> &str {
     crate::wm::agent_registry::by_program(agent).map_or(agent, |s| s.id)
 }
 
-/// The id named by a resume flag in `args`. agy: `--conversation`, `-r`; the rest: `--resume`.
+/// The id named by a resume flag in `args`. agy: `--conversation`, `--resume`, `-r`; pi / opencode: `--session`; the rest: `--resume`.
 /// Both `--flag id` and `--flag=id` forms. The last valid occurrence wins.
 pub fn id_from_argv(agent: &str, args: &[String]) -> Option<String> {
     let agent = canonical_agent(agent);
@@ -116,8 +116,11 @@ pub fn id_from_argv(agent: &str, args: &[String]) -> Option<String> {
         return codex_resume_id(args);
     }
     let flags: &[&str] = match agent {
-        "agy" => &["--conversation", "-r"],
+        "agy" => &["--conversation", "--resume", "-r"],
         "cursor-agent" | "grok" | "claude" => &["--resume", "-r"],
+        // pi: `--session <id>` / `--session-id <id>`; opencode: `--session <id>` / `-s <id>`.
+        "pi" => &["--session", "--session-id"],
+        "opencode" => &["--session", "-s"],
         _ => return None,
     };
     let mut out = None;

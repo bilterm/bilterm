@@ -101,6 +101,14 @@ pub struct SavedPaneState {
     /// Semantic-addressing alias (`:alias`); absent in older files.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alias: Option<String>,
+    /// Foreground program name when the checkpoint was taken (`claude`, `vim`, the shell's own name).
+    /// Informational: a restore starts from `running_command` / `agent`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process: Option<String>,
+    /// OS pid of the window's shell when the checkpoint was taken. Informational: pids do not
+    /// survive a restart, so a restore never signals it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pid: Option<u32>,
 }
 
 pub use crate::pane::SavedAgent;
@@ -167,6 +175,9 @@ pub struct SavedWorkspaceSession {
     /// Processes handed to a background host at quit: while one lives, nothing is resumed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub held_pids: Vec<u32>,
+    /// Font family and size the session was saved with; absent in older files (then unchanged).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font: Option<crate::wm::session_font::SavedFont>,
 }
 
 impl WindowManager {
@@ -501,7 +512,7 @@ impl WindowManager {
             scroll_mode: Some(p.scroll_mode()),
             scrollback_lines,
             read_only: p.is_read_only(),
-            history: p.prompt().history.clone(),
+            history: crate::wm::session_checkpoint::bounded_history(&p.prompt().history, self.config.session_history_limit),
             yank_history: if self.config.clipboard_history_persist {
                 p.prompt().yank_history.clone()
             } else {
@@ -519,6 +530,8 @@ impl WindowManager {
             browser: Self::saved_browser(p),
             agent: p.saved_agent().cloned(),
             alias: p.alias().map(str::to_string),
+            process: Some(p.activity().process.clone()).filter(|n| !n.is_empty()),
+            pid: p.child_pid(),
         };
         if saved.editor.is_none() && saved.browser.is_none() {
             saved.running_command = saved.effective_command();
@@ -565,6 +578,7 @@ impl WindowManager {
             quit_reason: None,
             mid_wave: self.restore_mid_wave(),
             held_pids: Vec::new(),
+            font: self.saved_font(),
         }
     }
 

@@ -765,10 +765,16 @@ pub fn run_x11_gui_window(mut app: App) -> Result<()> {
     app.wm.resize_all(vp)?;
     app.last_viewport = vp;
     let mut last_layout_key: Option<crate::wm::layout_key::LayoutKey> = None;
+    let startup_prefs = GuiFontPrefs::from_wm(&app.wm);
+    let mut noticed_family = startup_prefs.desired_family("JetBrains Mono");
     if !app.wm.config().is_modern() {
         let font_pt = app.wm.config().scaled_font_size_pt();
+        let startup_notice = startup_prefs
+            .startup_fallback_notice("JetBrains Mono", &x11_canvas.resolved_face_name)
+            .map(|n| format!(" [{n}]"))
+            .unwrap_or_default();
         app.wm.active_pane_mut().set_status_message(Some(format!(
-            "GUI Font: {} ({}pt Xft/FreeType) — :font <jetbrains|firacode|cascadia|vga|cycle|add> or Ctrl+Wheel",
+            "GUI Font: {} ({}pt Xft/FreeType) — :font <jetbrains|firacode|cascadia|vga|cycle|add> or Ctrl+Wheel{startup_notice}",
             x11_canvas.resolved_face_name, font_pt
         )));
     }
@@ -888,7 +894,14 @@ pub fn run_x11_gui_window(mut app: App) -> Result<()> {
             break;
         }
         if app.needs_redraw {
-            let (cw, ch, font_changed) = x11_canvas.sync_font(&GuiFontPrefs::from_wm(&app.wm));
+            let font_prefs = GuiFontPrefs::from_wm(&app.wm);
+            let (cw, ch, font_changed) = x11_canvas.sync_font(&font_prefs);
+            if font_changed && font_prefs.desired_family("JetBrains Mono") != noticed_family {
+                noticed_family = font_prefs.desired_family("JetBrains Mono");
+                if let Some(n) = font_prefs.fallback_notice("JetBrains Mono", &x11_canvas.resolved_face_name) {
+                    app.wm.active_pane_mut().set_status_message(Some(n));
+                }
+            }
             (gui_renderer.cell_width_px, gui_renderer.cell_height_px) = (cw, ch);
             if hinted_cell != (cw, ch) {
                 hinted_cell = (cw, ch);

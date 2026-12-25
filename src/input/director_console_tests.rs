@@ -535,3 +535,200 @@ fn advice_keys_preserve_shift_case_distinction_and_enforce_safety_guards() {
         handle_director_console_key(&mut wm, key(KeyCode::Esc)).unwrap();
     }
 }
+
+// ---- floating (non-modal) console ----
+
+use crate::wm::keyboard_focus::KeyboardOwner;
+use crate::wm::overlays::Overlay;
+
+fn floated_wm() -> WindowManager {
+    let mut wm = WindowManager::new_headless(30, 120);
+    wm.apply(Action::Director(DirectorOp::Float)).unwrap();
+    wm
+}
+
+fn press(col: u16, row: u16) -> MouseEvent {
+    MouseEvent { kind: MouseEventKind::Down(MouseButton::Left), column: col, row, modifiers: KeyModifiers::NONE }
+}
+
+#[test]
+fn float_opens_a_non_modal_window_that_owns_the_keyboard() {
+    let wm = floated_wm();
+    assert!(wm.is_director_window_open() && wm.is_director_console_visible());
+    assert!(matches!(wm.modal(), crate::wm::Modal::None), "floating console is not a modal");
+    assert_eq!(wm.keyboard_owner(), KeyboardOwner::Director);
+}
+
+#[test]
+fn float_turns_an_open_modal_into_the_window_and_unfloat_back() {
+    let mut wm = WindowManager::new_headless(30, 120);
+    wm.apply(Action::Director(DirectorOp::Open)).unwrap();
+    assert!(matches!(wm.modal(), crate::wm::Modal::DirectorConsole));
+    handle_director_console_key(&mut wm, key(KeyCode::Char('f'))).unwrap();
+    assert!(wm.is_director_window_open());
+    assert!(matches!(wm.modal(), crate::wm::Modal::None));
+    handle_director_console_key(&mut wm, key(KeyCode::Char('f'))).unwrap();
+    assert!(!wm.is_director_window_open());
+    assert!(matches!(wm.modal(), crate::wm::Modal::DirectorConsole));
+}
+
+#[test]
+fn esc_releases_the_keyboard_but_q_and_close_end_the_floating_console() {
+    let mut wm = floated_wm();
+    handle_director_console_key(&mut wm, key(KeyCode::Esc)).unwrap();
+    assert!(wm.is_director_window_open(), "Esc only hands the keyboard back");
+    assert_eq!(wm.keyboard_owner(), KeyboardOwner::Pane);
+    assert!(wm.take_keyboard(KeyboardOwner::Director));
+    handle_director_console_key(&mut wm, key(KeyCode::Char('q'))).unwrap();
+    assert!(!wm.is_director_console_visible());
+    wm.apply(Action::Director(DirectorOp::Float)).unwrap();
+    wm.apply(Action::Director(DirectorOp::Close)).unwrap();
+    assert!(!wm.is_director_console_visible());
+    wm.apply(Action::Director(DirectorOp::Float)).unwrap();
+    wm.apply(Action::Director(DirectorOp::Toggle)).unwrap();
+    assert!(!wm.is_director_console_visible(), ":director toggle closes the floating window");
+}
+
+#[test]
+fn floating_console_persists_across_a_session_switch() {
+    let mut wm = floated_wm();
+    wm.apply(Action::Director(DirectorOp::Float)).unwrap();
+    wm.create_new_session(Some("other"), false).unwrap();
+    assert!(wm.is_director_window_open(), "the window is not tied to a session");
+}
+
+#[test]
+fn floating_console_is_in_the_overlay_registry_and_swallows_pointer_events() {
+    let mut wm = floated_wm();
+    let screen = Rect::new(0, 0, 120, 30);
+    let rect = Overlay::Director.rect(&wm, screen).expect("overlay rect while open");
+    assert_eq!(wm.director_window_rect(wm.shell_layout(screen).workspace), Some(rect));
+    // A press on the window focuses it and never reaches the pane below.
+    wm.release_keyboard();
+    let res = crate::input::handle_wm_mouse_event(&mut wm, press(rect.x + 3, rect.y + 1), screen).unwrap();
+    assert_eq!(res, AppAction::Handled);
+    assert_eq!(wm.keyboard_owner(), KeyboardOwner::Director);
+    // A press on a pane outside it releases the keyboard again.
+    let _ = crate::input::handle_wm_mouse_event(&mut wm, press(1, 5), screen).unwrap();
+    assert_eq!(wm.keyboard_owner(), KeyboardOwner::Pane);
+    wm.apply(Action::Director(DirectorOp::Close)).unwrap();
+    assert!(Overlay::Director.rect(&wm, screen).is_none());
+}
+
+#[test]
+fn focus_command_reaches_the_floating_console() {
+    assert_eq!(KeyboardOwner::parse("director"), Some(KeyboardOwner::Director));
+    let mut wm = floated_wm();
+    wm.release_keyboard();
+    assert!(wm.take_keyboard(KeyboardOwner::Director));
+    assert_eq!(wm.keyboard_owner(), KeyboardOwner::Director);
+}
+
+// ---- floating console: drag, resize, persistence ----
+
+fn pointer(kind: MouseEventKind, col: u16, row: u16) -> MouseEvent {
+    MouseEvent { kind, column: col, row, modifiers: KeyModifiers::NONE }
+}
+
+fn ws_of(wm: &WindowManager, screen: Rect) -> Rect {
+    wm.shell_layout(screen).workspace
+}
+
+#[test]
+fn dragging_the_top_border_moves_the_window_and_it_stays_inside_the_workspace() {
+    let mut wm = floated_wm();
+    let screen = Rect::new(0, 0, 120, 30);
+    wm.apply(Action::Director(DirectorOp::Size { size: Some([60, 12]) })).unwrap();
+    let before = wm.director_window_rect(ws_of(&wm, screen)).unwrap();
+    let (grab_col, grab_row) = (before.x + 10, before.y);
+    let _ = crate::input::handle_wm_mouse_event(&mut wm, press(grab_col, grab_row), screen).unwrap();
+    assert!(wm.director_window().grab.is_some(), "a press on the top border takes hold");
+    let drag = |c, r| pointer(MouseEventKind::Drag(MouseButton::Left), c, r);
+    let _ = crate::input::handle_wm_mouse_event(&mut wm, drag(grab_col - 5, grab_row + 3), screen).unwrap();
+    let moved = wm.director_window_rect(ws_of(&wm, screen)).unwrap();
+    assert_eq!((moved.x, moved.y), (before.x - 5, before.y + 3));
+    assert_eq!((moved.width, moved.height), (before.width, before.height));
+    // Dragged far off screen: clamped, never lost.
+    let _ = crate::input::handle_wm_mouse_event(&mut wm, drag(500, 500), screen).unwrap();
+    let ws = ws_of(&wm, screen);
+    let far = wm.director_window_rect(ws).unwrap();
+    assert!(far.right() <= ws.right() && far.bottom() <= ws.bottom(), "{far:?} not inside {ws:?}");
+    let up = pointer(MouseEventKind::Up(MouseButton::Left), 500, 500);
+    assert_eq!(crate::input::handle_wm_mouse_event(&mut wm, up, screen).unwrap(), AppAction::Handled);
+    assert!(wm.director_window().grab.is_none());
+}
+
+#[test]
+fn dragging_the_corner_resizes_within_the_minimum_and_the_workspace() {
+    let mut wm = floated_wm();
+    let screen = Rect::new(0, 0, 120, 30);
+    let ws = ws_of(&wm, screen);
+    let r = wm.director_window_rect(ws).unwrap();
+    let _ = crate::input::handle_wm_mouse_event(&mut wm, press(r.right() - 1, r.bottom() - 1), screen).unwrap();
+    let drag = |c, r| pointer(MouseEventKind::Drag(MouseButton::Left), c, r);
+    let _ = crate::input::handle_wm_mouse_event(&mut wm, drag(r.x + 59, r.y + 14), screen).unwrap();
+    let sized = wm.director_window_rect(ws).unwrap();
+    assert_eq!((sized.x, sized.y, sized.width, sized.height), (r.x, r.y, 60, 15));
+    let _ = crate::input::handle_wm_mouse_event(&mut wm, drag(r.x + 1, r.y + 1), screen).unwrap();
+    let tiny = wm.director_window_rect(ws).unwrap();
+    assert_eq!((tiny.width, tiny.height), (crate::wm::director::window::MIN_SIZE.0, crate::wm::director::window::MIN_SIZE.1));
+}
+
+#[test]
+fn move_and_size_commands_set_clamp_and_reset_the_geometry() {
+    let mut wm = floated_wm();
+    let screen = Rect::new(0, 0, 120, 30);
+    let ws = ws_of(&wm, screen);
+    let default = wm.director_window_rect(ws).unwrap();
+    let run = |wm: &mut WindowManager, cmd: &str| wm.apply(crate::colon_command::parse_colon_command(cmd).unwrap().unwrap()).unwrap();
+    run(&mut wm, ":director size 70 20");
+    run(&mut wm, ":director move 2 3");
+    let r = wm.director_window_rect(ws).unwrap();
+    assert_eq!((r.x - ws.x, r.y - ws.y, r.width, r.height), (2, 3, 70, 20));
+    run(&mut wm, ":director size 999 999");
+    run(&mut wm, ":director move 999 999");
+    let r = wm.director_window_rect(ws).unwrap();
+    assert!(r.right() <= ws.right() && r.bottom() <= ws.bottom() && r.width <= ws.width && r.height <= ws.height);
+    run(&mut wm, ":director size default");
+    run(&mut wm, ":director move default");
+    assert_eq!(wm.director_window_rect(ws), Some(default));
+    for bad in [":director move", ":director move 1", ":director size a b", ":director size 1 2 3"] {
+        assert!(matches!(crate::colon_command::parse_colon_command(bad), Some(Err(_))), "{bad} must be a usage error");
+    }
+}
+
+#[test]
+fn open_state_and_geometry_survive_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut wm = WindowManager::new_headless(30, 120);
+    wm.config_mut().session_dir = Some(dir.path().to_str().unwrap().to_string());
+    wm.apply(Action::Director(DirectorOp::Float)).unwrap();
+    wm.apply(Action::Director(DirectorOp::Size { size: Some([66, 18]) })).unwrap();
+    wm.apply(Action::Director(DirectorOp::Move { pos: Some([4, 2]) })).unwrap();
+    let file = dir.path().join("ui").join("director_window.toml");
+    assert!(file.exists(), "state is written under the session dir");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+    let screen = Rect::new(0, 0, 120, 30);
+    let want = wm.director_window_rect(ws_of(&wm, screen)).unwrap();
+
+    let mut next = WindowManager::new_headless(30, 120);
+    next.config_mut().session_dir = Some(dir.path().to_str().unwrap().to_string());
+    assert!(!next.is_director_window_open());
+    next.load_director_window();
+    assert!(next.is_director_window_open(), "reopened where it was left");
+    assert_eq!(next.keyboard_owner(), KeyboardOwner::Pane, "a restored window does not grab the keyboard");
+    assert_eq!(next.director_window_rect(ws_of(&next, screen)), Some(want));
+
+    // Closed at quit: it stays closed but keeps its geometry for the next float.
+    next.apply(Action::Director(DirectorOp::Close)).unwrap();
+    let mut third = WindowManager::new_headless(30, 120);
+    third.config_mut().session_dir = Some(dir.path().to_str().unwrap().to_string());
+    third.load_director_window();
+    assert!(!third.is_director_window_open());
+    third.apply(Action::Director(DirectorOp::Float)).unwrap();
+    assert_eq!(third.director_window_rect(ws_of(&third, screen)), Some(want));
+}

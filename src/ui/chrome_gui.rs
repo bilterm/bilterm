@@ -77,6 +77,7 @@ fn above_tray(wm: &WindowManager, ws: Rect) -> Vec<Rect> {
             wm.fonts_window_rect(ws),
             wm.command_window_rect(ws),
             wm.daemon_window_rect(ws),
+            wm.director_window_rect(ws),
         ]
         .into_iter()
         .flatten(),

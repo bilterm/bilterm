@@ -28,7 +28,7 @@ macro_rules! overlay_registry {
 
 overlay_registry! {
     Drawer, DrawerPreview, TrayStrip, QuickTerminal, MenubarDropdown, AgentsWindow, AgentsList,
-    SessionMap, Fonts, Daemon, CommandWindow, Clipboard, TrafficMonitor, GroupView, ScriptStudio,
+    SessionMap, Fonts, Daemon, Director, CommandWindow, Clipboard, TrafficMonitor, GroupView, ScriptStudio,
     AgentsHud, Modal, WhichKey, McpConsole, ContextMenu, RenameDialog, LinkMenu,
 }
 
@@ -91,6 +91,7 @@ impl Overlay {
             Self::GroupView => wm.group_view_rect(ws),
             Self::ScriptStudio => wm.script_studio_rect(ws),
             Self::AgentsHud => wm.agents_hud_rect(ws),
+            Self::Director => wm.director_window_rect(ws),
             Self::Modal => wm.active_modal_rect(ws),
             Self::WhichKey => crate::ui::which_key_ui::which_key_rect(wm, ws),
             Self::McpConsole => wm.mcp_console().panel_rect(ws),
@@ -134,6 +135,7 @@ impl Overlay {
             KeyboardOwner::AgentsWindow => Self::AgentsWindow,
             KeyboardOwner::Drawer => Self::Drawer,
             KeyboardOwner::McpConsole => Self::McpConsole,
+            KeyboardOwner::Director => Self::Director,
             KeyboardOwner::Tray => Self::TrayStrip,
         })
     }

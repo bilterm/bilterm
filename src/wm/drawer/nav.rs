@@ -63,6 +63,9 @@ pub enum DrawerNavOp {
     Rename(String),
     /// Close the selected pane.
     Close,
+    /// Delete a session (the named one, else the selected session row): ends its programs and removes
+    /// its saved layout. Asks to repeat the command within a few seconds before it acts.
+    DeleteSession(Option<String>),
     /// Unfold every workspace and session; the selection stays on the same row.
     ExpandAll,
     /// Fold every workspace and session down to workspace rows (on an already fully folded tree it
@@ -103,6 +106,51 @@ impl WindowManager {
     /// Navigator close (`x`, `Delete`, footer `x`, menu `Close`): a pane whose agent is `Working` is
     /// only closed by a second close on the same pane within [`CLOSE_CONFIRM_TICKS`]; the first one
     /// arms it and says so in the status bar (WR-06). Idle, done, blocked and errored panes close at once.
+    /// Deletes a session from the drawer. The first request arms it and says so in the status bar; the
+    /// same request again within [`CLOSE_CONFIRM_TICKS`] ends the session and removes its saved layout.
+    fn drawer_delete_session(&mut self, name: Option<&str>) -> bool {
+        let target = match name {
+            Some(n) => n.to_string(),
+            None => {
+                let rows = self.drawer_rows();
+                match rows.get(self.drawer.selected_index).map(|r| &r.kind) {
+                    Some(DrawerRowKind::SessionHeader(n)) => n.clone(),
+                    _ => {
+                        self.active_pane_mut()
+                            .set_status_message(Some("Select a session row to delete it".to_string()));
+                        return true;
+                    }
+                }
+            }
+        };
+        if self.ordered_sessions_with_active().len() <= 1 {
+            self.active_pane_mut().set_status_message(Some(format!(
+                "'{target}' is the only session: it is not deleted (:quit leaves bilterm)"
+            )));
+            return true;
+        }
+        let tick = self.drawer.spinner_tick();
+        let armed = self
+            .drawer
+            .delete_armed
+            .as_ref()
+            .is_some_and(|(n, t)| *n == target && tick.wrapping_sub(*t) <= CLOSE_CONFIRM_TICKS);
+        if !armed {
+            self.drawer.delete_armed = Some((target.clone(), tick));
+            self.active_pane_mut().set_status_message(Some(format!(
+                "Delete session '{target}' and its saved layout? Repeat the delete to confirm (any other key cancels)"
+            )));
+            return true;
+        }
+        self.drawer.delete_armed = None;
+        let _ = self.end_session_command(Some(&target), true);
+        let len = self.drawer_rows().len();
+        if self.drawer.selected_index >= len && len > 0 {
+            self.drawer.selected_index = len - 1;
+        }
+        true
+    }
+
     fn drawer_nav_close(&mut self) -> bool {
         if !self.selected_windows().is_empty() {
             let res = self.window_manage_apply(&crate::wm::window_manage::WindowManageOp::Bulk(
@@ -137,9 +185,12 @@ impl WindowManager {
         // to it); any other navigation disarms it.
         if !matches!(
             op,
-            DrawerNavOp::Close | DrawerNavOp::Hover(_) | DrawerNavOp::DragCancel | DrawerNavOp::MenuOpen(_) | DrawerNavOp::MenuClose | DrawerNavOp::MenuPick(_)
+            DrawerNavOp::Close | DrawerNavOp::DeleteSession(_) | DrawerNavOp::Hover(_) | DrawerNavOp::DragCancel | DrawerNavOp::MenuOpen(_) | DrawerNavOp::MenuClose | DrawerNavOp::MenuPick(_)
         ) {
             self.drawer.close_armed = None;
+        }
+        if !matches!(op, DrawerNavOp::DeleteSession(_) | DrawerNavOp::Hover(_) | DrawerNavOp::MenuOpen(_) | DrawerNavOp::MenuClose | DrawerNavOp::MenuPick(_)) {
+            self.drawer.delete_armed = None;
         }
         match op {
             DrawerNavOp::NextAttention => self.jump_next_attention().is_some(),
@@ -198,6 +249,7 @@ impl WindowManager {
             }
             DrawerNavOp::Rename(name) => self.drawer_rename_selected(&name),
             DrawerNavOp::Close => self.drawer_nav_close(),
+            DrawerNavOp::DeleteSession(name) => self.drawer_delete_session(name.as_deref()),
             DrawerNavOp::ExpandAll => self.expand_all_navigator_rows(),
             DrawerNavOp::CollapseAll => self.collapse_all_navigator_rows(),
             DrawerNavOp::AddWindow(session) => self.drawer_add_in_selected(SplitDirection::Horizontal, session),
@@ -314,6 +366,8 @@ impl WindowManager {
         for node in &mut self.daemon_state.session_tree.nodes {
             node.collapsed = false;
         }
+        let saved = self.drawer.cached_saved_sessions(|| self.list_sessions());
+        self.drawer.saved_expanded.extend(saved);
         self.reselect_navigator_row(anchor.as_ref());
         true
     }
@@ -334,6 +388,7 @@ impl WindowManager {
         for node in &mut self.daemon_state.session_tree.nodes {
             node.collapsed = true;
         }
+        self.drawer.saved_expanded.clear();
         self.reselect_navigator_row(root.map(DrawerRowKind::SessionHeader).as_ref());
         true
     }
@@ -395,6 +450,25 @@ impl WindowManager {
         self.apply(Action::SessionTreeCommand(format!("rename {target} {trimmed}"))).is_ok()
     }
 
+    /// Folds or unfolds one session row: a saved-only session toggles its drawer-only flag, any
+    /// other one its session-tree node (created first when the active session has none yet).
+    fn toggle_navigator_fold(&mut self, name: &str) {
+        if self.is_saved_only_session(name) {
+            let open = !self.drawer.saved_expanded.remove(name);
+            if open {
+                self.drawer.saved_expanded.insert(name.to_string());
+            }
+            if let Some(node) = self.daemon_state.session_tree.node_mut(name) {
+                node.collapsed = !open;
+            }
+            return;
+        }
+        if self.daemon_state.session_tree.node(name).is_none() {
+            self.daemon_state.session_tree.upsert_session(name, SessionNodeKind::Independent, None);
+        }
+        self.daemon_state.session_tree.toggle_fold(name);
+    }
+
     /// Folds the selected session row; a pane (or other nested) row folds its enclosing session row and
     /// moves the selection onto it. Returns `false` when the selection has nothing to fold.
     fn fold_selected_navigator_row(&mut self) -> bool {
@@ -404,7 +478,7 @@ impl WindowManager {
         };
         let target = match rows[sel].kind {
             DrawerRowKind::SessionHeader(_) => Some(sel),
-            DrawerRowKind::Pane(_) | DrawerRowKind::LayoutGroup(_) => {
+            DrawerRowKind::Pane(_) | DrawerRowKind::LayoutGroup(_) | DrawerRowKind::SavedWindow { .. } => {
                 let depth = rows[sel].navigator.as_ref().map_or(0, |m| m.depth);
                 (0..sel).rev().find(|&i| {
                     matches!(rows[i].kind, DrawerRowKind::SessionHeader(_))
@@ -418,11 +492,7 @@ impl WindowManager {
         if rows[idx].navigator.as_ref().is_some_and(|m| !m.has_children) {
             return false;
         }
-        // The active session may not have a tree node yet (it is synthesised for the row walk).
-        if self.daemon_state.session_tree.node(&name).is_none() {
-            self.daemon_state.session_tree.upsert_session(&name, SessionNodeKind::Independent, None);
-        }
-        self.daemon_state.session_tree.toggle_fold(&name);
+        self.toggle_navigator_fold(&name);
         self.drawer.selected_index = idx;
         self.clamp_drawer_selection();
         true
@@ -439,11 +509,8 @@ impl WindowManager {
             return false;
         }
         if meta.collapsed {
-            // The active session may not have a tree node yet (it is synthesised for the row walk).
-            if self.daemon_state.session_tree.node(name).is_none() {
-                self.daemon_state.session_tree.upsert_session(name, SessionNodeKind::Independent, None);
-            }
-            self.daemon_state.session_tree.toggle_fold(name);
+            let name = name.clone();
+            self.toggle_navigator_fold(&name);
             self.clamp_drawer_selection();
             return true;
         }

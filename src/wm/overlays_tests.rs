@@ -23,6 +23,7 @@ const fn renderers(overlay: Overlay) -> &'static [&'static str] {
         Overlay::GroupView => &["render_group_view"],
         Overlay::ScriptStudio => &["render_script_studio"],
         Overlay::AgentsHud => &["render_agents_hud"],
+        Overlay::Director => &["render_director_window"],
         Overlay::Modal => &[
             "render_inspector_modal",
             "render_version_modal",

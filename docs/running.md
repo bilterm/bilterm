@@ -84,6 +84,8 @@ bilterm -v / -V / --version                     # Print version (bilterm 3.1.0)
 bilterm -h / --help                             # Print CLI usage summary
 ```
 
+Font choices made at runtime (`:font <name>`, `:font cycle`, `:fontsize`, `Cmd`/`Ctrl` `=` `-` `0`) are written back to `config.toml` (`font_family`, `font_size_pt`, `font_scale_pct`) and stored in the saved session, so they survive a restart. `:font` writes at once; zoom steps (`Cmd`/`Ctrl` `=` `-` `0`, wheel, `:fontsize`) change the screen at once and write `config.toml` once, about 1 s after the last step (and on exit). A session records its font only after you changed it at runtime (or restored one that had it), so a font you hand-edit in `config.toml` is not overridden by sessions that never changed it. Over the API/MCP the config write needs `[api] allow_config_write = true`. If the requested family is not installed the GUI falls back along its chain and the status line says so (`font 'X' not installed, using Menlo`).
+
 `daemon stop` stops any daemon that `daemon list` shows as `running`. If it cannot (a daemon without a lock record whose process the system cannot identify from its socket; only Linux and macOS can), it exits 1 and names the socket instead of reporting that nothing was running. A `running` row whose PID cannot be proven shows `unknown` in the PID column (`null` in `--json`).
 
 *(See **[Chapter 8: Extended CLI, Native `--gui` Mode & Typography Examples](user-guide/08-extended-cli-and-gui-examples.md)** for comprehensive CLI examples).*
@@ -184,6 +186,7 @@ If you toggle `INPUT: RAW PTY` (via **`F12`**, **`Ctrl+G`**, or `:raw`), pressin
 | `default_layout_profile` | `string` | Default layout profile restored on startup (`"default"`, `"single"`, `"dual-v"`, `"dual-h"`, `"main-side"`, `"quad"`, `"cascade"`, or custom) | `"default"` |
 | `active_layout_profile` | `string` | Initial active layout profile (`--profile <name>` overrides) | `"default"` |
 | `history_max_entries` | `usize` | Entries kept per session file before compaction | `100000` |
+| `session_history_limit` | `usize` | Shell history entries each window keeps in a saved session / checkpoint (newest kept, secret-looking lines dropped; enforced on save and load) | `1000` |
 | `history_load_limit` | `usize` | Prior commands restored into a new pane | `10000` |
 | `default_prompt_anchor` | `string` | `"top"`, `"bottom"`, `"floating"`, `"split-top"`, `"split-bottom"` | `"top"` |
 | `default_prompt_height` | `u16` | `3..=12` | `3` |

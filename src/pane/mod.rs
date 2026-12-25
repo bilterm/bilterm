@@ -221,7 +221,7 @@ impl CompositePane {
         history_store: HistoryStore,
     ) -> Self {
         let is_live = pty.is_some();
-        let transport = pty.map_or(PaneTransport::None, PaneTransport::Local);
+        let transport = pty.map_or(PaneTransport::None, |p| PaneTransport::Local(Box::new(p)));
         Self {
             id,
             spawn_gen: host_info::next_spawn_generation(),
@@ -1027,7 +1027,7 @@ impl CompositePane {
                 ..PtyConfig::default()
             };
             crate::pty::inject_live_env(&mut pty_cfg.env, self.id);
-            self.transport = PaneTransport::Local(PtySession::spawn(pty_cfg)?);
+            self.transport = PaneTransport::Local(Box::new(PtySession::spawn(pty_cfg)?));
         }
         self.status_message = Some("Shell respawned cleanly".to_string());
         Ok(())

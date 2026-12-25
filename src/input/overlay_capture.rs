@@ -32,6 +32,7 @@ fn window_handler(overlay: Overlay) -> Option<MouseHandler> {
         Overlay::GroupView => super::group_view_mouse::handle_group_view_mouse,
         Overlay::ScriptStudio => super::script_studio::handle_script_studio_mouse,
         Overlay::AgentsHud => super::agents_hud::handle_agents_hud_mouse,
+        Overlay::Director => super::director_console::handle_director_window_mouse,
         Overlay::Drawer
         | Overlay::DrawerPreview
         | Overlay::QuickTerminal

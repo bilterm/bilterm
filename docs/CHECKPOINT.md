@@ -1,91 +1,48 @@
----
-status: IN_PROGRESS
-next: merge feat/sos-phase2 (after fixing pre-existing clippy cast in tests/focus_dim.rs) or begin SOS Phase 3 (cross-host control).
-depends: []
----
+# Checkpoint — PR #364 (drawer order, saved windows, fonts, director) — 2026-12-24
+**Status:** IN PROGRESS — full macOS `scripts/verify.sh` is running locally; everything else done and pushed
 
-# Checkpoint — SOS Phase 2 complete on feat/sos-phase2 — 2026-12-21
+## Goal (user's words)
+> Original list: agy restart; session delete in drawer + right-click; session list must not jump on macOS (stay put like Linux/Windows); [SAVED] click chaos; active session/window clearly marked; macOS dimming; director window floats; restore remembers cwd/agent ids/history/pid; verification matrix + test suite on macOS/Linux/Windows; do fonts work on macOS.
+> Latest: "check all of the ":" colon commands on MacOS. write a full test suite. for example, the ":drawer " commands don't work well on MacOS like they do on Linux. I'm trying to expand all sessions so I can see all windows and it isn't working on MacOS. also the sessions jump around to the top based on what is active. I want the order fixed. want to still be able to drag and rearrange."
+> Last asks: "yes, do steps 1 and 3 now" (fix PR description line; re-run full macOS suite).
 
-**Status:** Phase 2 implementation complete; ready for PR / full local CI on another machine.  
-**Branch:** `feat/sos-phase2` (tracking `origin/feat/sos-phase2`)  
-**Previous checkpoint:** restore stack #291–#297, N2 #300, N1 #302 merged on `origin/main` @ `347cd56` (2026-12-12).
+## Decisions and corrections (verbatim)
+- "I want the order fixed. want to still be able to drag and rearrange." — removed live-first regrouping AND the `── saved ──` divider (cannot coexist with a fixed order); order = persisted `session_order`, changed only by `:session move` / drag.
+- "yes trace the saved-session path to settle the daemon question" — answered: saved dir `$XDG_STATE_HOME/bilterm/sessions` (or `~/.local/state/bilterm/sessions`), no daemon name in path → named daemons SHARE saved sessions; live windows per daemon; registry only lists daemons.
+- Interactive answers: font in session "Only after :font/zoom"; zoom writes "Debounce ~1s"; clippy "Box the large variant"; director "Drag, resize and remember open state" — all implemented.
+- Earlier: "Font persistence ... ==> YES" (config + session), "Missing fonts ... notice ==> YES"; monster/om1/win-devvm authorized; commit/push/PR #364 authorized.
 
-## 1. Goal & Context
+## Done (with evidence)
+- Branch `fix/drawer-restore-director-font-3.12.x` @ ca6c0180, pushed; PR **#364** OPEN https://github.com/bilterm/bilterm/pull/364 (repo is bilterm/bilterm; use `--repo bilterm/bilterm`). Description updated (fixed order, saved windows, 4 decisions, daemon answer, verification; Windows line corrected to 4436/10). Comments: Windows merged-tree (4411/10) and latest (4436/10).
+- Drawer: fixed order (`src/wm/drawer/navigator.rs`), `DrawerRowKind::SavedWindow` + `src/wm/drawer/saved_windows.rs` (cache `saved_windows`, `saved_expanded` set; expand/collapse all, fold/unfold via `toggle_navigator_fold`), Divider removed. Tests `tests/drawer_session_groups.rs` (9), restored original `tests/drawer_stable_session_order.rs`, `tests/session_order_model.rs`.
+- Forks' work (all merged in tree and committed): `tests/colon_command_sweep.rs` (13 tests, ~1421 forms parse, ~1126 applied; no colon bugs found; no cfg(target_os) gating in parsers), font policy (`src/wm/session_font.rs`, debounce in `ui/typography.rs`, `tests/session_font_save_policy.rs`), `Box<PtySession>` (`src/pane/transport.rs`, `pane/mod.rs`), director drag/resize/persist (`src/wm/director/window.rs`, `<session_dir>/ui/director_window.toml`).
+- Linux monster: `scripts/verify.sh` → **PASS 298/298** (after regenerating module map via `python3 scripts/arch-check.py --update`; first run failed only on stale arch map).
+- Windows x64 win-devvm on latest commits: **4436 passed / 10 failed**, same 10 as baseline (4356/10); smoke passes; VM shut off.
+- macOS: lib 2140 pass; drawer/navigator/session-order suites pass; colon sweep 13 pass.
 
-Complete Swarm of Swarms (SOS) Phase 2 ("Persist and show") from `docs/plans/swarm-of-swarms.md` on `feat/sos-phase2`, then hand off cleanly via commit & push to resume in a new session on a different computer.
+## Dead ends (don't retry)
+- macOS default SDK link error → `export SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk CARGO_INCREMENTAL=0`; `rm -rf target/verify` before `--only`.
+- `build-windows-vm.sh` needs `WIN_DEVVM_DIR=$HOME/src/infra/win-devvm`; launching right after VM boot → "Connection to 127.0.0.1 closed" (wait, relaunch). `pgrep -f`/ps over ssh can match its own command line; check the log instead.
+- Live-first grouping + divider caused the "jumping" — do not reintroduce without an order-safe design.
+- zsh: no word-splitting of unquoted vars (use arrays); don't `pkill -f` inside ssh.
 
-## 2. Done (With Evidence)
+## Working-tree state
+- Branch fix/drawer-restore-director-font-3.12.x @ ca6c0180 (pushed). `git status --short`: only untracked `.planning/phases/72-sos-phase-3-cross-host-control/72-0{1,2,3}-PLAN.md` (not mine, left alone); this CHECKPOINT.md edit uncommitted.
+- Stashes: `stash@{0}` pre-reconcile 2026-12-14 (old, not mine).
+- Background: **local `bash scripts/verify.sh` (pid 1147)** running full macOS verify, log `/private/tmp/claude-501/s/790163709153/scratchpad/verify-mac.log` (empty until the result line) and `target/verify/`; monitor br80cn85k (30 min) watches it. win-devvm is shut off. Scratch on monster: `~/bilterm-verify` (tag `v-local-verify`), `~/bilterm-baseline`; never pushed. Ports: none. All subagents finished.
 
-Prior commits on `feat/sos-phase2` (from `origin/main` @ `2409dc04`):
-- `2677cfa5` — `[hosts] autoconnect` starts host links with the session host
-- `47ea2d34` — OIA status-line `SOS n/m` segment (links up/total)
-- `41af5f25` — drawer rows for linked machines and their panes; `host` field on `workspace.status`
-- `423fb432` — merged `origin/main` into `feat/sos-phase2`
-- `0fffb749` — F9 inspector `HOST LINKS` section; plan status
+## Authorizations and scope (RE-CONFIRM after reset)
+- Authorized: builds/tests on monster/om1/win-devvm; commits/pushes to the PR branch and PR comments/description edits on #364.
+- NOT authorized: merging PR #364, tagging/releasing, pushing to main, stopping programs I did not start. Fresh confirmation for other outward-facing actions.
 
-Completed this session:
-- **RPC metadata:** Added `session` and `sessions` (`live_session_names()`) to `workspace.status` in `src/api/rpc.rs`, and `host` to `agents.list` in `src/api/rpc_agents.rs`.
-- **Remote sessions level in drawer (`HostLink -> RemoteSession -> RemotePane`):**
-  - `src/hosts/mod.rs`: added `RemoteSession`, `MAX_DRAWER_SESSIONS = 16`, `remote_sessions()` (tolerates missing fields and junk JSON; keeps active session when capping).
-  - `src/wm/drawer.rs`: added `DrawerRowKind::RemoteSession { host, name }` and `formatted_line()` arms for `RemoteSession` and `RemotePane`.
-  - `src/wm/drawer/host_rows.rs`: emits `HostLink -> RemoteSession -> RemotePane`, falling back to flat `HostLink -> RemotePane` for older remotes that omit session metadata.
-  - Updated `src/wm/drawer/navigator.rs`, `src/wm/drawer/ops.rs`, `src/wm/drawer/preview.rs`, and `src/ui/drawer.rs`.
-- **`[R:host]` badge on link-backed drawer panes:** Added `[R:<host>]` on `RemotePane` rows (`transport_badges`, `formatted_line`, classic two-line rows, navigator ribbon).
-- **Real binary `rpc-proxy` e2e test:** Added `tests/rpc_proxy_e2e.rs` mirroring `tests/attach_proxy_e2e.rs` (`rpc_proxy_relays_workspace_status_and_leaves_host_running`, `rpc_proxy_no_start_without_a_host_is_exit_io_and_silent_on_stdout`, `rpc_proxy_bad_host_name_is_a_usage_error`).
-- **Plan updated:** `docs/plans/swarm-of-swarms.md` Phase 2 status updated to complete.
+## Open items
+1. Read the macOS verify result (`tail target/verify` / the log); on FAIL read `target/verify/<stage>/fail.txt`. Known Mac-only failure `phase50_1_e2e::sources_ordered_live_saved_log_and_identical_across_surfaces` (long macOS TMPDIR overflows a fixed-width frame; passes on Linux) — baseline it on `origin/main` (0b16d7d5 now) to see if it is mine. If something changed, update the matrix doc / PR.
+2. User should eyeball the macOS GUI (expand/collapse all, saved-window rows, order stays put, drag reorder, markers/dimming, fonts, director drag/resize); nobody has seen the GUI on any OS.
+3. Origin/main is at 0b16d7d5 (moved since our base 2f51716f); PR may need a merge of main before merge.
+4. Open questions to the user: bring back a live/saved separator in some order-safe form? Missing-font notice in thin GUI clients? Windows ARM64/om1 never run.
 
-Verification run (2026-12-21):
-- `cargo test -q --lib hosts::` → **19 passed; 0 failed**
-- `cargo test -q --lib host_rows::` → **2 passed; 0 failed**
-- `cargo test -q --test v030_features` → **4 passed; 0 failed**
-- `cargo test -q --test rpc_proxy_e2e` (with unix socket access outside sandbox) → **3 passed; 0 failed** (1.90s)
+## Baseline check
+- Linux `scripts/verify.sh` PASS 298/298; Windows 4436/10 (known); macOS full verify pending.
 
-## 3. Failed / Blocked / Open Findings (With Root Cause)
-
-1. **Pre-existing `clippy` failure in `tests/focus_dim.rs`** (not touched by this branch's Phase 2 edits):
-   - `tests/focus_dim.rs:70:19`: `error: casting to the same type is unnecessary (usize -> usize)`
-   - `tests/focus_dim.rs:119:15`: `error: casting to the same type is unnecessary (usize -> usize)`
-   - Fix before merging: remove those redundant `as usize` casts (in a separate commit or on the PR if appropriate).
-2. **Full `scripts/verify.sh` was NOT completed green in this sandboxed environment:**
-   - The `unit` stage failed 5 socket/loopback tests due to sandbox restrictions (`wm::director::federation::tests::{forward_peer_rpc_performs_auth_login_handshake_when_token_configured, poll_peer_queue_rejects_unsafe_remote_tool_id, polls_mock_unix_socket_and_reports_unreachable_without_panicking}` and `wm::dispatch::notify::tests::{loopback_webhook_reassembles_fragmented_status_line, loopback_webhook_receives_completion_post}`), and hung >60s in `wm::dispatch::notify::tests::cancel_finalizes_status_file_and_emits_dispatch_completed_event`.
-   - Re-run `scripts/verify.sh` / `scripts/ci-local.sh` on an unrestricted host before merging to `main`.
-3. **Phase 2 `[R:host]` scope note:**
-   - Attach-through (hosting a remote pane inside a local `CompositePane`) is SOS Phase 5. In Phase 2, link-backed panes exist as `DrawerRowKind::RemotePane` rows (now showing `[R:<host>]`). `OriginKind::RemoteDaemon` already exists in `src/wm/pane_origin.rs` for future local link-backed panes.
-4. **`tests/rpc_proxy_e2e.rs` diagnostics note:**
-   - On `n == 0` when reading the JSON-RPC reply line, the assertion could also dump `child.stderr` to speed up debugging if the daemon fails to start.
-   - Like `tests/attach_proxy_e2e.rs`, `Sandbox::tagged_pids()` reads `/proc` (Linux); on macOS it gracefully no-ops and cleanup relies on `daemon stop main --force`.
-
-## 4. Bugs / Gotchas (Do Not Reintroduce)
-
-- **Backward compatibility for `remote_sessions()`:** Older remote bilterms omit `session`/`sessions` from `workspace.status`. Keep the flat `HostLink -> RemotePane` fallback in `src/wm/drawer/host_rows.rs` when `remote_sessions()` is empty.
-- **Untrusted remote text:** All remote host names, session names, pane titles, labels, and ssh stderr strings MUST pass through `crate::vt::sanitize_display(..., cap)`.
-- **Security boundary:** `rpc-proxy` and `HostLinks` must never bypass `validate_safe_name` / peer UID checks or expose listeners beyond SSH.
-- **Tests needing Unix sockets:** `tests/rpc_proxy_e2e.rs` binds/connects to a real Unix domain socket; run outside restrictive network/socket sandboxes.
-
-## 5. State That May Have Changed
-
-- Working branch: `feat/sos-phase2` pushed to `origin/feat/sos-phase2`.
-- All changes are uncommitted-free after this checkpoint commit (verify with `git status`).
-- `scripts/verify.sh` artifacts in `target/verify/` are local and ignored by git.
-
-## 6. Explicit Authorizations & Scope
-
-- User asked to update `CHECKPOINT`, commit, and push `feat/sos-phase2` to resume on another computer.
-- Do not push to `main` or merge automatically; run local CI gate (`scripts/ci-local.sh`) before merging.
-
-## 7. Next Steps (Exact Commands In Order)
-
-On the new computer:
-```bash
-git fetch origin
-git checkout feat/sos-phase2
-git pull --ff-only
-```
-1. Fix the pre-existing clippy errors in `tests/focus_dim.rs:70` and `tests/focus_dim.rs:119`.
-2. Run the full local verification gate:
-   ```bash
-   scripts/ci-local.sh --quick   # or full scripts/ci-local.sh before merge
-   ```
-3. (Optional) In `tests/rpc_proxy_e2e.rs`, print captured `stderr` when `read_line` returns `0` bytes.
-4. Open/update PR for `feat/sos-phase2` → `main` and merge once green.
-5. Begin **SOS Phase 3 — Cross-host control** (`--on NAME|@tag`, async `hosts.call` tickets + `hosts.result` polling, tag fan-out, `host:w1:p2` selectors; see `docs/plans/swarm-of-swarms.md`).
+## Exact next command
+`tail -3 /private/tmp/claude-501/s/790163709153/scratchpad/verify-mac.log; ls /Users/bill/src/tools/bilterm/target/verify | head`

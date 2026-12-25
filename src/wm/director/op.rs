@@ -9,6 +9,14 @@ pub enum DirectorOp {
     Open,
     Close,
     Toggle,
+    /// Opens the console as the floating (non-modal) window, or turns the modal into it.
+    Float,
+    /// Turns the floating window back into the modal console.
+    Unfloat,
+    /// Places the floating window at column `x`, row `y` of the workspace; `None` restores the default.
+    Move { pos: Option<[u16; 2]> },
+    /// Sizes the floating window (columns, rows; clamped to the workspace); `None` restores the default.
+    Size { size: Option<[u16; 2]> },
     Status,
     Queue { filter: Option<String>, include_snoozed: bool },
     Inspect { key: PaneTargetKey },
@@ -46,7 +54,11 @@ impl PartialEq for DirectorOp {
             (Self::Open, Self::Open)
             | (Self::Close, Self::Close)
             | (Self::Toggle, Self::Toggle)
+            | (Self::Float, Self::Float)
+            | (Self::Unfloat, Self::Unfloat)
             | (Self::Status, Self::Status) => true,
+            (Self::Move { pos: a }, Self::Move { pos: b }) => a == b,
+            (Self::Size { size: a }, Self::Size { size: b }) => a == b,
             (
                 Self::Queue { filter: f1, include_snoozed: s1 },
                 Self::Queue { filter: f2, include_snoozed: s2 },
@@ -91,6 +103,12 @@ impl DirectorOp {
             Self::Open => ":director open".to_string(),
             Self::Close => ":director close".to_string(),
             Self::Toggle => ":unblock".to_string(),
+            Self::Float => ":director float".to_string(),
+            Self::Unfloat => ":director unfloat".to_string(),
+            Self::Move { pos: Some([x, y]) } => format!(":director move {x} {y}"),
+            Self::Move { pos: None } => ":director move default".to_string(),
+            Self::Size { size: Some([w, h]) } => format!(":director size {w} {h}"),
+            Self::Size { size: None } => ":director size default".to_string(),
             Self::Status => ":director status".to_string(),
             Self::Queue { filter, include_snoozed } => {
                 let mut cmd = ":director queue".to_string();

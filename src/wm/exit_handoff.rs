@@ -72,6 +72,7 @@ impl Drop for WindowManager {
         if std::thread::panicking() {
             return;
         }
+        let _ = self.flush_font_persist(std::time::Instant::now(), true);
         let may_clear = self.write_final_snapshot();
         if !self.keep_sessions_on_exit {
             if may_clear {

@@ -195,13 +195,14 @@ impl WindowManager {
                             .set_status_message(Some(format!("Selected fleet node @{name_clone}")));
                     }
                 }
-                DrawerRowKind::SessionHeader(name) => {
+                DrawerRowKind::SessionHeader(name) | DrawerRowKind::SavedWindow { session: name, .. } => {
                     if name != &self.config.history_session {
                         let name_clone = name.clone();
                         if let Ok((sess, count, _)) = self.switch_or_create_session(&name_clone) {
                             self.active_pane_mut().set_status_message(Some(format!(
                                 "Switched to session '{sess}' ({count} pane(s))"
                             )));
+                            self.drawer_select_session_row(&name_clone);
                             jumped = true;
                         }
                     } else if let Some(top_id) = self.z_stack.top() {
@@ -258,6 +259,19 @@ impl WindowManager {
         if let Some(id) = self.selected_drawer_pane_id() {
             self.focus_and_raise(id);
             self.toggle_zoom();
+        }
+    }
+
+    /// Moves the selection onto session `name`'s row. Switching can move that row (a saved session
+    /// that starts running joins the running group), and the selection must follow it instead of
+    /// staying on whatever row now sits at the old index.
+    pub(crate) fn drawer_select_session_row(&mut self, name: &str) {
+        let at = self
+            .drawer_rows()
+            .iter()
+            .position(|r| matches!(&r.kind, DrawerRowKind::SessionHeader(n) if n == name));
+        if let Some(i) = at {
+            self.drawer.selected_index = i;
         }
     }
 

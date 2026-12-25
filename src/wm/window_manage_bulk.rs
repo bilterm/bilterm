@@ -350,7 +350,7 @@ impl WindowManager {
                                 scroll_mode: Some(p.scroll_mode()),
                                 scrollback_lines: Vec::new(),
                                 read_only: p.is_read_only(),
-                                history: p.prompt().history.clone(),
+                                history: crate::wm::session_checkpoint::bounded_history(&p.prompt().history, self.config.session_history_limit),
                                 yank_history: Vec::new(),
                                 custom_name: Some(p.title().to_string()),
                                 theme: chrome.theme_name,
@@ -363,6 +363,8 @@ impl WindowManager {
                                 browser: Self::saved_browser(p),
                                 agent: p.saved_agent().cloned(),
                                 alias: p.alias().map(str::to_string),
+                                process: Some(p.activity().process.clone()).filter(|n| !n.is_empty()),
+                                pid: p.child_pid(),
                             }
                         })
                         .collect();
@@ -385,6 +387,7 @@ impl WindowManager {
                         quit_reason: None,
                         mid_wave: false,
                         held_pids: Vec::new(),
+                        font: self.saved_font(),
                     };
                     snapshot_before.insert(s.clone(), snap);
                 } else if let Some(snap) = self.layout_profiles_mem.get(s) {
