@@ -33,11 +33,22 @@ fn with_temp_xdg<T>(f: impl FnOnce(&std::path::Path) -> T) -> T {
     let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let dir = std::env::temp_dir().join(format!("bilterm-api-gate-{}-{:?}", std::process::id(), std::thread::current().id()));
     let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    for sub in ["run", "home"] {
+        std::fs::create_dir_all(dir.join(sub)).unwrap();
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dir.join("run"), std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
     // SAFETY-equivalent: serialized by ENV_LOCK; every test in this file goes through here.
     unsafe {
         std::env::set_var("XDG_CONFIG_HOME", &dir);
         std::env::set_var("XDG_STATE_HOME", &dir);
+        std::env::set_var("XDG_DATA_HOME", &dir);
+        std::env::set_var("XDG_CACHE_HOME", &dir);
+        std::env::set_var("XDG_RUNTIME_DIR", dir.join("run"));
+        std::env::set_var("HOME", dir.join("home"));
     }
     f(&dir)
 }
@@ -825,8 +836,8 @@ fn a_refused_key_is_echoed_short_and_without_control_characters() {
 }
 
 // 12. Caller-given paths: history save, fonts, themes
-const HISTORY_PATH: &str = "history save to a path";
-const FONT_PATH: &str = "font loading from a path or URL";
+const HISTORY_PATH: &str = "history saves to a path";
+const FONT_PATH: &str = "font loads from a path, URL or Google Fonts name";
 const THEME_PATH: &str = "theme import and browse from a path";
 
 #[test]
@@ -861,8 +872,18 @@ fn history_save_works_with_the_flag_and_the_bare_form_stays_open() {
         for (i, s) in SURFACES.into_iter().enumerate() {
             over(&mut plane(true), s, &format!(":history save ./out{i}.sh"));
             assert!(dir.join(format!("out{i}.sh")).exists(), "{s:?}");
-            let e = over(&mut plane(false), s, ":history save");
+            let exported = |p: &AutomationControlPlane| {
+                let s = status(p);
+                let path = s.strip_prefix("Saved history to ").unwrap_or_else(|| panic!("not saved: [{s}]"));
+                std::path::PathBuf::from(path)
+            };
+            let mut p = plane(false);
+            let e = over(&mut p, s, ":history save");
             assert!(!e.contains("allow_config_write"), "{s:?} [{e}]");
+            // The bare form writes into the private runtime directory: keep that in the temp dir.
+            let written = exported(&p);
+            let run = std::env::current_dir().unwrap().join("run");
+            assert!(written.starts_with(&run) && written.is_file(), "{s:?}: {}", written.display());
         }
         let mut wm = WindowManager::new_headless(24, 80);
         run_local(&mut wm, ":history save ./person.sh");
@@ -1223,4 +1244,36 @@ fn rows_of_the_bare_theme_picker_stay_usable_without_the_flag() {
 fn type_key(p: &mut AutomationControlPlane, key: &str) {
     let r = call(p, "pane.send_keys", &format!(r#"{{"keys":[{}]}}"#, json_str(key)));
     assert_eq!(err_of(&r), "");
+}
+
+#[test]
+fn a_typed_import_is_refused_again_after_a_picker_row_ran() {
+    in_temp_cwd(|dir| {
+        std::fs::create_dir_all(dir.join("themes")).unwrap();
+        write_theme_file(&dir.join("themes").join("zzpicked.toml"));
+        write_theme_file(&dir.join("zzreal.toml"));
+        let mut p = plane(false);
+        assert_eq!(err_of(&rpc(&mut p, ":window theme")), "");
+        let row = p.wm.mcp_console().view_lines.iter().position(|l| l.contains("zzpicked")).expect("row");
+        p.wm.mcp_console_mut().selected_row = row;
+        type_key(&mut p, "Enter");
+        let id = p.wm.active_pane_id();
+        assert_eq!(p.wm.pane_chrome(id).theme_name.as_deref(), Some("zzpicked"), "status: {}", status(&p));
+        p.wm.mcp_console_mut().active = false;
+        for cmd in [":theme import ./zzreal.toml", ":window theme import ./zzreal.toml"] {
+            let e = over(&mut p, Surface::Keys, cmd);
+            assert!(refused(&e, THEME_PATH), "{cmd}: [{e}]");
+        }
+    });
+}
+
+#[test]
+fn a_local_bare_name_is_found_again_after_an_api_call() {
+    in_temp_cwd(|dir| {
+        write_theme_file(&dir.join("zzname"));
+        let mut p = plane(false);
+        assert!(err_of(&rpc(&mut p, ":theme zzname")).contains("Usage"));
+        run_local(&mut p.wm, ":theme zzname");
+        assert!(p.wm.config().custom_palette_override.is_some(), "status: {}", status(&p));
+    });
 }

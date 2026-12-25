@@ -1470,10 +1470,10 @@ All API-originated operations (invoked via RPC `wm.command` or MCP `bilterm_colo
     - `clipboard history persistence changes`: `:clipboard persist [on|off]` and `:select clipboard persist [on|off]`.
     - `command history persistence changes`: `:history on|off|toggle` and `:history max-files <n>`.
     - `agent messaging changes`: `:agent enable on|off`. `:agent enable` without a value only reports the state and stays open.
-    - `history save to a path`: `:history save <path>` (also `export`). Without a path it writes to Bilterm's private runtime directory and stays open.
-    - `font loading from a path or URL`: `:font add|file|load <path|url>`, `:font scan|dir <dir>` and `:font google <name|url>` (also after `all` or `pane <id>`), and the same text in the `command` parameter of `workspace.fontsize`.
+    - `history saves to a path`: `:history save <path>` (also `export`). Without a path it writes to Bilterm's private runtime directory and stays open.
+    - `font loads from a path, URL or Google Fonts name`: `:font add|file|load <path|url>`, `:font scan|dir <dir>` and `:font google <name|url>` (also after `all` or `pane <id>`), and the same text in the `command` parameter of `workspace.fontsize`.
     - `theme import and browse from a path`: every `:theme`, `:browse` and `:window theme` form that would look up a file from its argument, including a theme that is not built in named on its own. Built-in theme names and the picker without an argument stay open.
-11. **Still open with the switch off**: `:exit-guard`, `:trigger`, `:session on-empty`, the dedicated appearance commands other than import, export and save, `swarm.load` (`:swarm load <path>`), `video.open` (`:video open <source>`), `browser.open` and `browser.window` (`:browser open <url>`), and the rows of an already open theme picker.
+11. **Still open with the switch off**: `:exit-guard`, `:trigger`, `:session on-empty`, the dedicated appearance commands other than import, export and save, `swarm.load` (`:swarm load <path>`), `video.open` (`:video open <source>`), `browser.open` and `browser.window` (`:browser open <url>`), `:theme config` (also `where`), which shows the contents of `config.toml`, and `:theme export <file>`, which writes the active theme under a plain file name into the snapshot or private runtime directory. An API caller can also open the theme picker or file browser itself (`:browse`, `:theme browse` without an argument), move through directories, see the contents of listed files on screen and import a listed theme file.
 
 ---
 

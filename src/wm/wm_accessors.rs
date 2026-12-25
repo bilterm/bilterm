@@ -121,7 +121,7 @@ impl WindowManager {
             Action::ClipboardWindow(ClipboardWindowOp::SetPersist(_)) => Some("clipboard history persistence changes"),
             Action::HistoryToggle(_) | Action::HistoryMaxFiles(_) => Some("command history persistence changes"),
             Action::AgentMail(AgentMailOp::Enable(Some(_))) => Some("agent messaging changes"),
-            Action::HistorySave(Some(_)) => Some("history save to a path"),
+            Action::HistorySave(Some(_)) => Some("history saves to a path"),
             _ => None,
         };
         if let Some(what) = guarded {

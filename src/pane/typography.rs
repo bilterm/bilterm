@@ -566,7 +566,7 @@ pub fn scan_and_register_fonts_dir(dir: &Path) -> Vec<(String, PathBuf)> {
 /// Refusal for an API caller whose text names a font source. Spelled out: `pane` may not import
 /// `config`, where the other refusals are built.
 pub(crate) const FONT_SOURCE_REFUSAL: &str =
-    "font loading from a path or URL over the API are disabled; set [api] allow_config_write = true in config.toml";
+    "font loads from a path, URL or Google Fonts name over the API are disabled; set [api] allow_config_write = true in config.toml";
 
 /// Per-pane / per-window selectable typography options (`FONT-02`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
