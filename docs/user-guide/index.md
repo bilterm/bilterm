@@ -47,8 +47,8 @@ Welcome to the official User Guide for **Bilterm (`v3.2.0`)** — the Rust + Rat
     - `:say` and `bilterm say`: an offline 1980s-style formant speech synthesizer (robot, tron, votrax, sam, dectalk voices), speed and pitch, WAV output, limits, `speech.*` RPC and `bilterm_speech` MCP.
 17. **[Chapter 17: The Remote tmux Manager](17-remote-tmux-manager.md)**
     - Several `:ssh-tmux` remotes at once, new windows / panes / sessions on a remote, `:tmux`, `Ctrl+Alt+Q` manager window (text and GUI), `bilterm tmux`, `tmux.list` / `tmux.op` RPC and `bilterm_tmux` MCP.
-18. **[Chapter 18: Mouse Selection and Clickable URLs](18-mouse-selection-and-urls.md)**
-    - Drag, word, line and block selection, mouse-reporting bypass, click a URL to select and open it, right-click browser menu, `:open-url` / `:url-menu`, `[browser] url_click*` settings, thin-client behaviour and security.
+18. **[Chapter 18: Mouse Selection, URLs and File Paths](18-mouse-selection-and-urls.md)**
+    - Drag, word, line and block selection, mouse-reporting bypass, click a URL to select and open it, right-click browser menu, file paths (editor, pager, default app, copy, insert), `:open-url` / `:link-menu` (alias `:url-menu`) / `:open-path`, `[browser] url_click*` and `[links]` settings, thin-client behaviour and security.
 19. **[Chapter 19: The Thin GUI](19-thin-gui.md)**
     - `bilterm --thin-gui` and `gui_ui_mode = "thin"`: a native window (Linux/X11, macOS) that is a thin client of host `main`; `--in-process` fallback, client-local zoom keys (`Ctrl`/`Cmd`), the `:font` notice, pixel surfaces and their caps, known gaps.
 

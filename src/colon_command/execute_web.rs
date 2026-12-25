@@ -98,6 +98,8 @@ pub fn execute_web_open_external(wm: &mut WindowManager, url: Option<&str>) -> b
         .or_else(|| wm.pending_external_url.clone())
         .or_else(|| wm.active_pane().browser_canvas().map(|b| b.current_url().to_string()));
     let (ok, msg) = match candidate {
+        // Injected keys reach this without the RPC gate.
+        _ if wm.api_path_blind() => (false, format!("Web: {}", crate::wm::url_open::API_OPEN_DISABLED)),
         None => (false, "Web: no URL to open (give one: :web external <url>)".to_string()),
         Some(raw) => match crate::ext_browser::validate_external_url(&raw).and_then(|valid| wm.gate_open_target(&valid)) {
             Err(e) => (false, format!("Web: cannot open externally: {e}")),

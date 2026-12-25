@@ -3,6 +3,7 @@
 use std::sync::{Arc, Mutex};
 
 use super::*;
+use crate::wm::link_menu::{LinkMenuItem, LinkMenuOp};
 use crate::colon_command::parse_colon_command;
 
 type Log = Arc<Mutex<Vec<UrlOpenRequest>>>;
@@ -27,7 +28,7 @@ fn req(url: &str, browser: Option<&str>) -> UrlOpenRequest {
 }
 
 #[test]
-fn parses_open_url_and_url_menu() {
+fn parses_open_url_and_link_menu() {
     let p = |s: &str| parse_colon_command(s);
     assert_eq!(p(":open-url"), Some(Ok(Action::OpenUrl { url: None, browser: None })));
     assert_eq!(p(":open-url https://a.b/c"), Some(Ok(Action::OpenUrl { url: Some("https://a.b/c".into()), browser: None })));
@@ -39,15 +40,17 @@ fn parses_open_url_and_url_menu() {
     assert!(matches!(p(":open-url /bin/sh"), Some(Err(_))));
     assert!(matches!(p(":open-url https://a https://b"), Some(Err(_))));
     assert!(matches!(p(":open-url https://a firefox"), Some(Err(_))), "browser goes first");
-    assert_eq!(p(":url-menu"), Some(Ok(Action::UrlMenu(UrlMenuOp::Open { url: None, at: None }))));
-    assert_eq!(p(":url-menu pick 2"), Some(Ok(Action::UrlMenu(UrlMenuOp::Pick(Some(1))))));
-    assert!(matches!(p(":url-menu pick 0"), Some(Err(_))));
-    assert!(matches!(p(":url-menu bogus"), Some(Err(_))));
+    assert_eq!(p(":link-menu"), Some(Ok(Action::LinkMenu(LinkMenuOp::Open { target: None, at: None }))));
+    assert_eq!(p(":link-menu pick 2"), Some(Ok(Action::LinkMenu(LinkMenuOp::Pick(Some(1))))));
+    assert!(matches!(p(":link-menu pick 0"), Some(Err(_))));
+    assert!(matches!(p(":link-menu pick x"), Some(Err(_))));
+    // Any other word is a path.
+    assert_eq!(p(":link-menu bogus"), Some(Ok(Action::LinkMenu(LinkMenuOp::Open { target: Some("bogus".into()), at: None }))));
     for a in [
         Action::OpenUrl { url: Some("https://a.b".into()), browser: Some("chrome".into()) },
-        Action::UrlMenu(UrlMenuOp::Next),
-        Action::UrlMenu(UrlMenuOp::Pick(Some(0))),
-        Action::UrlMenu(UrlMenuOp::Close),
+        Action::LinkMenu(LinkMenuOp::Next),
+        Action::LinkMenu(LinkMenuOp::Pick(Some(0))),
+        Action::LinkMenu(LinkMenuOp::Close),
     ] {
         assert_eq!(p(&a.colon_form_or_summary()), Some(Ok(a.clone())), "{a:?} round-trips");
     }
@@ -109,22 +112,22 @@ fn client_target_queues_for_the_client_and_never_opens_locally() {
 fn menu_lists_client_browsers_and_copy_and_picks() {
     let (mut wm, log) = recording_wm();
     wm.set_url_open_target(UrlOpenTarget::Client { browsers: vec!["firefox".into(), "chrome".into()], can_open: true, local_files: true });
-    wm.apply(Action::UrlMenu(UrlMenuOp::Open { url: Some("https://m.example".into()), at: Some((3, 4)) })).unwrap();
-    let items = wm.url_menu().unwrap().items.clone();
-    assert_eq!(items, vec![UrlMenuItem::Open(None), UrlMenuItem::Open(Some("firefox".into())), UrlMenuItem::Open(Some("chrome".into())), UrlMenuItem::Copy]);
-    assert_eq!(items[1].label(), "Open in Firefox");
-    wm.apply(Action::UrlMenu(UrlMenuOp::Prev)).unwrap();
-    assert_eq!(wm.url_menu().unwrap().selected, 3, "prev wraps");
-    wm.apply(Action::UrlMenu(UrlMenuOp::Next)).unwrap();
-    wm.apply(Action::UrlMenu(UrlMenuOp::Next)).unwrap();
-    wm.apply(Action::UrlMenu(UrlMenuOp::Pick(None))).unwrap();
-    assert!(wm.url_menu().is_none());
+    wm.apply(Action::LinkMenu(LinkMenuOp::Open { target: Some("https://m.example".into()), at: Some((3, 4)) })).unwrap();
+    let items = wm.link_menu().unwrap().items.clone();
+    assert_eq!(items, vec![LinkMenuItem::OpenUrl(None), LinkMenuItem::OpenUrl(Some("firefox".into())), LinkMenuItem::OpenUrl(Some("chrome".into())), LinkMenuItem::Copy]);
+    assert_eq!(wm.link_menu().unwrap().label(&items[1]), "Open in Firefox");
+    wm.apply(Action::LinkMenu(LinkMenuOp::Prev)).unwrap();
+    assert_eq!(wm.link_menu().unwrap().selected, 3, "prev wraps");
+    wm.apply(Action::LinkMenu(LinkMenuOp::Next)).unwrap();
+    wm.apply(Action::LinkMenu(LinkMenuOp::Next)).unwrap();
+    wm.apply(Action::LinkMenu(LinkMenuOp::Pick(None))).unwrap();
+    assert!(wm.link_menu().is_none());
     assert_eq!(wm.take_client_url_opens(), vec![req("https://m.example", Some("firefox"))]);
 
     wm.set_url_open_target(UrlOpenTarget::Local);
-    wm.apply(Action::UrlMenu(UrlMenuOp::Open { url: Some("https://m.example".into()), at: None })).unwrap();
-    let last = wm.url_menu().unwrap().items.len() - 1;
-    wm.apply(Action::UrlMenu(UrlMenuOp::Pick(Some(last)))).unwrap();
+    wm.apply(Action::LinkMenu(LinkMenuOp::Open { target: Some("https://m.example".into()), at: None })).unwrap();
+    let last = wm.link_menu().unwrap().items.len() - 1;
+    wm.apply(Action::LinkMenu(LinkMenuOp::Pick(Some(last)))).unwrap();
     assert_eq!(wm.active_pane().prompt().yank_buffer, "https://m.example");
     assert!(log.lock().unwrap().is_empty(), "Copy URL opens nothing");
 }
@@ -133,12 +136,12 @@ fn menu_lists_client_browsers_and_copy_and_picks() {
 fn mailto_menu_offers_default_and_copy_only() {
     let mut wm = WindowManager::new_headless(24, 80);
     wm.set_url_open_target(UrlOpenTarget::Client { browsers: vec!["firefox".into()], can_open: true, local_files: true });
-    wm.apply(Action::UrlMenu(UrlMenuOp::Open { url: Some("mailto:a@b.c".into()), at: None })).unwrap();
-    assert_eq!(wm.url_menu().unwrap().items, vec![UrlMenuItem::Open(None), UrlMenuItem::Copy]);
-    wm.apply(Action::UrlMenu(UrlMenuOp::Close)).unwrap();
-    assert!(wm.url_menu().is_none());
-    wm.apply(Action::UrlMenu(UrlMenuOp::Open { url: Some("javascript:x".into()), at: None })).unwrap();
-    assert!(wm.url_menu().is_none(), "a non-openable URL opens no menu");
+    wm.apply(Action::LinkMenu(LinkMenuOp::Open { target: Some("mailto:a@b.c".into()), at: None })).unwrap();
+    assert_eq!(wm.link_menu().unwrap().items, vec![LinkMenuItem::OpenUrl(None), LinkMenuItem::Copy]);
+    wm.apply(Action::LinkMenu(LinkMenuOp::Close)).unwrap();
+    assert!(wm.link_menu().is_none());
+    wm.apply(Action::LinkMenu(LinkMenuOp::Open { target: Some("javascript:x".into()), at: None })).unwrap();
+    assert!(wm.link_menu().is_none(), "a non-openable URL opens no menu");
 }
 
 #[test]
@@ -147,7 +150,7 @@ fn api_callers_need_the_write_gate_to_open_urls() {
     let dir = std::path::Path::new("/nonexistent-confine");
     let open = Action::OpenUrl { url: Some("https://api.example".into()), browser: None };
     assert!(wm.apply_automation(open.clone(), Some(dir)).is_err());
-    assert!(wm.apply_automation(Action::UrlMenu(UrlMenuOp::Pick(None)), Some(dir)).is_err());
+    assert!(wm.apply_automation(Action::LinkMenu(LinkMenuOp::Pick(None)), Some(dir)).is_err());
     assert!(log.lock().unwrap().is_empty());
     wm.config_mut().api.allow_config_write = true;
     assert!(wm.apply_automation(open, Some(dir)).is_ok());
@@ -169,9 +172,13 @@ fn file_urls_to_launchable_files_never_reach_the_opener() {
         let url = format!("file://{}", path.display());
         wm.apply(Action::OpenUrl { url: Some(url.clone()), browser: None }).unwrap();
         assert!(status(&wm).contains(rule), "{}", status(&wm));
-        wm.apply(Action::UrlMenu(UrlMenuOp::Open { url: Some(url.clone()), at: None })).unwrap();
-        wm.apply(Action::UrlMenu(UrlMenuOp::Pick(Some(0)))).unwrap();
-        assert!(status(&wm).contains(rule), "{}", status(&wm));
+        // The path menu offers no verb that would hand the file to the system opener.
+        wm.apply(Action::LinkMenu(LinkMenuOp::Open { target: Some(url.clone()), at: None })).unwrap();
+        let menu = wm.link_menu().unwrap();
+        assert!(menu.note.as_deref().is_some_and(|n| n.contains(rule)), "{:?}", menu.note);
+        use crate::links::OpenHow;
+        assert!(!menu.items.iter().any(|i| matches!(i, LinkMenuItem::OpenUrl(_) | LinkMenuItem::Path(OpenHow::App | OpenHow::Reveal))));
+        wm.apply(Action::LinkMenu(LinkMenuOp::Close)).unwrap();
         wm.apply(Action::WebOpenExternal { url: Some(url) }).unwrap();
         assert!(status(&wm).contains(rule), "{}", status(&wm));
     }
@@ -205,9 +212,9 @@ fn a_menu_opened_on_a_remote_pane_stays_remote() {
     let f = d.path().join("n.txt");
     std::fs::write(&f, "hi").unwrap();
     wm.active_pane_mut().set_remote_target(Some("u@box".into()));
-    wm.apply(Action::UrlMenu(UrlMenuOp::Open { url: Some(format!("file://{}", f.display())), at: None })).unwrap();
+    wm.apply(Action::LinkMenu(LinkMenuOp::Open { target: Some(format!("file://{}", f.display())), at: None })).unwrap();
     wm.active_pane_mut().set_remote_target(None);
-    wm.apply(Action::UrlMenu(UrlMenuOp::Pick(Some(0)))).unwrap();
+    wm.apply(Action::LinkMenu(LinkMenuOp::Pick(Some(0)))).unwrap();
     assert!(log.lock().unwrap().is_empty());
 }
 
@@ -227,4 +234,51 @@ fn file_urls_need_a_local_client() {
     wm.set_url_open_target(UrlOpenTarget::Client { browsers: vec![], can_open: true, local_files: true });
     wm.apply(Action::OpenUrl { url: Some(url), browser: None }).unwrap();
     assert_eq!(wm.take_client_url_opens().len(), 1);
+}
+
+#[test]
+fn link_menu_and_url_menu_alias_parse_to_the_same_action() {
+    let p = |s: &str| parse_colon_command(s);
+    for tail in ["", " next", " prev", " pick 2", " close", " copy", " https://a.b"] {
+        assert_eq!(p(&format!(":link-menu{tail}")), p(&format!(":url-menu{tail}")), "{tail}");
+    }
+    assert_eq!(p(":link-menu copy"), Some(Ok(Action::LinkMenu(LinkMenuOp::CopyTarget))));
+}
+
+#[test]
+fn link_menu_copy_takes_the_open_menu_row() {
+    let (mut wm, log) = recording_wm();
+    wm.apply(Action::LinkMenu(LinkMenuOp::Open { target: Some("https://c.example".into()), at: None })).unwrap();
+    wm.apply(Action::LinkMenu(LinkMenuOp::CopyTarget)).unwrap();
+    assert!(wm.link_menu().is_none());
+    assert_eq!(status(&wm), "Copied URL: https://c.example");
+    assert_eq!(wm.active_pane().prompt().yank_buffer, "https://c.example");
+    wm.apply(Action::LinkMenu(LinkMenuOp::CopyTarget)).unwrap();
+    assert_eq!(status(&wm), "URL menu: no URL here");
+    assert!(log.lock().unwrap().is_empty(), "copy never opens");
+}
+
+#[test]
+fn link_menu_copy_without_a_menu_takes_the_url_under_the_copy_cursor() {
+    let (mut wm, log) = recording_wm();
+    wm.active_pane_mut().process_pty_output(b"see https://cursor.example/p here\r\n");
+    let copy = wm.active_pane_mut().copy_mode_mut();
+    copy.cursor_row = 0;
+    copy.cursor_col = 10;
+    wm.apply(Action::LinkMenu(LinkMenuOp::CopyTarget)).unwrap();
+    assert_eq!(wm.active_pane().prompt().yank_buffer, "https://cursor.example/p");
+    assert!(wm.link_menu().is_none() && log.lock().unwrap().is_empty(), "copy opens no menu and no URL");
+}
+
+#[test]
+fn api_callers_can_copy_a_link_target_without_the_write_gate() {
+    let (mut wm, log) = recording_wm();
+    let dir = std::path::Path::new("/nonexistent-confine");
+    wm.apply(Action::LinkMenu(LinkMenuOp::Open { target: Some("https://c.example".into()), at: None })).unwrap();
+    assert!(!wm.config().api.allow_config_write);
+    assert!(wm.apply_automation(Action::LinkMenu(LinkMenuOp::Pick(None)), Some(dir)).is_err(), "pick is gated");
+    assert!(wm.link_menu().is_some(), "a refused pick leaves the menu open");
+    assert!(wm.apply_automation(Action::LinkMenu(LinkMenuOp::CopyTarget), Some(dir)).is_ok());
+    assert_eq!(wm.active_pane().prompt().yank_buffer, "https://c.example");
+    assert!(log.lock().unwrap().is_empty(), "copy never opens");
 }

@@ -23,7 +23,7 @@ pub const MAX_BROWSER_ID_BYTES: usize = 32;
 /// Validates `input` for opening and returns the exact URL to open.
 ///
 /// Accepts `http`, `https`, `file` and `mailto` URLs with a non-empty remainder. Refuses
-/// whitespace, control characters, `"`, a leading `-` (option injection) and over-long input.
+/// whitespace, control, invisible or direction-changing characters, `"`, a leading `-` (option injection) and over-long input.
 pub fn validate_open_url(input: &str) -> Result<String, String> {
     if input.chars().any(char::is_control) {
         return Err("URL contains a control character".to_string());
@@ -37,6 +37,9 @@ pub fn validate_open_url(input: &str) -> Result<String, String> {
     }
     if url.starts_with('-') {
         return Err("URL must not start with '-'".to_string());
+    }
+    if url.chars().any(crate::links::is_hidden_char) {
+        return Err("URL contains invisible or direction-changing characters".to_string());
     }
     if url.chars().any(|c| c.is_control() || c.is_whitespace() || c == '"') {
         return Err("URL contains a control character, space or quote".to_string());

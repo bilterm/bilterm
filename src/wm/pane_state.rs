@@ -54,7 +54,7 @@ impl WindowManager {
         self.agent_mail.forget_pane(id);
         self.director_on_pane_removed(id);
         if !self.window_manage.borrowed_active {
-            self.fleet.remove_pane_references(id);
+            self.forget_pane_references(id);
             self.explorer.revoke_pane(id);
             if self.artifact_studio_pane == Some(id) {
                 self.artifact_studio_pane = None;

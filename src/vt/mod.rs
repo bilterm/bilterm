@@ -8,6 +8,7 @@ pub mod url_detect;
 mod framer;
 pub mod ghostty_backend;
 pub mod graphics;
+mod link_hit;
 pub mod recording;
 pub mod scan;
 mod scan_osc_dcs;

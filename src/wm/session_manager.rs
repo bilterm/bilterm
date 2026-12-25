@@ -182,12 +182,22 @@ impl WindowManager {
     /// (session new/switch, layout restore) instead of going through `remove_pane`: without it
     /// agent names, queued prompts and fleet references keep ids that new panes then reuse.
     pub(crate) fn forget_all_pane_ids_before_replace(&mut self) {
+        // New panes reuse the ids: a pick would act on a different pane.
+        self.url_open.menu = None;
         self.window_manage.window_order.clear();
         let dropped: Vec<crate::wm::PaneId> = self.panes.keys().copied().collect();
         for id in dropped {
             self.fleet.remove_pane_references(id);
             self.agent_mail.forget_pane(id);
             self.prompt_queue.remove_pane(id);
+        }
+    }
+
+    /// Drops what refers to the pane `id` that is being removed.
+    pub(crate) fn forget_pane_references(&mut self, id: crate::wm::PaneId) {
+        self.fleet.remove_pane_references(id);
+        if self.url_open.menu.as_ref().is_some_and(|m| m.pane == id) {
+            self.url_open.menu = None;
         }
     }
 

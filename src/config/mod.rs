@@ -7,6 +7,8 @@ pub use director::DirectorConfig;
 pub mod director_auto;
 pub mod browser;
 pub use browser::BrowserConfig;
+pub mod links;
+pub use links::LinksConfig;
 pub mod quick_terminal;
 pub use quick_terminal::{QuickScope, QuickTerminalConfig};
 pub mod ui;
@@ -229,6 +231,8 @@ pub struct BiltermConfig {
     pub api: ApiConfig,
     /// System-browser hand-off policy (`[browser]`).
     pub browser: BrowserConfig,
+    /// Path links, editor and pager (`[links]`).
+    pub links: LinksConfig,
     /// Quick (quake) terminal ownership scope (`[quick_terminal]`).
     pub quick_terminal: QuickTerminalConfig,
     /// `[ui]` pane-mail envelope toggles.
@@ -347,6 +351,7 @@ impl Default for BiltermConfig {
             appearance: crate::ui::design::AppearanceConfig::default(),
             api: ApiConfig::default(),
             browser: BrowserConfig::default(),
+            links: LinksConfig::default(),
             quick_terminal: QuickTerminalConfig::default(),
             ui: UiConfig::default(),
             windows: WindowsConfig::default(),

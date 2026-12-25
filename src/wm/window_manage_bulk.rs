@@ -446,6 +446,8 @@ impl WindowManager {
         }
         // Last line of defence: replacing a parked entry would end its programs.
         self.keep_parked_session_aside();
+        // The menu belongs to a pane of the session that is leaving the screen.
+        self.url_open.menu = None;
         let window_order = self.ordered_pane_ids();
         self.window_manage.window_order.clear();
         let pane_state = self.park_pane_state();

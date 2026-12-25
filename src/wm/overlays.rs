@@ -29,7 +29,7 @@ macro_rules! overlay_registry {
 overlay_registry! {
     Drawer, DrawerPreview, TrayStrip, QuickTerminal, MenubarDropdown, AgentsWindow, AgentsList,
     SessionMap, Fonts, Daemon, CommandWindow, Clipboard, TrafficMonitor, GroupView, ScriptStudio,
-    AgentsHud, Modal, WhichKey, McpConsole, ContextMenu, RenameDialog, UrlMenu,
+    AgentsHud, Modal, WhichKey, McpConsole, ContextMenu, RenameDialog, LinkMenu,
 }
 
 impl Overlay {
@@ -99,9 +99,9 @@ impl Overlay {
             }
             // The dialog captures the whole screen while it is open.
             Self::RenameDialog => wm.rename_dialog_open().then_some(screen),
-            Self::UrlMenu => wm
-                .url_menu()
-                .and_then(|m| crate::ui::url_menu_ui::url_menu_layout(m, screen))
+            Self::LinkMenu => wm
+                .link_menu()
+                .and_then(|m| crate::ui::link_menu_ui::link_menu_layout(m, screen))
                 .map(|l| l.rect),
         }
     }

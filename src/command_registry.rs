@@ -121,6 +121,7 @@ pub(crate) const EXTRA: &[(&str, &str, &str)] = &[
     (":textsize", ":fontsize", "Alias of :fontsize."),
     (":tron", "", "Turn the TRON look on, off or toggle it (off restores the previous look)."),
     (":url", ":urls", "Alias of :urls (same as :links)."),
+    (":url-menu", ":link-menu", "Alias of :link-menu."),
     (":ver", ":version", "Alias of :version."),
     (":visual", ":style", "Alias of :style."),
     (":visual-style", ":style", "Alias of :style."),
@@ -681,7 +682,7 @@ mod tests {
     }
 
     /// Parser arm heads that are not Tab-completion rows (short spellings kept for muscle memory).
-    const PARSER_ONLY_ALIASES: &[&str] = &["?", "a", "cb", "d", "h", "lightcycles", "min", "minimize", "p", "sb", "sp", "vi", "vs"];
+    const PARSER_ONLY_ALIASES: &[&str] = &["?", "a", "cb", "d", "h", "lightcycles", "linkmenu", "min", "minimize", "p", "sb", "sp", "urlmenu", "vi", "vs"];
 
     #[test]
     fn parser_heads_are_known_best_effort() {
@@ -693,6 +694,7 @@ mod tests {
             include_str!("colon_command/parse_visual.rs"),
             include_str!("colon_command/parse_config.rs"),
             include_str!("colon_command/parse_find.rs"),
+            include_str!("colon_command/parse_links.rs"),
         ] {
             // only the arms of the top-level `match head {` (ends at the first `    }` line)
             let Some(start) = src.lines().position(|l| l == "    match head {") else { continue };

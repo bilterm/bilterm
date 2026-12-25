@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - API callers with `allow_config_write = true` can no longer `:set` keys outside the appearance list (see `docs/API.md`). The local prompt is not affected.
+- An API caller (RPC, MCP, `pane.send_keys`, injected clicks) without `[api] allow_config_write` can no longer open or steer the link menu, so it cannot put a link under your next Enter. `:link-menu close` and `:link-menu copy` still work.
 
 ## [3.12.0] - 2026-12-23
 

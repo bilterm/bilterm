@@ -59,6 +59,9 @@ pub fn parse_colon_command(input: &str) -> Option<Result<ColonCommand, String>> 
     if let Some(res) = crate::wm::url_open::parse_url_colon(head, &parts[1..]) {
         return Some(res);
     }
+    if let Some(res) = super::parse_links::parse_links_command(head, &parts[1..], rest) {
+        return Some(res);
+    }
     if let Some(res) = crate::wm::send_bytes::parse_send_colon(head, rest) {
         return Some(res);
     }
