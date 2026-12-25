@@ -1018,3 +1018,209 @@ fn theme_paths_work_with_the_flag_and_names_stay_open() {
         }
     });
 }
+
+// 13. Every spelling that reaches a file, directory, URL or fetch: the gate sits where it is used
+/// What a flag-off caller could learn or change. Font family text is left out: an unknown verb is
+/// taken as a family name, which touches no file.
+fn lookup_state(p: &AutomationControlPlane) -> String {
+    let id = p.wm.active_pane_id();
+    let mut fonts: Vec<String> =
+        bilterm::pane::typography::registered_custom_fonts().into_iter().map(|(f, _)| f).collect();
+    fonts.retain(|f| f.starts_with("zz"));
+    format!(
+        "{:?} {} {:?} {:?} {}",
+        p.wm.config().theme,
+        p.wm.config().custom_palette_override.is_some(),
+        p.wm.pane_chrome(id),
+        p.wm.mcp_console().file_browser.as_ref().map(|f| f.current_dir.clone()),
+        fonts.join(",")
+    )
+}
+
+/// Runs `cmd` with `target` present and then absent. With the flag off both runs must give the same
+/// reply and change nothing: no file was looked up.
+fn blind_case(s: Surface, cmd: &str, target: &std::path::Path, make: fn(&std::path::Path), open: &mut Vec<String>) {
+    let mut seen = Vec::new();
+    for present in [true, false] {
+        if present {
+            make(target);
+        }
+        let mut p = plane(false);
+        let before = lookup_state(&p);
+        let e = over(&mut p, s, cmd);
+        if lookup_state(&p) != before {
+            open.push(format!("{s:?} {cmd}: state changed (present={present}) [{e}]"));
+        }
+        seen.push(e);
+        if present {
+            let _ = std::fs::remove_file(target);
+            let _ = std::fs::remove_dir_all(target);
+        }
+    }
+    if seen[0] != seen[1] {
+        open.push(format!("{s:?} {cmd}: replies differ [{}] [{}]", seen[0], seen[1]));
+    }
+}
+
+fn spellings(verb: &str) -> [String; 3] {
+    let mut mixed = verb.to_string();
+    mixed[..1].make_ascii_uppercase();
+    [verb.to_string(), verb.to_ascii_uppercase(), mixed]
+}
+
+fn make_font(path: &std::path::Path) {
+    std::fs::write(path, "not really a font").unwrap();
+}
+
+fn make_font_dir(path: &std::path::Path) {
+    std::fs::create_dir_all(path).unwrap();
+    std::fs::write(path.join("zzdirfont.ttf"), "not really a font").unwrap();
+}
+
+#[test]
+fn no_font_spelling_reads_a_file_without_the_flag() {
+    in_temp_cwd(|dir| {
+        let file = dir.join("zzfont.ttf");
+        let fontdir = dir.join("zzdir");
+        let mut open = Vec::new();
+        for s in [Surface::Rpc, Surface::Mcp] {
+            for prefix in ["", "all ", "pane 1 ", "ALL ", "Pane 1 "] {
+                for head in [":font", ":FONT", ":panefont", ":winfont"] {
+                    for verb in ["add", "file", "load"].iter().flat_map(|v| spellings(v)) {
+                        for arg in ["./zzfont.ttf", "\"./zzfont.ttf\"", "'./zzfont.ttf'"] {
+                            blind_case(s, &format!("{head} {prefix}{verb} {arg}"), &file, make_font, &mut open);
+                        }
+                    }
+                    for verb in ["scan", "dir"].iter().flat_map(|v| spellings(v)) {
+                        blind_case(s, &format!("{head} {prefix}{verb} ./zzdir"), &fontdir, make_font_dir, &mut open);
+                    }
+                }
+            }
+        }
+        assert!(open.is_empty(), "open ({}): {}", open.len(), open.iter().take(8).cloned().collect::<Vec<_>>().join("; "));
+    });
+}
+
+#[test]
+fn google_fonts_need_the_flag() {
+    in_temp_cwd(|_| {
+        // `vt323` is bundled: no spelling here touches the network even when let through.
+        for cmd in [
+            ":font google vt323",
+            ":font gfont vt323",
+            ":font all google vt323",
+            ":font pane 1 google vt323",
+            ":font google \"VT323\"",
+            ":font add https://fonts.google.com/specimen/VT323",
+        ] {
+            for s in [Surface::Rpc, Surface::Mcp] {
+                let mut p = plane(false);
+                let before = font_state(&p);
+                let e = over(&mut p, s, cmd);
+                assert!(refused(&e, FONT_PATH), "{s:?} {cmd}: [{e}]");
+                assert_eq!(font_state(&p), before, "{s:?} {cmd}");
+            }
+            let mut p = plane(false);
+            let command = cmd.strip_prefix(":font ").unwrap();
+            let params = format!(r#"{{"command":{}}}"#, json_str(command));
+            let e = err_of(&call(&mut p, "workspace.fontsize", &params));
+            assert!(refused(&e, FONT_PATH), "workspace.fontsize {command}: [{e}]");
+        }
+        let mut p = plane(true);
+        assert_eq!(err_of(&rpc(&mut p, ":font google vt323")), "");
+    });
+}
+
+#[test]
+fn no_theme_spelling_reads_a_path_without_the_flag() {
+    in_temp_cwd(|dir| {
+        let file = dir.join("zzreal.toml");
+        let mut forms: Vec<String> = Vec::new();
+        for verb in ["import", "load", "browse", "files", "dir", "open", "explorer", "list", "ls", "itermcolors", "global", "all"] {
+            for v in spellings(verb) {
+                for head in [":theme", ":window theme", ":window themes", ":theme window", ":theme pane", ":window color", ":itermcolors"] {
+                    forms.push(format!("{head} {v} {{}}"));
+                }
+            }
+        }
+        for head in [":browse", ":files", ":filebrowser", ":explorer", ":theme", ":THEME", ":window browse", ":window files", ":window explorer", ":window theme"] {
+            forms.push(format!("{head} {{}}"));
+        }
+        let mut open = Vec::new();
+        for form in &forms {
+            for arg in ["./zzreal.toml", "\"./zzreal.toml\"", "'./zzreal.toml'"] {
+                for s in [Surface::Rpc, Surface::Mcp] {
+                    blind_case(s, &form.replace("{}", arg), &file, write_theme_file, &mut open);
+                }
+            }
+        }
+        assert!(open.is_empty(), "open ({}): {}", open.len(), open.iter().take(8).cloned().collect::<Vec<_>>().join("; "));
+    });
+}
+
+#[test]
+fn a_bare_name_never_looks_up_a_file_without_the_flag() {
+    in_temp_cwd(|dir| {
+        std::fs::create_dir_all(dir.join("themes")).unwrap();
+        let mut open = Vec::new();
+        for file in [dir.join("zzname"), dir.join("themes").join("zzname.toml")] {
+            for form in [
+                ":theme zzname",
+                ":theme zzname extra",
+                ":theme global zzname",
+                ":theme all zzname",
+                ":window theme zzname",
+                ":theme window zzname",
+                ":window color zzname",
+                ":itermcolors zzname",
+                ":theme list zzname",
+                ":theme import zzname",
+                ":theme browse zzname",
+                ":browse zzname",
+                ":window theme \"zzname\"",
+                ":theme global \"zzname\"",
+            ] {
+                for s in SURFACES {
+                    blind_case(s, form, &file, write_theme_file, &mut open);
+                }
+            }
+        }
+        assert!(open.is_empty(), "open ({}): {}", open.len(), open.iter().take(8).cloned().collect::<Vec<_>>().join("; "));
+    });
+}
+
+#[test]
+fn a_person_still_loads_a_theme_by_bare_name() {
+    in_temp_cwd(|dir| {
+        assert!(parse_colon_command(":theme zzname").unwrap().is_err());
+        write_theme_file(&dir.join("zzname"));
+        for cmd in [":theme zzname", ":theme global zzname"] {
+            let mut wm = WindowManager::new_headless(24, 80);
+            run_local(&mut wm, cmd);
+            assert!(wm.config().custom_palette_override.is_some(), "{cmd}");
+        }
+        let mut wm = WindowManager::new_headless(24, 80);
+        run_local(&mut wm, ":window theme zzname");
+        assert!(wm.pane_chrome(wm.active_pane_id()).palette.is_some());
+    });
+}
+
+#[test]
+fn rows_of_the_bare_theme_picker_stay_usable_without_the_flag() {
+    in_temp_cwd(|dir| {
+        std::fs::create_dir_all(dir.join("themes")).unwrap();
+        write_theme_file(&dir.join("themes").join("zzpicked.toml"));
+        let mut p = plane(false);
+        assert_eq!(err_of(&rpc(&mut p, ":window theme")), "");
+        let row = p.wm.mcp_console().view_lines.iter().position(|l| l.contains("zzpicked")).expect("row");
+        p.wm.mcp_console_mut().selected_row = row;
+        type_key(&mut p, "Enter");
+        let id = p.wm.active_pane_id();
+        assert_eq!(p.wm.pane_chrome(id).theme_name.as_deref(), Some("zzpicked"), "status: {}", status(&p));
+    });
+}
+
+fn type_key(p: &mut AutomationControlPlane, key: &str) {
+    let r = call(p, "pane.send_keys", &format!(r#"{{"keys":[{}]}}"#, json_str(key)));
+    assert_eq!(err_of(&r), "");
+}

@@ -35,6 +35,7 @@ impl AutomationControlPlane {
         {
             return Err(err);
         }
+        let _lookups = crate::colon_command::NoFileLookups::when(!self.wm.config().api.allow_config_write);
         match method {
             "workspace.status" => Ok(self.workspace_status_json()),
             "workspace.snapshot" => {

@@ -341,7 +341,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 947,
+          "line_count": 948,
           "name": "rpc_dispatch"
         },
         {
@@ -383,7 +383,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 203,
+          "line_count": 204,
           "name": "rpc_handlers"
         },
         {
@@ -611,7 +611,7 @@
       "file_count": 73,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 18612,
+      "line_count": 18614,
       "name": "api",
       "soft_warnings": [
         {
@@ -1383,7 +1383,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 1195,
+          "line_count": 1194,
           "name": "execute_wm"
         },
         {
@@ -1587,7 +1587,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 1059,
+          "line_count": 1083,
           "name": "parse_visual"
         },
         {
@@ -1651,16 +1651,16 @@
       "file_count": 67,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 12047,
+      "line_count": 12071,
       "name": "colon_command",
       "soft_warnings": [
         {
           "file": "src/colon_command/execute_wm.rs",
-          "lines": 1195
+          "lines": 1194
         },
         {
           "file": "src/colon_command/parse_visual.rs",
-          "lines": 1059
+          "lines": 1083
         }
       ]
     },
@@ -1694,7 +1694,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 97,
+          "line_count": 105,
           "name": "api_settable"
         },
         {
@@ -1828,7 +1828,7 @@
       "file_count": 19,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 2947,
+      "line_count": 2955,
       "name": "config",
       "soft_warnings": []
     },
@@ -3142,7 +3142,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 868,
+          "line_count": 895,
           "name": "typography"
         },
         {
@@ -3185,7 +3185,7 @@
       "file_count": 47,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 16889,
+      "line_count": 16916,
       "name": "pane",
       "soft_warnings": [
         {
@@ -4088,7 +4088,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 798,
+          "line_count": 806,
           "name": "file_browser"
         },
         {
@@ -4418,7 +4418,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 728,
+          "line_count": 746,
           "name": "typography"
         },
         {
@@ -4480,7 +4480,7 @@
       "file_count": 113,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 38903,
+      "line_count": 38929,
       "name": "ui",
       "soft_warnings": [
         {
@@ -5689,7 +5689,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 1002,
+          "line_count": 1004,
           "name": "v2_runtime"
         },
         {
@@ -5737,13 +5737,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 648,
+          "line_count": 661,
           "name": "window_style"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 446,
+          "line_count": 412,
           "name": "wm_accessors"
         },
         {
@@ -5813,7 +5813,7 @@
       "file_count": 251,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 77027,
+      "line_count": 77011,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5822,11 +5822,11 @@
         },
         {
           "file": "src/wm/mod.rs",
-          "lines": 1184
+          "lines": 1187
         },
         {
           "file": "src/wm/v2_runtime.rs",
-          "lines": 1002
+          "lines": 1004
         }
       ]
     }
@@ -5843,11 +5843,11 @@
     },
     {
       "file": "src/colon_command/execute_wm.rs",
-      "lines": 1195
+      "lines": 1194
     },
     {
       "file": "src/colon_command/parse_visual.rs",
-      "lines": 1059
+      "lines": 1083
     },
     {
       "file": "src/editor/preview.rs",
@@ -5903,11 +5903,11 @@
     },
     {
       "file": "src/wm/mod.rs",
-      "lines": 1184
+      "lines": 1187
     },
     {
       "file": "src/wm/v2_runtime.rs",
-      "lines": 1002
+      "lines": 1004
     }
   ],
   "summary": {
@@ -5917,6 +5917,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 271919
+    "total_lines": 271990
   }
 }

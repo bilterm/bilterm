@@ -102,6 +102,30 @@ pub(super) fn validate_window_style_args(args: &[&str]) -> Result<String, String
     Err(WINDOW_STYLE_USAGE.to_string())
 }
 
+thread_local! {
+    static NO_FILE_LOOKUPS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// While held with `deny`, parsing on this thread never asks the disk whether an argument is a file.
+/// The API holds it for callers without the config write switch: the reply would tell them.
+pub(crate) struct NoFileLookups(bool);
+
+impl NoFileLookups {
+    pub(crate) fn when(deny: bool) -> Self {
+        Self(NO_FILE_LOOKUPS.replace(deny || Self::active()))
+    }
+
+    fn active() -> bool {
+        NO_FILE_LOOKUPS.get()
+    }
+}
+
+impl Drop for NoFileLookups {
+    fn drop(&mut self) {
+        NO_FILE_LOOKUPS.set(self.0);
+    }
+}
+
 /// Parses visual, shader, typography, drawer, and canvas `:colon` commands.
 pub(super) fn parse_visual_colon_command(
     head: &str,
@@ -166,7 +190,7 @@ pub(super) fn parse_visual_colon_command(
                         || arg.contains('/')
                         || arg.contains('*')
                         || arg.contains('~')
-                        || crate::ui::file_browser::expand_user_path(&arg).exists()
+                        || (!NoFileLookups::active() && crate::ui::file_browser::expand_user_path(&arg).exists())
                     {
                         Some(Ok(ColonCommand::ThemeCommand(format!("import {arg}"))))
                     } else {

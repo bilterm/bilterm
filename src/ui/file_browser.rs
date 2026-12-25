@@ -626,6 +626,7 @@ pub fn execute_theme_or_browser_command(wm: &mut crate::wm::WindowManager, subcm
             if let Some(p) = ThemePreset::from_name(t).or_else(|| ThemePreset::all().iter().copied().find(|p| p.label().eq_ignore_ascii_case(t))) {
                 wm.apply_global_theme_preset(p);
                 wm.active_pane_mut().set_status_message(Some(format!("Applied global theme '{}' to all windows", p.label())));
+            } else if wm.refuse_api_host_file(crate::config::api_settable::THEME_FILES).is_some() {
             } else if let Some((_, scheme)) = resolve_theme_file_or_name(t) {
                 wm.apply_open_color_scheme(&scheme);
                 wm.clear_all_pane_theme_overrides();
@@ -658,6 +659,9 @@ pub fn execute_theme_or_browser_command(wm: &mut crate::wm::WindowManager, subcm
         }
         Some("browse" | "files" | "dir" | "open" | "explorer") => {
             let raw_arg = parts[1..].join(" ");
+            if !raw_arg.trim().is_empty() && wm.refuse_api_host_file(crate::config::api_settable::THEME_FILES).is_some() {
+                return;
+            }
             let expanded = expand_user_path(&raw_arg);
             if !raw_arg.trim().is_empty() && expanded.is_dir() {
                 wm.mcp_console_mut().open_file_browser(expanded.clone(), None);
@@ -708,6 +712,9 @@ pub fn execute_theme_or_browser_command(wm: &mut crate::wm::WindowManager, subcm
                     "Opened Theme & File Browser at {} — select a file/dir or use :theme import <path|dir|glob>",
                     dir.display()
                 )));
+                return;
+            }
+            if wm.refuse_api_host_file(crate::config::api_settable::THEME_FILES).is_some() {
                 return;
             }
             match resolve_theme_import_target(path_str) {
@@ -784,6 +791,7 @@ pub fn execute_theme_or_browser_command(wm: &mut crate::wm::WindowManager, subcm
                 ThemePreset::all().iter().copied().find(|p| p.label().eq_ignore_ascii_case(name))
             }) {
                 wm.apply_theme_preset(preset);
+            } else if wm.refuse_api_host_file(crate::config::api_settable::THEME_FILES).is_some() {
             } else if let Some((_, scheme)) = resolve_theme_file_or_name(subcmd.trim()) {
                 wm.apply_open_color_scheme(&scheme);
             } else if expand_user_path(subcmd.trim()).is_dir() || subcmd.contains('*') || subcmd.contains('/') {

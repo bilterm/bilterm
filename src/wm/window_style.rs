@@ -11,6 +11,7 @@ use crate::ui::theme_import::{
     discover_candidate_theme_files, load_open_theme_file, resolve_theme_file_or_name,
 };
 use crate::wm::WindowManager;
+use crate::config::api_settable::THEME_FILES;
 use crate::wm::chrome_style::{
     WINDOW_COLOR_ELEMENTS, canonical_window_color_element, resolve_named_palette,
 };
@@ -223,6 +224,10 @@ impl WindowManager {
                 self.refresh_window_customizer_if_open();
                 format!("Window theme: {}", preset.label())
             }
+            // A built-in name needs no file; any other name is looked up on disk.
+            _ if ThemePreset::from_name(name).is_none() && !self.host_files_allowed() && !self.picker_row => {
+                self.refuse_api_host_file(THEME_FILES).unwrap_or_default()
+            }
             _ => match resolve_named_palette(name) {
                 Some((label, palette)) => {
                     let chrome = self.active_pane_chrome_mut();
@@ -245,6 +250,11 @@ impl WindowManager {
     }
 
     fn open_window_file_theme_browser(&mut self, raw_arg: &str) -> String {
+        if !raw_arg.trim().is_empty()
+            && let Some(refusal) = self.refuse_api_host_file(THEME_FILES)
+        {
+            return refusal;
+        }
         let id = self.active_pane_id();
         self.mcp_console.window_theme_target = Some(id);
         let expanded = expand_user_path(raw_arg);
@@ -282,6 +292,9 @@ impl WindowManager {
     }
 
     fn import_window_theme_target(&mut self, path_str: &str) -> String {
+        if let Some(refusal) = self.refuse_api_host_file(THEME_FILES) {
+            return refusal;
+        }
         let id = self.active_pane_id();
         self.mcp_console.window_theme_target = Some(id);
         match resolve_theme_import_target(path_str) {

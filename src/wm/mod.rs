@@ -313,6 +313,8 @@ pub struct WindowManager {
     command_data: Option<String>,
     /// `true` while an API-originated action (RPC/MCP/playbook-confined/send_keys) runs.
     api_origin: bool,
+    /// `true` while a row of an open theme picker runs (see `refuse_api_host_file`).
+    picker_row: bool,
     /// True while applying an `Act` that came from an attach client (never allowed to kick).
     attach_origin: bool,
     /// Test-only record of every applied `Action` (parity harness); `None` = off.
@@ -511,6 +513,7 @@ impl WindowManager {
             automation_error: None,
             command_data: None,
             api_origin: false,
+            picker_row: false,
             attach_origin: false,
             #[cfg(test)]
             action_trace: None,

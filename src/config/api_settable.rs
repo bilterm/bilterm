@@ -77,6 +77,14 @@ pub fn is_api_settable(key: &str) -> bool {
     API_SETTABLE_KEYS.binary_search(&key).is_ok()
 }
 
+/// The refusal for a gated API action.
+pub(crate) fn api_refusal(what: &str) -> String {
+    format!("{what} over the API are disabled; set [api] allow_config_write = true in config.toml")
+}
+
+/// [`api_refusal`] subject for theme files looked up from caller text.
+pub(crate) const THEME_FILES: &str = "theme import and browse from a path";
+
 #[cfg(test)]
 mod tests {
     use super::*;

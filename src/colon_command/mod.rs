@@ -59,6 +59,7 @@ pub mod parse_session_map;
 pub mod parse_speech;
 pub mod parse_voice;
 mod parse_visual;
+pub(crate) use parse_visual::NoFileLookups;
 pub mod parse_director;
 mod parse_director_learning;
 pub mod parse_dos;
