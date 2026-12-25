@@ -121,6 +121,8 @@ Table `NAVIGATOR_DRAWER_BINDINGS` in `src/input/keymap.rs`. Keys it does not cla
 | `A` | Split the selected pane |
 | `r`, `R` | Rename the selected session (opens the prompt) |
 | `x`, `Delete` | Close the selected pane |
+| `K` | End the selected session and keep its saved layout (repeat to confirm). Replaces the classic `K` (move up); use `Shift+Up` or `Alt+Up` |
+| `D` | Delete the selected session and its saved layout (repeat to confirm) |
 | `PageUp` / `PageDown` | Move the selection by -5 / +5 rows |
 | `{` / `}` | Narrow / widen the drawer by 2 columns |
 | `Right` | Focus the comms glyph of the selected row (only on a row that shows one) |
@@ -168,7 +170,7 @@ The window is not modal. It takes the keyboard when it opens and whenever you cl
 | Click a row | Select and focus that pane |
 | Click a fold marker | Fold / unfold that workspace or session |
 | Click `[+]` after a workspace/session name | Add a window to it; `[+]` beside the `WORKSPACES` title creates a session |
-| Right-click a row | Select it and open a menu at the pointer: New session, New window here, Split horizontal, Split vertical, Rename, Close. `Esc`, any key or a click elsewhere dismisses it; right-click outside the drawer still pastes |
+| Right-click a row | Select it and open a menu at the pointer: New session, New window here, Split horizontal, Split vertical, Rename, Close, Move to session, bulk actions, Float, End session, Delete session. `Esc`, any key or a click elsewhere dismisses it; right-click outside the drawer still pastes |
 | Footer buttons `* ! N + r x @` | Pin, jump to attention, new session, new pane, rename, close pane, open the traffic window on the selected pane |
 | Title badges | Minimize / maximize / close the drawer |
 | Wheel | Move the selection by 3 rows. The list scrolls only when the selection would leave the view, so a click never moves a row |
@@ -227,6 +229,8 @@ All of these lower to the same internal action as their key and mouse twin. `:na
 | `:drawer new-pane` | `n` `c` `+` `w` | footer `+` | Split the focused pane |
 | `:drawer rename [name]` | `r`, `R` | footer `r`, menu | Rename the selected session (prompt without a name) |
 | `:drawer close-pane` | `x`, `Delete` | footer `x`, menu | Close the selected pane |
+| `:drawer end [session]` | `K` | menu "End session" | End the session; its saved layout stays. Repeat to confirm. The only session and a session that is not running are refused |
+| `:drawer delete [session]` | `D` | menu "Delete session" | End the session and delete its saved layout. Repeat to confirm |
 | `:drawer expand all` | `E` | | Unfold everything |
 | `:drawer collapse all` | `C` | | Fold to workspace rows (again unfolds) |
 | `:drawer add window [session]` | `a` | `[+]`, menu | Add a window to the selected or named session |

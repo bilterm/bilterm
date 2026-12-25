@@ -94,6 +94,8 @@ impl AutomationControlPlane {
                     "bilterm_agents_list" => Some(Self::agents_list_method(&args).unwrap_or("")),
                     "bilterm_agents_demo" => Some("agents.demo"),
                     "bilterm_session_map" => Some("session.map"),
+                    "bilterm_session_end" => Some("session.end"),
+                    "bilterm_session_delete" => Some("session.delete"),
                     "bilterm_remote_link" => Some("remote.link"),
                     "bilterm_tmux" => Some(Self::tmux_method(&args).unwrap_or("")),
                     "bilterm_agent_mail" => Some(Self::agent_mail_method(&args).unwrap_or("")),
@@ -692,6 +694,7 @@ impl AutomationControlPlane {
         // semantic addressing tools sit just before `bilterm_session_find` (see `rpc_semantic`)
         let at = tools.iter().position(|t| t.get("name").and_then(JsonValue::as_str) == Some("bilterm_session_find")).unwrap_or(tools.len());
         tools.splice(at..at, Self::sem_mcp_tools());
+        tools.extend(Self::session_end_mcp_tools());
         JsonValue::obj([("tools", JsonValue::Array(tools))])
     }
 

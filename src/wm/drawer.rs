@@ -348,8 +348,8 @@ pub struct WorkspaceDrawer {
     session_order_cache: std::cell::RefCell<Option<Vec<String>>>,
     /// Pane and tick of a pending Navigator close of a Working pane (WR-06).
     close_armed: Option<(PaneId, usize)>,
-    /// Session and tick of a pending drawer session delete.
-    delete_armed: Option<(String, usize)>,
+    /// Session, delete flag and tick of a pending drawer session end or delete.
+    session_armed: Option<(String, bool, usize)>,
     /// Session row last unfolded by `Enter` and when (drawer clock), so a second `Enter` on it within
     /// [`nav::ENTER_DOUBLE_TAP_WINDOW`] switches to it.
     last_enter: Option<(String, std::time::Duration)>,

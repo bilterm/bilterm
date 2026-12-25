@@ -84,6 +84,17 @@ impl WindowManager {
         None
     }
 
+    /// `true` when `name` has programs that ending it would stop: it is the active session, parked
+    /// in the background, or waiting for a restore.
+    pub fn session_is_running(&self, name: &str) -> bool {
+        let target = sanitize_profile_name(name);
+        target == sanitize_profile_name(&self.config.history_session)
+            || [name.trim(), target.as_str()].iter().any(|key| {
+                self.window_manage.background_sessions.contains_key(*key)
+                    || self.window_manage.pending_restore.contains_key(*key)
+            })
+    }
+
     /// Ends session `name` (the active one when `None`). With `delete`, its saved layout and
     /// `session_order` slot go too (`:session delete`); without, only its running programs end and
     /// a saved layout stays restorable (`:session kill`). Ending the active session moves to

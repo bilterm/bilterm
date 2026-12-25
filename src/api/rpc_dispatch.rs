@@ -531,6 +531,7 @@ impl AutomationControlPlane {
             "window.float" => self.handle_window_float(params),
             "session.move" | "session.reorder" => self.handle_session_move(params),
             "session.rename" => self.handle_session_rename(params),
+            "session.end" | "session.delete" => self.rpc_session_end(method, params),
             "window.list" => self.handle_window_list(),
             "window.shade" => self.rpc_window_shade(params),
             "tray.minimize" => self.rpc_tray_minimize(params),

@@ -45,12 +45,13 @@ pub enum NavigatorMenuEntry {
     BulkClose,
     BulkTile,
     FloatToggle,
+    EndSession,
     DeleteSession,
 }
 
 impl NavigatorMenuEntry {
     /// Entries in display order; `:drawer menu pick <n>` counts from 1 in this order.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::NewSession,
         Self::NewWindow,
         Self::SplitHorizontal,
@@ -62,6 +63,7 @@ impl NavigatorMenuEntry {
         Self::BulkClose,
         Self::BulkTile,
         Self::FloatToggle,
+        Self::EndSession,
         Self::DeleteSession,
     ];
 
@@ -78,6 +80,7 @@ impl NavigatorMenuEntry {
             Self::BulkClose => "Bulk close",
             Self::BulkTile => "Bulk tile",
             Self::FloatToggle => "Float / Unfloat",
+            Self::EndSession => "End session",
             Self::DeleteSession => "Delete session",
         }
     }
@@ -91,6 +94,7 @@ impl NavigatorMenuEntry {
             Self::SplitVertical => Some(DrawerNavOp::AddPane(SplitDirection::Vertical)),
             Self::Rename => Some(DrawerNavOp::RenamePrompt),
             Self::Close => Some(DrawerNavOp::Close),
+            Self::EndSession => Some(DrawerNavOp::EndSession(None)),
             Self::DeleteSession => Some(DrawerNavOp::DeleteSession(None)),
             _ => None,
         }
@@ -104,6 +108,7 @@ impl NavigatorMenuEntry {
             Self::SplitVertical => wm.apply_drawer_nav(DrawerNavOp::AddPane(SplitDirection::Vertical)),
             Self::Rename => wm.apply_drawer_nav(DrawerNavOp::RenamePrompt),
             Self::Close => wm.apply_drawer_nav(DrawerNavOp::Close),
+            Self::EndSession => wm.apply_drawer_nav(DrawerNavOp::EndSession(None)),
             Self::DeleteSession => wm.apply_drawer_nav(DrawerNavOp::DeleteSession(None)),
             Self::MoveWindow => {
                 wm.open_drawer_move_dialog();

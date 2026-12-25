@@ -185,7 +185,7 @@ fn every_documented_drawer_form_parses_to_a_drawer_command() {
         ":drawer widen +2", ":drawer widen -2", ":drawer expand all", ":drawer collapse all", ":drawer add window",
         ":drawer add window dev", ":drawer add pane", ":drawer add pane v", ":drawer add pane h", ":drawer menu",
         ":drawer menu 3 4", ":drawer menu close", ":drawer menu pick 1", ":drawer new-session", ":drawer new-pane",
-        ":drawer new-window", ":drawer rename", ":drawer rename work", ":drawer close-pane", ":drawer delete",
+        ":drawer new-window", ":drawer rename", ":drawer rename work", ":drawer close-pane", ":drawer delete", ":drawer end", ":drawer end work",
         ":drawer delete work", ":drawer delete-session work", ":drawer rm work", ":drawer drag-cancel", ":drawer comms",
         ":drawer comms-focus on", ":drawer comms-focus off", ":drawer style", ":drawer style toggle",
         ":drawer style classic", ":drawer style navigator", ":drawer rows 1", ":drawer rows 2", ":drawer preview",
