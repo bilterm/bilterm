@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - The Director console can float: `:director float` (key `f` in the console, RPC/MCP `director` op `float`) turns it into a non-modal side window that stays above the panes and across session switches; `Esc` hands the keyboard back, `q` or `:director close` closes it, `:director unfloat` returns to the modal, and `:focus director` takes the keyboard. The window can be dragged by its top border and resized by its right/bottom edge or corner (clamped to the workspace, never smaller than 48x10), or set with `:director move <col> <row>` and `:director size <cols> <rows>` (`default` restores the built-in placement; RPC/MCP `director` ops `move`/`size`). Open state and geometry are saved in `<session_dir>/ui/director_window.toml` (0600) and restored at startup without taking the keyboard.
+- Cross-host control (swarm of swarms phase 3, #362): `--on NAME|@tag` for `bilterm ctl`, `agent`, `pane` and `say`, an `on` param on every RPC method and MCP tool, and host-prefixed selectors (`monster:w1:p2`, `@gpu:p1`). `hosts.call` with `async: true` returns a ticket for `hosts.result` and `:hosts result`. A `@tag` call returns one result per host, and a failing host is a result with `"ok": false`; a tag that no link carries is an error (`no host links tagged @x`). API and MCP callers need `[api] allow_config_write = true`. See user guide chapter 20 (Linked Hosts).
 
 ## [3.12.0] - 2026-12-23
 

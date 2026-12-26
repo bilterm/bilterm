@@ -204,7 +204,9 @@ reaches another host, including the two shorthands below, is a `hosts.call` and 
 | `hosts.result` | `ticket` | `{"ticket","state":"pending" or "done",...}`. A read. |
 
 `@tag` means every link whose `[remotes.NAME]` profile has the tag; a link made with
-`:hosts connect NAME as OTHER` keeps `NAME`'s tags.
+`:hosts connect NAME as OTHER` keeps `NAME`'s tags. A tag that no link carries is an error,
+`no host links tagged @x`, for `hosts.call` and `on`, never an empty `results` array. (In a selector,
+such a tag is not a host part; see the precedence below.)
 
 **`on`.** Any method takes `"on": "NAME"` or `"on": "@tag"`: the call is sent to that host instead
 of running here. One host returns the remote result unchanged; a tag returns `{"results":[...]}`.
