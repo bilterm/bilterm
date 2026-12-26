@@ -1,15 +1,26 @@
-//! `:link-menu ...` (aliases `:linkmenu`, `:url-menu`, `:urlmenu`) and `:open-path`.
+//! `:link-menu ...` (aliases `:linkmenu`, `:url-menu`, `:urlmenu`), `:open-path` and `:hints`.
 
 use crate::action::Action;
 use crate::links::OpenHow;
+use crate::pane::HintsMode;
 use crate::wm::link_menu::{LinkMenuOp, MENU_WORDS};
 
 /// Parses the link verbs (`None` for any other head). `rest` is the command after the `:`.
 pub(super) fn parse_links_command(head: &str, args: &[&str], rest: &str) -> Option<Result<Action, String>> {
     match head {
+        "hints" | "hint" | "fields" => Some(parse_hints(args)),
         "open-path" => Some(parse_open_path(rest.trim_start().strip_prefix(head).unwrap_or_default())),
         "link-menu" | "linkmenu" | "url-menu" | "urlmenu" => Some(parse_link_menu(args, rest.trim_start().strip_prefix(head).unwrap_or_default())),
         _ => None,
+    }
+}
+
+fn parse_hints(args: &[&str]) -> Result<Action, String> {
+    match args {
+        [] => Ok(Action::HintsToggle),
+        ["open"] => Ok(Action::HintsSet(HintsMode::Open)),
+        ["insert"] => Ok(Action::HintsSet(HintsMode::Insert)),
+        _ => Err("Usage: :hints [open|insert]".to_string()),
     }
 }
 

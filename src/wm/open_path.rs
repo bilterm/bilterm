@@ -396,7 +396,7 @@ impl WindowManager {
         if id == 0 { Some(&self.quick_terminal.pane) } else { self.pane(id) }
     }
 
-    fn source_pane_mut(&mut self, id: PaneId) -> Option<&mut CompositePane> {
+    pub(crate) fn source_pane_mut(&mut self, id: PaneId) -> Option<&mut CompositePane> {
         if id == 0 { Some(&mut self.quick_terminal.pane) } else { self.pane_mut(id) }
     }
 

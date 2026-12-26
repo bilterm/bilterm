@@ -41,7 +41,7 @@ pub use exit_guard::{
 };
 pub use activity::{IdSource, PaneActivity, SavedAgent};
 pub use mail_name::PaneMailName;
-pub use modes::{CanvasSearchState, CopyModeState, CopyOrigin, CopySelectionKind, HintsModeState};
+pub use modes::{CanvasSearchState, CopyModeState, CopyOrigin, CopySelectionKind, HintsMode, HintsModeState};
 pub use prompt_editor::{FloatingPromptState, PromptAnchor, PromptMode, PromptMouseDrag};
 pub use transport::{PaneTransport, RemotePaneBridge};
 pub use scroll::{PaneScrollMode, PaneScrollState};

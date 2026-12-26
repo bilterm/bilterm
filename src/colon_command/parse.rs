@@ -375,7 +375,6 @@ pub fn parse_colon_command(input: &str) -> Option<Result<ColonCommand, String>> 
             };
             Some(Ok(ColonCommand::InspectorToggle(arg)))
         }
-        "hints" | "hint" | "fields" => Some(Ok(ColonCommand::HintsToggle)),
         "lock" | "readonly" | "prot" => {
             let arg = match parts.get(1).copied() {
                 Some("on" | "true") => Some(true),

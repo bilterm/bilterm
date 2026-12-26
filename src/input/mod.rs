@@ -857,7 +857,12 @@ fn dispatch_pane_key(wm: &mut WindowManager, key: KeyEvent) -> Result<AppAction>
     wm.active_pane_mut().set_smart_ctrl_v_paste(smart);
     wm.active_pane_mut().set_image_paste(images);
     wm.active_pane_mut().set_keymap(km);
+    let had_hints = wm.active_pane().hints_mode().active;
     let res = handle_key_event(wm.active_pane_mut(), key);
+    // A pane-level shortcut entered hints: rescan with what only the workspace knows.
+    if !had_hints && wm.active_pane().hints_mode().active {
+        wm.enter_hints(None);
+    }
     wm.sync_clipboard_records();
     if matches!(res, Ok(AppAction::Quit)) && wm.hold_for_quit_confirm(crate::wm::QuitIntent::Quit) {
         return Ok(AppAction::Handled);

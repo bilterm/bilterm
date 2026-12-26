@@ -6,6 +6,7 @@
 //! write gate cannot open or steer the menu, only close it or copy its target.
 
 use crate::links::path::{PathRef, parse_path_token, resolve, split_position};
+use crate::pane::CompositePane;
 use crate::links::safety::FileClass;
 use crate::ext_browser::OpenerPlatform;
 use crate::links::{LinkTarget, OpenHow};
@@ -13,6 +14,9 @@ use crate::pane::PaneId;
 use crate::wm::WindowManager;
 use crate::wm::open_path::{allowed_verbs, home_dir, opener_can_take, refuse_control};
 use crate::wm::url_open::{UrlOpenTarget, looks_like_url};
+
+#[path = "hints.rs"]
+mod hints;
 
 /// Why an API caller without the write gate is refused: the person's next Enter runs what the menu
 /// shows.
@@ -224,6 +228,15 @@ impl WindowManager {
         self.link_pane_is_remote(source) || self.api_path_blind()
     }
 
+    /// The one existence rule for links seen in `pane` (id `source`), for the menu and for hints:
+    /// where paths are only text, every path counts and the file system is not looked at.
+    fn link_exists_rule(&self, source: PaneId, pane: &CompositePane) -> impl Fn(&PathRef) -> bool + use<> {
+        let opaque = self.link_path_is_opaque(source);
+        let cwd = if opaque { None } else { pane.known_cwd() };
+        let home = home_dir();
+        move |p: &PathRef| opaque || resolve(&p.raw, cwd.as_deref(), home.as_deref()).is_ok()
+    }
+
     fn open_link_menu(&mut self, found: Option<Found>, at: Option<(u16, u16)>) {
         let source = self.link_source_pane_id();
         let Some(found) = found.or_else(|| self.link_target_here(source)) else {
@@ -300,8 +313,7 @@ impl WindowManager {
     fn link_target_here(&self, source: PaneId) -> Option<Found> {
         let pane = self.source_pane(source)?;
         let remote = self.link_path_is_opaque(source);
-        let home = home_dir();
-        let exists = |p: &PathRef| remote || resolve(&p.raw, pane.known_cwd().as_deref(), home.as_deref()).is_ok();
+        let exists = self.link_exists_rule(source, pane);
         if pane.copy_mode().has_selection() {
             let text = pane.copy_mode().extract_selected_text(&pane.vt().snapshot());
             if let Ok(url) = crate::url_open::validate_open_url(&text) {
