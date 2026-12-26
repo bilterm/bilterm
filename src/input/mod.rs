@@ -857,7 +857,9 @@ fn dispatch_pane_key(wm: &mut WindowManager, key: KeyEvent) -> Result<AppAction>
     wm.active_pane_mut().set_smart_ctrl_v_paste(smart);
     wm.active_pane_mut().set_image_paste(images);
     wm.active_pane_mut().set_keymap(km);
+    wm.hand_down_hints_default();
     let res = handle_key_event(wm.active_pane_mut(), key);
+    wm.run_hint_pick();
     wm.sync_clipboard_records();
     if matches!(res, Ok(AppAction::Quit)) && wm.hold_for_quit_confirm(crate::wm::QuitIntent::Quit) {
         return Ok(AppAction::Handled);

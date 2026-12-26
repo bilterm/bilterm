@@ -158,6 +158,8 @@ pub enum Action {
     LinksYank,
     InspectorToggle(Option<bool>),
     HintsToggle,
+    /// `:hints open|insert`: show the hints in that mode (`LINK-03`).
+    Hints(crate::config::links::HintsDefault),
     LockToggle(Option<bool>),
     BroadcastToggle(Option<bool>),
     MenuBarToggle(Option<bool>),
@@ -704,6 +706,8 @@ impl Action {
                 out
             }
             Self::LinkMenu(op) => op.colon_form(),
+            Self::Hints(crate::config::links::HintsDefault::Open) => ":hints open".to_string(),
+            Self::Hints(crate::config::links::HintsDefault::Insert) => ":hints insert".to_string(),
             Self::OpenPath { path, line, col, how } => crate::wm::open_path::colon_form(path, *line, *col, *how),
             Self::WindowMode(op) => op.colon_form(),
             Self::MenuOpen { category: None } => ":menu open".to_string(),

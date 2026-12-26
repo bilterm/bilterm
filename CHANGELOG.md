@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Field hints (`Alt+F`, `F3`, leader `f`, `:hints`) now open: a label shows the link menu, `Shift`+label copies, `Tab` switches to the previous insert behaviour (no longer moves the selection; use `Down`/`Up`). Set `[links] hints_default = "insert"` to keep inserting. Addresses and git SHAs still insert. Hints also label `mailto:` URLs, `name.ext:LINE` and URLs wrapped over rows. `:hints open` and `:hints insert` are new (`LINK-03`).
 - The navigator drawer keeps one fixed session order (the persisted, user-arranged one, changed with `:session move` or drag): activating, parking or restoring a session never moves its row, and there is no live/saved regrouping.
 - An API caller (RPC, MCP, `pane.send_keys`, injected clicks) without `[api] allow_config_write` can no longer open or steer the link menu, so it cannot put a link under your next Enter. `:link-menu close` and `:link-menu copy` still work.
 

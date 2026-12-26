@@ -63,7 +63,7 @@
 | **`F1`** | `<L> ?` / `<L> F1` | `:help` / `:?` | Toggle interactive scrollable Borland Turbo Vision Help Modal |
 | **`F2`** / `Alt+H` | `<L> "` / `<L> -` / `<L> h` / `<L> F2` | `:split h` / `:sp` | Split focused composite pane horizontally (Top / Bottom) |
 | `Alt+V` | `<L> %` / `<L> \|` / `<L> \` / `<L> v` | `:split v` / `:vs` | Split focused composite pane vertically (Left / Right) |
-| **`F3`** / `Alt+Shift+F` | `<L> f` / `<L> F` / `<L> F3` | `:hints` / `:fields` | Toggle QuickSelect 3270 Field Hints (`[a]..[z]`) for URLs, paths, IPv4s, Git SHAs |
+| **`F3`** / `Alt+Shift+F` | `<L> f` / `<L> F` / `<L> F3` | `:hints` / `:fields` | Toggle Field Hints (`[a]..[z]`) for URLs, paths, IPv4s, Git SHAs: label opens, `Shift`+label copies, `Tab` inserts ([chapter 18](18-mouse-selection-and-urls.md#keyboard-hints)) |
 | **`F4`** / `Alt+E` | `<L> e` / `<L> m` / `<L> F4` | `:mode [float\|fixed\|terminal\|cycle]` | Cycle between **Floating Prompt**, **Fixed (Docked) Prompt**, and **Regular Terminal** |
 | **`F5`** / `Alt+Z` | `<L> z` / `<L> F5` | `:zoom` | Toggle zoom/maximize on the focused composite pane |
 | **`F6`** / `Ctrl+Tab` / `Alt+Tab` | `<L> o` / `<L> n` / `<L> Tab` / `<L> F6` | `:deck next` | Shuffle Z-order pane deck top-to-bottom (or focus next pane). `Ctrl+Tab` needs a terminal with the kitty keyboard protocol (or `--gui`); a plain terminal sends a bare `Tab` for it, so use `<L> Tab` or `Ctrl+Alt+X` / `Ctrl+Alt+Z` (walks every window). `Alt+Tab` is taken by the desktop and only exists on the `legacy` key profile |
@@ -371,7 +371,7 @@ The previous defaults stay available on the `legacy` profile and, for one releas
 | `:open-url` | `:openurl` | `[default\|<browser-id>] [url]` | Open the selected URL (or the one under the copy cursor, or `url`) in the default or a named installed browser ([Chapter 18](18-mouse-selection-and-urls.md)) |
 | `:link-menu` | `:url-menu`, `:linkmenu`, `:urlmenu` | `[url \| path[:line[:col]] \| next \| prev \| pick [N] \| close \| copy]` | Open or drive the menu for a URL or file path (right click on a link) |
 | `:open-path` | *(none)* | `<path>[:line[:col]] [default\|editor\|pager\|app\|reveal\|here\|copy\|insert]` | Open, copy or insert a file path ([Chapter 18](18-mouse-selection-and-urls.md)) |
-| `:hints` | `:hint`, `:fields` | *(none)* | Toggle QuickSelect 3270 Field Hints (`[a]..[z]`) |
+| `:hints` | `:hint`, `:fields` | `[open\|insert]` | Toggle Field Hints; `open`/`insert` choose what a label does ([chapter 18](18-mouse-selection-and-urls.md#keyboard-hints)) |
 | `:clear` | — | *(none)* | Clear `OutputCanvas` and reset scrollback |
 | `:scrollback` | `:sb` | `[info \| status \| clear]` | Display active pane scrollback line/memory telemetry or clear scrollback history |
 | `:set scrollbar` | — | `auto \| on \| off` | Pane scrollbar: `auto` (default) shows it while the pane has scrollback (hidden on the alternate screen), `on` always shows it (a dim track when there is no history), `off` hides it. `:config save` persists it |

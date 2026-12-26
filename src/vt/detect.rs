@@ -1,5 +1,7 @@
 use super::VtParser;
-use crate::links::path::is_path_token;
+use super::url_detect::{Glyph, UrlSpan, find_urls, logical_lines};
+use crate::links::LinkTarget;
+use crate::links::path::path_at;
 
 /// Explicit `OSC 8` hyperlink recorded from the terminal stream (`VAL-03`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -43,6 +45,8 @@ pub struct CanvasHint {
     pub end_col: u16,
     pub text: String,
     pub kind: CanvasHintKind,
+    /// What the label opens, fixed when it was drawn (`None`: the text is only inserted or copied).
+    pub target: Option<LinkTarget>,
 }
 
 impl VtParser {
@@ -108,79 +112,34 @@ impl VtParser {
 
     /// Scans the visible `OutputCanvas` grid for actionable tokens (URLs, file paths, IPv4 addresses,
     /// and Git commit SHAs) and assigns keyboard jump labels (`a`..`z`, `aa`..`az`) (`ECO-01`).
+    ///
+    /// URLs and paths come from the detectors clicks use (`LINK-03`), so soft-wrapped lines are read
+    /// whole. Text only: no path is looked up.
     pub fn detect_visible_hints(&self) -> Vec<CanvasHint> {
-        let (rows, cols) = self.parser.screen().size();
-        let mut raw_hints: Vec<(u16, u16, u16, String, CanvasHintKind)> = Vec::new();
-
-        for r in 0..rows {
-            let mut row_str = String::with_capacity(usize::from(cols));
-            for c in 0..cols {
-                let ch = self
-                    .parser
-                    .screen()
-                    .cell(r, c)
-                    .map(|cell| cell.contents())
-                    .unwrap_or_default();
-                if ch.is_empty() {
-                    row_str.push(' ');
-                } else {
-                    row_str.push_str(ch);
-                }
-            }
-
-            let mut byte_idx = 0usize;
-            for token in row_str.split_whitespace() {
-                let Some(rel) = row_str[byte_idx..].find(token) else {
-                    continue;
-                };
-                let start_byte = byte_idx + rel;
-                byte_idx = start_byte + token.len();
-
-                let clean = token
-                    .trim_start_matches(['(', '[', '<', '"', '\''])
-                    .trim_end_matches([')', ']', '>', '"', '\'', ',', ';', '.']);
-                if clean.len() < 4 {
-                    continue;
-                }
-                let trim_prefix_bytes = token.find(clean).unwrap_or(0);
-                let clean_start_byte = start_byte + trim_prefix_bytes;
-                let start_col = row_str[..clean_start_byte].chars().count() as u16;
-                let width_cols = clean.chars().count() as u16;
-                let end_col = start_col.saturating_add(width_cols).saturating_sub(1);
-
-                let kind_opt = if clean.starts_with("https://")
-                    || clean.starts_with("http://")
-                    || clean.starts_with("file://")
-                {
-                    Some(CanvasHintKind::Url)
-                } else if is_ipv4_token(clean) {
-                    Some(CanvasHintKind::IpAddr)
-                } else if is_path_token(clean) {
-                    Some(CanvasHintKind::Path)
-                } else if is_git_sha_token(clean) {
-                    Some(CanvasHintKind::GitSha)
-                } else {
-                    None
-                };
-
-                if let Some(kind) = kind_opt {
-                    raw_hints.push((r, start_col, end_col, clean.to_string(), kind));
-                }
-            }
-        }
-
-        raw_hints
-            .into_iter()
-            .enumerate()
-            .map(|(idx, (row, start_col, end_col, text, kind))| CanvasHint {
-                label: hint_index_to_label(idx),
-                row,
-                start_col,
-                end_col,
-                text,
-                kind,
+        let cols = self.parser.screen().size().1;
+        let rows = self.visible_row_texts();
+        let urls = find_urls(&rows);
+        let mut hints: Vec<CanvasHint> = urls
+            .iter()
+            .map(|u| CanvasHint {
+                label: String::new(),
+                row: u.start.0,
+                start_col: u.start.1,
+                // A wrapped URL is highlighted on its first row.
+                end_col: if u.end.0 == u.start.0 { u.end.1 } else { cols.saturating_sub(1) },
+                text: u.url.clone(),
+                kind: CanvasHintKind::Url,
+                target: Some(LinkTarget::Url(u.url.clone())),
             })
-            .collect()
+            .collect();
+        for line in logical_lines(&rows) {
+            line_hints(&line, &urls, cols, &mut hints);
+        }
+        hints.sort_by_key(|h| (h.row, h.start_col));
+        for (idx, hint) in hints.iter_mut().enumerate() {
+            hint.label = hint_index_to_label(idx);
+        }
+        hints
     }
 
     /// Searches the currently visible viewport grid for case-insensitive occurrences of `query` (`VAL-02`).
@@ -258,6 +217,65 @@ impl VtParser {
             }
         }
         matches
+    }
+}
+
+/// The path, address and SHA hints of one logical line; text inside a URL in `urls` is taken.
+fn line_hints(line: &[Glyph<'_>], urls: &[UrlSpan], cols: u16, out: &mut Vec<CanvasHint>) {
+    let mut text = String::new();
+    let mut offsets = Vec::with_capacity(line.len());
+    for g in line {
+        offsets.push(text.len());
+        text.push_str(g.text);
+    }
+    // The glyph that holds byte `b` of `text`.
+    let glyph = |b: usize| &line[offsets.partition_point(|&o| o <= b) - 1];
+    let mut byte_idx = 0usize;
+    let mut taken = 0usize;
+    for token in text.split_whitespace() {
+        let Some(rel) = text[byte_idx..].find(token) else {
+            continue;
+        };
+        let token_start = byte_idx + rel;
+        byte_idx = token_start + token.len();
+        let clean = token
+            .trim_start_matches(['(', '[', '<', '"', '\'', '`'])
+            .trim_end_matches([')', ']', '>', '"', '\'', ',', ';', '.']);
+        if clean.is_empty() || token_start < taken {
+            continue;
+        }
+        let clean_start = token_start + token.find(clean).unwrap_or(0);
+        let first = glyph(clean_start);
+        if urls.iter().any(|u| u.contains(first.row, first.col)) {
+            continue;
+        }
+        let found = if clean.len() >= 4 && is_ipv4_token(clean) {
+            Some((clean_start, clean_start + clean.len(), CanvasHintKind::IpAddr, None))
+        } else if let Some((start, end, path)) = path_at(&text, clean_start).filter(|&(s, e, _)| s < byte_idx && e > token_start) {
+            let target = LinkTarget::Path { raw: path.raw, line: path.line, col: path.col };
+            Some((start, end, CanvasHintKind::Path, Some(target)))
+        } else if is_git_sha_token(clean) {
+            Some((clean_start, clean_start + clean.len(), CanvasHintKind::GitSha, None))
+        } else {
+            None
+        };
+        let Some((start, end, kind, target)) = found else {
+            continue;
+        };
+        if start < taken || end <= start {
+            continue;
+        }
+        taken = end;
+        let (first, last) = (glyph(start), glyph(end - 1));
+        out.push(CanvasHint {
+            label: String::new(),
+            row: first.row,
+            start_col: first.col,
+            end_col: if last.row == first.row { last.last_col } else { cols.saturating_sub(1) },
+            text: text[start..end].to_string(),
+            kind,
+            target,
+        });
     }
 }
 

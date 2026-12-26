@@ -270,6 +270,10 @@ pub fn execute_colon_command(pane: &mut CompositePane, cmd: ColonCommand) -> boo
             }
             false
         }
+        ColonCommand::Hints(mode) => {
+            pane.enter_hints_mode_as(mode);
+            false
+        }
         ColonCommand::LockToggle(val) => {
             let next = val.unwrap_or(!pane.is_read_only());
             pane.set_read_only(next);

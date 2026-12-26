@@ -181,7 +181,7 @@ bilterm run starter-packs/01-multi-agent-swarm/playbook.toml
 | **Persistent Remote SSH + tmux** | — | `:ssh-tmux <host> [session]` | Auto-reconnecting resilient remote sessions |
 | **Session Map & Window Migration** | `m` (in Map) | `:sessions map` / `:window move <session>` | Treemap packing viewer, drag-and-drop & migration |
 | **Undo Window Topology** | — | `:window undo` | Single-step session reorganization rollback |
-| **Mainframe Page-Hold & Vi Copy** | `<L> PgDn` / `F8` (`Alt+C`) / `F3` (`<L> f`) | `:scroll [page\|smooth]` / `:copy` / `:hints` | `MORE...` page pauses, Vi copy & QuickSelect hints |
+| **Mainframe Page-Hold & Vi Copy** | `<L> PgDn` / `F8` (`Alt+C`) / `F3` (`<L> f`) | `:scroll [page\|smooth]` / `:copy` / `:hints` | `MORE...` page pauses, Vi copy & keyboard hints that open, copy or insert links |
 
 *(Exhaustive CLI, keyboard, mouse, and `:colon` tables: **[`docs/README.md`](docs/README.md)** and **[Chapter 6: Complete Reference](docs/user-guide/06-keyboard-mouse-and-command-reference.md)**).*
 

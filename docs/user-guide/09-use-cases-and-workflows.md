@@ -85,7 +85,7 @@ For everyday shell work, Bilterm eliminates the "scrolling output buried my prom
 When building or debugging CLI tools, ANSI escape emitters, curses/Ratatui apps, or shell integrations:
 
 - **Live `<F9>` 3270 Terminal Inspector Modal (`:inspector`)**: Inspect real-time PTY line-discipline flags (`ECHO`, `ICANON`, `ISIG`), foreground `tcgetpgrp` vs shell PID, active `DECSET` modes (`?1049` alt screen, `?1006` SGR mouse, `?2004` bracketed paste, `?2026` synchronized output), cursor coordinates, and scrollback memory usage.
-- **Zero-Mouse Copy Mode & QuickSelect Hints (`F3` / `Alt+F` / `Alt+C`)**: Press `F3` to overlay 2-letter home-row jump labels (`[aa]`, `[ab]`) over every URL, file path, Git SHA, and IPv4 address on screen—press the 2 letters to yank to system clipboard (`OSC 52`) or insert directly into the floating prompt.
+- **Zero-Mouse Copy Mode & QuickSelect Hints (`F3` / `Alt+F` / `Alt+C`)**: Press `F3` to overlay short jump labels (`[a]`, `[b]`, ...) over every URL, file path, Git SHA, and IPv4 address on screen—type a label to open the link, `Shift`+label to copy it, or `Tab` first to insert it into the floating prompt and yank it (`OSC 52`).
 - **Inline High-Resolution Canvas & Plots (`:canvas plot` / `bilterm plot`)**: Render live latency histograms, memory sparklines, or heatmaps directly inside any pane using Kitty graphics, Sixel, iTerm2 `OSC 1337`, or Unicode Sextant/Braille sub-cell rasterization.
 
 ---
