@@ -773,7 +773,9 @@ async fn real_main() -> color_eyre::Result<()> {
         }
         std::process::exit(code);
     }
-    if !gui_mode && bilterm::launcher::ensure_terminal_or_relaunch(&args)? {
+    // `--remote` / `--socket` / `--thin` are terminal-client commands: without a terminal they fail (usage / config
+    // errors, "needs an interactive terminal") instead of being handed to a new terminal window (macOS: Terminal.app).
+    if !gui_mode && !bilterm::thin::wants_terminal_client(&args) && bilterm::launcher::ensure_terminal_or_relaunch(&args)? {
         return Ok(());
     }
 
