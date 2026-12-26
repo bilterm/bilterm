@@ -96,6 +96,7 @@ pub mod dos_jobs;
 pub mod link_cmd;
 pub mod pane_hold;
 pub mod panel_dock;
+mod move_confirm;
 mod move_new_session;
 mod pane_rebind;
 pub mod pty_drain;

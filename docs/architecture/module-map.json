@@ -4350,7 +4350,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 452,
+          "line_count": 461,
           "name": "rename_dialog_ui"
         },
         {
@@ -4515,7 +4515,7 @@
       "file_count": 114,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 39255,
+      "line_count": 39264,
       "name": "ui",
       "soft_warnings": [
         {
@@ -5202,13 +5202,19 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 88,
+          "line_count": 66,
+          "name": "move_confirm"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 92,
           "name": "move_new_session"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 378,
+          "line_count": 415,
           "name": "move_picker_tests"
         },
         {
@@ -5388,7 +5394,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 719,
+          "line_count": 772,
           "name": "rename_dialog"
         },
         {
@@ -5784,7 +5790,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 234,
+          "line_count": 240,
           "name": "window_drag"
         },
         {
@@ -5894,10 +5900,10 @@
         "vt"
       ],
       "entry": "src/wm/mod.rs",
-      "file_count": 260,
+      "file_count": 261,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 79683,
+      "line_count": 79850,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5906,7 +5912,7 @@
         },
         {
           "file": "src/wm/mod.rs",
-          "lines": 1193
+          "lines": 1194
         },
         {
           "file": "src/wm/session.rs",
@@ -5991,7 +5997,7 @@
     },
     {
       "file": "src/wm/mod.rs",
-      "lines": 1193
+      "lines": 1194
     },
     {
       "file": "src/wm/session.rs",
@@ -6005,10 +6011,10 @@
   "summary": {
     "cross_module_edge_count": 306,
     "dag_violation_count": 0,
-    "file_count": 957,
+    "file_count": 958,
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 276156
+    "total_lines": 276332
   }
 }

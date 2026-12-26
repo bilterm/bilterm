@@ -126,11 +126,11 @@ When two or more windows are on screen, every window's title bar shows its ident
 
 Every window title bar carries a drag handle at its left end, before the title: `⠿` (Unicode), `≡` (CP437), `=` (ASCII). It changes glyph and goes bold + reversed when the pointer rests on it. Press and drag it in the Tiled layout (Alt+drag floats the window instead).
 
-While you drag, every valid drop zone is outlined (dashed or single lines; the zone under the pointer gets heavy lines, a reversed fill and a label). Zones: the centre of each other window (`SWAP #n`), its four edge bands (`SPLIT LEFT/RIGHT/TOP/BOTTOM`, with arrows), a drawer session row (`MOVE TO SESSION`), and the `FLOAT` tray in the bottom-right corner. The source window is marked `MOVING #n`. The bottom row always states what a release does, or `NO DROP HERE` when the pointer is over nothing valid. Nothing is rearranged until release; `Esc` cancels. Meaning is carried by line weight, glyphs and text, not colour alone.
+While you drag, every valid drop zone is outlined (dashed or single lines; the zone under the pointer gets heavy lines, a reversed fill and a label). Zones: the centre of each other window (`SWAP #n`), its four edge bands (`SPLIT LEFT/RIGHT/TOP/BOTTOM`, with arrows), a drawer session row (`MOVE TO SESSION`), and the `FLOAT` tray in the bottom-right corner. The source window is marked `MOVING #n`. The bottom row always states what a release does, or `NO DROP HERE` when the pointer is over nothing valid. Nothing is rearranged until release; `Esc` cancels. A release on another session asks before it moves the window. Meaning is carried by line weight, glyphs and text, not colour alone.
 
 Dragging a window over a drawer row (or a window box in the SESSION MAP) shows where the release lands, live: the row under the pointer is inverse and labelled `Drop to move into <session>`, the bottom banner repeats it, and a target that cannot take the drop (the window's own session, the quick terminal) is struck through and says why (`Already in <session>`, `No drop here`). Leaving the rows, releasing or pressing `Esc` clears the marks.
 
-The move-window-to-session dialog (`:window move`, drawer menu) is sized to its content, centred and clamped to the terminal, with a drop shadow, the typed session highlighted in a list of existing sessions (`Up`/`Down` or click to pick; the list scrolls and is dropped before the frame is ever clipped), and `Enter`/`Esc` key hints.
+The move-window-to-session dialog (`:window move`, drawer menu) opens with no session picked, works for windows of parked sessions, and is sized to its content, centred and clamped to the terminal, with a drop shadow, the typed session highlighted in a list of existing sessions (`Up`/`Down` or click to pick; the list scrolls and is dropped before the frame is ever clipped), and `Enter`/`Esc` key hints.
 
 `:drag zones on|off` (config `[appearance] drag_zones`) toggles the outlines; the drop itself is `:window place` / RPC `window.place`.
 
@@ -193,7 +193,7 @@ An envelope on a pane title means something other than your own typing wrote to 
 
 ## Drawer reorder and moving sessions between hosts
 
-In the drawer, `Alt+Up`/`Alt+Down` or `J`/`K` move the selected session or window; `:window reorder`, `:session reorder` and the RPC/MCP twins do the same, and dragging a row reorders or moves it. A press becomes a drag after 2 cells of movement, the drop goes to the row under the pointer at release, and `Esc` or a release outside the drawer cancels. Order is saved with the layout.
+In the drawer, `Alt+Up`/`Alt+Down` or `J`/`K` move the selected session or window; `:window reorder`, `:session reorder` and the RPC/MCP twins do the same, and dragging a row reorders or moves it. A press becomes a drag after 2 cells of movement, the drop goes to the row under the pointer at release, and `Esc` or a release outside the drawer cancels. A drop on another session asks first, naming the window and the session (`Enter`/`Esc` or click); `:window undo` brings the same running program back. Order is saved with the layout.
 
 `:session transfer` / `bilterm daemon transfer [SESSION...|--all] --to DEST` move live sessions to another `--host-ptys` host with the shells' PIDs intact, and `bilterm daemon restart --live` replaces a host with a new binary without killing a terminal. Linux only. See user guide chapter 15.
 
