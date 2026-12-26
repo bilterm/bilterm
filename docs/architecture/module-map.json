@@ -2936,6 +2936,7 @@
         "colon_command",
         "ext_browser",
         "input",
+        "pane",
         "thin",
         "ui",
         "url_open",
@@ -3086,6 +3087,12 @@
         {
           "file_count": 1,
           "kind": "file",
+          "line_count": 193,
+          "name": "hints_mode"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
           "line_count": 871,
           "name": "history_store"
         },
@@ -3116,7 +3123,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 992,
+          "line_count": 918,
           "name": "modes"
         },
         {
@@ -3208,6 +3215,7 @@
         "editor",
         "error",
         "input",
+        "links",
         "pty",
         "remote",
         "secure_fs",
@@ -3216,10 +3224,10 @@
         "vt"
       ],
       "entry": "src/pane/mod.rs",
-      "file_count": 47,
+      "file_count": 48,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 16948,
+      "line_count": 17067,
       "name": "pane",
       "soft_warnings": [
         {
@@ -4613,7 +4621,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 293,
+          "line_count": 296,
           "name": "detect"
         },
         {
@@ -4643,7 +4651,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 110,
+          "line_count": 214,
           "name": "link_hit"
         },
         {
@@ -4732,7 +4740,7 @@
       "file_count": 23,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 9703,
+      "line_count": 9810,
       "name": "vt",
       "soft_warnings": [
         {
@@ -6003,12 +6011,12 @@
     }
   ],
   "summary": {
-    "cross_module_edge_count": 306,
+    "cross_module_edge_count": 307,
     "dag_violation_count": 0,
-    "file_count": 957,
+    "file_count": 958,
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 275986
+    "total_lines": 276212
   }
 }
