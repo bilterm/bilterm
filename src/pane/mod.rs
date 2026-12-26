@@ -874,7 +874,7 @@ impl CompositePane {
     /// high-throughput streams (`tail -f /dev/random`, `yes`) never starve the UI loop.
     pub fn poll_pty_events(&mut self) -> bool {
         let events = if let Some(pty) = self.transport.local_pty_mut() {
-            pty.drain_events()
+            pty.drain_with_status(self.remote_target.is_some())
         } else {
             Vec::new()
         };
@@ -895,10 +895,6 @@ impl CompositePane {
                     exited_now = true;
                     if let Some(c) = code_opt {
                         self.exit_code = Some(c as i32);
-                    } else if self.remote_target.is_some()
-                        && let Some(pty) = self.transport.local_pty()
-                    {
-                        self.exit_code = pty.exit_code(std::time::Duration::from_millis(50));
                     }
                 }
             }

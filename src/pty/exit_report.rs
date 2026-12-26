@@ -5,6 +5,32 @@
 //! in the same poll or any later one.
 
 use super::PtyEvent;
+use std::task::Poll;
+use std::time::{Duration, Instant};
+
+/// After settle has suppressed duplicate exits, defer only the notification,
+/// never the accompanying output. Each drain probes the child at most once.
+pub(super) fn resolve_status(
+    events: &mut Vec<PtyEvent>,
+    deadline: &mut Option<Instant>,
+    now: Instant,
+    probe: impl FnOnce() -> Poll<Option<i32>>,
+) {
+    if deadline.is_none() {
+        let Some(index) = events.iter().position(|ev| matches!(ev, PtyEvent::Exited(None))) else {
+            return;
+        };
+        events.remove(index);
+        *deadline = Some(now + Duration::from_millis(50));
+    }
+    let code = match probe() {
+        Poll::Ready(code) => code.and_then(|c| u32::try_from(c).ok()),
+        Poll::Pending if deadline.is_some_and(|end| now < end) => return,
+        Poll::Pending => None,
+    };
+    *deadline = None;
+    events.push(PtyEvent::Exited(code));
+}
 
 /// Finishes one `drain_events` batch. `write_failure` is the writer's error, passed only once
 /// the output queue was drained empty (so the exit never overtakes output queued before it).
@@ -31,6 +57,41 @@ pub(super) fn settle(events: &mut Vec<PtyEvent>, exit_reported: &mut bool, write
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deferred_exit_delivers_output_now_and_status_exactly_once() {
+        let now = Instant::now();
+        let mut deadline = None;
+        let mut reported = false;
+        let mut events = vec![out(b"last"), PtyEvent::Exited(None)];
+        settle(&mut events, &mut reported, None);
+        resolve_status(&mut events, &mut deadline, now, || Poll::Pending);
+        assert_eq!(events, [out(b"last")]);
+        let mut sibling = vec![out(b"ready")];
+        resolve_status(&mut sibling, &mut None, now, || panic!("no exit"));
+        assert_eq!(sibling, [out(b"ready")]);
+        events = vec![PtyEvent::Exited(None)];
+        settle(&mut events, &mut reported, Some("EIO"));
+        resolve_status(&mut events, &mut deadline, now, || Poll::Ready(Some(7)));
+        assert_eq!(events, [PtyEvent::Exited(Some(7))]);
+        events.clear();
+        resolve_status(&mut events, &mut deadline, now, || panic!("already delivered"));
+        assert!(events.is_empty());
+    }
+
+    #[test]
+    fn deferred_exit_has_a_fixed_deadline() {
+        let now = Instant::now();
+        let mut deadline = None;
+        let mut events = vec![PtyEvent::Exited(None)];
+        for ms in [0, 49] {
+            resolve_status(&mut events, &mut deadline, now + Duration::from_millis(ms), || Poll::Pending);
+            assert!(events.is_empty());
+        }
+        resolve_status(&mut events, &mut deadline, now + Duration::from_millis(50), || Poll::Pending);
+        assert_eq!(events, [PtyEvent::Exited(None)]);
+        assert!(deadline.is_none());
+    }
 
     fn out(b: &[u8]) -> PtyEvent {
         PtyEvent::Output(b.to_vec())
