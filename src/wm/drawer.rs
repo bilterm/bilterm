@@ -305,6 +305,21 @@ pub struct RowDrag {
     pub active: bool,
     /// Row index under the pointer (the drop indicator), `None` outside the rows.
     pub target: Option<usize>,
+    /// Cell of the press; the pointer must leave it by [`DRAG_THRESHOLD`] cells to start a drag.
+    pub press: Option<(u16, u16)>,
+    /// Program of the source window: a window that closed mid-drag must not be replaced by another.
+    pub generation: Option<u64>,
+}
+
+/// Cells the pointer must move from a press in the drawer before it is a drag.
+pub const DRAG_THRESHOLD: u16 = 2;
+
+impl RowDrag {
+    /// Whether the pointer at `(col, row)` is still part of the click that pressed this row.
+    pub(crate) fn within_click(&self, col: u16, row: u16) -> bool {
+        !self.active
+            && self.press.is_some_and(|(c, r)| c.abs_diff(col).max(r.abs_diff(row)) < DRAG_THRESHOLD)
+    }
 }
 
 /// Runtime state of the workspace slide-out drawer (`DRW-01`, `DRW-02`).

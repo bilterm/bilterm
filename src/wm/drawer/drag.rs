@@ -50,6 +50,24 @@ impl WindowManager {
         if let (Some(d), Some(session)) = (self.drawer.row_drag.as_mut(), session_of_row(&rows, row)) {
             d.session = session;
         }
+        if let Some((DrawerRowKind::Pane(id), session)) =
+            self.drawer.row_drag.as_ref().map(|d| (d.source.clone(), d.session.clone()))
+        {
+            let generation = self.window_generation(&session, id);
+            if let Some(d) = self.drawer.row_drag.as_mut() {
+                d.generation = generation;
+            }
+        }
+    }
+
+    /// Program identity of window `id` of the running session `session`.
+    pub(crate) fn window_generation(&self, session: &str, id: PaneId) -> Option<u64> {
+        let pane = if session == self.config.history_session {
+            self.panes.get(&id)
+        } else {
+            self.window_manage.background_sessions.get(session)?.panes.get(&id)
+        };
+        pane.map(|p| p.spawn_generation())
     }
 
     /// Records a press on a draggable row (session header or window) of the active session;
@@ -60,7 +78,14 @@ impl WindowManager {
             source,
             DrawerRowKind::Pane(_) | DrawerRowKind::SessionHeader(_) | DrawerRowKind::QuickTerminal
         )
-        .then(|| RowDrag { source, session: self.config.history_session.clone(), active: false, target: None });
+        .then(|| RowDrag {
+            source,
+            session: self.config.history_session.clone(),
+            active: false,
+            target: None,
+            press: None,
+            generation: None,
+        });
     }
 
     /// Pointer over row `target` (or none). Returns `true` when the indicator changed.
@@ -205,6 +230,13 @@ impl WindowManager {
         let Some(d) = self.drawer.row_drag.take() else { return false };
         if !d.active {
             return false;
+        }
+        if let DrawerRowKind::Pane(id) = d.source
+            && d.generation.is_some()
+            && self.window_generation(&d.session, id) != d.generation
+        {
+            self.active_pane_mut().set_status_toast(format!("Window #{id} is gone; nothing was moved"), 3000);
+            return true;
         }
         if let Some(action) = d.target.and_then(|t| self.drawer_drop_action_from(&d.source, &d.session, t)) {
             let landed = match &action {
