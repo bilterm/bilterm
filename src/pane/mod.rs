@@ -907,25 +907,7 @@ impl CompositePane {
             // Every byte must reach the parser in order: truncating the stream splits escape
             // sequences and loses mode changes (DECSET 1049/2004, OSC 133). Per-frame work is
             // already bounded by `PtySession::drain_events` plus the bounded reader channel.
-            self.output_seq = self.output_seq.wrapping_add(1);
-            self.observe_ingest(&coalesced);
-            self.mirror_output_tap(&coalesced);
-            self.vt.process(&coalesced);
-            self.drain_osc52_decoded();
-            self.vt
-                .drain_canvas_osc(|tek, seq| self.canvas_scene.scan_osc_canvas_sequences(tek, seq));
-            if !self.title_locked
-                && let Some(wt) = self.vt.window_title()
-            {
-                self.title = format!("{wt} [#{}]", self.id);
-            }
-            if let Some(pty) = self.transport.local_pty() {
-                for resp in self.vt.take_query_responses() {
-                    crate::pane::transport::send_query_reply(pty, &resp);
-                }
-            }
-            self.sync_page_hold_after_output();
-            self.refresh_line_discipline();
+            self.process_pty_output(&coalesced);
             return true;
         }
         exited_now
