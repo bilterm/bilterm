@@ -154,6 +154,10 @@ fn only_the_foreground_agent_of_a_real_pane_may_report() {
     let (outer, inner) = (pid("outer.pid", &mut wm), pid("inner.pid", &mut wm));
     assert!(wm.report_agent_session(pane, "claude", ID, None, Some(inner)).is_err(), "nested agent");
     assert!(wm.report_agent_session(pane, "claude", ID, None, Some(std::process::id())).is_err(), "outside the pane");
-    assert!(wm.panes()[&pane].saved_agent().is_none());
+    // The activity probe runs once a second and records the agent it sees in the foreground,
+    // so the pane may have a record by now. What a refused report must not do is store its id.
+    let recorded = |wm: &WindowManager| wm.panes()[&pane].saved_agent().and_then(|a| a.session_id.clone());
+    assert_ne!(recorded(&wm).as_deref(), Some(ID), "a refused report stores no id");
     wm.report_agent_session(pane, "claude", ID, None, Some(outer)).expect("the pane's own agent");
+    assert_eq!(recorded(&wm).as_deref(), Some(ID), "the accepted report stores it");
 }
