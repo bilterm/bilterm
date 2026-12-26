@@ -1,6 +1,6 @@
 use crate::pane:: CompositePane;
 use crate::vt::snapshot::GridSnapshot;
-use crate::vt::{CanvasHint, CanvasSearchMatch, encode_osc52_clipboard};
+use crate::vt::{CanvasSearchMatch, encode_osc52_clipboard};
 
 /// Interactive scrollback search & match highlighting state for the `OutputCanvas` (`VAL-02`).
 #[derive(Clone, Debug, Default)]
@@ -276,15 +276,6 @@ impl CopyModeState {
         }
         out
     }
-}
-
-/// Keyboard-driven QuickSelect 3270 Field Hints overlay state (`Alt+F` / `:hints`, `ECO-01`).
-#[derive(Clone, Debug, Default)]
-pub struct HintsModeState {
-    pub active: bool,
-    pub hints: Vec<CanvasHint>,
-    pub typed_prefix: String,
-    pub selected: usize,
 }
 
 impl CompositePane {
@@ -902,75 +893,6 @@ impl CompositePane {
             }
         }
         Some(text)
-    }
-
-    /// Scans the visible `OutputCanvas` and opens QuickSelect 3270 Field Hints mode (`Alt+F` / `:hints`, `ECO-01`).
-    pub fn enter_hints_mode(&mut self) {
-        let hints = self.vt.detect_visible_hints();
-        if hints.is_empty() {
-            self.hints_mode.active = false;
-            self.hints_mode.hints.clear();
-            self.hints_mode.typed_prefix.clear();
-            self.status_message = Some("No actionable field hints found on canvas".to_string());
-        } else {
-            let count = hints.len();
-            self.hints_mode.active = true;
-            self.hints_mode.hints = hints;
-            self.hints_mode.typed_prefix.clear();
-            self.hints_mode.selected = 0;
-            self.status_message = Some(format!(
-                "3270 FIELD HINTS: {count} token(s) — type [a..z] to insert+yank, Enter for selected, Esc to cancel"
-            ));
-        }
-    }
-
-    /// Exits QuickSelect 3270 Field Hints mode (`ECO-01`).
-    pub fn exit_hints_mode(&mut self) {
-        self.hints_mode.active = false;
-        self.hints_mode.typed_prefix.clear();
-        self.status_message = Some("Exited 3270 Field Hints".to_string());
-    }
-
-    /// Accepts the hint at `idx`, inserting its text into `prompt` (when not `read_only`) and yanking via `OSC 52` (`ECO-01`).
-    pub fn accept_hint_index(&mut self, idx: usize) -> Option<String> {
-        let hint = self.hints_mode.hints.get(idx)?.clone();
-        self.hints_mode.active = false;
-        self.hints_mode.typed_prefix.clear();
-        self.record_yank(&hint.text);
-        if !self.read_only {
-            self.prompt.insert_str(&hint.text);
-        }
-        self.status_message = Some(format!("Selected hint [{}]: {}", hint.label, hint.text));
-        Some(hint.text)
-    }
-
-    /// Processes a typed hint label character (`a`..`z`), immediately accepting on an unambiguous match (`ECO-01`).
-    pub fn push_hint_char(&mut self, ch: char) -> Option<String> {
-        let lower = ch.to_ascii_lowercase();
-        if !lower.is_ascii_lowercase() {
-            return None;
-        }
-        self.hints_mode.typed_prefix.push(lower);
-        let prefix = self.hints_mode.typed_prefix.as_str();
-        let matching_indices: Vec<usize> = self
-            .hints_mode
-            .hints
-            .iter()
-            .enumerate()
-            .filter(|(_, h)| h.label.starts_with(prefix))
-            .map(|(i, _)| i)
-            .collect();
-
-        if matching_indices.is_empty() {
-            self.hints_mode.typed_prefix.clear();
-            return None;
-        }
-        self.hints_mode.selected = matching_indices[0];
-        if matching_indices.len() == 1 && self.hints_mode.hints[matching_indices[0]].label == prefix
-        {
-            return self.accept_hint_index(matching_indices[0]);
-        }
-        None
     }
 
     /// Sets or clears the Read-Only / Protected 3270 Field Lock (`:lock` / `Alt+L`, `ECO-04`).

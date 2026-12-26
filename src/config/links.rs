@@ -2,6 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
+/// What picking a link hint does by default (`[links] hints_default`).
+pub use crate::links::HintsDefault;
+
 /// What a left click on a path in a pane does (`[links] path_click`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -13,17 +16,6 @@ pub enum PathClick {
     Select,
     /// Paths are not special on click.
     Off,
-}
-
-/// What picking a link hint does by default (`[links] hints_default`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum HintsDefault {
-    /// Open the target (default).
-    #[default]
-    Open,
-    /// Insert the target at the prompt.
-    Insert,
 }
 
 /// `[links]` settings. `editor` and `pager` are commands, so API and MCP callers can never change

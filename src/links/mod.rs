@@ -46,6 +46,17 @@ impl OpenHow {
     }
 }
 
+/// What picking a link hint does by default (`[links] hints_default`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum HintsDefault {
+    /// Open the target (default).
+    #[default]
+    Open,
+    /// Insert the target at the prompt.
+    Insert,
+}
+
 /// What a clickable span points at.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LinkTarget {

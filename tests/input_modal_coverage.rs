@@ -6,6 +6,7 @@ use std::sync::Once;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
+use bilterm::config::links::HintsDefault;
 use bilterm::input::{AppAction, handle_key_event};
 use bilterm::pane::{CompositePane, CopySelectionKind};
 
@@ -109,7 +110,7 @@ fn hints_mode_with_no_hints_exits_on_any_key() {
 fn pane_with_hints() -> CompositePane {
     let mut p = pane();
     p.process_pty_output(b"visit https://example.com/one and https://example.org/two now\r\n");
-    p.enter_hints_mode();
+    p.enter_hints_mode_as(HintsDefault::Insert);
     p
 }
 
@@ -123,7 +124,7 @@ fn hints_mode_navigation_wraps_and_esc_exits() {
 
     handle_key_event(&mut p, k(KeyCode::Down)).unwrap();
     assert_eq!(p.hints_mode().selected, 1);
-    handle_key_event(&mut p, k(KeyCode::Tab)).unwrap();
+    handle_key_event(&mut p, k(KeyCode::Down)).unwrap();
     assert_eq!(p.hints_mode().selected, 2 % n);
 
     // Up from 0 wraps to the last hint.

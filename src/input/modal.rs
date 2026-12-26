@@ -20,10 +20,15 @@ pub(super) fn handle_hints_mode_key(pane: &mut CompositePane, key: KeyEvent) -> 
     match key.code {
         KeyCode::Esc => pane.exit_hints_mode(),
         KeyCode::Enter => { let _ = pane.accept_hint_index(pane.hints_mode().selected.min(len - 1)); }
-        KeyCode::Down | KeyCode::Tab => pane.hints_mode_mut().selected = (pane.hints_mode().selected + 1) % len,
+        KeyCode::Tab => pane.toggle_hints_action(),
+        KeyCode::Down => pane.hints_mode_mut().selected = (pane.hints_mode().selected + 1) % len,
         KeyCode::Up | KeyCode::BackTab => pane.hints_mode_mut().selected = (pane.hints_mode().selected + len - 1) % len,
-        KeyCode::Backspace => { pane.hints_mode_mut().typed_prefix.pop(); }
-        KeyCode::Char(ch) => { let _ = pane.push_hint_char(ch); }
+        KeyCode::Backspace => pane.pop_hint_char(),
+        KeyCode::Char(ch) => {
+            // Some keyboard protocols report `Shift` as a modifier on the lowercase letter.
+            let ch = if key.modifiers.contains(KeyModifiers::SHIFT) { ch.to_ascii_uppercase() } else { ch };
+            let _ = pane.push_hint_char(ch);
+        }
         _ => {}
     }
     Ok(AppAction::Handled)

@@ -34,7 +34,8 @@ impl CwdSource {
 }
 
 use crate::pane::history_store::HistoryStore;
-use crate::pane::modes::{CanvasSearchState, CopyModeState, HintsModeState};
+use crate::pane::HintsModeState;
+use crate::pane::modes::{CanvasSearchState, CopyModeState};
 use crate::pane::{CompositePane, FloatingPromptState, PaneId, PromptMouseDrag};
 use crate::pty::PtySession;
 use crate::pty::line_discipline::LineDisciplineState;

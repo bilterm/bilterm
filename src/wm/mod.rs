@@ -136,6 +136,7 @@ pub mod tmux_manager;
 pub mod tmux_tree;
 pub mod tmux_remote;
 pub mod traffic;
+mod hints;
 pub mod group_view;
 pub mod traffic_monitor;
 pub mod traffic_monitor_geometry;

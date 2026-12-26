@@ -241,7 +241,7 @@ pub const HELP_LINES: &[(&str, &str)] = &[
     (":open-url [browser] [url] (Click URL)", "Select a URL and open it in the default or a named browser"),
     (":open-path <path>[:line[:col]] [verb]", "Open a path: editor, pager, app, reveal, here, copy or insert"),
     (":link-menu [url|path] (Right-click link)", "Open, insert or copy a URL or path"),
-    (":hints / :fields (F3 / Ctrl+X f)", "Activate QuickSelect 3270 Field Hints ([a]..[z]) for URLs/paths/IPs"),
+    (":hints [open|insert] / :fields (F3 / Alt+F / Ctrl+X f)", "Field hints for URLs/paths/IPs/SHAs: label opens the link menu, Shift+label copies, Tab toggles insert"),
     (":lock [on|off] (Ctrl+X l / Alt+L)", "Toggle Read-Only Protected 3270 Field Lock (🔒 PROT)"),
     (":broadcast [on|off]", "Toggle Synchronized Multi-Pane Input Broadcast (📡 BCAST)"),
     (":record [start|workspace|pane] [path]", "Start Asciicast v2 (.cast) pane or whole-workspace recording"),

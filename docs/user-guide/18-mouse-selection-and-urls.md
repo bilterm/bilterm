@@ -211,7 +211,7 @@ A pane on another machine offers only Copy path and Insert path, on the text as 
 [links]
 # Left click on a path: "select" (default), "open", "off".
 path_click = "select"
-# "open" (default) or "insert". Reserved for keyboard hints; no effect yet.
+# What a hint label does: "open" (the link menu, default) or "insert". Tab switches while hints show.
 hints_default = "open"
 # Editor command. Empty: $VISUAL, $EDITOR, built-in. "builtin": built-in.
 editor = ""
@@ -220,6 +220,25 @@ pager = ""
 ```
 
 `editor` and `pager` values are split on whitespace. There is no quoting, so a program path or argument with a space cannot be given. You can change `[links]` with `:set` or in the config file. API and MCP callers can never change it.
+
+## Keyboard hints
+
+Hints label every URL, path, IPv4 address and git SHA on the visible screen, so links open without a mouse. Start them with `Alt+F` (with an empty prompt), `F3`, the leader then `f`, or `:hints`. None of these needs a `Ctrl+Alt` chord, so they also work on the Linux text console.
+
+| Key while hints show | Result |
+|----------------------|--------|
+| label (`a`, `b`, ...) | Open mode: the [file menu](#the-file-menu) or URL menu, at the hint. Insert mode: insert at the prompt and copy. |
+| `Shift` + label | Copy the target (what the menu's Copy row would copy) and nothing else |
+| `Tab` | Switch between open and insert mode; the status line shows which |
+| `Down` / `Up` / `Shift+Tab`, then `Enter` | Pick the selected hint |
+| `Esc` | Close |
+
+- `:hints open` and `:hints insert` start (or switch) in that mode; `:hints` uses `[links] hints_default`.
+- Addresses and SHAs open nothing, so their label inserts in both modes.
+- A path is labelled whether or not the file exists (nothing is looked up when the labels are drawn). Opening a missing one says so in the status line.
+- A label keeps the target it was drawn with, even if new output moves the text.
+- A menu opened on a remote pane offers only Copy path and Insert path.
+- Over `pane.send_keys`, send a shifted label as `Shift+a` (a bare `A` is read as `a`).
 
 ## API and MCP callers
 
@@ -234,6 +253,8 @@ The same rules hold for keys sent with `pane.send_keys`: a typed command or a me
 | `:link-menu copy` | Allowed, raw text | Allowed |
 | `:link-menu pick` (every row, Copy too) | Refused | Allowed |
 | `:open-url`, `:web external` | Refused | Allowed |
+| `:hints`, `:hints open`, `:hints insert` | Allowed (only draws labels) | Allowed |
+| Hint label or `Enter` sent with `pane.send_keys`, open mode | Refused | Allowed |
 | `:set links.*` | Refused | Refused |
 
 The built-in editor opens only files inside the workspace for API callers.
@@ -261,4 +282,4 @@ The built-in editor opens only files inside the workspace for API callers.
 - On Windows, an editor or pager that is a batch file (`.cmd`, `.bat`) starts in the opened file's directory, and `cmd.exe` looks in the current directory before `PATH`. A batch file that calls a helper by bare name could run a file of that name from that directory. Prefer an `.exe` as the editor or pager.
 - Insert types into whatever program is at the prompt on the normal screen.
 - `PAGER=cat` on a short file gives a pane that closes at once.
-- Keyboard hints, `OSC 8` hyperlinks and paths in remote panes (beyond copy and insert) are not covered yet.
+- `OSC 8` hyperlinks and paths in remote panes (beyond copy and insert) are not covered yet.

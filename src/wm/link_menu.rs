@@ -347,6 +347,24 @@ impl WindowManager {
         false
     }
 
+    /// `Shift`+label (`LINK-03`): copies what the menu's Copy row would for a hint's `target`, else
+    /// the `text` on screen.
+    pub(crate) fn copy_hint(&mut self, target: Option<LinkTarget>, text: &str) {
+        let source = self.link_source_pane_id();
+        let found = target.map(|t| match t {
+            LinkTarget::Url(url) => Found::Text(url),
+            LinkTarget::Path { raw, line, col } => Found::Path(PathRef { raw, line, col }),
+        });
+        match found.and_then(|f| self.link_rows(source, f).ok()) {
+            Some(rows) => self.copy_link(source, &rows.target),
+            None => {
+                self.active_pane_mut().record_yank(text);
+                self.active_pane_mut().set_status_message(Some(format!("Copied: {text}")));
+                self.sync_clipboard_records();
+            }
+        }
+    }
+
     fn copy_link(&mut self, source: PaneId, target: &LinkTarget) {
         let (kind, text) = match target {
             LinkTarget::Url(url) => ("URL", url),

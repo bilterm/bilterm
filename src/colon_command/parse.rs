@@ -375,7 +375,12 @@ pub fn parse_colon_command(input: &str) -> Option<Result<ColonCommand, String>> 
             };
             Some(Ok(ColonCommand::InspectorToggle(arg)))
         }
-        "hints" | "hint" | "fields" => Some(Ok(ColonCommand::HintsToggle)),
+        "hints" | "hint" | "fields" => Some(match parts.get(1).copied() {
+            None => Ok(ColonCommand::HintsToggle),
+            Some("open") => Ok(ColonCommand::Hints(crate::config::links::HintsDefault::Open)),
+            Some("insert") => Ok(ColonCommand::Hints(crate::config::links::HintsDefault::Insert)),
+            Some(_) => Err("Usage: :hints [open|insert]".to_string()),
+        }),
         "lock" | "readonly" | "prot" => {
             let arg = match parts.get(1).copied() {
                 Some("on" | "true") => Some(true),
