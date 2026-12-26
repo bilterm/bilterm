@@ -118,7 +118,7 @@ Enforced invariants:
 | --- | ---: |
 | Top-level modules | 44 |
 | Rust source files (`src/**/*.rs`) | 957 |
-| Total lines of code | 275,986 |
+| Total lines of code | 275,977 |
 | Cross-module dependency edges (`crate::`) | 306 |
 | Soft-limit warnings (`> 1000` LOC) | 20 |
 | Hard-limit violations (`> 1200` LOC) | 0 |
@@ -156,7 +156,7 @@ Enforced invariants:
 | `links` | dir | `src/links/mod.rs` | 9 | 1,989 | 8 | OK | 2 | 11 |
 | `main` | file | `src/main.rs` | 1 | 1,086 | 0 | WARN (1) | 0 | 0 |
 | `mcp_console` | dir | `src/mcp_console/mod.rs` | 1 | 811 | 0 | OK | 3 | 3 |
-| `pane` | dir | `src/pane/mod.rs` | 47 | 16,948 | 32 | WARN (2) | 11 | 14 |
+| `pane` | dir | `src/pane/mod.rs` | 47 | 16,930 | 32 | WARN (2) | 11 | 14 |
 | `pty` | dir | `src/pty/mod.rs` | 13 | 2,722 | 12 | OK | 4 | 11 |
 | `remote` | dir | `src/remote/mod.rs` | 1 | 575 | 0 | OK | 2 | 9 |
 | `remote_cli` | file | `src/remote_cli.rs` | 1 | 513 | 0 | OK | 5 | 1 |
@@ -171,7 +171,7 @@ Enforced invariants:
 | `url_open` | file | `src/url_open.rs` | 1 | 327 | 0 | OK | 2 | 5 |
 | `version_info` | file | `src/version_info.rs` | 1 | 76 | 0 | OK | 0 | 6 |
 | `vt` | dir | `src/vt/mod.rs` | 23 | 9,703 | 22 | WARN (1) | 5 | 12 |
-| `wm` | dir | `src/wm/mod.rs` | 260 | 79,627 | 183 | WARN (4) | 29 | 18 |
+| `wm` | dir | `src/wm/mod.rs` | 260 | 79,636 | 183 | WARN (4) | 29 | 18 |
 
 ### Directory & Paired Submodule Breakdown
 
@@ -209,10 +209,10 @@ Enforced invariants:
 
 | File | LOC | Status |
 | --- | ---: | --- |
-| `src/wm/mod.rs` | 1,192 | WARN (> 1000) |
+| `src/wm/mod.rs` | 1,193 | WARN (> 1000) |
 | `src/colon_command/execute_wm.rs` | 1,191 | WARN (> 1000) |
-| `src/pane/mod.rs` | 1,186 | WARN (> 1000) |
 | `src/wm/layout_profile.rs` | 1,171 | WARN (> 1000) |
+| `src/pane/mod.rs` | 1,168 | WARN (> 1000) |
 | `src/api/mcp.rs` | 1,152 | WARN (> 1000) |
 | `src/tmux/mod.rs` | 1,112 | WARN (> 1000) |
 | `src/ui/help_catalog.rs` | 1,093 | WARN (> 1000) |

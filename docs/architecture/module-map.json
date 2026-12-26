@@ -3219,7 +3219,7 @@
       "file_count": 47,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 16948,
+      "line_count": 16930,
       "name": "pane",
       "soft_warnings": [
         {
@@ -3228,7 +3228,7 @@
         },
         {
           "file": "src/pane/mod.rs",
-          "lines": 1186
+          "lines": 1168
         }
       ]
     },
@@ -5808,7 +5808,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 607,
+          "line_count": 615,
           "name": "window_manage_bulk"
         },
         {
@@ -5897,7 +5897,7 @@
       "file_count": 260,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 79627,
+      "line_count": 79636,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5906,7 +5906,7 @@
         },
         {
           "file": "src/wm/mod.rs",
-          "lines": 1192
+          "lines": 1193
         },
         {
           "file": "src/wm/session.rs",
@@ -5963,7 +5963,7 @@
     },
     {
       "file": "src/pane/mod.rs",
-      "lines": 1186
+      "lines": 1168
     },
     {
       "file": "src/tmux/mod.rs",
@@ -5991,7 +5991,7 @@
     },
     {
       "file": "src/wm/mod.rs",
-      "lines": 1192
+      "lines": 1193
     },
     {
       "file": "src/wm/session.rs",
@@ -6009,6 +6009,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 275986
+    "total_lines": 275977
   }
 }
