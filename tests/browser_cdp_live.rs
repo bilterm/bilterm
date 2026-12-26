@@ -7,6 +7,8 @@
 //! `BILTERM_BROWSER_CDP=1 cargo test --test browser_cdp_live -- --nocapture`
 #![cfg(unix)]
 
+mod common;
+
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::time::{Duration, Instant};
@@ -135,7 +137,7 @@ fn click_cell(wm: &mut WindowManager, screen: Rect, column: u16, row: u16) {
 #[test]
 fn live_chrome_end_to_end() {
     if std::env::var("BILTERM_BROWSER_CDP").as_deref() != Ok("1") {
-        eprintln!("skipped: set BILTERM_BROWSER_CDP=1 to run against a real Chrome");
+        common::skip("set BILTERM_BROWSER_CDP=1 to run against a real Chrome");
         return;
     }
     let port = serve();

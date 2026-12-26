@@ -1,6 +1,8 @@
 //! H1 prerequisites for live handover: pollable reader, `release()`, fd export/adopt.
 #![cfg(unix)]
 
+mod common;
+
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
@@ -239,7 +241,7 @@ fn child_watch_sees_unreaped_zombie_of_a_non_child() {
         .stdout(std::process::Stdio::piped())
         .spawn();
     let Ok(mut perl) = out else {
-        eprintln!("\nSKIPPED child_watch_sees_unreaped_zombie_of_a_non_child: no perl");
+        common::skip("no perl");
         return;
     };
     let mut line = String::new();

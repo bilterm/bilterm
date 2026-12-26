@@ -138,7 +138,7 @@ f.flush()
         let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let dir = private_dir();
         let Some(exe) = hog_script(dir.path(), true) else {
-            eprintln!("skip: python3 unavailable");
+            common::skip("python3 unavailable");
             return;
         };
         // SAFETY: serialized by ENV_LOCK; read by ProcessRunner::new / the hog child.
@@ -165,12 +165,12 @@ f.flush()
         let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let probe = limits::probe_systemd_scope();
         if !probe.supported() {
-            eprintln!("skip: systemd user scope with memory controller unavailable ({probe:?})");
+            common::skip(&format!("systemd user scope with memory controller unavailable ({probe:?})"));
             return;
         }
         let dir = private_dir();
         let Some(exe) = hog_script(dir.path(), false) else {
-            eprintln!("skip: python3 unavailable");
+            common::skip("python3 unavailable");
             return;
         };
         unsafe {

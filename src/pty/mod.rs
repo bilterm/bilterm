@@ -154,8 +154,9 @@ pub enum PtyEvent {
 pub struct PtySession {
     /// Input queue drained by this PTY's writer thread; writes never block the caller.
     writer: Arc<writer::PtyWriter>,
-    /// `drain_events` has handed out a `PtyEvent::Exited` (the reader's or a synthesised one).
+    /// The first exit has been accepted. Its notification may still await status.
     exit_reported: bool,
+    exit_deadline: Option<std::time::Instant>,
     master: Mutex<Option<Box<dyn MasterPty + Send>>>,
     child: Mutex<Option<Box<dyn Child + Send + Sync>>>,
     output_rx: mpsc::Receiver<PtyEvent>,
@@ -276,6 +277,7 @@ impl PtySession {
             master: Mutex::new(Some(pair.master)),
             writer: Arc::new(writer),
             exit_reported: false,
+            exit_deadline: None,
             child: Mutex::new(Some(child)),
             output_rx: rx,
             current_size: Mutex::new((initial_rows, initial_cols)),
@@ -460,6 +462,10 @@ impl PtySession {
     /// frame tick so high-throughput streams (`tail -f /dev/random`, `yes`) never starve the
     /// Tokio UI/input event loop.
     pub fn drain_events(&mut self) -> Vec<PtyEvent> {
+        self.drain_with_status(false)
+    }
+
+    pub(crate) fn drain_with_status(&mut self, remote: bool) -> Vec<PtyEvent> {
         const MAX_EVENTS_PER_POLL: usize = 32;
         let mut events = Vec::new();
         #[cfg(unix)]
@@ -481,25 +487,29 @@ impl PtySession {
             tracing::warn!(error = ?failure, pid = ?self.child_pid, "PTY write failed; reporting the pane as exited");
         }
         if self.exit_reported {
-            self.try_reap();
-        }
-        #[cfg(unix)]
-        if let Some(w) = self.watch.clone() {
-            // An adopted child's reader EOF carries no status: ask the watch (we may be its parent).
-            for ev in events.iter_mut() {
-                if matches!(ev, PtyEvent::Exited(None)) {
-                    // EOF can beat the kernel's exit bookkeeping by a moment.
-                    for _ in 0..25 {
-                        match w.poll() {
-                            child_watch::ChildState::Exited(Some(c)) => {
-                                *ev = PtyEvent::Exited(u32::try_from(c).ok());
-                                break;
-                            }
-                            child_watch::ChildState::Exited(None) => break,
-                            child_watch::ChildState::Running => thread::sleep(std::time::Duration::from_millis(2)),
-                        }
+            let code = self.try_reap();
+            // EOF can precede the child's exit. Give the kernel time across ticks,
+            // keeping the UI free to drain siblings and deliver final output.
+            #[cfg(unix)]
+            let watch = self.watch.as_ref();
+            #[cfg(unix)]
+            let needs_status = remote || watch.is_some();
+            #[cfg(not(unix))]
+            let needs_status = remote;
+            if needs_status || self.exit_deadline.is_some() {
+                exit_report::resolve_status(&mut events, &mut self.exit_deadline, std::time::Instant::now(), || {
+                    #[cfg(unix)]
+                    if let Some(w) = watch {
+                        return match w.poll() {
+                            child_watch::ChildState::Exited(c) => std::task::Poll::Ready(c),
+                            child_watch::ChildState::Running => std::task::Poll::Pending,
+                        };
                     }
-                }
+                    match code {
+                        Some(c) => std::task::Poll::Ready(Some(c)),
+                        None => std::task::Poll::Pending,
+                    }
+                });
             }
         }
         events

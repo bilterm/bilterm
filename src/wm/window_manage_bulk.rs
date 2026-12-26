@@ -140,6 +140,14 @@ impl WindowManager {
                 ))
             }
             WindowBulkOp::Close => {
+                // Check the entire selection before touching topology or arming a focused close.
+                for &id in &selected {
+                    if self.panes[&id].editor().is_some_and(|ed| ed.is_dirty()) {
+                        return Err(format!(
+                            "Window {id} has unsaved changes. Save first or use :window bulk close --force to discard."
+                        ));
+                    }
+                }
                 // Strictly honor ExitProtectionPolicy (SAFE-01)
                 if self.config.exit_protection == crate::pane::ExitProtectionPolicy::Guard {
                     for &id in &selected {
