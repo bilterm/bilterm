@@ -510,7 +510,9 @@ elif [ "$mode" = quick ]; then
   grep -vE '^(clippy|unit)'$'\t' "$OUT/summary.tsv" >>"$new" 2>/dev/null || true
   sort -u -k1,1 "$new" >"$OUT/summary.tsv"
 else
-  { grep -vFf <(printf '%s\t\n' ${stages[@]+"${stages[@]}"}) "$OUT/summary.tsv" 2>/dev/null || true; cat "$new"; } | sort -u -k1,1 >"$OUT/summary.tsv.tmp"
+  # Compare complete stage names. A suffix match for arch also removes t:haystack_search.
+  awk -F '\t' 'NR == FNR { replaced[$1] = 1; print; next } !($1 in replaced)' \
+    "$new" "$OUT/summary.tsv" | sort -u -k1,1 >"$OUT/summary.tsv.tmp" || exit 1
   mv "$OUT/summary.tsv.tmp" "$OUT/summary.tsv"
 fi
 rm -f "$new"
