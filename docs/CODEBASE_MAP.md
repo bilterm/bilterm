@@ -117,8 +117,8 @@ Enforced invariants:
 | Metric | Value |
 | --- | ---: |
 | Top-level modules | 44 |
-| Rust source files (`src/**/*.rs`) | 962 |
-| Total lines of code | 277,036 |
+| Rust source files (`src/**/*.rs`) | 963 |
+| Total lines of code | 277,212 |
 | Cross-module dependency edges (`crate::`) | 307 |
 | Soft-limit warnings (`> 1000` LOC) | 20 |
 | Hard-limit violations (`> 1200` LOC) | 0 |
@@ -167,11 +167,11 @@ Enforced invariants:
 | `thin` | dir | `src/thin/mod.rs` | 25 | 6,876 | 18 | OK | 19 | 8 |
 | `tmux` | dir | `src/tmux/mod.rs` | 10 | 3,435 | 9 | WARN (1) | 7 | 6 |
 | `traffic` | dir | `src/traffic/mod.rs` | 8 | 2,271 | 7 | OK | 0 | 13 |
-| `ui` | dir | `src/ui/mod.rs` | 115 | 39,277 | 90 | WARN (3) | 21 | 12 |
+| `ui` | dir | `src/ui/mod.rs` | 115 | 39,286 | 90 | WARN (3) | 21 | 12 |
 | `url_open` | file | `src/url_open.rs` | 1 | 327 | 0 | OK | 2 | 5 |
 | `version_info` | file | `src/version_info.rs` | 1 | 76 | 0 | OK | 0 | 6 |
 | `vt` | dir | `src/vt/mod.rs` | 23 | 9,946 | 22 | WARN (1) | 5 | 12 |
-| `wm` | dir | `src/wm/mod.rs` | 262 | 79,935 | 185 | WARN (4) | 29 | 18 |
+| `wm` | dir | `src/wm/mod.rs` | 263 | 80,102 | 186 | WARN (4) | 29 | 18 |
 
 ### Directory & Paired Submodule Breakdown
 
@@ -203,14 +203,14 @@ Enforced invariants:
 | `traffic` | - | 7 | `meter` (746) |
 | `ui` | `design` (6), `drawer` (6), `gui_font` (11), `gui_macos` (4), `tui_media_gfx` (2) | 85 | `gui_font` (4,388) |
 | `vt` | - | 22 | `worker` (783) |
-| `wm` | `director` (14), `dispatch` (5), `drawer` (13), `group_view` (5), `quick_terminal` (5), `registry` (9), `semantic` (18), `session_find` (5), `tool_registry` (6), `traffic_monitor` (2), `tray` (5) | 174 | `director` (5,739) |
+| `wm` | `director` (14), `dispatch` (5), `drawer` (13), `group_view` (5), `quick_terminal` (5), `registry` (9), `semantic` (18), `session_find` (5), `tool_registry` (6), `traffic_monitor` (2), `tray` (5) | 175 | `director` (5,739) |
 
 ### Line-Budget Watchlist (`> 1000` / `> 1200` LOC)
 
 | File | LOC | Status |
 | --- | ---: | --- |
 | `src/colon_command/execute_wm.rs` | 1,193 | WARN (> 1000) |
-| `src/wm/mod.rs` | 1,185 | WARN (> 1000) |
+| `src/wm/mod.rs` | 1,186 | WARN (> 1000) |
 | `src/wm/layout_profile.rs` | 1,171 | WARN (> 1000) |
 | `src/pane/mod.rs` | 1,164 | WARN (> 1000) |
 | `src/api/mcp.rs` | 1,152 | WARN (> 1000) |

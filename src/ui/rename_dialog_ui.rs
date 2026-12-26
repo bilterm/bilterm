@@ -11,7 +11,7 @@ use crate::ui::occlusion::occlude_rect;
 use crate::ui::visual_style::{
     apply_frosted_glass_surface, polish_glass_panel_rect, render_liquid_ambient_halo,
 };
-use crate::wm::rename_dialog::{NEW_SESSION_LABEL, RenameDialogState};
+use crate::wm::rename_dialog::{NEW_SESSION_LABEL, RenameDialogKind, RenameDialogState};
 use crate::wm::{inset_window_frame, rect_contains, WindowManager};
 
 /// Hit-test target inside the interactive Rename / Move dialog.
@@ -223,9 +223,17 @@ pub fn render_rename_dialog(wm: &WindowManager, area: Rect, buf: &mut Buffer) {
         sub_style,
     );
 
+    // A confirmation has no input field; its second line names the target.
+    let confirmation = dialog.is_confirmation();
+    if let RenameDialogKind::ConfirmMove { target, .. } = &dialog.kind {
+        let max = inner.width.saturating_sub(2);
+        let line = truncate_ellipsis(&format!("to session '{target}'?"), usize::from(max));
+        put_str_clipped(buf, inner.x + 1, rect.y + 2, max, &line, sub_style);
+    }
+
     // Rows 2..=4: 3-row boxed editable input field
-    let boxed = rect.height >= BASE_H;
-    if rect.height >= 4 && inner.width >= 6 && !boxed {
+    let boxed = rect.height >= BASE_H && !confirmation;
+    if rect.height >= 4 && inner.width >= 6 && rect.height < BASE_H && !confirmation {
         compact_input(buf, rect, dialog, &palette);
     }
     if boxed && inner.width >= 6 {
@@ -341,9 +349,10 @@ pub fn render_rename_dialog(wm: &WindowManager, area: Rect, buf: &mut Buffer) {
         .bg(palette.oia_bg)
         .add_modifier(Modifier::BOLD);
 
+    let save_label = if confirmation { "[ Enter: Move ]" } else { "[ Enter: Save ]" };
     if rect.height >= 6 {
         let room = rect.right().saturating_sub(1).saturating_sub(save_r.x);
-        put_str_clipped(buf, save_r.x, save_r.y, save_r.width.min(room), "[ Enter: Save ]", save_style);
+        put_str_clipped(buf, save_r.x, save_r.y, save_r.width.min(room), save_label, save_style);
     }
     if rect.height >= 6 && cancel_r.right() <= rect.right().saturating_sub(1) {
         put_str_clipped(
@@ -355,7 +364,7 @@ pub fn render_rename_dialog(wm: &WindowManager, area: Rect, buf: &mut Buffer) {
             btn_style,
         );
     }
-    if rect.height >= 6 && clear_r.right() <= rect.right().saturating_sub(1) {
+    if !confirmation && rect.height >= 6 && clear_r.right() <= rect.right().saturating_sub(1) {
         put_str_clipped(
             buf,
             clear_r.x,

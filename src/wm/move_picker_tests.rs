@@ -38,7 +38,7 @@ fn assert_move_picker(wm: &WindowManager) {
     let d = wm.rename_dialog().expect("dialog open");
     assert!(matches!(d.kind, RenameDialogKind::MoveWindow { .. }), "{:?}", d.kind);
     assert_eq!(d.matches().len(), 3, "all sessions listed");
-    assert!(d.highlighted().is_some(), "a row is highlighted");
+    assert_eq!(d.highlighted(), None, "no session is preselected");
     assert_eq!(d.current_input, "", "typing filters from an empty field");
 }
 
@@ -267,9 +267,7 @@ fn picker_without_other_sessions_still_offers_a_new_one() {
     let dir = std::env::temp_dir().join(format!("bilterm_pick_lonely_{}", std::process::id()));
     wm.config_mut().session_dir = Some(dir.to_string_lossy().into_owned());
     wm.open_window_move_dialog(None, false);
-    if wm.rename_dialog().unwrap().choices.is_empty() {
-        assert!(wm.rename_dialog().unwrap().on_new_session_row());
-    }
+    assert_eq!(wm.rename_dialog().unwrap().highlighted(), None);
     let area = Rect::new(0, 0, 100, 30);
     let mut buf = ratatui::buffer::Buffer::empty(area);
     crate::ui::rename_dialog_ui::render_rename_dialog(&wm, area, &mut buf);
@@ -369,10 +367,49 @@ fn commit_is_refused_when_the_active_session_changed() {
     for bulk in [false, true] {
         let mut wm = wm(if bulk { "swapb" } else { "swap" });
         if bulk { wm.open_bulk_move_dialog() } else { wm.open_window_move_dialog(None, false) }
+        press(&mut wm, KeyCode::Down);
         wm.switch_to_session_preserving_panes("beta").unwrap();
         let before = wm.ordered_pane_ids();
         let err = wm.commit_rename_dialog().unwrap_err();
         assert!(err.contains("Active session changed"), "{err}");
         assert_eq!(wm.ordered_pane_ids(), before);
+    }
+}
+
+#[test]
+fn enter_with_nothing_picked_moves_nothing_and_keeps_the_picker() {
+    let mut wm = open("nopick");
+    let panes = wm.ordered_pane_ids();
+    press(&mut wm, KeyCode::Enter);
+    assert!(wm.rename_dialog().is_some());
+    assert_eq!(wm.ordered_pane_ids(), panes);
+    // Erasing the filter returns to no selection.
+    type_str(&mut wm, "b");
+    assert!(highlighted_name(&wm).is_some());
+    press(&mut wm, KeyCode::Backspace);
+    assert_eq!(wm.rename_dialog().unwrap().highlighted(), None);
+}
+
+#[test]
+fn a_parked_sessions_window_moves_through_the_picker() {
+    for new_session in [false, true] {
+        let mut wm = wm(if new_session { "parked_new" } else { "parked_pick" });
+        let home = wm.config().history_session.clone();
+        let home_panes = wm.ordered_pane_ids();
+        let id = wm.window_manage().background_sessions["beta"].panes.keys().next().copied().unwrap();
+        wm.open_window_move_dialog_from(Some(id), Some("beta"), false);
+        if new_session {
+            type_str(&mut wm, "zzz");
+            press(&mut wm, KeyCode::Enter);
+        } else {
+            type_str(&mut wm, "alpha");
+        }
+        press(&mut wm, KeyCode::Enter);
+        let target = if new_session { "zzz" } else { "alpha" };
+        let msg = wm.active_pane().status_message().unwrap_or("").to_string();
+        assert!(msg.contains(&format!("to session '{target}'")), "{msg}");
+        assert_eq!(wm.config().history_session, home);
+        assert_eq!(wm.ordered_pane_ids(), home_panes);
+        assert_eq!(window_count(&mut wm, target), if new_session { 1 } else { 2 });
     }
 }
