@@ -4194,13 +4194,13 @@
         {
           "file_count": 4,
           "kind": "paired",
-          "line_count": 1500,
+          "line_count": 1507,
           "name": "gui_macos"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 232,
+          "line_count": 246,
           "name": "gui_macos_keys"
         },
         {
@@ -4515,7 +4515,7 @@
       "file_count": 114,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 39255,
+      "line_count": 39276,
       "name": "ui",
       "soft_warnings": [
         {
@@ -6009,6 +6009,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 276096
+    "total_lines": 276117
   }
 }
