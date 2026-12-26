@@ -154,7 +154,7 @@ pub enum PtyEvent {
 pub struct PtySession {
     /// Input queue drained by this PTY's writer thread; writes never block the caller.
     writer: Arc<writer::PtyWriter>,
-    /// `drain_events` has handed out a `PtyEvent::Exited` (the reader's or a synthesised one).
+    /// The first exit has been accepted. Its notification may still await status.
     exit_reported: bool,
     exit_deadline: Option<std::time::Instant>,
     master: Mutex<Option<Box<dyn MasterPty + Send>>>,
