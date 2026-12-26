@@ -279,15 +279,45 @@ fn assert_action_reachable(action: &Action) {
         Action::Speech(SpeechOp::Stop) => Some(":say stop"),
         Action::Speech(SpeechOp::Status) => Some(":say status"),
         Action::Speech(SpeechOp::Voices) => Some(":say voices"),
-        Action::Browser(_) => Some(":browser"),
-        Action::Video(_) => Some(":video"),
+        Action::Browser(op) => Some(match op {
+            BrowserOp::Toggle => ":browser",
+            BrowserOp::Window { .. } => ":browser window",
+            BrowserOp::Open { .. } => ":browser open https://example.com",
+            BrowserOp::Back { .. } => ":browser back",
+            BrowserOp::Forward { .. } => ":browser forward",
+            BrowserOp::Reload { .. } => ":browser reload",
+            BrowserOp::Stop { .. } => ":browser stop",
+            BrowserOp::FocusViewport { .. } => ":browser focus on",
+            BrowserOp::Zoom { .. } => ":browser zoom +10",
+            BrowserOp::Close { .. } => ":browser close",
+            // Viewport input goes directly to dispatch_mouse in input/mouse_media.rs.
+            // These internal operations have no colon spelling. Never count a toggle as one.
+            BrowserOp::Click { .. } | BrowserOp::Scroll { .. } => panic!("see browser_pointer_actions_reach_engine"),
+        }),
+        Action::Video(op) => Some(match op {
+            VideoOp::Toggle => ":video",
+            VideoOp::Open { .. } => ":video open demo://smpte",
+            VideoOp::Play { .. } => ":video play",
+            VideoOp::Pause { .. } => ":video pause",
+            VideoOp::TogglePlayPause { .. } => ":video toggle",
+            VideoOp::SeekRelative { .. } => ":video seek +5",
+            VideoOp::SeekPercent { .. } => ":video seek 50%",
+            VideoOp::SeekAbsolute { .. } => ":video seek 10",
+            VideoOp::VolumeDelta { .. } => ":video volume +5",
+            VideoOp::ToggleMute { .. } => ":video mute",
+            VideoOp::ToggleLoop { .. } => ":video loop",
+            VideoOp::SetSpeed { .. } => ":video speed 1x",
+            VideoOp::Close { .. } => ":video close",
+        }),
         Action::Quit => Some(":quit"),
         Action::QuitEnd => Some(":quit --end"),
     };
 
-    let in_colon = colon_expr
-        .and_then(parse_colon_command)
-        .is_some_and(|r| r.is_ok());
+    let parsed = colon_expr.and_then(parse_colon_command).and_then(Result::ok);
+    if matches!(action, Action::Browser(_) | Action::Video(_)) {
+        assert_eq!(parsed.as_ref(), Some(action), "wrong media operation for {colon_expr:?}");
+    }
+    let in_colon = parsed.is_some();
 
     if let Some(first) = colon_expr
         .filter(|_| in_colon)
@@ -751,6 +781,7 @@ fn every_action_is_reachable_from_keymap_colon_or_rpc() {
             wav: None,
         }),
         Action::Browser(BrowserOp::Toggle),
+        Action::Browser(BrowserOp::Window { url: None }),
         Action::Browser(BrowserOp::Open {
             url: "https://example.com".to_string(),
             pane_id: None,
@@ -767,17 +798,7 @@ fn every_action_is_reachable_from_keymap_colon_or_rpc() {
             delta_pct: 10,
             pane_id: None,
         }),
-        Action::Browser(BrowserOp::Click {
-            x_px: 10,
-            y_px: 10,
-            button: 0,
-            pane_id: None,
-        }),
-        Action::Browser(BrowserOp::Scroll {
-            delta_x: 0,
-            delta_y: 10,
-            pane_id: None,
-        }),
+        // Click and Scroll are tested against the recording engine in browser_pointer_actions_reach_engine.
         Action::Browser(BrowserOp::Close { pane_id: None }),
         Action::Video(VideoOp::Toggle),
         Action::Video(VideoOp::Open {
