@@ -80,7 +80,7 @@ fn visible(wm: &WindowManager, area: Rect) -> Vec<(usize, u16)> {
     for (y, line) in ls.iter().enumerate() {
         for id in 1..=MANY {
             if line.contains(&format!("#{id} ")) {
-                let y = y as u16;
+                let y = wm.drawer_rect(area).unwrap().y + y as u16;
                 let hit = navigator_row_at(wm, area, col, y).map(|i| rows[i].kind.clone());
                 assert_eq!(hit, Some(DrawerRowKind::Pane(id)), "render and hit-test disagree at line {y}");
                 out.push((id, y));
@@ -257,6 +257,46 @@ fn view_is_clamped_to_the_rows_one_line() {
 #[test]
 fn view_is_clamped_to_the_rows_two_lines() {
     bottom_reachable_without_gap(2);
+}
+
+fn click_keeps_rows_on(edge: DrawerEdge) {
+    for row_lines in [1, 2] {
+        let mut wm = fixture_with(row_lines, MANY);
+        wm.set_drawer_edge(Some(edge));
+        wm.resize_all(AREA).unwrap();
+        screen(&wm, AREA);
+        // Jump near the end so the view is scrolled.
+        for _ in 0..MANY {
+            key(&mut wm, KeyCode::Down);
+            screen(&wm, AREA);
+            if selected_pane(&wm) == Some(MANY - 2) {
+                break;
+            }
+        }
+        assert_eq!(selected_pane(&wm), Some(MANY - 2), "{edge:?}");
+        let before = visible(&wm, AREA);
+        assert!(!before.is_empty() && !before.iter().any(|r| r.0 == 1), "{edge:?}: {before:?}");
+        for &(id, y) in &before {
+            click(&mut wm, y);
+            assert_eq!(selected_pane(&wm), Some(id), "{edge:?}");
+            assert_eq!(visible(&wm, AREA), before, "{edge:?}, {row_lines} lines: rows moved on click of #{id}");
+        }
+    }
+}
+
+#[test]
+fn click_moves_no_row_docked_right() {
+    click_keeps_rows_on(DrawerEdge::Right);
+}
+
+#[test]
+fn click_moves_no_row_docked_top() {
+    click_keeps_rows_on(DrawerEdge::Top);
+}
+
+#[test]
+fn click_moves_no_row_docked_bottom() {
+    click_keeps_rows_on(DrawerEdge::Bottom);
 }
 
 #[test]

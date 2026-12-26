@@ -193,7 +193,7 @@ An envelope on a pane title means something other than your own typing wrote to 
 
 ## Drawer reorder and moving sessions between hosts
 
-In the drawer, `Alt+Up`/`Alt+Down` or `J`/`K` move the selected session or window; `:window reorder`, `:session reorder` and the RPC/MCP twins do the same, and dragging a row reorders or moves it (`Esc` cancels). Order is saved with the layout.
+In the drawer, `Alt+Up`/`Alt+Down` or `J`/`K` move the selected session or window; `:window reorder`, `:session reorder` and the RPC/MCP twins do the same, and dragging a row reorders or moves it. A press becomes a drag after 2 cells of movement, the drop goes to the row under the pointer at release, and `Esc` or a release outside the drawer cancels. Order is saved with the layout.
 
 `:session transfer` / `bilterm daemon transfer [SESSION...|--all] --to DEST` move live sessions to another `--host-ptys` host with the shells' PIDs intact, and `bilterm daemon restart --live` replaces a host with a new binary without killing a terminal. Linux only. See user guide chapter 15.
 
