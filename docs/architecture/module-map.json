@@ -2419,7 +2419,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 48,
+          "line_count": 61,
           "name": "drawer_drag"
         },
         {
@@ -2773,7 +2773,7 @@
       "file_count": 71,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 17789,
+      "line_count": 17802,
       "name": "input",
       "soft_warnings": [
         {
@@ -5022,7 +5022,7 @@
         {
           "file_count": 13,
           "kind": "paired",
-          "line_count": 4150,
+          "line_count": 4197,
           "name": "drawer"
         },
         {
@@ -5897,7 +5897,7 @@
       "file_count": 260,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 79636,
+      "line_count": 79683,
       "name": "wm",
       "soft_warnings": [
         {
@@ -6009,6 +6009,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 276096
+    "total_lines": 276156
   }
 }
