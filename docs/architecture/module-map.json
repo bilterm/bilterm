@@ -1763,7 +1763,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 61,
+          "line_count": 90,
           "name": "protected"
         },
         {
@@ -1850,7 +1850,7 @@
       "file_count": 21,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 3174,
+      "line_count": 3203,
       "name": "config",
       "soft_warnings": []
     },
@@ -5997,6 +5997,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 19,
-    "total_lines": 274633
+    "total_lines": 274662
   }
 }
