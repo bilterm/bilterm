@@ -108,12 +108,12 @@
       "file_count": 1,
       "hard_violations": [],
       "kind": "file",
-      "line_count": 1024,
+      "line_count": 1045,
       "name": "action_tests",
       "soft_warnings": [
         {
           "file": "src/action_tests.rs",
-          "lines": 1024
+          "lines": 1045
         }
       ]
     },
@@ -2341,7 +2341,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 199,
+          "line_count": 226,
           "name": "browser_keys"
         },
         {
@@ -2773,7 +2773,7 @@
       "file_count": 71,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 17762,
+      "line_count": 17789,
       "name": "input",
       "soft_warnings": [
         {
@@ -3219,7 +3219,7 @@
       "file_count": 47,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 16930,
+      "line_count": 16926,
       "name": "pane",
       "soft_warnings": [
         {
@@ -3228,7 +3228,7 @@
         },
         {
           "file": "src/pane/mod.rs",
-          "lines": 1168
+          "lines": 1164
         }
       ]
     },
@@ -3249,7 +3249,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 86,
+          "line_count": 147,
           "name": "exit_report"
         },
         {
@@ -3261,7 +3261,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 255,
+          "line_count": 259,
           "name": "handover"
         },
         {
@@ -3330,7 +3330,7 @@
       "file_count": 13,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 2722,
+      "line_count": 2797,
       "name": "pty",
       "soft_warnings": []
     },
@@ -5923,7 +5923,7 @@
   "soft_warnings": [
     {
       "file": "src/action_tests.rs",
-      "lines": 1024
+      "lines": 1045
     },
     {
       "file": "src/api/mcp.rs",
@@ -5963,7 +5963,7 @@
     },
     {
       "file": "src/pane/mod.rs",
-      "lines": 1168
+      "lines": 1164
     },
     {
       "file": "src/tmux/mod.rs",
@@ -6009,6 +6009,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 275977
+    "total_lines": 276096
   }
 }
