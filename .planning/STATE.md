@@ -1,14 +1,14 @@
 ---
 gsd_state_version: "1.0"
 milestone: v4.0
-current_phase: 72
-current_phase_name: sos-phase-3-cross-host-control
-status: complete
-stopped_at: "Phase 72 complete (PR #362); two-machine check deferred; next: Phase 72.1"
-last_updated: "2026-12-24T14:00:00Z"
-last_activity: 2026-12-24
-last_activity_desc: "Phase 72 closed by owner decision (PR #362, #363): SOS-01..05 complete, mouse/key exception recorded until Phase 79; two-machine check deferred"
-state_head: 2f51716
+current_phase: 72.1
+current_phase_name: safe-link-and-path-opening
+status: executing
+stopped_at: "Phase 72.1 PR 1 of 4 merged (PR #366); next: PR 2 keyboard hints (LINK-03)"
+last_updated: "2026-12-26T17:01:00Z"
+last_activity: 2026-12-26
+last_activity_desc: "Phase 72.1 PR 1 of 4 merged (PR #366): LINK-01, LINK-02 complete; LINK-03..05 open"
+state_head: 53d7edb
 progress:
   total_phases: 81
   completed_phases: 72
@@ -25,14 +25,14 @@ milestone_name: "Multi-window & cross-host"
 See: .planning/PROJECT.md (updated 2026-12-22)
 
 **Core value:** A responsive composite terminal pane (movable/resizable floating command prompt over a full-PTY output canvas that scrolls underneath) that can be split horizontally/vertically, stacked/shuffled in z-order via keyboard or mouse, styled with classic IBM 3270 mainframe & DOS Borland Turbo Vision or Non-Retro Modern Minimal / Liquid Glass aesthetics, and integrated seamlessly with `tmux` and the persistent `Bilterm` (`Herdr` + TRON `MCP`) multiplexer daemon.
-**Current focus (2026-12-24):** Milestone v4.0 Multi-window & cross-host. Phase 72 (SOS phase 3) is complete (PR #362); its check between two real machines is a deferred item. Next: Phase 72.1 (safe link and path opening).
+**Current focus (2026-12-26):** Milestone v4.0 Multi-window & cross-host. Phase 72 (SOS phase 3) is complete (PR #362); its check between two real machines is a deferred item. Phase 72.1 (safe link and path opening) is in progress: PR 1 of 4 is merged (PR #366). Next: PR 2, keyboard hints (LINK-03).
 
 ## Current Position
 
-Phase: 72 (sos-phase-3-cross-host-control) — COMPLETE (code merged in PR #362; two-machine check deferred, see `72-VERIFICATION.md`)
+Phase: 72.1 (safe-link-and-path-opening) — IN PROGRESS (PR 1 of 4 merged in PR #366; LINK-03..05 open)
 Plan: —
 Status: Milestone v4.0 registered; Phase 72 complete; Phases 72.1, 72.2, 73–79 open (72.1 and 72.2 inserted 2026-12-23 ahead of 73; 72.2 in progress on `review/arch-ui-uniformity`). Backlog 999.1–999.11 unsequenced.
-Last activity: 2026-12-24 — Phase 72 closed with the two-machine check deferred (owner decision).
+Last activity: 2026-12-26 — Recorded Phase 72.1 PR 1 as merged (PR #366).
 
 Progress: [█████████░] 89% (72/81 Phases; Backlog excluded)
 
@@ -98,9 +98,13 @@ Items acknowledged and carried forward:
 | Category | Item | Status | Deferred At |
 |----------|------|--------|-------------|
 | Verification | Phase 72: between two real machines linked over ssh, run `--on NAME`, `--on @tag` and a host-prefixed selector, then stop one host and confirm a per-host failure in the tag result | Open; the owner chose to move past Phase 72 without it | 2026-12-24 |
+| Verification | Phase 72.1 PR 1: run the Windows-only code on Windows (it type-checks but has never run) | Open; merged in PR #366 without it | 2026-12-25 |
+| Verification | Phase 72.1 PR 1: build the macOS working-directory lookup (`proc_pidinfo`) on a Mac | Open; merged in PR #366 without it | 2026-12-25 |
+| Verification | Phase 72.1 PR 1: start a real editor pane and a real pager pane (no test does; the `:web external` refusal is checked by message only) | Open; merged in PR #366 without it | 2026-12-25 |
+| Review | Phase 72.1 PR 1: independent review of the last two commits (`2e1c8bd`, the fixes from the third review, and `a0d8f02`, the link menu refusal for API callers) | Open; merged in PR #366 without it | 2026-12-25 |
 
 ## Session Continuity
 
-Last session: 2026-12-24T14:00:00Z
-Stopped at: Phase 72 complete (PR #362), two-machine check deferred; next: Phase 72.1 and Phase 72.2 (other sessions).
+Last session: 2026-12-26T17:01:00Z
+Stopped at: Phase 72.1 PR 1 of 4 merged (PR #366); next: PR 2 keyboard hints (LINK-03).
 Resume file: None

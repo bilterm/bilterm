@@ -74,7 +74,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 70: Agent Mission Control HUD & Time-Travel (`HUD-01..04`)** - Mission Control HUD, replay scrubber, stall/loop watchdog, `UNI-R01` parity
 - [x] **Phase 71: Hierarchical Coordinate Addressing & Window Bar Coordinate Badge (`COORD-01..04`)** - 5-level `D:(W,S,Y,P)` addressing, universal parser/resolver, title-bar badge, `:coords`
 - [x] **Phase 72: SOS Phase 3: Cross-Host Control** - Run one command on a named machine or a tag of machines and get per-host results (`--on`, tickets, host selectors) (completed 2026-12-24; two-machine check deferred)
-- [ ] **Phase 72.1: Safe Link & Path Opening (`LINK-01..05`) (INSERTED)** - Right click or keyboard hints on URLs, file paths and `OSC 8` hyperlinks open them safely (editor/pager pane, launchable files refused, remote paths never opened locally)
+- [ ] **Phase 72.1: Safe Link & Path Opening (`LINK-01..05`) (INSERTED)** - Right click or keyboard hints on URLs, file paths and `OSC 8` hyperlinks open them safely (editor/pager pane, launchable files refused, remote paths never opened locally) (in progress, PR 1 of 4 merged, PR #366)
 - [ ] **Phase 72.2: Stable Drawer & Guarded Session Moves (`STAB-01..05`) (INSERTED)** - Clicking in the navigator drawer never makes its rows jump, and a window changes session only on a clear request (drag threshold, confirmed cross-session drop, working undo)
 - [ ] **Phase 73: Multi-OS-Window M0 Remainder: Contracts, Headless State & Fallback** - Detach/Gather model, wire additions, tickets, all surfaces and the in-window fallback
 - [ ] **Phase 74: Multi-OS-Window M1: Session Pop-Out & Gather (Unix)** - Pop a session into its own native window and gather it back with no PTY loss
@@ -1384,6 +1384,7 @@ QT2, TR2, BW2 and DW2 (commit `5d67287`) and QT3 (commit `6028551`) are shipped 
 **Goal**: A user can right click any URL, file path or `OSC 8` hyperlink on a pane canvas, or pick it from keyboard hints with no mouse (Linux console, Raspberry Pi), and open it without ever launching a program by accident or opening a remote path locally.
 **Depends on**: Nothing in v4.0 (independent of Phase 72; placed ahead of 73 by owner 2026-12-23); `URL-01` clickable URLs (shipped)
 **Requirements**: LINK-01, LINK-02, LINK-03, LINK-04, LINK-05
+**Status**: In progress, PR 1 of 4 merged (PR #366, `9a294a54`): LINK-01 and LINK-02 complete. Open: LINK-03 (PR 2, keyboard hints), LINK-04, LINK-05; no task plan yet for these. Plan for PR 1: `docs/superpowers/plans/2026-12-23-safe-links-pr1.md`.
 **Today (baseline)**: Right click on a plain-text `http`/`https`/`file`/`mailto` URL opens a browser menu (`src/input/url_mouse.rs`, `src/wm/url_open.rs`). Hints (`Alt+F`/`F3`/leader `f`) find URLs and paths but only yank and insert. `OSC 8` URIs are recorded without cell positions. **Safety bug:** `file://` goes unchecked to `xdg-open`/`open`/`rundll32`, ignoring the URL host and the pane origin. Source: `docs/superpowers/specs/2026-12-23-safe-link-and-path-opening-design.md`.
 **Success Criteria** (what must be TRUE):
 
@@ -1623,7 +1624,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 (… 18) → 19 → 2
 | 70. Agent Mission Control HUD & Time-Travel (`HUD-01..04`) | 0/1 | Planned | - |
 | 71. Hierarchical Coordinate Addressing & Window Bar Coordinate Badge (`COORD-01..04`) | 0/1 | Planned | - |
 | 72. SOS Phase 3: Cross-Host Control | as-built | Complete (PR #362); two-machine check deferred | 2026-12-24 |
-| 72.1. Safe Link & Path Opening (INSERTED) | 0/TBD | Not started | - |
+| 72.1. Safe Link & Path Opening (INSERTED) | 0/TBD | In progress, PR 1 of 4 merged (PR #366) | - |
 | 72.2. Stable Drawer & Guarded Session Moves (INSERTED) | 0/TBD | In progress | - |
 | 73. Multi-OS-Window M0 Remainder: Contracts, Headless State & Fallback | 0/TBD | Not started | - |
 | 74. Multi-OS-Window M1: Session Pop-Out & Gather (Unix) | 0/TBD | Not started | - |
