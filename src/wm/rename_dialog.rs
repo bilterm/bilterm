@@ -29,13 +29,17 @@ pub enum RenameDialogKind {
     MoveWindow {
         pane_id: PaneId,
         switch: bool,
-        /// Session that was active when the dialog opened; window ids are only unique inside it.
+        /// Session that holds the window; window ids are only unique inside it.
         from: String,
+        /// Session that was active when the dialog opened.
+        opened_in: String,
     },
     /// Moves all currently selected windows of session `from` to a target session.
     BulkMove { from: String },
     /// Prepends a prefix to all currently selected windows.
     BulkRenamePrefix,
+    /// "Move this window to that session?" after a drag and drop. No text input.
+    ConfirmMove { pane_id: PaneId, generation: Option<u64>, from: String, target: String },
     /// Name prompt behind the move picker's [`NEW_SESSION_LABEL`] row; `then` is the pending move.
     NewSession { then: Box<RenameDialogKind> },
 }
@@ -116,11 +120,28 @@ impl RenameDialogState {
         }
     }
 
+    /// Session that was active when a move picker opened.
+    fn opened_in(&self) -> Option<&str> {
+        match &self.kind {
+            RenameDialogKind::MoveWindow { opened_in, .. } => Some(opened_in),
+            RenameDialogKind::NewSession { then } => match then.as_ref() {
+                RenameDialogKind::MoveWindow { opened_in, .. } => Some(opened_in),
+                _ => self.move_source(),
+            },
+            _ => self.move_source(),
+        }
+    }
+
+    /// A yes-or-no dialog: typing does nothing.
+    pub fn is_confirmation(&self) -> bool {
+        matches!(self.kind, RenameDialogKind::ConfirmMove { .. })
+    }
+
     /// Re-aims the highlight after the text changed: an exact name wins over an earlier substring hit,
     /// and the exact name of the source session highlights nothing (it is not a substring choice).
     fn refilter(&mut self) {
         let typed = self.current_input.trim();
-        self.selected = if self.move_source() == Some(typed) {
+        self.selected = if self.move_source() == Some(typed) || (self.offers_new_session() && typed.is_empty()) {
             NO_ROW
         } else {
             self.matches().iter().position(|c| *c == typed).unwrap_or(0)
@@ -375,7 +396,12 @@ impl WindowManager {
             format!("Target session for Window #{target_id} in '{from}' (type to filter):")
         };
         self.open_move_picker(
-            RenameDialogKind::MoveWindow { pane_id: target_id, switch, from },
+            RenameDialogKind::MoveWindow {
+                pane_id: target_id,
+                switch,
+                from,
+                opened_in: self.config.history_session.clone(),
+            },
             format!("MOVE WINDOW #{target_id} TO SESSION"),
             subtitle,
         );
@@ -419,7 +445,8 @@ impl WindowManager {
             current_input: String::new(),
             cursor: 0,
             choices,
-            selected: 0,
+            // Nothing is highlighted until the user picks or types.
+            selected: NO_ROW,
         });
     }
 
@@ -485,6 +512,12 @@ impl WindowManager {
     pub fn handle_rename_dialog_key(&mut self, key: KeyEvent) -> bool {
         if self.window_manage.rename_dialog.is_none() {
             return false;
+        }
+        let confirmation = self.rename_dialog().is_some_and(RenameDialogState::is_confirmation);
+        let answers = matches!(key.code, KeyCode::Esc | KeyCode::Enter)
+            || key.modifiers.contains(KeyModifiers::CONTROL) && matches!(key.code, KeyCode::Char('c' | 'g'));
+        if confirmation && !answers {
+            return true;
         }
         match key.code {
             KeyCode::Esc => {
@@ -578,6 +611,9 @@ impl WindowManager {
         let Some(d) = self.window_manage.rename_dialog.as_mut() else {
             return false;
         };
+        if d.is_confirmation() {
+            return true;
+        }
         let clean: String = crate::vt::sanitize_paste_bytes(pasted_text)
             .chars()
             .filter(|c| !c.is_control())
@@ -605,6 +641,7 @@ impl WindowManager {
                 self.cancel_rename_dialog();
                 return true;
             }
+            let confirmation = self.rename_dialog().is_some_and(RenameDialogState::is_confirmation);
             match hit_test_rename_dialog(rect, mouse.column, mouse.row) {
                 Some(RenameDialogHit::Close) | Some(RenameDialogHit::CancelButton) => {
                     self.cancel_rename_dialog();
@@ -612,7 +649,7 @@ impl WindowManager {
                 Some(RenameDialogHit::SaveButton) => {
                     let _ = self.commit_rename_dialog();
                 }
-                Some(RenameDialogHit::ClearButton) => {
+                Some(RenameDialogHit::ClearButton) if !confirmation => {
                     if let Some(d) = self.window_manage.rename_dialog.as_mut() {
                         d.clear();
                     }
@@ -634,7 +671,7 @@ impl WindowManager {
                         d.cursor = col_offset.min(d.char_len());
                     }
                 }
-                None => {}
+                Some(RenameDialogHit::ClearButton) | None => {}
             }
         }
         true
@@ -642,13 +679,20 @@ impl WindowManager {
 
     /// Commits the current input of the interactive rename/move dialog.
     pub fn commit_rename_dialog(&mut self) -> Result<String, String> {
+        if self.rename_dialog().is_some_and(|d| {
+            d.offers_new_session() && d.highlighted().is_none() && d.current_input.trim().is_empty()
+        }) {
+            let err = "Pick a session first".to_string();
+            self.active_pane_mut().set_status_message(Some(err.clone()));
+            return Err(err);
+        }
         let Some(dialog) = self.window_manage.rename_dialog.take() else {
             return Err("No rename dialog open".to_string());
         };
         self.window_manage.inline_rename = None;
         self.clear_prefilled_rename_prompt();
 
-        if dialog.move_source().is_some_and(|from| from != self.config.history_session) {
+        if dialog.opened_in().is_some_and(|active| active != self.config.history_session) {
             let err = "Active session changed; nothing was moved".to_string();
             self.active_pane_mut().set_status_message(Some(err.clone()));
             return Err(err);
@@ -659,6 +703,13 @@ impl WindowManager {
         }
         if matches!(dialog.kind, RenameDialogKind::NewSession { .. }) {
             return self.commit_new_session_prompt(dialog);
+        }
+
+        if let RenameDialogKind::ConfirmMove { pane_id, generation, from, target } = dialog.kind {
+            let res = self.commit_move_confirm(pane_id, generation, from, target);
+            let (Ok(message) | Err(message)) = &res;
+            self.active_pane_mut().set_status_message(Some(message.clone()));
+            return res;
         }
 
         let input = dialog.highlighted_name().unwrap_or(dialog.current_input.trim()).to_string();
@@ -678,7 +729,7 @@ impl WindowManager {
                     new_name: input,
                 },
             ),
-            RenameDialogKind::MoveWindow { pane_id, switch, from } => self.window_manage_apply(
+            RenameDialogKind::MoveWindow { pane_id, switch, from, .. } => self.window_manage_apply(
                 &WindowManageOp::Move {
                     window_id: Some(pane_id),
                     from_session: (from != self.config.history_session).then_some(from),
@@ -694,7 +745,9 @@ impl WindowManager {
             RenameDialogKind::BulkRenamePrefix => self.window_manage_apply(&WindowManageOp::Bulk(
                 BulkWindowOp::RenamePrefix { prefix: input },
             )),
-            RenameDialogKind::NewSession { .. } => Err("No name prompt".to_string()),
+            RenameDialogKind::NewSession { .. } | RenameDialogKind::ConfirmMove { .. } => {
+                Err("No name prompt".to_string())
+            }
         };
 
         match &res {

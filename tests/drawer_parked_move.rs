@@ -194,6 +194,7 @@ fn drawer_drag_moves_unfolded_parked_session_window() {
     assert!(hint.ok, "{hint:?}");
     assert_eq!(hint.text, "Drop to move into gamma");
     assert!(wm.drawer_drag_drop());
+    wm.commit_rename_dialog().expect("confirm the move");
 
     // Active home session is untouched; beta-dragged is now in gamma.
     assert_eq!(wm.ordered_pane_ids(), home_before);

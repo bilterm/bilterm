@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Dragging a window onto another session (drawer row or title-bar grip) now asks first, naming the window and the target: `Enter` or `[ Enter: Move ]` moves it, `Esc` or `Cancel` leaves it. Reordering inside a session, `:window move`, `:window undo` and `window.move` are not asked.
+- The move-to-session picker opens with no session highlighted; `Enter` moves nothing until you pick or type one. It now moves a window of a parked session instead of refusing with "Active session changed".
 - A press in the drawer becomes a drag only after the pointer has moved 2 cells, the drop goes to the row under the pointer at release, and a window that closes during the drag moves nothing.
 - The navigator drawer keeps one fixed session order (the persisted, user-arranged one, changed with `:session move` or drag): activating, parking or restoring a session never moves its row, and there is no live/saved regrouping.
 - An API caller (RPC, MCP, `pane.send_keys`, injected clicks) without `[api] allow_config_write` can no longer open or steer the link menu, so it cannot put a link under your next Enter. `:link-menu close` and `:link-menu copy` still work.

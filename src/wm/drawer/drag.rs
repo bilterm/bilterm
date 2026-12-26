@@ -239,16 +239,15 @@ impl WindowManager {
             return true;
         }
         if let Some(action) = d.target.and_then(|t| self.drawer_drop_action_from(&d.source, &d.session, t)) {
-            let landed = match &action {
-                Action::WindowManage(WindowManageOp::Move { target_session, .. }) => target_session.clone(),
-                _ => d.session.clone(),
-            };
+            if self.confirm_cross_session_move(&action) {
+                return true;
+            }
             let _ = self.apply(action);
             let rows = self.drawer_rows();
             let same_row = |i: usize| {
                 rows[i].kind == d.source
                     && (!matches!(d.source, DrawerRowKind::Pane(_))
-                        || session_of_row(&rows, i).as_ref() == Some(&landed))
+                        || session_of_row(&rows, i).as_ref() == Some(&d.session))
             };
             if let Some(pos) = (0..rows.len()).find(|&i| same_row(i)) {
                 self.drawer.selected_index = pos;
