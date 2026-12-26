@@ -870,6 +870,11 @@ fn parse_drawer_nav(parts: &[&str]) -> Option<Result<ColonCommand, String>> {
             _ => return Some(Err("Usage: :drawer rename [name]".to_string())),
         },
         "close-pane" => Op::Close,
+        "end" | "end-session" | "kill" => match parts.len() {
+            2 => Op::EndSession(None),
+            3 => Op::EndSession(Some(parts[2].to_string())),
+            _ => return Some(Err("Usage: :drawer end [session]".to_string())),
+        },
         "delete" | "delete-session" | "rm" => match parts.len() {
             2 => Op::DeleteSession(None),
             3 => Op::DeleteSession(Some(parts[2].to_string())),
