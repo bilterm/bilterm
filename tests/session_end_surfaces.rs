@@ -114,12 +114,34 @@ fn key_k_keeps_moving_rows_and_never_ends_a_session() {
     let dir = tempfile::tempdir().unwrap();
     let mut wm = setup(dir.path(), &["alpha"], &[], "beta");
     run(&mut wm, ":drawer focus");
-    select(&mut wm, "alpha");
-    for _ in 0..2 {
+    let last = wm.ordered_sessions_with_active().last().cloned().unwrap();
+    select(&mut wm, &last);
+    for press in 0..2 {
         let _ = handle_wm_key_event(&mut wm, KeyEvent::new(KeyCode::Char('K'), KeyModifiers::SHIFT));
         assert!(!status(&wm).contains("End session"), "{}", status(&wm));
+        if press == 0 {
+            let order = wm.ordered_sessions_with_active();
+            assert_eq!(order.first(), Some(&last), "K moves the selected session up: {order:?}");
+        }
     }
-    assert!(running(&wm, "alpha"), "{}", status(&wm));
+    assert!(running(&wm, "alpha") && running(&wm, "beta"), "{}", status(&wm));
+}
+
+/// The prompt says "any other key cancels": a key that is not a drawer navigation op counts too.
+#[test]
+fn a_key_that_is_not_a_navigation_op_cancels_a_pending_end() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut wm = setup(dir.path(), &["alpha"], &[], "beta");
+    run(&mut wm, ":drawer focus");
+    let last = wm.ordered_sessions_with_active().last().cloned().unwrap();
+    select(&mut wm, &last);
+    press_end_key(&mut wm);
+    let _ = handle_wm_key_event(&mut wm, KeyEvent::new(KeyCode::Char('K'), KeyModifiers::SHIFT));
+    press_end_key(&mut wm);
+    assert!(running(&wm, &last), "the press after another key only arms again: {}", status(&wm));
+    assert!(status(&wm).contains(&format!("End session '{last}'?")), "{}", status(&wm));
+    press_end_key(&mut wm);
+    assert!(!running(&wm, &last), "{}", status(&wm));
 }
 
 #[test]
@@ -185,6 +207,53 @@ fn the_only_session_is_never_ended_from_the_drawer() {
     assert!(!wm.quit_requested() && running(&wm, "solo"));
 }
 
+/// With the other session ended earlier in this run, the active one has no session to move to.
+/// The drawer refuses, where it used to say "quitting" while bilterm stayed up.
+#[test]
+fn the_drawer_never_ends_or_deletes_the_last_running_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut wm = setup(dir.path(), &["alpha"], &[], "beta");
+    run(&mut wm, ":drawer end alpha");
+    run(&mut wm, ":drawer end alpha");
+    assert!(!running(&wm, "alpha") && dir.path().join("alpha.toml").exists());
+    for cmd in [":drawer end beta", ":drawer delete beta"] {
+        for _ in 0..2 {
+            run(&mut wm, cmd);
+            assert!(status(&wm).contains("no other session"), "{cmd}: {}", status(&wm));
+        }
+    }
+    assert!(running(&wm, "beta") && !wm.quit_requested());
+    assert!(dir.path().join("beta.toml").exists(), "a refused delete keeps the saved layout");
+}
+
+/// A saved session that cannot be loaded is no place to move to: the executor ends the last
+/// session and says "quitting", so the drawer quits as `:session kill` does.
+#[test]
+fn the_drawer_quits_when_the_only_other_session_cannot_be_loaded() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut wm = setup(dir.path(), &[], &["broken"], "beta");
+    std::fs::write(dir.path().join("broken.toml"), "[[[ not toml").unwrap();
+    run(&mut wm, ":drawer end beta");
+    run(&mut wm, ":drawer end beta");
+    assert!(status(&wm).contains("quitting"), "{}", status(&wm));
+    assert!(wm.quit_requested());
+}
+
+/// A name without a letter or digit used to be read as `default`.
+#[test]
+fn a_name_made_of_symbols_never_means_the_default_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut wm = setup(dir.path(), &["alpha"], &[], "default");
+    for cmd in [":drawer end ///", ":drawer delete ///", ":session kill ///", ":session delete ///"] {
+        for _ in 0..2 {
+            run(&mut wm, cmd);
+            assert!(status(&wm).contains("not a session name"), "{cmd}: {}", status(&wm));
+        }
+    }
+    assert_eq!(wm.config().history_session, "default");
+    assert!(dir.path().join("default.toml").exists());
+}
+
 #[test]
 fn a_session_that_is_not_running_is_refused_and_not_armed() {
     let dir = tempfile::tempdir().unwrap();
@@ -229,10 +298,16 @@ fn rpc_lists_both_methods() {
 }
 
 #[test]
-fn rpc_session_end_ends_the_active_session_by_default_and_a_named_one() {
+fn rpc_session_end_needs_a_name_and_ends_the_named_session() {
     let dir = tempfile::tempdir().unwrap();
     let mut p = plane(dir.path(), &["alpha", "gamma"], &[], "beta");
-    let r = call(&mut p, "session.end", "{}").unwrap();
+    // `bilterm ctl` sends `{}` when its JSON argument does not parse: that must end nothing.
+    for params in ["{}", r#"{"name":null}"#] {
+        let e = call(&mut p, "session.end", params).unwrap_err();
+        assert!(e.contains("missing 'name'"), "{params}: {e}");
+    }
+    assert!(running(&p.wm, "beta") && running(&p.wm, "alpha") && running(&p.wm, "gamma"));
+    let r = call(&mut p, "session.end", r#"{"name":"beta"}"#).unwrap();
     assert_eq!((text(&r, "status"), text(&r, "name")), (Some("ok"), Some("beta")), "{}", r.to_json_string());
     assert_eq!(r.get("deleted").and_then(JsonValue::as_bool), Some(false));
     assert!(!running(&p.wm, "beta") && dir.path().join("beta.toml").exists());
@@ -279,7 +354,7 @@ fn rpc_session_end_on_the_last_session_quits_like_the_colon_command() {
     let dir = tempfile::tempdir().unwrap();
     let mut p = plane(dir.path(), &[], &[], "solo");
     // Saved layouts other than the ended one would be switched to; only `solo` exists here.
-    let r = call(&mut p, "session.end", "{}").unwrap();
+    let r = call(&mut p, "session.end", r#"{"name":"solo"}"#).unwrap();
     assert_eq!(text(&r, "status"), Some("quit"), "{}", r.to_json_string());
     assert!(p.wm.quit_requested());
 }
@@ -302,4 +377,20 @@ fn mcp_lists_and_calls_both_tools() {
     tool("bilterm_session_delete", r#"{"name":"gamma"}"#);
     assert!(dir.path().join("alpha.toml").exists() && !dir.path().join("gamma.toml").exists());
     assert!(!running(&p.wm, "alpha") && !running(&p.wm, "gamma"));
+}
+
+/// The API takes a session name as bilterm lists it: a path or a name with other symbols is not
+/// quietly read as a different session.
+#[test]
+fn rpc_refuses_a_name_that_is_a_path_or_has_other_symbols() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut p = plane(dir.path(), &["alpha"], &["old"], "beta");
+    for (method, name) in
+        [("session.delete", "../alpha"), ("session.delete", "o.ld"), ("session.end", "al.pha"), ("session.end", "alpha/")]
+    {
+        let e = call(&mut p, method, &format!("{{\"name\":\"{name}\"}}")).unwrap_err();
+        assert!(e.contains("session name"), "{method} {name}: {e}");
+    }
+    assert!(running(&p.wm, "alpha"));
+    assert!(dir.path().join("alpha.toml").exists() && dir.path().join("old.toml").exists());
 }

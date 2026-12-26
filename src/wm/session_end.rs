@@ -8,7 +8,7 @@
 
 use std::cmp::Reverse;
 
-use crate::wm::layout_profile::sanitize_profile_name;
+use crate::wm::layout_profile::{names_a_profile, sanitize_profile_name};
 use crate::wm::WindowManager;
 
 /// What [`WindowManager::end_session`] did.
@@ -95,6 +95,15 @@ impl WindowManager {
             })
     }
 
+    /// `true` when `name` is a session name as bilterm lists it: already in file-name form, or the
+    /// exact name of a session that is running. A path, or a name with other symbols, is neither.
+    pub fn is_listed_session_name(&self, name: &str) -> bool {
+        sanitize_profile_name(name) == name
+            || name == self.config.history_session
+            || self.window_manage.background_sessions.contains_key(name)
+            || self.window_manage.pending_restore.contains_key(name)
+    }
+
     /// Ends session `name` (the active one when `None`). With `delete`, its saved layout and
     /// `session_order` slot go too (`:session delete`); without, only its running programs end and
     /// a saved layout stays restorable (`:session kill`). Ending the active session moves to
@@ -106,6 +115,10 @@ impl WindowManager {
     ) -> Result<SessionEndOutcome, String> {
         let active = sanitize_profile_name(&self.config.history_session);
         let raw = name.map(str::trim).filter(|n| !n.is_empty());
+        if let Some(bad) = raw.filter(|n| !names_a_profile(n)) {
+            // Sanitizing would turn it into `default` and end a session nobody named.
+            return Err(format!("'{bad}' is not a session name"));
+        }
         let target = raw.map(sanitize_profile_name).unwrap_or_else(|| active.clone());
         if target != active {
             let raw = raw.unwrap_or(&target);

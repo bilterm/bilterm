@@ -10,6 +10,7 @@ use crate::pane::PaneId;
 use crate::wm::{SessionNodeKind, SplitDirection, WindowManager};
 use crate::wm::agent_state::AgentState;
 use crate::wm::agents_window::NodeKey;
+use crate::wm::layout_profile::{names_a_profile, sanitize_profile_name};
 
 /// Ticks (about 16 ms each) a Working-pane close stays armed for confirmation.
 const CLOSE_CONFIRM_TICKS: usize = 300;
@@ -111,6 +112,12 @@ impl WindowManager {
     fn drawer_end_session(&mut self, name: Option<&str>, delete: bool) -> bool {
         let verb = if delete { "delete" } else { "end" };
         let target = match name {
+            Some(n) if !names_a_profile(n) => {
+                let msg = format!("'{n}' is not a session name");
+                self.record_automation_error_msg(msg.clone());
+                self.active_pane_mut().set_status_message(Some(msg));
+                return true;
+            }
             Some(n) => n.to_string(),
             None => {
                 let rows = self.drawer_rows();
@@ -124,11 +131,20 @@ impl WindowManager {
                 }
             }
         };
-        if self.ordered_sessions_with_active().len() <= 1 {
+        // The drawer never ends bilterm. Ending the active session needs a session to move to: a
+        // saved one that was ended earlier in this run does not count (`session_end_candidates`).
+        let active = sanitize_profile_name(&target) == sanitize_profile_name(&self.config.history_session);
+        let why = if self.ordered_sessions_with_active().len() <= 1 {
+            Some("is the only session")
+        } else if active && self.session_end_candidates(&target).is_empty() {
+            Some("has no other session to move to")
+        } else {
+            None
+        };
+        if let Some(why) = why {
             let done = if delete { "deleted" } else { "ended" };
-            self.active_pane_mut().set_status_message(Some(format!(
-                "'{target}' is the only session: it is not {done} (:quit leaves bilterm)"
-            )));
+            self.active_pane_mut()
+                .set_status_message(Some(format!("'{target}' {why}: it is not {done} (:quit leaves bilterm)")));
             return true;
         }
         if !delete && !self.session_is_running(&target) {
@@ -153,12 +169,23 @@ impl WindowManager {
             return true;
         }
         self.drawer.session_armed = None;
-        let _ = self.end_session_command(Some(&target), delete);
+        if self.end_session_command(Some(&target), delete) {
+            // No session could take over after all (a saved layout failed to load): the executor
+            // ended the last session and said "quitting", so bilterm quits as `:session kill` does.
+            self.request_quit();
+        }
         let len = self.drawer_rows().len();
         if self.drawer.selected_index >= len && len > 0 {
             self.drawer.selected_index = len - 1;
         }
         true
+    }
+
+    /// Drops a pending close, end or delete confirm. The key handler calls it for every key that
+    /// does not lead to the repeat, so the "any other key cancels" in the prompt holds.
+    pub fn drawer_cancel_confirms(&mut self) {
+        self.drawer.close_armed = None;
+        self.drawer.session_armed = None;
     }
 
     /// Navigator close (`x`, `Delete`, footer `x`, menu `Close`): a pane whose agent is `Working` is

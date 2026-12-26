@@ -65,6 +65,12 @@ pub fn sanitize_profile_name(raw: &str) -> String {
     }
 }
 
+/// `true` when `raw` has a character a profile name keeps. A name without one is not a name:
+/// [`sanitize_profile_name`] would read it as `default`.
+pub fn names_a_profile(raw: &str) -> bool {
+    raw.chars().any(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+}
+
 /// Returns true only when the program actually spawned is an SSH client binary (PST-03).
 pub fn keep_remote_badge(program: &str, spawned_requested: bool) -> bool {
     spawned_requested
