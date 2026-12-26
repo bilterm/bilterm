@@ -93,3 +93,48 @@ fn claude_scrape_matches_sessions_json_and_falls_back_to_projects_jsonl() {
         assert!(scrape(home.path(), &[claim(3, "claude", "/proj/b", 0)], &BTreeSet::new()).is_empty());
     }
 }
+
+#[test]
+fn agy_history_gives_two_panes_their_own_conversations() {
+    let home = tempfile::tempdir().unwrap();
+    let base = home.path().join(".gemini/antigravity-cli");
+    std::fs::create_dir_all(base.join("conversations")).unwrap();
+    std::fs::write(base.join("conversations/aaaa1111-new.db"), b"x").unwrap();
+    std::fs::write(base.join("conversations/bbbb2222-new.db"), b"x").unwrap();
+    // `cccc3333-old` has no fresh file: it was resumed in /c after the agent started.
+    let h = concat!(
+        r#"{"display":"hi","timestamp":9000000000000,"workspace":"/a"}"#, "\n",
+        r#"{"display":"hi","timestamp":9000000000000,"workspace":"/a","conversationId":"aaaa1111-new"}"#, "\n",
+        r#"{"display":"yo","timestamp":9000000000001,"workspace":"/b","conversationId":"bbbb2222-new"}"#, "\n",
+        r#"{"display":"re","timestamp":9000000000002,"workspace":"/c","conversationId":"cccc3333-old"}"#, "\n",
+        r#"{"display":"old","timestamp":1,"workspace":"/d","conversationId":"dddd4444-old"}"#, "\n",
+        "not json\n",
+    );
+    std::fs::write(base.join("history.jsonl"), h).unwrap();
+    // Three agy panes in three directories: each gets its own conversation, which the files
+    // alone (no directory) could not give.
+    let claims = [claim(1, "agy", "/a", 0), claim(2, "agy", "/b", 0), claim(3, "agy", "/c", 0)];
+    let got = scrape(home.path(), &claims, &BTreeSet::new());
+    assert_eq!(got, vec![(1, "aaaa1111-new".to_string()), (2, "bbbb2222-new".to_string()), (3, "cccc3333-old".to_string())]);
+    // A claimant that started after every prompt gets nothing.
+    assert!(scrape(home.path(), &[claim(1, "agy", "/a", 9_100_000_000_000)], &BTreeSet::new()).is_empty());
+}
+
+#[test]
+fn codex_rollout_files_give_the_id_and_directory() {
+    let home = tempfile::tempdir().unwrap();
+    let day = home.path().join(".codex/sessions/2026/12/23");
+    std::fs::create_dir_all(&day).unwrap();
+    let a = "5973b6c0-94b8-487b-a530-2aeb6098ae0e";
+    let b = "11111111-2222-4333-8444-555555555555";
+    let big = "x".repeat(20_000); // an embedded instructions block larger than a meta file
+    std::fs::write(day.join(format!("rollout-2026-12-23T10-00-00-{a}.jsonl")), format!("{{\"type\":\"session_meta\",\"payload\":{{\"id\":\"{a}\",\"cwd\":\"/p1\",\"instructions\":\"{big}\"}}}}\n{{}}\n")).unwrap();
+    std::fs::write(day.join(format!("rollout-2026-12-23T10-00-01-{b}.jsonl")), format!("{{\"id\":\"{b}\",\"cwd\":\"/p2\"}}\n")).unwrap();
+    std::fs::write(day.join("rollout-bad.jsonl"), b"{}\n").unwrap();
+    std::fs::write(day.join("notes.txt"), b"x").unwrap();
+    let claims = [claim(1, "codex", "/p1", 0), claim(2, "codex", "/p2", 0)];
+    assert!(supports("codex"));
+    let mut got = scrape(home.path(), &claims, &BTreeSet::new());
+    got.sort();
+    assert_eq!(got, vec![(1, a.to_string()), (2, b.to_string())]);
+}

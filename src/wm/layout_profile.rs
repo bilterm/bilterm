@@ -65,6 +65,12 @@ pub fn sanitize_profile_name(raw: &str) -> String {
     }
 }
 
+/// `true` when `raw` has a character a profile name keeps. A name without one is not a name:
+/// [`sanitize_profile_name`] would read it as `default`.
+pub fn names_a_profile(raw: &str) -> bool {
+    raw.chars().any(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+}
+
 /// Returns true only when the program actually spawned is an SSH client binary (PST-03).
 pub fn keep_remote_badge(program: &str, spawned_requested: bool) -> bool {
     spawned_requested
@@ -566,6 +572,7 @@ impl WindowManager {
         saved: &SavedWorkspaceSession,
         reuse: &mut BTreeMap<PaneId, CompositePane>,
     ) -> usize {
+        self.apply_saved_font(saved.font.as_ref());
         let (rows, cols) = self.default_size;
         let default_pty = PtyConfig::default();
         let mut new_panes = BTreeMap::new();
@@ -693,7 +700,7 @@ impl WindowManager {
                 )));
             }
             Self::attach_history(&mut pane, &self.config.history_settings());
-            pane.prompt_mut().history = sp.history.clone();
+            pane.prompt_mut().history = crate::wm::session_checkpoint::bounded_history(&sp.history, self.config.session_history_limit);
             if self.config.clipboard_history_persist && !sp.yank_history.is_empty() {
                 for item in sp.yank_history.iter().rev() {
                     pane.prompt_mut().push_yank_entry(item);

@@ -287,8 +287,14 @@ pub fn run_macos_gui_window(mut app: App) -> Result<()> {
     let mut last_layout_key: Option<crate::wm::layout_key::LayoutKey> = None;
 
     let font_pt = app.wm.config().scaled_font_size_pt();
+    let startup_prefs = crate::ui::gui_font::GuiFontPrefs::from_wm(&app.wm);
+    let mut noticed_family = startup_prefs.desired_family("Menlo");
+    let startup_notice = startup_prefs
+        .startup_fallback_notice("Menlo", &ct_canvas.resolved_face_name)
+        .map(|n| format!(" [{n}]"))
+        .unwrap_or_default();
     app.wm.active_pane_mut().set_status_message(Some(format!(
-        "GUI Font: {} ({}pt CoreText {:.0}x Retina) — :font <jetbrains|firacode|cascadia|plex|vga|cycle> or Cmd++/Cmd+-",
+        "GUI Font: {} ({}pt CoreText {:.0}x Retina) — :font <jetbrains|firacode|cascadia|plex|vga|cycle> or Cmd++/Cmd+-{startup_notice}",
         ct_canvas.resolved_face_name, font_pt, scale_factor
     )));
     app.needs_redraw = true;
@@ -564,7 +570,14 @@ pub fn run_macos_gui_window(mut app: App) -> Result<()> {
         }
 
         if app.needs_redraw {
-            let (cw, ch, font_changed) = ct_canvas.sync_font(&crate::ui::gui_font::GuiFontPrefs::from_wm(&app.wm), scale_factor);
+            let font_prefs = crate::ui::gui_font::GuiFontPrefs::from_wm(&app.wm);
+            let (cw, ch, font_changed) = ct_canvas.sync_font(&font_prefs, scale_factor);
+            if font_changed && font_prefs.desired_family("Menlo") != noticed_family {
+                noticed_family = font_prefs.desired_family("Menlo");
+                if let Some(n) = font_prefs.fallback_notice("Menlo", &ct_canvas.resolved_face_name) {
+                    app.wm.active_pane_mut().set_status_message(Some(n));
+                }
+            }
             gui_renderer.cell_width_px = cw;
             gui_renderer.cell_height_px = ch;
             let c = (pixel_w / u32::from(cw.max(1))).clamp(20, 500) as u16;

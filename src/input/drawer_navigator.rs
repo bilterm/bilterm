@@ -31,6 +31,30 @@ pub fn handle_navigator_drawer_key(wm: &mut WindowManager, key: KeyEvent) -> Opt
             return Some(AppAction::Handled);
         }
     }
+    let comms = wm.navigator_comms_focused();
+    let on_session = wm
+        .drawer_rows()
+        .get(wm.drawer().selected_index)
+        .is_some_and(|r| matches!(r.kind, DrawerRowKind::SessionHeader(_)));
+    let mut scopes = Vec::with_capacity(3);
+    if comms {
+        scopes.push(DrawerKeyScope::NavigatorComms);
+    }
+    if on_session {
+        scopes.push(DrawerKeyScope::NavigatorSession);
+    }
+    scopes.push(DrawerKeyScope::Navigator);
+    let action = navigator_drawer_action(&scopes, key);
+    // A pending close, end or delete confirm says "any other key cancels": only the keys that lead
+    // to the repeat keep it.
+    if !matches!(
+        action,
+        Some(Action::DrawerNav(
+            DrawerNavOp::Close | DrawerNavOp::EndSession(_) | DrawerNavOp::DeleteSession(_) | DrawerNavOp::MenuOpen(_)
+        ))
+    ) {
+        wm.drawer_cancel_confirms();
+    }
     // If multi-selection is active, Esc clears selection instead of falling through to unfocus.
     if key.code == KeyCode::Esc && !wm.selected_windows().is_empty() {
         let _ = wm.apply(Action::WindowManage(
@@ -105,20 +129,7 @@ pub fn handle_navigator_drawer_key(wm: &mut WindowManager, key: KeyEvent) -> Opt
         let _ = wm.apply(Action::WindowManage(crate::wm::window_manage::WindowManageOp::Undo));
         return Some(AppAction::Handled);
     }
-    let comms = wm.navigator_comms_focused();
-    let on_session = wm
-        .drawer_rows()
-        .get(wm.drawer().selected_index)
-        .is_some_and(|r| matches!(r.kind, DrawerRowKind::SessionHeader(_)));
-    let mut scopes = Vec::with_capacity(3);
-    if comms {
-        scopes.push(DrawerKeyScope::NavigatorComms);
-    }
-    if on_session {
-        scopes.push(DrawerKeyScope::NavigatorSession);
-    }
-    scopes.push(DrawerKeyScope::Navigator);
-    let action = navigator_drawer_action(&scopes, key)?;
+    let action = action?;
     // Claim guard: Right belongs to the comms glyph only on a row that shows one; elsewhere the classic
     // block keeps its Right behaviour. Reads state only.
     if action == Action::DrawerNav(DrawerNavOp::CommsFocus(true)) && !selected_row_has_comms(wm) {

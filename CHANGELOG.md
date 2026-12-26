@@ -17,7 +17,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - API callers with `allow_config_write = true` can `:set` only the appearance list and the keys the owner names in the new `[api] settable_keys` list (exact key, `prefix.*` or `*`; never `[api]`, `[director]` or `[links]`). See `docs/API.md`. The local prompt is not affected.
+- The navigator drawer keeps one fixed session order (the persisted, user-arranged one, changed with `:session move` or drag): activating, parking or restoring a session never moves its row, and there is no live/saved regrouping.
 - An API caller (RPC, MCP, `pane.send_keys`, injected clicks) without `[api] allow_config_write` can no longer open or steer the link menu, so it cannot put a link under your next Enter. `:link-menu close` and `:link-menu copy` still work.
+
+### Added
+- End a session from the drawer: key `X` on a session row, right-click "End session", or `:drawer end [session]`. Its windows close and its saved layout stays. Repeat to confirm; any other key cancels. The drawer does not end or delete the last running session (`:quit` leaves bilterm).
+- API methods `session.end` and `session.delete` (both need `name`; a call without it changes nothing), and MCP tools `bilterm_session_end` and `bilterm_session_delete`. Both act in one step. `session.delete` removes the saved layout and cannot be undone. From a shell: `bilterm ctl session.end '{"name":"work"}'`.
+- `:drawer expand all` (and `Right`/`E` on a saved session) lists the windows of saved-only sessions, read from their saved layouts; `:drawer collapse all` folds them again. Activating one restores its session.
+- Fonts persist: `:font <name>`, `:font cycle`, `:fontsize`, `Cmd`/`Ctrl` `=`/`-`/`0` and the wheel zoom now write `font_family`, `font_size_pt` and `font_scale_pct` to `config.toml` (comments kept, atomic private write; API/MCP callers need `[api] allow_config_write`). `:font` writes at once; zoom steps are debounced to one write about 1 s after the last step (flushed on exit). A saved session records its font (`[font]` table) only after a runtime font change (or a restore that had one), and restores it on restore or switch, so a hand-edited `config.toml` font is not overridden by sessions that never changed it. Older session files without it load unchanged.
+- A missing font is announced: `font 'X' not installed, using Menlo` shows in the status line after `:font X` and at startup (macOS CoreText, Linux Xft, Windows GDI); the untouched default family stays silent.
+- Restore: `pi` and `opencode` resume by `--session <id>` (id read from argv); `codex` conversations are found by scraping `~/.codex/sessions`; `agy` panes are matched to their conversation through `~/.gemini/antigravity-cli/history.jsonl` (directory per conversation), so several agy panes restore, and its `--resume` alias and newer value flags are understood.
+- `session_history_limit` (default `1000`): shell history kept per window in a saved session, enforced on save and load; secret-looking lines are dropped. Checkpoints also record the foreground `process` and shell `pid` (informational).
+
+### Added
+- The Director console can float: `:director float` (key `f` in the console, RPC/MCP `director` op `float`) turns it into a non-modal side window that stays above the panes and across session switches; `Esc` hands the keyboard back, `q` or `:director close` closes it, `:director unfloat` returns to the modal, and `:focus director` takes the keyboard. The window can be dragged by its top border and resized by its right/bottom edge or corner (clamped to the workspace, never smaller than 48x10), or set with `:director move <col> <row>` and `:director size <cols> <rows>` (`default` restores the built-in placement; RPC/MCP `director` ops `move`/`size`). Open state and geometry are saved in `<session_dir>/ui/director_window.toml` (0600) and restored at startup without taking the keyboard.
 
 ## [3.12.0] - 2026-12-23
 
@@ -31,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `window.move` returns the number the window has in the target session as `window_id`, and the old one as `previous_window_id`.
 
 ### Fixed
+- `:session kill`, `:session delete`, `:drawer end` and `:drawer delete` refuse a name without a letter or digit, such as `///`. It used to be read as `default`.
 - An exited program in a session that is not active no longer stays as a zombie process until that session is opened again (#350).
 - Renaming a session to the name of another running session is refused. It replaced that session and ended its programs.
 - `daemon stop` stops a daemon that holds no lock record, instead of reporting that it "was not running" (#289).

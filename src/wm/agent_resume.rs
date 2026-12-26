@@ -20,6 +20,8 @@ enum Form {
     ConversationFlag,
     /// `<prog> <flags> resume <id>`
     Subcommand,
+    /// `<prog> <flags> --session <id>`
+    SessionFlag,
 }
 
 struct Adapter {
@@ -51,10 +53,17 @@ const ADAPTERS: &[Adapter] = &[
     Adapter {
         id: "agy",
         form: Form::ConversationFlag,
-        value_flags: &["--model", "-m", "--mode", "--workspace", "-w", "--profile", "--config", "-C", "--cwd"],
+        value_flags: &[
+            "--model", "-m", "--mode", "--workspace", "-w", "--profile", "--config", "-C", "--cwd", "--agent", "--effort", "--project",
+            "--settings", "--add-dir", "--log-file", "--json-schema", "--hub-port", "--output-format", "--input-format",
+            "--print-timeout",
+        ],
         variadic: &[],
         oneshot: &["-p", "--print", "--prompt"],
-        subcommands: &["login", "logout", "update", "mcp", "config", "doctor", "install"],
+        subcommands: &[
+            "login", "logout", "update", "mcp", "config", "doctor", "install", "acp", "agent", "agents", "agentview", "changelog",
+            "conversations", "help", "mic-serve", "models", "plugin", "plugins", "remote-control", "server", "usage",
+        ],
     },
     Adapter {
         id: "cursor-agent",
@@ -71,6 +80,29 @@ const ADAPTERS: &[Adapter] = &[
         variadic: &[],
         oneshot: &["-p", "--print", "--prompt"],
         subcommands: &["login", "logout", "update", "mcp", "config", "doctor", "build", "sessions", "models"],
+    },
+    Adapter {
+        id: "pi",
+        form: Form::SessionFlag,
+        value_flags: &[
+            "--provider", "--model", "--api-key", "--system-prompt", "--append-system-prompt", "--mode", "--session-dir", "--name", "-n",
+            "--models", "--tools", "-t", "--exclude-tools", "-xt", "--thinking", "--extension", "-e", "--skill", "--prompt-template",
+            "--theme", "--use-theme",
+        ],
+        variadic: &[],
+        oneshot: &["-p", "--print", "--export", "--list-models"],
+        subcommands: &["install", "remove", "uninstall", "update", "list", "config", "auth"],
+    },
+    Adapter {
+        id: "opencode",
+        form: Form::SessionFlag,
+        value_flags: &["--model", "-m", "--agent", "--port", "--hostname", "--log-level", "--mdns-domain"],
+        variadic: &[],
+        oneshot: &["--prompt"],
+        subcommands: &[
+            "run", "serve", "web", "auth", "upgrade", "uninstall", "models", "export", "import", "stats", "github", "agent", "mcp",
+            "session", "attach", "acp", "completion", "debug",
+        ],
     },
     Adapter {
         id: "codex",
@@ -225,7 +257,16 @@ fn parse(a: &Adapter, typed: &str) -> Option<Parsed> {
         if matches!(flag, "-c" | "--continue") && a.id != "codex" {
             continue;
         }
-        if matches!(flag, "-r" | "--resume" | "--conversation") {
+        let session_flag = matches!(a.form, Form::SessionFlag) && matches!(flag, "--session" | "--session-id" | "--fork" | "-s");
+        if matches!(flag, "-r" | "--resume" | "--conversation") || session_flag {
+            if !inline && it.peek().is_some_and(|n| !n.starts_with('-')) {
+                it.next();
+            }
+            continue;
+        }
+        // agy `-i` / `--prompt-interactive` carries the first prompt: dropped with its value, as a
+        // prompt would be sent again.
+        if a.id == "agy" && matches!(flag, "-i" | "--prompt-interactive") {
             if !inline && it.peek().is_some_and(|n| !n.starts_with('-')) {
                 it.next();
             }
@@ -298,6 +339,7 @@ pub fn resume_command(agent: &str, typed: &str, id: &str) -> Option<String> {
         Form::ResumeFlag => out.extend(["--resume".to_string(), id.to_string()]),
         Form::ConversationFlag => out.extend(["--conversation".to_string(), id.to_string()]),
         Form::Subcommand => out.extend(["resume".to_string(), id.to_string()]),
+        Form::SessionFlag => out.extend(["--session".to_string(), id.to_string()]),
     }
     Some(out.join(" "))
 }

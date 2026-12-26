@@ -10,6 +10,7 @@ use crate::pane::PaneId;
 use crate::wm::{SessionNodeKind, SplitDirection, WindowManager};
 use crate::wm::agent_state::AgentState;
 use crate::wm::agents_window::NodeKey;
+use crate::wm::layout_profile::{names_a_profile, sanitize_profile_name};
 
 /// Ticks (about 16 ms each) a Working-pane close stays armed for confirmation.
 const CLOSE_CONFIRM_TICKS: usize = 300;
@@ -63,6 +64,11 @@ pub enum DrawerNavOp {
     Rename(String),
     /// Close the selected pane.
     Close,
+    /// Delete a session (the named one, else the selected session row): ends its programs and removes
+    /// its saved layout. Asks to repeat the command within a few seconds before it acts.
+    DeleteSession(Option<String>),
+    /// End the selected (or named) session and keep its saved layout, confirmed by a repeat.
+    EndSession(Option<String>),
     /// Unfold every workspace and session; the selection stays on the same row.
     ExpandAll,
     /// Fold every workspace and session down to workspace rows (on an already fully folded tree it
@@ -98,6 +104,88 @@ impl WindowManager {
             self.drawer.navigator.comms_focus = None;
         }
         changed
+    }
+
+    /// Ends (`delete == false`) or deletes a session from the drawer. The first request arms it and
+    /// says so in the status bar; the same request again within [`CLOSE_CONFIRM_TICKS`] runs it. The
+    /// armed state records the verb, so an armed end never confirms a delete, and the reverse.
+    fn drawer_end_session(&mut self, name: Option<&str>, delete: bool) -> bool {
+        let verb = if delete { "delete" } else { "end" };
+        let target = match name {
+            Some(n) if !names_a_profile(n) => {
+                let msg = format!("'{n}' is not a session name");
+                self.record_automation_error_msg(msg.clone());
+                self.active_pane_mut().set_status_message(Some(msg));
+                return true;
+            }
+            Some(n) => n.to_string(),
+            None => {
+                let rows = self.drawer_rows();
+                match rows.get(self.drawer.selected_index).map(|r| &r.kind) {
+                    Some(DrawerRowKind::SessionHeader(n)) => n.clone(),
+                    _ => {
+                        self.active_pane_mut()
+                            .set_status_message(Some(format!("Select a session row to {verb} it")));
+                        return true;
+                    }
+                }
+            }
+        };
+        // The drawer never ends bilterm. Ending the active session needs a session to move to: a
+        // saved one that was ended earlier in this run does not count (`session_end_candidates`).
+        let active = sanitize_profile_name(&target) == sanitize_profile_name(&self.config.history_session);
+        let why = if self.ordered_sessions_with_active().len() <= 1 {
+            Some("is the only session")
+        } else if active && self.session_end_candidates(&target).is_empty() {
+            Some("has no other session to move to")
+        } else {
+            None
+        };
+        if let Some(why) = why {
+            let done = if delete { "deleted" } else { "ended" };
+            self.active_pane_mut()
+                .set_status_message(Some(format!("'{target}' {why}: it is not {done} (:quit leaves bilterm)")));
+            return true;
+        }
+        if !delete && !self.session_is_running(&target) {
+            // Nothing to arm: the executor changes nothing and says "not running".
+            self.drawer.session_armed = None;
+            let _ = self.end_session_command(Some(&target), false);
+            return true;
+        }
+        let tick = self.drawer.spinner_tick();
+        let armed = self
+            .drawer
+            .session_armed
+            .as_ref()
+            .is_some_and(|(n, d, t)| *n == target && *d == delete && tick.wrapping_sub(*t) <= CLOSE_CONFIRM_TICKS);
+        if !armed {
+            self.drawer.session_armed = Some((target.clone(), delete, tick));
+            self.active_pane_mut().set_status_message(Some(if delete {
+                format!("Delete session '{target}' and its saved layout? Repeat the delete to confirm (any other key cancels)")
+            } else {
+                format!("End session '{target}'? The windows of session '{target}' will close and the saved layout stays. Repeat to confirm (any other key cancels)")
+            }));
+            return true;
+        }
+        self.drawer.session_armed = None;
+        if self.end_session_command(Some(&target), delete) {
+            // No session could take over after all (a saved layout failed to load): the executor
+            // ended the last session and said "quitting", so bilterm quits as `:session kill` does.
+            self.request_quit();
+        }
+        let len = self.drawer_rows().len();
+        if self.drawer.selected_index >= len && len > 0 {
+            self.drawer.selected_index = len - 1;
+        }
+        true
+    }
+
+    /// Drops a pending close, end or delete confirm. The key handler calls it for every key that
+    /// does not lead to the repeat, so the "any other key cancels" in the prompt holds.
+    pub fn drawer_cancel_confirms(&mut self) {
+        self.drawer.close_armed = None;
+        self.drawer.session_armed = None;
     }
 
     /// Navigator close (`x`, `Delete`, footer `x`, menu `Close`): a pane whose agent is `Working` is
@@ -137,9 +225,12 @@ impl WindowManager {
         // to it); any other navigation disarms it.
         if !matches!(
             op,
-            DrawerNavOp::Close | DrawerNavOp::Hover(_) | DrawerNavOp::DragCancel | DrawerNavOp::MenuOpen(_) | DrawerNavOp::MenuClose | DrawerNavOp::MenuPick(_)
+            DrawerNavOp::Close | DrawerNavOp::DeleteSession(_) | DrawerNavOp::EndSession(_) | DrawerNavOp::Hover(_) | DrawerNavOp::DragCancel | DrawerNavOp::MenuOpen(_) | DrawerNavOp::MenuClose | DrawerNavOp::MenuPick(_)
         ) {
             self.drawer.close_armed = None;
+        }
+        if !matches!(op, DrawerNavOp::DeleteSession(_) | DrawerNavOp::EndSession(_) | DrawerNavOp::Hover(_) | DrawerNavOp::MenuOpen(_) | DrawerNavOp::MenuClose | DrawerNavOp::MenuPick(_)) {
+            self.drawer.session_armed = None;
         }
         match op {
             DrawerNavOp::NextAttention => self.jump_next_attention().is_some(),
@@ -198,6 +289,8 @@ impl WindowManager {
             }
             DrawerNavOp::Rename(name) => self.drawer_rename_selected(&name),
             DrawerNavOp::Close => self.drawer_nav_close(),
+            DrawerNavOp::DeleteSession(name) => self.drawer_end_session(name.as_deref(), true),
+            DrawerNavOp::EndSession(name) => self.drawer_end_session(name.as_deref(), false),
             DrawerNavOp::ExpandAll => self.expand_all_navigator_rows(),
             DrawerNavOp::CollapseAll => self.collapse_all_navigator_rows(),
             DrawerNavOp::AddWindow(session) => self.drawer_add_in_selected(SplitDirection::Horizontal, session),
@@ -314,6 +407,8 @@ impl WindowManager {
         for node in &mut self.daemon_state.session_tree.nodes {
             node.collapsed = false;
         }
+        let saved = self.drawer.cached_saved_sessions(|| self.list_sessions());
+        self.drawer.saved_expanded.extend(saved);
         self.reselect_navigator_row(anchor.as_ref());
         true
     }
@@ -334,6 +429,7 @@ impl WindowManager {
         for node in &mut self.daemon_state.session_tree.nodes {
             node.collapsed = true;
         }
+        self.drawer.saved_expanded.clear();
         self.reselect_navigator_row(root.map(DrawerRowKind::SessionHeader).as_ref());
         true
     }
@@ -395,6 +491,25 @@ impl WindowManager {
         self.apply(Action::SessionTreeCommand(format!("rename {target} {trimmed}"))).is_ok()
     }
 
+    /// Folds or unfolds one session row: a saved-only session toggles its drawer-only flag, any
+    /// other one its session-tree node (created first when the active session has none yet).
+    fn toggle_navigator_fold(&mut self, name: &str) {
+        if self.is_saved_only_session(name) {
+            let open = !self.drawer.saved_expanded.remove(name);
+            if open {
+                self.drawer.saved_expanded.insert(name.to_string());
+            }
+            if let Some(node) = self.daemon_state.session_tree.node_mut(name) {
+                node.collapsed = !open;
+            }
+            return;
+        }
+        if self.daemon_state.session_tree.node(name).is_none() {
+            self.daemon_state.session_tree.upsert_session(name, SessionNodeKind::Independent, None);
+        }
+        self.daemon_state.session_tree.toggle_fold(name);
+    }
+
     /// Folds the selected session row; a pane (or other nested) row folds its enclosing session row and
     /// moves the selection onto it. Returns `false` when the selection has nothing to fold.
     fn fold_selected_navigator_row(&mut self) -> bool {
@@ -404,7 +519,7 @@ impl WindowManager {
         };
         let target = match rows[sel].kind {
             DrawerRowKind::SessionHeader(_) => Some(sel),
-            DrawerRowKind::Pane(_) | DrawerRowKind::LayoutGroup(_) => {
+            DrawerRowKind::Pane(_) | DrawerRowKind::LayoutGroup(_) | DrawerRowKind::SavedWindow { .. } => {
                 let depth = rows[sel].navigator.as_ref().map_or(0, |m| m.depth);
                 (0..sel).rev().find(|&i| {
                     matches!(rows[i].kind, DrawerRowKind::SessionHeader(_))
@@ -418,11 +533,7 @@ impl WindowManager {
         if rows[idx].navigator.as_ref().is_some_and(|m| !m.has_children) {
             return false;
         }
-        // The active session may not have a tree node yet (it is synthesised for the row walk).
-        if self.daemon_state.session_tree.node(&name).is_none() {
-            self.daemon_state.session_tree.upsert_session(&name, SessionNodeKind::Independent, None);
-        }
-        self.daemon_state.session_tree.toggle_fold(&name);
+        self.toggle_navigator_fold(&name);
         self.drawer.selected_index = idx;
         self.clamp_drawer_selection();
         true
@@ -439,11 +550,8 @@ impl WindowManager {
             return false;
         }
         if meta.collapsed {
-            // The active session may not have a tree node yet (it is synthesised for the row walk).
-            if self.daemon_state.session_tree.node(name).is_none() {
-                self.daemon_state.session_tree.upsert_session(name, SessionNodeKind::Independent, None);
-            }
-            self.daemon_state.session_tree.toggle_fold(name);
+            let name = name.clone();
+            self.toggle_navigator_fold(&name);
             self.clamp_drawer_selection();
             return true;
         }

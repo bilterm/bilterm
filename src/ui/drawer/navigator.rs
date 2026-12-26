@@ -855,6 +855,9 @@ pub fn render_navigator_drawer(
         } else {
             " "
         };
+        if is_active_window || is_active_session || is_current_window {
+            style = style.add_modifier(Modifier::BOLD);
+        }
         let (left, rollup) = row_parts(wm, &rows, row_idx, &hg);
         let plus = plus_cells.iter().find(|c| c.row_index == row_idx);
         let width = usize::from(inner.width);

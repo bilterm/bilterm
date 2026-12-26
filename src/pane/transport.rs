@@ -49,7 +49,7 @@ pub(crate) fn send_query_reply(pty: &PtySession, reply: &[u8]) {
 #[derive(Default)]
 pub enum PaneTransport {
     /// Backed by a live local `PtySession`.
-    Local(PtySession),
+    Local(Box<PtySession>),
     /// Mirrored to the tmux link; never touches a local PTY.
     Remote(RemotePaneBridge),
     /// Nothing attached: headless, held after exit, or orphaned. Writes are dropped.

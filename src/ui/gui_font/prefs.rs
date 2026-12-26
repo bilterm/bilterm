@@ -64,6 +64,22 @@ impl GuiFontPrefs {
         }
     }
 
+    /// The "font not installed, using X" notice for the face the canvas `resolved`, or `None`
+    /// when the request was honoured ([`super::notice::fallback_notice`]).
+    pub fn fallback_notice(&self, platform_default: &str, resolved: &str) -> Option<String> {
+        super::notice::fallback_notice(&self.desired_family(platform_default), resolved)
+    }
+
+    /// [`Self::fallback_notice`] for startup: silent when the family is just the untouched config
+    /// default (nobody asked for it, so a fallback is not news).
+    pub fn startup_fallback_notice(&self, platform_default: &str, resolved: &str) -> Option<String> {
+        let wanted = self.desired_family(platform_default);
+        if wanted.eq_ignore_ascii_case(&BiltermConfig::default().font_family) {
+            return None;
+        }
+        super::notice::fallback_notice(&wanted, resolved)
+    }
+
     /// Writes and registers the bundled faces when this profile uses them.
     pub fn install_bundled_if_wanted(&self) {
         if self.bundled {

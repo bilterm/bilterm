@@ -882,6 +882,8 @@ impl Widget for WorkspaceWidget<'_> {
         fonts_window_ui::render_fonts_window(self.wm, workspace_area, cfg, &palette, &glyphs, buf);
         focus_dim::dim_side_window(self.wm, self.wm.fonts_window_rect(workspace_area), crate::wm::keyboard_focus::KeyboardOwner::Fonts, buf);
         daemon_window_ui::render_daemon_window(self.wm, workspace_area, cfg, &palette, &glyphs, buf);
+        director_console::render_director_window(self.wm, workspace_area, cfg, &palette, &glyphs, buf);
+        focus_dim::dim_side_window(self.wm, self.wm.director_window_rect(workspace_area), crate::wm::keyboard_focus::KeyboardOwner::Director, buf);
         command_window_ui::render_command_window(self.wm, workspace_area, cfg, &palette, &glyphs, buf);
         focus_dim::dim_side_window(self.wm, self.wm.command_window_rect(workspace_area), crate::wm::keyboard_focus::KeyboardOwner::CommandWindow, buf);
         if self.wm.scale_pct(crate::ui::typography::PanelTarget::Clipboard) == 100 {

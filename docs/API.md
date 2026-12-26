@@ -963,6 +963,39 @@ Renames an existing session, updating active configuration and session hierarchy
   }
   ```
 
+#### `session.end`
+Ends a session: its windows close and its programs stop. The saved layout stays. Same as `:session kill <name>`.
+- **Parameters**:
+  - `name` (string, required): Session to end. A call without it is an error and ends nothing; name the active session to end that one.
+- **Request**:
+  ```json
+  {"jsonrpc": "2.0", "id": 25, "method": "session.end", "params": {"name": "work"}}
+  ```
+- **Response**:
+  ```json
+  {"jsonrpc": "2.0", "id": 25, "result": {"status": "ok", "name": "work", "deleted": false}}
+  ```
+- Ending the active session moves to another session. If it is the last one, bilterm quits and `status` is `"quit"`, as with `:session kill`.
+- A session that is not running is an error. So is an empty or non-string `name`, and a `name` that is a path or has symbols other than `-` and `_` (unless a running session has exactly that name).
+- CLI: `bilterm ctl session.end '{"name":"work"}'`. `bilterm ctl` sends `{}` when the JSON does not parse, so a quoting mistake is an error and ends nothing.
+
+#### `session.delete`
+Ends a session and removes its saved layout and its place in the session list. This cannot be undone. Same as `:session delete <name>`.
+- **Parameters**:
+  - `name` (string, required): Session to delete. It can be the active session.
+- **Request**:
+  ```json
+  {"jsonrpc": "2.0", "id": 26, "method": "session.delete", "params": {"name": "work"}}
+  ```
+- **Response**:
+  ```json
+  {"jsonrpc": "2.0", "id": 26, "result": {"status": "ok", "name": "work", "deleted": true}}
+  ```
+- Deleting the last session quits bilterm (`status` is `"quit"`). An unknown name is an error.
+- CLI: `bilterm ctl session.delete '{"name":"work"}'`.
+
+Neither method arms or asks for a repeat. They have the same reach as `:session kill` and `:session delete` through `wm.command`.
+
 #### `window.select`
 Updates multi-selection state for windows in the active session (`SES-03`).
 - **Parameters**:
@@ -1048,7 +1081,7 @@ When started with `bilterm --mcp`, Bilterm provides a native Model Context Proto
 
 ### Master Table of MCP Tools
 
-The server exposes **14 tools** (the `tools/list` result).
+The `tools/list` result is the full set. The main tools:
 
 | Tool Name | Parameters (`inputSchema`) | Action / Purpose | Underlying RPC |
 | :--- | :--- | :--- | :--- |
@@ -1070,6 +1103,8 @@ The server exposes **14 tools** (the `tools/list` result).
 | `bilterm_agents_demo` | `stop` (boolean, optional; `true` stops the demo and closes the panes it spawned) | Start the agent traffic demo, or stop it. No write gate. | `agents.demo` |
 | `bilterm_speech` | `action` (string: `say`, `stop`, `status`, `voices`; default `say`), `text`, `voice`, `speed`, `pitch`, `wav` | Offline retro text-to-speech (1980s SAM/Votrax/DECtalk/Tron style). Non-blocking. | `speech.say`, `speech.stop`, `speech.status`, `speech.voices` |
 | `bilterm_window_manage` | `action` (string, req: `move`, `rename`, `rename_session`, `select`, `bulk`, `undo`), plus action-specific parameters | Move, rename, multi-select, bulk mutate, and undo window and session topology (`SES-01..05`). | `window.move`, `window.rename`, `session.rename`, `window.select`, `window.bulk`, `window.undo` |
+| `bilterm_session_end` | `name` (string, required) | End a session. The saved layout stays. | `session.end` |
+| `bilterm_session_delete` | `name` (string, req) | End a session and remove its saved layout. Cannot be undone. | `session.delete` |
 | `bilterm_keys` | `action` (string: `list`, `check`, `explain`, `profile`, `window_mode`, `menu_open`; default `list`), `chord`, `name`, `op`, `category` | Inspect the key profile, check key conflicts, explain a chord, switch profile, enter Window mode or open the menu bar. `profile <name>`, `window_mode` and `menu_open` need `[api] allow_config_write`. | `keys.list` / `keys.check` / `keys.explain` / `keys.profile` / `keys.window_mode` / `menu.open` |
 | `bilterm_coords_resolve` | `coord` (string, e.g. `d0:w1:main:y2`) | Resolve a hierarchical coordinate to pane ids and canonical coordinate paths. CLI: `bilterm coords resolve <COORD>`. | `coords.resolve` |
 | `bilterm_coords_format` | `pane_id` (integer, default active), `style` (`verbose`, `compact`, `daemon`, `off`) | Format a pane's coordinate badge text and path. CLI: `bilterm coords format [--pane N] [--style S]`. | `coords.format` |

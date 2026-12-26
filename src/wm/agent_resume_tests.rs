@@ -98,7 +98,8 @@ fn resume_flags_are_what_gets_stored() {
     assert_eq!(resume_flags("claude", "claude --model sonnet -c 'x'"), vec!["--model", "sonnet"]);
     assert_eq!(resume_flags("agy", "agy --mode accept-edits"), vec!["--mode", "accept-edits"]);
     assert!(resume_flags("claude", "claude -p hi").is_empty());
-    assert!(resume_flags("pi", "pi --x").is_empty());
+    assert!(resume_flags("aider", "aider --x").is_empty());
+    assert_eq!(resume_flags("pi", "pi --x"), vec!["--x"]);
     assert!(supports("grok") && supports("grok-build") && !supports("gemini"));
 }
 
@@ -117,4 +118,31 @@ fn table_covers_all_supported_agents_and_grok_build() {
     for (agent, typed, want) in cases {
         assert_eq!(r(agent, typed), want, "{agent}: {typed}");
     }
+}
+
+#[test]
+fn agy_current_flags_survive_and_prompts_do_not() {
+    let id = "cbf956e4-9bc8-4d03-bcf5-1268838a2aef";
+    assert_eq!(
+        resume_command("agy", "agy --effort high --agent plan --add-dir /x", id).as_deref(),
+        Some("agy --effort high --agent plan --add-dir /x --conversation cbf956e4-9bc8-4d03-bcf5-1268838a2aef")
+    );
+    assert_eq!(resume_command("agy", "agy -i 'fix it' --model m", id).as_deref(), Some("agy --model m --conversation cbf956e4-9bc8-4d03-bcf5-1268838a2aef"));
+    assert_eq!(resume_command("agy", "agy --resume old", id).as_deref(), Some("agy --conversation cbf956e4-9bc8-4d03-bcf5-1268838a2aef"));
+    assert!(resume_command("agy", "agy agentview", id).is_none());
+}
+
+#[test]
+fn pi_and_opencode_resume_by_session_flag() {
+    let id = "0198a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
+    assert_eq!(resume_command("pi", "pi --model sonnet --thinking high -c", id).as_deref(), Some(&*format!("pi --model sonnet --thinking high --session {id}")));
+    assert_eq!(resume_command("pi", "pi --session oldoldold1 fix the bug", id).as_deref(), Some(&*format!("pi --session {id}")));
+    assert_eq!(resume_command("opencode", "opencode -m a/b -s ses_old12345678", "ses_0123456789abcdefghij").as_deref(), Some("opencode -m a/b --session ses_0123456789abcdefghij"));
+    assert!(resume_command("opencode", "opencode run hi", id).is_none());
+    assert!(resume_command("pi", "pi -p 'x'", id).is_none());
+    assert!(supports("pi") && supports("opencode") && !supports("gemini"));
+    let args = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    assert_eq!(crate::wm::agent_ident::id_from_argv("pi", &args(&["--session", id])).as_deref(), Some(id));
+    assert_eq!(crate::wm::agent_ident::id_from_argv("opencode", &args(&["-s", "ses_0123456789abcdefghij"])).as_deref(), Some("ses_0123456789abcdefghij"));
+    assert_eq!(crate::wm::agent_ident::id_from_argv("agy", &args(&["--resume", id])).as_deref(), Some(id));
 }

@@ -65,6 +65,8 @@ pub const RPC_METHODS: &[&str] = &[
     "session.reorder",
     "window.rename",
     "session.rename",
+    "session.end",
+    "session.delete",
     "window.list",
     "window.select",
     "window.bulk",

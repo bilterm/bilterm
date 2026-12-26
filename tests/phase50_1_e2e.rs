@@ -142,6 +142,11 @@ fn secrets_never_surface_anywhere() {
     e.plane.wm.pane_mut(2).unwrap().prompt_mut().history.push("sshpass -p P4ssw0rd ssh h".into());
     e.plane.wm.pane_mut(2).unwrap().prompt_mut().history.push("echo saved-ok".into());
     let saved_path = e.plane.wm.save_session("work").unwrap();
+    // Saving drops secret-looking history lines itself; model an older file written before that by
+    // putting the secret line back, so the surfaces still have to hide what is on disk.
+    let saved = fs::read_to_string(&saved_path).unwrap();
+    assert!(!saved.contains("P4ssw0rd"), "a saved session must not keep a secret-looking history line");
+    fs::write(&saved_path, saved.replace("echo saved-ok", "sshpass -p P4ssw0rd ssh h")).unwrap();
     assert!(fs::read_to_string(&saved_path).unwrap().contains("P4ssw0rd"), "fixture: saved file holds the secret");
     // Typed in this run: two secret-looking commands and one harmless one.
     e.submit(1, "export API_TOKEN=s3cr3tvalue");

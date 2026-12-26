@@ -307,7 +307,7 @@ The previous defaults stay available on the `legacy` profile and, for one releas
 | **Navigator drawer: click a row** | Switch to that row's pane and give it the keyboard; the drawer stays open (`:drawer row <n>` then `:drawer enter`) |
 | **Navigator drawer: click a fold marker (`▾` / `▸`, ASCII `-` / `+`)** | Fold or unfold that workspace or session (`:drawer fold`) |
 | **Navigator drawer: click `[+]` after a session or workspace name** | Add a window to that session (key `a`); the `[+]` beside the `WORKSPACES` title creates a session (key `N`) |
-| **Navigator drawer: right-click a row** | Select the row and open a menu at the pointer: New session, New window here, Split horizontal, Split vertical, Rename, Close (`:drawer menu`, `:drawer menu pick <n>`); `Esc`, any key or a click elsewhere dismisses it. Right-click outside the drawer still pastes |
+| **Navigator drawer: right-click a row** | Select the row and open a menu at the pointer: New session, New window here, Split horizontal, Split vertical, Rename, Close, Move to session, bulk actions, Float, End session, Delete session (`:drawer menu`, `:drawer menu pick <n>`); `Esc`, any key or a click elsewhere dismisses it. Right-click outside the drawer still pastes |
 | **Navigator drawer: footer buttons `* ! N + r x @ agents`** | Pin, jump to attention, new session, new pane, rename, close the selected pane, toggle the agent traffic window (opens on the selected pane); each is the key of the same character (buttons that do not fit are dropped from the right) |
 | **Navigator drawer: title badges, wheel, edge drag** | Minimize / maximize / close; wheel moves the selection by 3 rows; dragging the edge resizes `navigator_width_cols`; `Ctrl + wheel` scales the drawer on the GUI surface |
 | **Navigator drawer: click the comms glyph (`⇄you`, `⋔3`)** | Open the Agent Traffic window on that conversation (`:drawer comms`) |
@@ -446,6 +446,8 @@ The previous defaults stay available on the `legacy` profile and, for one releas
 | `n` / `c` / `+` / `w` | `:drawer new-pane` (`new-window`) | Split the focused pane into a new window |
 | `r` / `R` | `:drawer rename [name]` | Rename the selected session (without a name the prompt opens prefilled) |
 | `x` / `Delete` | `:drawer close-pane` | Close the selected pane (`:drawer close` still minimizes the drawer) |
+| `X` | `:drawer end [session]` | End the selected session: its windows close, its saved layout stays. Repeat to confirm; any other key cancels |
+| `D` | `:drawer delete [session]` | End the selected session and delete its saved layout. Repeat to confirm; any other key cancels |
 | `PageUp` / `PageDown` | `:drawer scroll -5`, `:drawer scroll 5` | Move the selection by five rows |
 | `{` / `}` | `:drawer widen -2`, `:drawer widen 2` | Narrow or widen the drawer (`navigator_width_cols`) |
 | (mouse click) | `:drawer row <n>` | Select row `n` (1-based) |

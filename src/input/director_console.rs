@@ -129,8 +129,16 @@ pub fn handle_director_console_key(
     }
 
     match (key.modifiers, key.code) {
+        // A floating console keeps running: `Esc` hands the keyboard back, `q` closes it.
+        (_, KeyCode::Esc) if wm.is_director_window_open() => {
+            wm.release_keyboard();
+        }
         (_, KeyCode::Esc | KeyCode::Char('q')) => {
             wm.apply(Action::Director(DirectorOp::Close))?;
+        }
+        (_, KeyCode::Char('f')) => {
+            let op = if wm.is_director_window_open() { DirectorOp::Unfloat } else { DirectorOp::Float };
+            wm.apply(Action::Director(op))?;
         }
         (_, KeyCode::Char('/')) => {
             wm.director_mut().console.filter_active = true;
@@ -282,6 +290,43 @@ fn handle_director_advice_action(
         wm.director_mut().console.last_message = Some(msg.to_string());
     }
     Ok(Some(AppAction::Handled))
+}
+
+/// Pointer events on the floating console: a press focuses it, the rest is the modal's mouse
+/// handling over the window's rect. `None` when it is closed or the pointer is outside it.
+pub fn handle_director_window_mouse(
+    wm: &mut WindowManager,
+    mouse: MouseEvent,
+    workspace_area: Rect,
+) -> Option<AppAction> {
+    let outer = wm.director_window_rect(workspace_area)?;
+    // A held grab (move by the top border, resize by the right/bottom edge or corner) follows the
+    // pointer wherever it goes, including off the window.
+    if wm.director_window().grab.is_some() {
+        match mouse.kind {
+            MouseEventKind::Drag(MouseButton::Left) => {
+                wm.drag_director_window(workspace_area, mouse.column, mouse.row);
+                return Some(AppAction::Handled);
+            }
+            MouseEventKind::Up(_) => {
+                wm.end_director_grab();
+                return Some(AppAction::Handled);
+            }
+            _ => {}
+        }
+    }
+    if !crate::wm::rect_contains(outer, mouse.column, mouse.row) {
+        return None;
+    }
+    if matches!(mouse.kind, MouseEventKind::Down(_)) {
+        wm.take_keyboard(crate::wm::keyboard_focus::KeyboardOwner::Director);
+    }
+    if matches!(mouse.kind, MouseEventKind::Down(MouseButton::Left))
+        && wm.begin_director_grab(workspace_area, mouse.column, mouse.row)
+    {
+        return Some(AppAction::Handled);
+    }
+    handle_director_console_mouse(wm, mouse, outer).or(Some(AppAction::Handled))
 }
 
 pub fn handle_director_console_mouse(

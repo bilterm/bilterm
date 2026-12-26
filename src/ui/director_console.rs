@@ -50,6 +50,20 @@ fn put_line(buf: &mut Buffer, x: u16, y: u16, max_w: u16, text: &str, style: Sty
     buf.set_stringn(x, y, truncated, usize::from(max_w), style);
 }
 
+/// The floating console (non-modal side window); the modal is drawn by [`render_director_console`].
+pub fn render_director_window(
+    wm: &WindowManager,
+    workspace_area: Rect,
+    cfg: &BiltermConfig,
+    palette: &ThemePalette,
+    glyphs: &GlyphSet,
+    buf: &mut Buffer,
+) {
+    if wm.is_director_window_open() {
+        render_director_console(wm, workspace_area, cfg, palette, glyphs, buf);
+    }
+}
+
 pub fn render_director_console(
     wm: &WindowManager,
     workspace_area: Rect,
@@ -64,7 +78,7 @@ pub fn render_director_console(
     {
         return;
     }
-    let Some(outer) = wm.active_modal_rect(workspace_area) else {
+    let Some(outer) = wm.director_console_rect(workspace_area) else {
         return;
     };
     if outer.width < MIN_AREA.0 || outer.height < MIN_AREA.1 {

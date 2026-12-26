@@ -118,6 +118,19 @@ pub fn dim_side_window(
     }
 }
 
+/// Strength (percent toward the cell background) a pixel renderer gives `Modifier::DIM` text.
+/// A terminal draws SGR 2 faint itself; the GUI has no such attribute, so without this the
+/// dimming of named/indexed colours (see [`dim_rect`]) would not show in the GUI.
+pub const GUI_DIM_MODIFIER_PCT: u8 = 40;
+
+/// `fg` for a `Modifier::DIM` cell in a pixel renderer: blended toward `bg` (RGBA, after any
+/// reverse-video swap).
+pub fn dim_fg_rgba(fg: [u8; 4], bg: [u8; 4]) -> [u8; 4] {
+    let p = u32::from(GUI_DIM_MODIFIER_PCT);
+    let mix = |f: u8, b: u8| ((u32::from(f) * (100 - p) + u32::from(b) * p + 50) / 100) as u8;
+    [mix(fg[0], bg[0]), mix(fg[1], bg[1]), mix(fg[2], bg[2]), fg[3]]
+}
+
 /// Effective strength (percent) for a configured value.
 pub fn effective_strength(configured: u8) -> u8 {
     configured.min(MAX_DIM)
@@ -176,6 +189,12 @@ mod tests {
         let mut buf = Buffer::empty(area);
         buf.set_string(0, 0, "abc", Style::default().fg(fg).bg(bg));
         buf
+    }
+
+    #[test]
+    fn gui_dim_modifier_blends_fg_toward_bg() {
+        assert_eq!(dim_fg_rgba([200, 100, 0, 255], [0, 0, 0, 255]), [120, 60, 0, 255]);
+        assert_eq!(dim_fg_rgba([10, 10, 10, 255], [10, 10, 10, 255]), [10, 10, 10, 255]);
     }
 
     #[test]

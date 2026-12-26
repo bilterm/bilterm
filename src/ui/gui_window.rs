@@ -571,8 +571,14 @@ pub fn run_native_gui_window(mut app: App) -> Result<()> {
     app.last_viewport = vp;
     let mut last_layout_key: Option<crate::wm::layout_key::LayoutKey> = None;
     let font_pt = app.wm.config().scaled_font_size_pt();
+    let startup_prefs = crate::ui::gui_font::GuiFontPrefs::from_wm(&app.wm);
+    let mut noticed_family = startup_prefs.desired_family("Cascadia Mono");
+    let startup_notice = startup_prefs
+        .startup_fallback_notice("Cascadia Mono", &gdi_canvas.resolved_face_name)
+        .map(|n| format!(" [{n}]"))
+        .unwrap_or_default();
     app.wm.active_pane_mut().set_status_message(Some(format!(
-        "GUI Font: {} ({}pt ClearType) — :font <cascadia|consolas|jetbrains|firacode|vga|cycle|add> or Ctrl+Wheel",
+        "GUI Font: {} ({}pt ClearType) — :font <cascadia|consolas|jetbrains|firacode|vga|cycle|add> or Ctrl+Wheel{startup_notice}",
         gdi_canvas.resolved_face_name,
         font_pt
     )));
@@ -640,7 +646,14 @@ pub fn run_native_gui_window(mut app: App) -> Result<()> {
 
         if app.needs_redraw {
             let dpi = query_window_dpi(hwnd);
-            let (cw, ch, font_changed) = gdi_canvas.sync_font(&crate::ui::gui_font::GuiFontPrefs::from_wm(&app.wm), dpi);
+            let font_prefs = crate::ui::gui_font::GuiFontPrefs::from_wm(&app.wm);
+            let (cw, ch, font_changed) = gdi_canvas.sync_font(&font_prefs, dpi);
+            if font_changed && font_prefs.desired_family("Cascadia Mono") != noticed_family {
+                noticed_family = font_prefs.desired_family("Cascadia Mono");
+                if let Some(n) = font_prefs.fallback_notice("Cascadia Mono", &gdi_canvas.resolved_face_name) {
+                    app.wm.active_pane_mut().set_status_message(Some(n));
+                }
+            }
             gui_renderer.cell_width_px = cw;
             gui_renderer.cell_height_px = ch;
             let c = (client_w / u32::from(cw.max(1))).clamp(20, 500) as u16;

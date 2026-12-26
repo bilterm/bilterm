@@ -99,7 +99,9 @@ fn argv_ids_per_agent() {
     assert_eq!(id_from_argv("grok", &args(&["grok", "--resume", UUID, "--model", "x"])).as_deref(), Some(UUID));
     assert_eq!(id_from_argv("claude", &args(&["node", "/x/claude", "--resume", UUID])).as_deref(), Some(UUID));
     // Wrong flag for the agent, missing value, hostile value, unknown agent.
-    assert_eq!(id_from_argv("agy", &args(&["agy", "--resume", UUID])), None);
+    // agy's own `--resume` is an alias of `--conversation` (`agy --help`); pi takes `--session`, not `--resume`.
+    assert_eq!(id_from_argv("agy", &args(&["agy", "--resume", UUID])).as_deref(), Some(UUID));
+    assert_eq!(id_from_argv("pi", &args(&["pi", "--resume", UUID])), None);
     assert_eq!(id_from_argv("claude", &args(&["claude", "--resume"])), None);
     assert_eq!(id_from_argv("claude", &args(&["claude", "--resume", "latest"])), None, "not an id");
     assert_eq!(id_from_argv("claude", &args(&["claude", "--resume", "a;b;c;d;e;f;g"])), None);

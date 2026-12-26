@@ -199,7 +199,8 @@ impl WindowManager {
         let mut rows = Vec::new();
         let mut visited = BTreeSet::new();
 
-        // Row order is the authoritative session order; the tree only groups children under parents.
+        // Row order is the authoritative session order (user-arranged, persisted): activating,
+        // parking, saving or restoring a session never moves its row. The tree only groups children.
         for name in &order {
             let node = tree.node(name);
             let is_child = node.is_some_and(|n| n.parent.as_deref().is_some_and(|p| tree.node(p).is_some()));
@@ -310,10 +311,20 @@ impl WalkCtx<'_> {
             .flatten();
         let mut children: Vec<&SessionTreeNode> = node.children.iter().filter_map(|c| tree.node(c)).collect();
         children.sort_by_key(|c| self.order.iter().position(|n| n == &c.name).unwrap_or(usize::MAX));
-        let has_children = !children.is_empty()
+        let saved_only = !live && bg_sess.is_none();
+        let saved_windows = if saved_only { self.wm.saved_session_windows(&node.name) } else { Vec::new() };
+        let other_children = !children.is_empty()
             || (live && !self.pane_ids.is_empty())
             || bg_sess.is_some_and(|bg| bg.panes.values().any(|p| !p.empty_placeholder));
-        let collapsed = node.collapsed && has_children;
+        let has_children = other_children || !saved_windows.is_empty();
+        let saved_open = self.wm.drawer.saved_expanded.contains(&node.name);
+        // A saved-only session lists its windows only while unfolded (drawer state, default
+        // folded); its tree children keep following the tree node's own fold flag.
+        let collapsed = if saved_only && !other_children {
+            has_children && !saved_open
+        } else {
+            node.collapsed && has_children
+        };
         let pane_count = if live {
             self.pane_ids.len()
         } else if let Some(bg) = bg_sess {
@@ -351,6 +362,29 @@ impl WalkCtx<'_> {
         {
             self.push_window(&node.name, bg.layout_mode, depth + 1, rows);
             self.push_bg_panes(&node.name, bg, depth + 2, rows);
+        }
+        if saved_only && saved_open {
+            for (id, title) in saved_windows {
+                rows.push(navigator_row(
+                    DrawerRowKind::SavedWindow { session: node.name.clone(), id },
+                    sanitize_display(&title, TITLE_MAX_CHARS),
+                    false,
+                    NavigatorRowMeta {
+                        depth: (depth + 1).min(usize::from(u8::MAX)) as u8,
+                        level: NavigatorLevel::Pane,
+                        collapsed: false,
+                        has_children: false,
+                        live: false,
+                        pane_count: 0,
+                        agent: None,
+                        counts: None,
+                        comms: None,
+                        comms_active: false,
+                        detail: None,
+                        session_name: Some(node.name.clone()),
+                    },
+                ));
+            }
         }
         for child in children {
             self.walk(child, depth + 1, visited, rows);

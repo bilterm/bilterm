@@ -10,7 +10,8 @@ structured interfaces instead of screen scraping or blind `sleep` loops. Generat
   `BILTERM_PANE_ID` is your pane (excluded from `@` selectors).
 - **MCP** (`bilterm --mcp`): tools `bilterm_workspace_status`, `bilterm_inspect_pane`,
   `bilterm_exec_command`, `bilterm_send_keys`, `bilterm_colon_command`, `bilterm_agent_control`,
-  `bilterm_agent_mail`, `bilterm_fleet_exec`, `bilterm_dispatch`, `bilterm_daemon`; resources
+  `bilterm_agent_mail`, `bilterm_fleet_exec`, `bilterm_dispatch`, `bilterm_daemon`, `bilterm_session_end`,
+  `bilterm_session_delete` (cannot be undone); resources
   `bilterm://state`, `bilterm://pane/<id>`, `bilterm://commands`, `bilterm://agents-md`.
 - Every `:` command below also runs via `bilterm ctl wm.command '{"command":":split v"}'` or MCP
   `bilterm_colon_command`. `bilterm://commands` (or `:commands`) lists them all.

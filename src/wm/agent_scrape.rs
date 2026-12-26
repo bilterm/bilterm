@@ -1,6 +1,6 @@
 //! Scrape fallback for conversation ids (R4, `docs/plans/session-restore-resume.md` section 1):
-//! the newest conversation created after a pane's agent started, for `claude`, `agy` and
-//! `cursor-agent`, and only for panes no better source (hook, pidfile, argv) could name.
+//! the newest conversation created after a pane's agent started, for `claude`, `agy`,
+//! `cursor-agent` and `codex`, and only for panes no better source (hook, pidfile, argv) could name.
 //!
 //! A conversation is accepted only if exactly one pane claims it; otherwise the id stays unknown
 //! and the pane is parked on restore. Everything read is untrusted: directory walks and file reads
@@ -20,10 +20,12 @@ const MAX_DIR_ENTRIES: usize = 10_000;
 const MAX_META_READS: usize = 512;
 /// Largest `meta.json` read.
 const META_CAP: u64 = 8 * 1024;
+/// Largest session header line read (codex embeds its instructions in it).
+const HEADER_CAP: u64 = 256 * 1024;
 
 /// Agents with a scrape fallback.
 pub fn supports(agent: &str) -> bool {
-    matches!(agent, "claude" | "agy" | "cursor-agent")
+    matches!(agent, "claude" | "agy" | "cursor-agent" | "codex")
 }
 
 /// A pane whose agent has no better id source.
@@ -104,10 +106,55 @@ fn entries(dir: &Path) -> Option<Vec<PathBuf>> {
     Some(out)
 }
 
-/// `~/.gemini/antigravity-cli/conversations/<id>.db|.pb`.
+/// Newest part of `history.jsonl` read (it grows with every prompt).
+const HISTORY_CAP: u64 = 2 * 1024 * 1024;
+
+/// `~/.gemini/antigravity-cli/history.jsonl`: one line per prompt with `workspace`, `timestamp`
+/// and, on the second line of a prompt, `conversationId`. Gives each conversation the directory
+/// its files do not record, and finds a resumed (old) conversation by its activity after
+/// `since_ms`. Per id: (workspace of its newest line, first timestamp at or after `since_ms`).
+fn agy_history(home: &Path, since_ms: u64) -> BTreeMap<String, (String, u64)> {
+    let mut out: BTreeMap<String, (String, u64, u64)> = BTreeMap::new();
+    let path = home.join(".gemini").join("antigravity-cli").join("history.jsonl");
+    let Ok(mut f) = std::fs::File::open(&path) else { return BTreeMap::new() };
+    let Ok(meta) = f.metadata() else { return BTreeMap::new() };
+    if !meta.is_file() {
+        return BTreeMap::new();
+    }
+    if meta.len() > HISTORY_CAP {
+        use std::io::{Seek, SeekFrom};
+        if f.seek(SeekFrom::Start(meta.len() - HISTORY_CAP)).is_err() {
+            return BTreeMap::new();
+        }
+    }
+    let mut buf = Vec::new();
+    if f.take(HISTORY_CAP).read_to_end(&mut buf).is_err() {
+        return BTreeMap::new();
+    }
+    let text = String::from_utf8_lossy(&buf);
+    for line in text.lines() {
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else { continue };
+        let Some(id) = v.get("conversationId").and_then(serde_json::Value::as_str).filter(|s| valid_id(s)) else { continue };
+        let Some(ts) = v.get("timestamp").and_then(serde_json::Value::as_u64) else { continue };
+        let Some(ws) = v.get("workspace").and_then(serde_json::Value::as_str) else { continue };
+        let e = out.entry(id.to_string()).or_insert_with(|| (ws.to_string(), 0, 0));
+        if ts >= e.2 {
+            e.0 = ws.to_string();
+            e.2 = ts;
+        }
+        if ts >= since_ms && (e.1 == 0 || ts < e.1) {
+            e.1 = ts;
+        }
+    }
+    out.into_iter().filter(|(_, (_, first, _))| *first != 0).map(|(k, (ws, first, _))| (k, (ws, first))).collect()
+}
+
+/// `~/.gemini/antigravity-cli/conversations/<id>.db|.pb` (fresh files, no directory), joined
+/// with `history.jsonl` for the directory and for resumed conversations.
 fn agy_conversations(home: &Path, since_ms: u64) -> Vec<Conversation> {
     let dir = home.join(".gemini").join("antigravity-cli").join("conversations");
-    entries(&dir)
+    let history = agy_history(home, since_ms);
+    let mut out: Vec<Conversation> = entries(&dir)
         .unwrap_or_default()
         .into_iter()
         .filter_map(|p| {
@@ -116,9 +163,63 @@ fn agy_conversations(home: &Path, since_ms: u64) -> Vec<Conversation> {
             }
             let id = p.file_stem()?.to_str().filter(|s| valid_id(s))?.to_string();
             let created_ms = created_ms(&p).filter(|t| *t >= since_ms)?;
-            Some(Conversation { id, created_ms, cwd: None })
+            let cwd = history.get(&id).map(|(ws, _)| ws.clone());
+            Some(Conversation { id, created_ms, cwd })
         })
-        .collect()
+        .collect();
+    // A conversation resumed after the agent started has an old file but fresh history.
+    for (id, (ws, first)) in history {
+        if !out.iter().any(|c| c.id == id) {
+            out.push(Conversation { id, created_ms: first, cwd: Some(ws) });
+        }
+    }
+    out
+}
+
+/// `~/.codex/sessions/YYYY/MM/DD/rollout-<time>-<uuid>.jsonl`: the id is the file name's UUID; the
+/// first line is the session header (`payload.cwd`, or `cwd` in older files). Only files created at
+/// or after `since_ms` are opened, at most [`MAX_META_READS`].
+fn codex_conversations(home: &Path, since_ms: u64) -> Vec<Conversation> {
+    let mut out = Vec::new();
+    let mut reads = 0;
+    let root = home.join(".codex").join("sessions");
+    for year in entries(&root).unwrap_or_default() {
+        for month in entries(&year).unwrap_or_default() {
+            for day in entries(&month).unwrap_or_default() {
+                for file in entries(&day).unwrap_or_default() {
+                    let name = file.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                    if !name.starts_with("rollout-") || file.extension().and_then(|e| e.to_str()) != Some("jsonl") {
+                        continue;
+                    }
+                    let Some(created) = created_ms(&file).filter(|t| *t >= since_ms) else { continue };
+                    if reads >= MAX_META_READS {
+                        return Vec::new();
+                    }
+                    reads += 1;
+                    // The id is the UUID ending the file name; the header (when it parses) gives the directory.
+                    let stem = name.trim_end_matches(".jsonl");
+                    let Some(id) = stem.get(stem.len().saturating_sub(36)..).filter(|s| s.len() == 36 && valid_id(s)) else { continue };
+                    let header = read_first_line(&file);
+                    let head = header.as_ref().map(|v| v.get("payload").filter(|p| p.is_object()).unwrap_or(v));
+                    let cwd = head.and_then(|h| h.get("cwd")).and_then(serde_json::Value::as_str).map(str::to_string);
+                    out.push(Conversation { id: id.to_string(), created_ms: created, cwd });
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The first line of a regular file (at most [`HEADER_CAP`] bytes) parsed as JSON.
+fn read_first_line(path: &Path) -> Option<serde_json::Value> {
+    let f = std::fs::File::open(path).ok()?;
+    if !f.metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut buf = Vec::new();
+    f.take(HEADER_CAP).read_to_end(&mut buf).ok()?;
+    let line = buf.split(|b| *b == b'\n').next()?;
+    serde_json::from_slice(line).ok()
 }
 
 /// `~/.cursor/chats/<hash>/<id>/meta.json` (`cwd`, `createdAtMs`, `hasConversation`).
@@ -234,6 +335,9 @@ pub fn scrape(home: &Path, claimants: &[Claimant], taken: &BTreeSet<String>) -> 
     }
     if let Some(t) = since("agy") {
         found.insert("agy".to_string(), agy_conversations(home, t));
+    }
+    if let Some(t) = since("codex") {
+        found.insert("codex".to_string(), codex_conversations(home, t));
     }
     if let Some(t) = since("cursor-agent") {
         found.insert("cursor-agent".to_string(), cursor_conversations(home, t));

@@ -58,6 +58,7 @@ pub(super) fn dispatch_side_window_key(wm: &mut WindowManager, key: KeyEvent) ->
         KeyboardOwner::AgentsList => super::agents_list_keys::handle_agents_list_key(wm, key),
         KeyboardOwner::SessionMap => super::session_map_keys::handle_session_map_key(wm, key),
         KeyboardOwner::AgentsWindow => super::agents_window::handle_agents_window_key(wm, key),
+        KeyboardOwner::Director => super::director_console::handle_director_console_key(wm, key).ok().flatten(),
         KeyboardOwner::Tray => super::tray_keys::handle_tray_key(wm, key),
         KeyboardOwner::Pane | KeyboardOwner::Drawer | KeyboardOwner::McpConsole => None,
     }
