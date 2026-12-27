@@ -4663,7 +4663,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 322,
+          "line_count": 328,
           "name": "link_hit"
         },
         {
@@ -4752,7 +4752,7 @@
       "file_count": 23,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 9918,
+      "line_count": 9924,
       "name": "vt",
       "soft_warnings": [
         {
@@ -6035,6 +6035,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 276791
+    "total_lines": 276797
   }
 }

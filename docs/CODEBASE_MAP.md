@@ -118,7 +118,7 @@ Enforced invariants:
 | --- | ---: |
 | Top-level modules | 44 |
 | Rust source files (`src/**/*.rs`) | 961 |
-| Total lines of code | 276,791 |
+| Total lines of code | 276,797 |
 | Cross-module dependency edges (`crate::`) | 307 |
 | Soft-limit warnings (`> 1000` LOC) | 20 |
 | Hard-limit violations (`> 1200` LOC) | 0 |
@@ -170,7 +170,7 @@ Enforced invariants:
 | `ui` | dir | `src/ui/mod.rs` | 115 | 39,270 | 90 | WARN (3) | 21 | 12 |
 | `url_open` | file | `src/url_open.rs` | 1 | 327 | 0 | OK | 2 | 5 |
 | `version_info` | file | `src/version_info.rs` | 1 | 76 | 0 | OK | 0 | 6 |
-| `vt` | dir | `src/vt/mod.rs` | 23 | 9,918 | 22 | WARN (1) | 5 | 12 |
+| `vt` | dir | `src/vt/mod.rs` | 23 | 9,924 | 22 | WARN (1) | 5 | 12 |
 | `wm` | dir | `src/wm/mod.rs` | 261 | 79,768 | 184 | WARN (4) | 29 | 18 |
 
 ### Directory & Paired Submodule Breakdown
