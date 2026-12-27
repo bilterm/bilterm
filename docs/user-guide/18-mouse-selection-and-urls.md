@@ -118,7 +118,7 @@ To give a path yourself, use `:open-path` or `:link-menu`, or select it first. S
 2. `~/` is your home directory on the machine bilterm runs on.
 3. Anything else is joined to the working directory of the source pane (from `OSC 7`, else the running process, else a `cd` bilterm saw).
 
-The source pane is the one with the keyboard, for `:open-path` and `:link-menu` alike. While the quick terminal is open, that is the quick terminal. An API caller without `[api] allow_quick_terminal_write` gets the workspace pane instead. Hints belong to the pane that has the keyboard.
+The source pane is the one with the keyboard, for `:open-path` and `:link-menu` alike. While the quick terminal is open, that is the quick terminal. An API caller without `[api] allow_quick_terminal_write` gets the workspace pane instead. Hints asked for by a key belong to the pane that has the keyboard; hints asked for by an API command use the source pane.
 
 If the pane's directory is unknown, the open is refused and you are asked for an absolute path. bilterm never guesses with its own directory. Symlinks are followed, and the file that was found is the one that is checked and opened.
 
@@ -256,7 +256,7 @@ The same rules hold for keys sent with `pane.send_keys`: a typed command or a me
 | `:link-menu` (open), `next`, `prev` | Refused | Allowed |
 | `:hints`, `:hints insert` | Allowed, always `INSERT` mode; every path counts as a link and none is looked up | Allowed, same rules as for you |
 | `:hints open` | Refused | Allowed |
-| Keys sent while hints it did not make are shown | Refused, except `Esc` and the hints toggle | Allowed |
+| Hint keys sent while hints it did not make are shown | Refused; `Esc` and the hints toggle leave hints | Allowed |
 | `:link-menu close` | Allowed | Allowed |
 | `:link-menu copy [target]` | Allowed, raw text | Allowed |
 | `:link-menu pick` (every row, Copy too) | Refused | Allowed |
@@ -276,7 +276,7 @@ The built-in editor opens only files inside the workspace for API callers.
 - Program output alone never opens a browser or a file: an open needs your click, key, command, or an allowed API call.
 - An API caller without `[api] allow_config_write` cannot open or steer the link menu, so it cannot put a link under your next `Enter`.
 - A hint list made for such a caller stays in `INSERT` mode for everyone, so your next label key does not open a menu it arranged. Leave hints and enter them again to open links.
-- Such a caller can drive only a list it made. On any other list its keys are refused, except leaving hints.
+- Such a caller's hint keys (labels, `Up`, `Down`, `Enter`, `Tab`) are refused on a list it did not make. It can leave hints, and by command it can switch them to insert mode; neither opens anything.
 
 ## Limits
 

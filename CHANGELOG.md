@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The navigator drawer keeps one fixed session order (the persisted, user-arranged one, changed with `:session move` or drag): activating, parking or restoring a session never moves its row, and there is no live/saved regrouping.
 - An API caller (RPC, MCP, `pane.send_keys`, injected clicks) without `[api] allow_config_write` can no longer open or steer the link menu, so it cannot put a link under your next Enter. `:link-menu close` and `:link-menu copy` still work.
 - Field hints (`F3`, `Alt+F`, leader `f`, `:hints`): a label on a URL or path now opens its link menu instead of inserting it (set `[links] hints_default = "insert"` for the old behaviour). `Shift`+label copies, `Tab` switches between open and insert, and `Up`/`Down` move the selection (`Tab` no longer does).
-- The same API caller cannot put hints into open mode: `:hints open` is refused, and a hint list made for it stays in insert mode for everyone. It can drive only a list it made; on your list its keys are refused, except leaving hints.
+- The same API caller cannot put hints into open mode: `:hints open` is refused, and a hint list made for it stays in insert mode for everyone. On a list you made, its hint keys are refused; it can only leave hints or, by command, switch them to insert mode.
 - While hints are up, `Ctrl` and `Alt` chords are no longer read as labels; `Ctrl+C`, `Ctrl+G` and the hints keys leave hints.
 
 ### Added

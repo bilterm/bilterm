@@ -72,9 +72,15 @@ fn path_spans(rows: &[RowText], urls: &[UrlSpan], exists: &dyn Fn(&PathRef) -> b
                 (i, misses) = (i + 1, 0);
                 continue;
             }
-            // A URL has priority; a word too long for a path is not probed cell by cell.
-            let skip = misses >= MAX_WORD_MISSES || urls.iter().any(|u| u.contains(g.row, g.col)) || line.word_too_long(i);
-            if skip {
+            // A word that keeps missing, or is too long for a path, is left in one step.
+            if misses >= MAX_WORD_MISSES || line.word_too_long(i) {
+                while i < line.glyphs.len() && !line.glyphs[i].text.chars().all(char::is_whitespace) {
+                    i += 1;
+                }
+                continue;
+            }
+            // A URL has priority.
+            if urls.iter().any(|u| u.contains(g.row, g.col)) {
                 i += 1;
                 continue;
             }

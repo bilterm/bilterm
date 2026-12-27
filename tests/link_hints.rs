@@ -454,6 +454,22 @@ fn no_enter_chord_gives_a_blind_caller_open_hints() {
     }
 }
 
+/// A bare `name:line` is a link only to the workspace, which knows the pane's directory.
+#[test]
+fn the_shortcut_finds_links_only_the_workspace_can_see() {
+    for code in [KeyCode::F(3), KeyCode::Char('f')] {
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "a.txt");
+        let mut p = plane(false);
+        p.wm.active_pane_mut().set_tracked_cwd(Some(dir.path().to_path_buf()));
+        print(&mut p.wm, "a.txt:2");
+        let mods = if code == KeyCode::F(3) { KeyModifiers::NONE } else { KeyModifiers::ALT };
+        key(&mut p.wm, code, mods);
+        assert_eq!(links(&p.wm), [("a.txt:2".to_string(), true)], "{code:?}");
+        assert_eq!(mode(&p.wm), Some(HintsMode::Open));
+    }
+}
+
 /// Hints asked for by a key are built on the pane that has the keyboard, and on no other.
 #[test]
 fn hints_asked_for_by_key_are_built_on_the_pane_that_got_the_key() {
