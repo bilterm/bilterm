@@ -389,6 +389,11 @@ fn copy_shows_while_an_uppercase_prefix_is_typed_and_backspace_forgets_it() {
     press(&mut p.wm, KeyCode::Backspace);
     assert!(!status(&p.wm).contains("COPY"), "{}", status(&p.wm));
     assert!(!p.wm.active_pane().hints_mode().copy);
+    // A letter that also begins two-letter labels only selects; `Enter` acts on it.
+    press(&mut p.wm, KeyCode::Char('a'));
+    assert!(p.wm.link_menu().is_none() && p.wm.active_pane().hints_mode().active);
+    press(&mut p.wm, KeyCode::Enter);
+    assert_eq!(p.wm.link_menu().expect("menu").target, LinkTarget::Url("https://a.example/0".into()));
 }
 
 #[test]
