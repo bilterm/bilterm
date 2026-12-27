@@ -42,7 +42,7 @@ fn colon(wm: &mut WindowManager, cmd: &str) -> Result<(), String> {
     wm.apply(action).map(|_| ()).map_err(|e| e.to_string())
 }
 
-fn request(plane: &mut AutomationControlPlane, method: &str, key: &str, value: JsonValue) {
+fn reply(plane: &mut AutomationControlPlane, method: &str, key: &str, value: JsonValue) -> JsonValue {
     let line = JsonValue::obj(vec![
         ("jsonrpc", JsonValue::String("2.0".into())),
         ("id", JsonValue::Number(1)),
@@ -50,12 +50,26 @@ fn request(plane: &mut AutomationControlPlane, method: &str, key: &str, value: J
         ("params", JsonValue::obj(vec![(key, value)])),
     ])
     .to_json_string();
-    let reply = plane.handle_jsonrpc_line(&line);
-    assert!(JsonValue::parse(&reply).expect("json").get("error").is_none(), "{reply}");
+    JsonValue::parse(&plane.handle_jsonrpc_line(&line)).expect("json")
+}
+
+fn request(plane: &mut AutomationControlPlane, method: &str, key: &str, value: JsonValue) {
+    let reply = reply(plane, method, key, value);
+    assert!(reply.get("error").is_none(), "{}", reply.to_json_string());
 }
 
 fn rpc(plane: &mut AutomationControlPlane, cmd: &str) {
     request(plane, "wm.command", "command", JsonValue::String(cmd.into()));
+}
+
+fn send_keys(plane: &mut AutomationControlPlane, keys: &[&str]) {
+    let keys = keys.iter().map(|k| JsonValue::String((*k).into())).collect();
+    request(plane, "pane.send_keys", "keys", JsonValue::Array(keys));
+}
+
+fn mode(wm: &WindowManager) -> Option<HintsMode> {
+    let hints = wm.active_pane().hints_mode();
+    hints.active.then_some(hints.mode)
 }
 
 /// `(text, is a link)` for every hint on the active pane.
@@ -72,7 +86,8 @@ fn an_api_caller_without_the_write_gate_cannot_tell_a_missing_path_from_an_exist
 
     let mut blind = plane(false);
     print(&mut blind.wm, &screen);
-    rpc(&mut blind, ":hints open");
+    rpc(&mut blind, ":hints");
+    assert_eq!(mode(&blind.wm), Some(HintsMode::Insert));
     assert_eq!(links(&blind.wm), [(file.clone(), true), (missing.clone(), true)]);
 
     for api in [true, false] {
@@ -232,10 +247,72 @@ fn a_hint_without_a_link_inserts_in_open_mode_and_is_only_yanked_with_shift() {
 #[test]
 fn an_api_caller_without_the_write_gate_cannot_open_the_menu_with_a_label() {
     let (mut p, _file, _dir) = screen();
-    rpc(&mut p, ":hints open");
-    assert!(p.wm.active_pane().hints_mode().active);
-    request(&mut p, "pane.send_keys", "keys", JsonValue::Array(vec![JsonValue::String("a".into())]));
+    colon(&mut p.wm, ":hints open").unwrap();
+    send_keys(&mut p, &["a"]);
     assert!(p.wm.link_menu().is_none());
     let status = p.wm.active_pane().status_message().unwrap_or_default();
     assert!(status.contains("allow_config_write"), "{status}");
+}
+
+#[test]
+fn an_api_caller_without_the_write_gate_cannot_enter_or_switch_to_open_mode() {
+    let refused = |p: &mut AutomationControlPlane| {
+        let answer = reply(p, "wm.command", "command", JsonValue::String(":hints open".into())).to_json_string();
+        assert!(answer.contains("error") && answer.contains("allow_config_write"), "{answer}");
+    };
+    let (mut p, _file, _dir) = screen();
+    refused(&mut p);
+    assert_eq!(mode(&p.wm), None);
+    colon(&mut p.wm, ":hints insert").unwrap();
+    refused(&mut p);
+    assert_eq!(mode(&p.wm), Some(HintsMode::Insert));
+    // The `Tab` key over the API is the same switch.
+    send_keys(&mut p, &["tab"]);
+    assert_eq!(mode(&p.wm), Some(HintsMode::Insert));
+    let status = p.wm.active_pane().status_message().unwrap_or_default();
+    assert!(status.contains("allow_config_write"), "{status}");
+}
+
+#[test]
+fn an_api_toggle_without_the_write_gate_enters_insert_mode_even_when_the_default_is_open() {
+    for by_key in [false, true] {
+        let (mut p, file, _dir) = screen();
+        p.wm.config_mut().links.hints_default = HintsDefault::Open;
+        match by_key {
+            true => send_keys(&mut p, &["alt+f"]),
+            false => rpc(&mut p, ":hints"),
+        }
+        assert_eq!(mode(&p.wm), Some(HintsMode::Insert), "by key {by_key}");
+        press(&mut p.wm, KeyCode::Char('a'));
+        assert!(p.wm.link_menu().is_none());
+        assert_eq!(prompt(&p.wm), format!("{file}:3"));
+    }
+}
+
+#[test]
+fn with_the_write_gate_an_api_caller_enters_open_mode() {
+    let mut p = plane(true);
+    print(&mut p.wm, URL);
+    rpc(&mut p, ":hints open");
+    assert_eq!(mode(&p.wm), Some(HintsMode::Open));
+}
+
+/// A list the blind caller built calls every path a link; the person's pick still looks.
+#[test]
+fn a_list_built_blind_does_not_give_a_person_a_menu_for_a_missing_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = format!("{}/missing.txt", bilterm::links::path::canonical(dir.path()).unwrap().display());
+    for label in ['a', 'A'] {
+        let mut p = plane(false);
+        print(&mut p.wm, &missing);
+        rpc(&mut p, ":hints");
+        assert_eq!(links(&p.wm), [(missing.clone(), true)]);
+        press(&mut p.wm, KeyCode::Tab);
+        assert_eq!(mode(&p.wm), Some(HintsMode::Open));
+        press(&mut p.wm, KeyCode::Char(label));
+        assert!(p.wm.link_menu().is_none(), "{label}");
+        assert!(p.wm.active_pane().prompt().yank_buffer.is_empty(), "{label}");
+        let status = p.wm.active_pane().status_message().unwrap_or_default();
+        assert!(status.starts_with("Link menu:"), "{status}");
+    }
 }

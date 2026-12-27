@@ -5096,7 +5096,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 69,
+          "line_count": 80,
           "name": "hints"
         },
         {
@@ -5846,7 +5846,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 368,
+          "line_count": 372,
           "name": "wm_accessors"
         },
         {
@@ -5917,7 +5917,7 @@
       "file_count": 261,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 79734,
+      "line_count": 79749,
       "name": "wm",
       "soft_warnings": [
         {
@@ -6029,6 +6029,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 276564
+    "total_lines": 276579
   }
 }

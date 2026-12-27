@@ -6,6 +6,7 @@ use ratatui::layout::Rect;
 use crate::action::Action;
 use crate::config::links::HintsDefault;
 use crate::pane::HintsMode;
+use crate::wm::link_menu::API_MENU_DISABLED;
 use crate::wm::{WindowManager, inset_window_frame};
 
 impl WindowManager {
@@ -14,6 +15,12 @@ impl WindowManager {
         let source = self.link_source_pane_id();
         let Some(active) = self.source_pane(source).map(|p| p.hints_mode().active) else { return false };
         match *action {
+            // The person's next keys would pick a label in a list this caller chose. Injected keys
+            // and colon lines reach this without the RPC gate.
+            Action::HintsSet(HintsMode::Open) if self.api_path_blind() => {
+                self.record_automation_error(API_MENU_DISABLED.to_string());
+                self.active_pane_mut().set_status_message(Some(API_MENU_DISABLED.to_string()));
+            }
             Action::HintsToggle if active => {
                 if let Some(pane) = self.source_pane_mut(source) {
                     pane.exit_hints_mode();
@@ -32,12 +39,16 @@ impl WindowManager {
     }
 
     /// Scans the source pane and shows its hints in `mode` (default: `[links] hints_default`).
+    /// An API caller without the write gate always gets `Insert`.
     pub(crate) fn enter_hints(&mut self, mode: Option<HintsMode>) {
         let source = self.link_source_pane_id();
-        let mode = mode.unwrap_or(match self.config().links.hints_default {
+        let mode = match mode.unwrap_or(match self.config().links.hints_default {
             HintsDefault::Open => HintsMode::Open,
             HintsDefault::Insert => HintsMode::Insert,
-        });
+        }) {
+            _ if self.api_path_blind() => HintsMode::Insert,
+            mode => mode,
+        };
         let Some(pane) = self.source_pane(source) else { return };
         let spans = pane.vt().visible_link_spans(&self.link_exists_rule(source, pane));
         if let Some(pane) = self.source_pane_mut(source) {
