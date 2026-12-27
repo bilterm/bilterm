@@ -2497,7 +2497,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 106,
+          "line_count": 104,
           "name": "hints_keys"
         },
         {
@@ -2779,7 +2779,7 @@
       "file_count": 72,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 17888,
+      "line_count": 17886,
       "name": "input",
       "soft_warnings": [
         {
@@ -3093,7 +3093,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 200,
+          "line_count": 224,
           "name": "hints_mode"
         },
         {
@@ -3233,7 +3233,7 @@
       "file_count": 48,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 17052,
+      "line_count": 17076,
       "name": "pane",
       "soft_warnings": [
         {
@@ -4238,6 +4238,12 @@
         {
           "file_count": 1,
           "kind": "file",
+          "line_count": 52,
+          "name": "hints_ui"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
           "line_count": 358,
           "name": "hires_subcell"
         },
@@ -4526,10 +4532,10 @@
         "wm"
       ],
       "entry": "src/ui/mod.rs",
-      "file_count": 114,
+      "file_count": 115,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 39255,
+      "line_count": 39265,
       "name": "ui",
       "soft_warnings": [
         {
@@ -4542,7 +4548,7 @@
         },
         {
           "file": "src/ui/mod.rs",
-          "lines": 1062
+          "lines": 1020
         }
       ]
     },
@@ -5999,7 +6005,7 @@
     },
     {
       "file": "src/ui/mod.rs",
-      "lines": 1062
+      "lines": 1020
     },
     {
       "file": "src/vt/mod.rs",
@@ -6025,10 +6031,10 @@
   "summary": {
     "cross_module_edge_count": 307,
     "dag_violation_count": 0,
-    "file_count": 960,
+    "file_count": 961,
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 276576
+    "total_lines": 276608
   }
 }

@@ -36,11 +36,9 @@ fn step(pane: &mut CompositePane, key: KeyEvent) -> Option<Step> {
             };
             return Some(Step::Mode(other));
         }
-        KeyCode::Down => pane.hints_mode_mut().selected = (selected + 1) % len,
-        KeyCode::Up => pane.hints_mode_mut().selected = (selected + len - 1) % len,
-        KeyCode::Backspace => {
-            pane.hints_mode_mut().typed_prefix.pop();
-        }
+        KeyCode::Down => pane.move_hint_selection(1),
+        KeyCode::Up => pane.move_hint_selection(-1),
+        KeyCode::Backspace => pane.pop_hint_char(),
         KeyCode::Char(ch) => {
             // Terminals report Shift as an uppercase letter, a modifier, or both.
             let ch = if key.modifiers.contains(KeyModifiers::SHIFT) { ch.to_ascii_uppercase() } else { ch };

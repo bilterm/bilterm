@@ -95,13 +95,34 @@ impl CompositePane {
         self.set_hints_status();
     }
 
+    /// The mode, whether the label copies, the selected hint and the keys.
     fn set_hints_status(&mut self) {
-        let count = self.hints_mode.hints.len();
-        let keys = match self.hints_mode.mode {
-            HintsMode::Open => "OPEN: label opens, Shift+label copies",
-            HintsMode::Insert => "INSERT: label inserts+yanks",
+        let state = &self.hints_mode;
+        let mode = match state.mode {
+            HintsMode::Open => "OPEN",
+            HintsMode::Insert => "INSERT",
         };
-        self.status_message = Some(format!("3270 FIELD HINTS: {count} token(s) — {keys}, Tab switches, Esc cancels"));
+        let copy = if state.copy { " COPY" } else { "" };
+        let selected = state.hints.get(state.selected).map_or_else(String::new, |h| {
+            format!(" [{}: {}]", h.label, if h.link.is_some() { "link" } else { "text" })
+        });
+        self.status_message = Some(format!("HINTS {mode}{copy}{selected} Tab mode, Shift+label copy, Enter, Esc"));
+    }
+
+    /// Moves the selection by `by` hints, wrapping.
+    pub fn move_hint_selection(&mut self, by: isize) {
+        let len = self.hints_mode.hints.len() as isize;
+        if len > 0 {
+            self.hints_mode.selected = (self.hints_mode.selected as isize + by).rem_euclid(len) as usize;
+            self.set_hints_status();
+        }
+    }
+
+    /// Takes back the last typed label letter; with none left there is nothing to copy.
+    pub fn pop_hint_char(&mut self) {
+        self.hints_mode.typed_prefix.pop();
+        self.hints_mode.copy &= !self.hints_mode.typed_prefix.is_empty();
+        self.set_hints_status();
     }
 
     /// Exits QuickSelect 3270 Field Hints mode (`ECO-01`).
@@ -147,10 +168,13 @@ impl CompositePane {
         let Some((first, hint)) = matching.next() else {
             state.typed_prefix.clear();
             state.copy = false;
+            self.set_hints_status();
             return None;
         };
         state.selected = first;
-        (matching.next().is_none() && hint.label == prefix).then_some(first)
+        let done = matching.next().is_none() && hint.label == prefix;
+        self.set_hints_status();
+        done.then_some(first)
     }
 }
 

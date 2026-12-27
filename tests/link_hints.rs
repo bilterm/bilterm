@@ -7,6 +7,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::layout::Rect;
+use ratatui::style::Modifier;
 
 use bilterm::action::Action;
 use bilterm::api::{AutomationControlPlane, JsonValue};
@@ -134,11 +135,15 @@ fn press(wm: &mut WindowManager, code: KeyCode) {
     key(wm, code, KeyModifiers::NONE);
 }
 
-/// Screen `(column, row)` of the first occurrence of `needle` in the rendered workspace.
-fn find(wm: &WindowManager, needle: &str) -> (u16, u16) {
+fn draw(wm: &WindowManager) -> ratatui::buffer::Buffer {
     let mut term = Terminal::new(TestBackend::new(W, H)).unwrap();
     term.draw(|f| f.render_widget(bilterm::ui::WorkspaceWidget::new(wm), f.area())).unwrap();
-    let buf = term.backend().buffer();
+    term.backend().buffer().clone()
+}
+
+/// Screen `(column, row)` of the first occurrence of `needle` in the rendered workspace.
+fn find(wm: &WindowManager, needle: &str) -> (u16, u16) {
+    let buf = draw(wm);
     for y in 0..H {
         let line: String = (0..W).map(|x| buf[(x, y)].symbol().to_string()).collect();
         if let Some(byte) = line.find(needle) {
@@ -331,4 +336,57 @@ fn the_shortcut_finds_links_only_the_workspace_can_see() {
         assert_eq!(links(&p.wm), [("a.txt:2".to_string(), true)], "{code:?}");
         assert_eq!(mode(&p.wm), Some(HintsMode::Open));
     }
+}
+
+fn status(wm: &WindowManager) -> String {
+    wm.active_pane().status_message().unwrap_or_default().to_string()
+}
+
+#[test]
+fn a_link_badge_and_a_text_badge_differ_in_colour_and_underline() {
+    let (mut p, _file, _dir) = screen();
+    colon(&mut p.wm, ":hints").unwrap();
+    // Labels `b` (URL) and `c` (git SHA); `a` is selected, so neither is highlighted.
+    let buf = draw(&p.wm);
+    let cell = |needle: &str, dx: u16| {
+        let (x, y) = find(&p.wm, needle);
+        buf[(x + dx, y)].clone()
+    };
+    let (link, text) = (cell("[b]", 0), cell("[c]", 0));
+    assert_ne!(link.bg, text.bg);
+    // Past the badge: the underline is the difference that is not a colour.
+    assert!(cell("[b]", 4).modifier.contains(Modifier::UNDERLINED));
+    assert!(!cell("[c]", 4).modifier.contains(Modifier::UNDERLINED));
+}
+
+#[test]
+fn the_status_line_names_the_mode_the_keys_and_what_is_selected() {
+    let (mut p, _file, _dir) = screen();
+    colon(&mut p.wm, ":hints").unwrap();
+    for word in ["HINTS OPEN", "[a: link]", "Tab", "Shift+label", "Enter", "Esc"] {
+        assert!(status(&p.wm).contains(word), "{word}: {}", status(&p.wm));
+    }
+    find(&p.wm, "HINTS OPEN");
+    press(&mut p.wm, KeyCode::Up);
+    assert!(status(&p.wm).contains("[c: text]"), "{}", status(&p.wm));
+    press(&mut p.wm, KeyCode::Tab);
+    assert!(status(&p.wm).contains("HINTS INSERT [c: text]"), "{}", status(&p.wm));
+    assert!(!status(&p.wm).contains("COPY"));
+}
+
+/// Only a two-letter label has a prefix to show: a one-letter uppercase label acts at once.
+#[test]
+fn copy_shows_while_an_uppercase_prefix_is_typed_and_backspace_forgets_it() {
+    let mut p = plane(false);
+    let urls: Vec<String> = (0..30).map(|i| format!("https://a.example/{i}")).collect();
+    print(&mut p.wm, &urls.join("\r\n"));
+    colon(&mut p.wm, ":hints").unwrap();
+    let label = p.wm.active_pane().hints_mode().hints[29].label.clone();
+    let first = label.chars().next().unwrap().to_ascii_uppercase();
+    assert_eq!(label.len(), 2);
+    press(&mut p.wm, KeyCode::Char(first));
+    assert!(status(&p.wm).contains("HINTS OPEN COPY"), "{}", status(&p.wm));
+    press(&mut p.wm, KeyCode::Backspace);
+    assert!(!status(&p.wm).contains("COPY"), "{}", status(&p.wm));
+    assert!(!p.wm.active_pane().hints_mode().copy);
 }

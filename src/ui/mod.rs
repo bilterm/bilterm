@@ -3,6 +3,7 @@ pub mod app_icon;
 pub mod attention_ui;
 pub mod drag_zones;
 pub mod find_flash;
+mod hints_ui;
 pub mod float_layer_ui;
 pub mod focus_dim;
 pub mod pane_mail_ui;
@@ -508,50 +509,7 @@ fn render_output_canvas(
         }
     }
 
-    // Render QuickSelect 3270 Field Hints badges ([a], [b], ...) when active (ECO-01)
-    if pane.hints_mode().active && !pane.hints_mode().hints.is_empty() {
-        for (idx, hint) in pane.hints_mode().hints.iter().enumerate() {
-            if hint.row >= render_rows {
-                continue;
-            }
-            let is_sel = idx == pane.hints_mode().selected;
-            let span_fg = if is_sel {
-                Color::Rgb(255, 255, 85)
-            } else {
-                Color::Rgb(85, 255, 255)
-            };
-            for c in hint.start_col..=hint.end_col.min(render_cols.saturating_sub(1)) {
-                if let Some(cell) = buf.cell_mut((canvas.x + c, canvas.y + hint.row)) {
-                    cell.set_style(
-                        cell.style()
-                            .fg(span_fg)
-                            .add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
-                    );
-                }
-            }
-            let badge = format!("[{}]", hint.label);
-            let badge_bg = if is_sel {
-                Color::Rgb(255, 176, 0)
-            } else {
-                Color::Rgb(255, 255, 85)
-            };
-            for (ch_idx, ch) in badge.chars().enumerate() {
-                let col = hint.start_col.saturating_add(ch_idx as u16);
-                if col < render_cols
-                    && let Some(cell) = buf.cell_mut((canvas.x + col, canvas.y + hint.row))
-                {
-                    let mut sym = [0u8; 4];
-                    cell.set_symbol(ch.encode_utf8(&mut sym));
-                    cell.set_style(
-                        Style::default()
-                            .fg(Color::Black)
-                            .bg(badge_bg)
-                            .add_modifier(Modifier::BOLD),
-                    );
-                }
-            }
-        }
-    }
+    hints_ui::render_hint_badges(pane, canvas, render_rows, render_cols, buf);
 
     // When in RawPtyPassthrough and not scrolled back (nor in active Copy Mode), highlight the live PTY cursor cell
     if active
