@@ -8,7 +8,7 @@
 #   scripts/verify.sh --tier <name> smoke|unit|integration|system|perf|stress|torture|security
 #                                  (security also runs optional semgrep, cargo-audit, cargo-deny; SKIPPED if tool absent)
 #   scripts/verify.sh --only a b   named stages or hierarchical groups g:<name> (see --list / --groups)
-#   scripts/verify.sh --match <pat> pass pattern to cargo test stages
+#   scripts/verify.sh --match <pat> filtered results go to target/verify-match, preserving full results
 #   scripts/verify.sh --coverage   run cargo llvm-cov --summary-only -> target/verify/coverage.txt
 #   scripts/verify.sh --xvfb       wrap test execution in xvfb-run -a when on Linux (graceful fallback on macOS/Win)
 #   scripts/verify.sh --fmt        check cargo fmt
@@ -198,7 +198,7 @@ expand_stages() {
 cmd_for() {
   local extra=""
   if [ -n "$MATCH_PATTERN" ]; then
-    extra=" -- $MATCH_PATTERN"
+    printf -v extra ' -- %q' "$MATCH_PATTERN"
   fi
   case "$1" in
     fmt)    echo "cargo fmt --check" ;;
@@ -402,7 +402,7 @@ while [[ $# -gt 0 ]]; do
       echo "  scripts/verify.sh --shard K/N  with full/--integration: slice K of N of the tests/*.rs stages" >&2
       echo "  scripts/verify.sh --tier <name> smoke|unit|integration|system|perf|stress|torture|security" >&2
       echo "  scripts/verify.sh --only a b   named stages or groups g:<name> (--list / --groups)" >&2
-      echo "  scripts/verify.sh --match <pat> pass pattern to cargo test stages" >&2
+      echo "  scripts/verify.sh --match <pat> filtered results go to target/verify-match, preserving full results" >&2
       echo "  scripts/verify.sh --coverage   run cargo llvm-cov --summary-only -> target/verify/coverage.txt" >&2
       echo "  scripts/verify.sh --xvfb       wrap test execution in xvfb-run -a when on Linux" >&2
       echo "  scripts/verify.sh --fmt        check cargo fmt" >&2
@@ -432,6 +432,15 @@ case $mode in
   only)   ;;
 esac
 [ ${#stages[@]} -eq 0 ] && { echo "no stages selected (try --list)"; exit 2; }
+
+# Resolve --failed against the full summary first. Filtered runs have their own logs
+# and never clear a full-stage failure, even when every matching test passes.
+if [ -n "$MATCH_PATTERN" ]; then
+  OUT=target/verify-match
+  mkdir -p "$OUT" || exit 1
+  printf '%s\n' "$MATCH_PATTERN" >"$OUT/filter"
+  matched=0
+fi
 
 # OS-aware headless display detection:
 # - Linux: Use xvfb-run -a when available and requested via --xvfb.
@@ -475,6 +484,12 @@ for s in ${stages[@]+"${stages[@]}"}; do
   else
     if bash -c "$c" >"$d/log" 2>&1; then st=PASS; else st=FAIL; fi
   fi
+  if [ -n "$MATCH_PATTERN" ]; then
+    case "$s" in
+      unit|t:*) count=$(awk '/^test result:/ { n += $4 + $6 } END { print n+0 }' "$d/log")
+                matched=$((matched+count)) ;;
+    esac
+  fi
   echo "$st" >"$d/status"
   if [ "$st" = FAIL ]; then
     # Keep the panic MESSAGE (the lines after `panicked at`): without it a CI-only failure cannot
@@ -489,13 +504,15 @@ for s in ${stages[@]+"${stages[@]}"}; do
 done
 
 # merge: partial runs replace only the stages they ran
-if { [ "$mode" = full ] && [ -z "$SHARD" ]; } || [ ! -f "$OUT/summary.tsv" ]; then
+if [ -n "$MATCH_PATTERN" ] || { [ "$mode" = full ] && [ -z "$SHARD" ]; } || [ ! -f "$OUT/summary.tsv" ]; then
   sort -u -k1,1 "$new" >"$OUT/summary.tsv"
 elif [ "$mode" = quick ]; then
   grep -vE '^(clippy|unit)'$'\t' "$OUT/summary.tsv" >>"$new" 2>/dev/null || true
   sort -u -k1,1 "$new" >"$OUT/summary.tsv"
 else
-  { grep -vFf <(printf '%s\t\n' ${stages[@]+"${stages[@]}"}) "$OUT/summary.tsv" 2>/dev/null || true; cat "$new"; } | sort -u -k1,1 >"$OUT/summary.tsv.tmp"
+  # Compare complete stage names. A suffix match for arch also removes t:haystack_search.
+  awk -F '\t' 'NR == FNR { replaced[$1] = 1; print; next } !($1 in replaced)' \
+    "$new" "$OUT/summary.tsv" | sort -u -k1,1 >"$OUT/summary.tsv.tmp" || exit 1
   mv "$OUT/summary.tsv.tmp" "$OUT/summary.tsv"
 fi
 rm -f "$new"
@@ -518,6 +535,12 @@ fi
 } >"$OUT/skips.txt" 2>/dev/null || true
 
 r=$(line)
+if [ -n "$MATCH_PATTERN" ]; then
+  if [ "$matched" -eq 0 ] && [[ $r == PASS* ]]; then
+    r="FAIL no tests executed"
+  fi
+  r="$r (filtered, $matched executed, $OUT)"
+fi
 st_overall="${r%% *}"
 echo "$st_overall" >"$OUT/STATUS"
 

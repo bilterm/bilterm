@@ -161,6 +161,9 @@ impl PtySession {
     /// kills). Quiesces the reader and flushes queued input first. After `Ok` this session is
     /// inert (`write_all` fails, nothing is read); on `Err` it is still usable.
     pub fn release(&mut self, patience: Duration) -> Result<ReleasedPty> {
+        if self.exit_deadline.is_some() {
+            return Err(BiltermError::Pty("child exit pending".into()));
+        }
         if self.released {
             return Err(BiltermError::Pty("session already released".into()));
         }
@@ -226,6 +229,7 @@ impl PtySession {
         Ok(Self {
             writer: Arc::new(writer),
             exit_reported: false,
+            exit_deadline: None,
             reaped: std::sync::Mutex::new(None),
             master: Mutex::new(None),
             child: Mutex::new(None),

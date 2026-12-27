@@ -868,6 +868,7 @@ impl WindowManager {
         if self.panes.len() <= 1 || !self.panes.contains_key(&target_id) {
             return false;
         }
+        self.window_manage.selected_windows.remove(&target_id);
         self.editor_flush(target_id);
         self.tray_forget(target_id);
         self.float_layer_forget(target_id);
