@@ -24,6 +24,9 @@ pub struct HintsModeState {
     pub mode: HintsMode,
     /// The typed label held an uppercase letter: copy instead of the mode's action.
     pub copy: bool,
+    /// The pane on its own was asked for hints: the workspace then scans again, even when the
+    /// pane's scan found nothing.
+    pub requested: bool,
 }
 
 /// The text shown on the cells of `span`.
@@ -43,6 +46,7 @@ fn shown_text(rows: &[RowText], span: &LinkSpan) -> String {
 impl CompositePane {
     /// Hints without any look for local files: URLs open nothing here, a label inserts.
     pub fn enter_hints_mode(&mut self) {
+        self.hints_mode.requested = true;
         let spans = self.vt.visible_link_spans(&|_| false);
         self.enter_hints_with(spans, HintsMode::Insert);
     }

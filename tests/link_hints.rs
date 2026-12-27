@@ -316,3 +316,19 @@ fn a_list_built_blind_does_not_give_a_person_a_menu_for_a_missing_path() {
         assert!(status.starts_with("Link menu:"), "{status}");
     }
 }
+
+/// A bare `name:line` is a link only to the workspace, which knows the pane's directory.
+#[test]
+fn the_shortcut_finds_links_only_the_workspace_can_see() {
+    for code in [KeyCode::F(3), KeyCode::Char('f')] {
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "a.txt");
+        let mut p = plane(false);
+        p.wm.active_pane_mut().set_tracked_cwd(Some(dir.path().to_path_buf()));
+        print(&mut p.wm, "a.txt:2");
+        let mods = if code == KeyCode::F(3) { KeyModifiers::NONE } else { KeyModifiers::ALT };
+        key(&mut p.wm, code, mods);
+        assert_eq!(links(&p.wm), [("a.txt:2".to_string(), true)], "{code:?}");
+        assert_eq!(mode(&p.wm), Some(HintsMode::Open));
+    }
+}
