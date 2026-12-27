@@ -15,8 +15,6 @@ use crate::wm::WindowManager;
 use crate::wm::open_path::{allowed_verbs, home_dir, opener_can_take, refuse_control};
 use crate::wm::url_open::{UrlOpenTarget, looks_like_url};
 
-#[path = "hints.rs"]
-mod hints;
 
 /// Why an API caller without the write gate is refused: the person's next Enter runs what the menu
 /// shows.
@@ -247,7 +245,7 @@ impl WindowManager {
 
     /// The one existence rule for links seen in `pane` (id `source`), for the menu and for hints:
     /// where paths are only text, every path counts and the file system is not looked at.
-    fn link_exists_rule(&self, source: PaneId, pane: &CompositePane) -> impl Fn(&PathRef) -> bool + use<> {
+    pub(crate) fn link_exists_rule(&self, source: PaneId, pane: &CompositePane) -> impl Fn(&PathRef) -> bool + use<> {
         let opaque = self.link_path_is_opaque(source);
         let cwd = if opaque { None } else { pane.known_cwd() };
         let home = home_dir();

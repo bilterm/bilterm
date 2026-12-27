@@ -3093,7 +3093,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 196,
+          "line_count": 200,
           "name": "hints_mode"
         },
         {
@@ -3233,7 +3233,7 @@
       "file_count": 48,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 17048,
+      "line_count": 17052,
       "name": "pane",
       "soft_warnings": [
         {
@@ -5096,7 +5096,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 80,
+          "line_count": 84,
           "name": "hints"
         },
         {
@@ -5204,7 +5204,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 412,
+          "line_count": 410,
           "name": "link_menu"
         },
         {
@@ -5917,7 +5917,7 @@
       "file_count": 261,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 79749,
+      "line_count": 79742,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5926,7 +5926,7 @@
         },
         {
           "file": "src/wm/mod.rs",
-          "lines": 1193
+          "lines": 1184
         },
         {
           "file": "src/wm/session.rs",
@@ -6011,7 +6011,7 @@
     },
     {
       "file": "src/wm/mod.rs",
-      "lines": 1193
+      "lines": 1184
     },
     {
       "file": "src/wm/session.rs",
@@ -6029,6 +6029,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 276579
+    "total_lines": 276576
   }
 }

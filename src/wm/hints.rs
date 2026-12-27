@@ -10,6 +10,16 @@ use crate::wm::link_menu::API_MENU_DISABLED;
 use crate::wm::{WindowManager, inset_window_frame};
 
 impl WindowManager {
+    /// The part of the screen `area` the panes are laid out in.
+    pub(crate) fn workspace_area(&self, area: Rect) -> Rect {
+        let mut top = u16::from(self.config().show_top_menubar && area.y == 0 && area.height >= 4);
+        if top == 0 && self.shows_pill_bar(area.height) {
+            top = 1; // navigator pills (non-Legacy only; never true for Legacy)
+        }
+        let bottom = u16::from(self.config().show_dos_fkey_bar && area.height >= 4 + top);
+        Rect::new(area.x, area.y + top, area.width, area.height.saturating_sub(top + bottom))
+    }
+
     /// Executor for `Action::HintsToggle` and `Action::HintsSet`. Never quits.
     pub(crate) fn apply_hints(&mut self, action: &Action) -> bool {
         let source = self.link_source_pane_id();
@@ -60,14 +70,8 @@ impl WindowManager {
     /// (`None` when the pane has no known area).
     pub(crate) fn hint_cell(&self, row: u16, col: u16) -> Option<(u16, u16)> {
         let id = self.link_source_pane_id();
-        // The same workspace area `resize_all` lays the panes out in.
         let (rows, cols) = self.default_size;
-        let mut top = u16::from(self.config().show_top_menubar && rows >= 4);
-        if top == 0 && self.shows_pill_bar(rows) {
-            top = 1;
-        }
-        let bottom = u16::from(self.config().show_dos_fkey_bar && rows >= 4 + top);
-        let ws = Rect::new(0, top, cols, rows.saturating_sub(top + bottom));
+        let ws = self.workspace_area(Rect::new(0, 0, cols, rows));
         let inner = if id == 0 {
             inset_window_frame(self.quick_terminal.overlay_rect(ws))
         } else {
