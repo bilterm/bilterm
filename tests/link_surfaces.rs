@@ -694,3 +694,75 @@ fn a_launchable_file_reaches_no_launcher_from_a_menu_row_or_a_click() {
     assert_eq!(command_argv(&mut plane.wm), ["vim", file.as_str()]);
     assert!(log.lock().unwrap().is_empty());
 }
+
+// --- hints mode and copying a named target (`LINK-03`) ---
+
+/// Label and link target of every hint shown, with the mode.
+fn hint_state(wm: &WindowManager) -> String {
+    let h = wm.active_pane().hints_mode();
+    let hints: Vec<_> = h.hints.iter().map(|x| (&x.label, &x.link)).collect();
+    format!("{} {:?} {hints:?}", h.active, h.mode)
+}
+
+#[test]
+fn hints_commands_reach_the_same_state_from_the_key_colon_rpc_and_mcp() {
+    for (cmd, keys) in [(":hints", 0), (":hints insert", 1), (":hints open", 0)] {
+        let mut seen = Vec::new();
+        for surface in ["key", "colon", "rpc", "mcp"] {
+            let (mut plane, _log) = plane(true);
+            print(&mut plane.wm, "https://x.example/ d974c7f");
+            match surface {
+                "key" => {
+                    handle_wm_key_event(&mut plane.wm, KeyEvent::new(KeyCode::F(3), KeyModifiers::NONE)).unwrap();
+                    for _ in 0..keys {
+                        handle_wm_key_event(&mut plane.wm, KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE)).unwrap();
+                    }
+                }
+                "colon" => colon(&mut plane.wm, cmd).unwrap(),
+                "rpc" => drop(rpc(&mut plane, cmd).unwrap()),
+                _ => drop(mcp(&mut plane, cmd).unwrap()),
+            }
+            seen.push((surface, hint_state(&plane.wm)));
+        }
+        for (surface, state) in &seen {
+            assert_eq!(state, &seen[0].1, "{cmd} {surface}");
+        }
+        assert!(seen[0].1.starts_with("true"), "{cmd}: {}", seen[0].1);
+    }
+}
+
+#[test]
+fn a_hint_label_and_link_menu_copy_yank_the_same_text_on_every_surface() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = write(dir.path(), "a.txt", "x\n").display().to_string();
+    for (target, want) in [(format!("{file}:1"), file.clone()), ("https://x.example/".to_string(), "https://x.example/".to_string())] {
+        for surface in ["shift+label", "colon", "rpc", "mcp"] {
+            let (mut plane, log) = plane(true);
+            print(&mut plane.wm, &target);
+            let cmd = format!(":link-menu copy {target}");
+            match surface {
+                "shift+label" => {
+                    colon(&mut plane.wm, ":hints").unwrap();
+                    handle_wm_key_event(&mut plane.wm, KeyEvent::new(KeyCode::Char('A'), KeyModifiers::SHIFT)).unwrap();
+                }
+                "colon" => colon(&mut plane.wm, &cmd).unwrap(),
+                "rpc" => drop(rpc(&mut plane, &cmd).unwrap()),
+                _ => drop(mcp(&mut plane, &cmd).unwrap()),
+            }
+            assert_eq!(plane.wm.active_pane().prompt().yank_buffer, want, "{surface} {target}");
+            assert!(plane.wm.link_menu().is_none() && log.lock().unwrap().is_empty(), "{surface}");
+        }
+    }
+}
+
+#[test]
+fn completion_and_the_palette_list_the_hints_and_copy_forms() {
+    let hints = bilterm::command_registry::lookup(":hints").expect(":hints");
+    assert_eq!(hints.subargs, ["open", "insert"]);
+    for form in [":hints open", ":hints insert"] {
+        assert!(hints.examples.contains(&form), "{form}: {:?}", hints.examples);
+    }
+    let menu = bilterm::command_registry::lookup(":link-menu").expect(":link-menu");
+    assert!(menu.subargs.contains(&"copy"));
+    assert!(menu.examples.contains(&":link-menu copy "), "{:?}", menu.examples);
+}
