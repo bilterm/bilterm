@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use crate::links::path::{PathRef, path_at};
 use crate::links::{LinkSpan, LinkTarget};
 use crate::vt::VtParser;
-use crate::vt::url_detect::{Glyph, RowText, find_urls, logical_lines, url_span_at};
+use crate::vt::url_detect::{Glyph, RowText, UrlSpan, find_urls, logical_lines, url_span_at};
 
 impl VtParser {
     /// The link under viewport cell `(row, col)`: a URL, else a path that `exists` accepts.
@@ -50,27 +50,62 @@ impl VtParser {
             .iter()
             .map(|u| LinkSpan { start: u.start, end: u.end, target: LinkTarget::Url(u.url.clone()) })
             .collect();
-        for line in logical_lines(&rows) {
-            let line = Line::new(line);
-            let mut i = 0;
-            while i < line.glyphs.len() {
-                let cell = (line.glyphs[i].row, line.glyphs[i].col);
-                // A URL has priority; a word too long for a path is not probed cell by cell.
-                let skip = urls.iter().any(|u| u.contains(cell.0, cell.1)) || line.word_too_long(i);
-                match if skip { None } else { line.path_span(i, &exists) } {
-                    Some(span) => {
-                        while i < line.glyphs.len() && (line.glyphs[i].row, line.glyphs[i].col) <= span.end {
-                            i += 1;
-                        }
-                        spans.push(span);
-                    }
-                    None => i += 1,
-                }
-            }
-        }
+        path_spans(&rows, &urls, &exists, &mut spans);
         spans.sort_by_key(|s| s.start);
         spans
     }
+}
+
+/// Appends the path spans of `rows` to `spans` and returns how many cells were probed.
+///
+/// A probe costs more the further into a long word it is, so the work is bounded: a word is left
+/// after `MAX_WORD_MISSES` cells that start no span, and a scan stops after `MAX_SCAN_PROBES`.
+/// Only for such words can this differ from [`VtParser::link_span_at`].
+fn path_spans(rows: &[RowText], urls: &[UrlSpan], exists: &dyn Fn(&PathRef) -> bool, spans: &mut Vec<LinkSpan>) -> usize {
+    let mut probes = 0;
+    for line in logical_lines(rows) {
+        let line = Line::new(line);
+        let (mut i, mut misses) = (0, 0);
+        while i < line.glyphs.len() && probes < MAX_SCAN_PROBES {
+            let g = &line.glyphs[i];
+            if g.text.chars().all(char::is_whitespace) {
+                (i, misses) = (i + 1, 0);
+                continue;
+            }
+            // A URL has priority; a word too long for a path is not probed cell by cell.
+            let skip = misses >= MAX_WORD_MISSES || urls.iter().any(|u| u.contains(g.row, g.col)) || line.word_too_long(i);
+            if skip {
+                i += 1;
+                continue;
+            }
+            probes += 1;
+            match line.probe(i, exists) {
+                Probe::Hit(span) => {
+                    while i < line.glyphs.len() && (line.glyphs[i].row, line.glyphs[i].col) <= span.end {
+                        i += 1;
+                    }
+                    spans.push(span);
+                }
+                // The path starts further on (a long Java frame): go there.
+                Probe::Ahead(next) => (i, misses) = (next.max(i + 1), misses + 1),
+                Probe::Miss => (i, misses) = (i + 1, misses + 1),
+            }
+        }
+    }
+    probes
+}
+
+/// Cells of one word that may miss before the rest of the word is left.
+const MAX_WORD_MISSES: usize = 64;
+
+/// Most cells one screen scan probes.
+const MAX_SCAN_PROBES: usize = 65_536;
+
+enum Probe {
+    Hit(LinkSpan),
+    /// Nothing here; the path of this word starts at this glyph.
+    Ahead(usize),
+    Miss,
 }
 
 /// Most names one screen scan looks up.
@@ -106,16 +141,26 @@ impl<'a> Line<'a> {
 
     /// The path under glyph `at`, if `exists` accepts it.
     fn path_span(&self, at: usize, exists: &dyn Fn(&PathRef) -> bool) -> Option<LinkSpan> {
+        match self.probe(at, exists) {
+            Probe::Hit(span) => Some(span),
+            _ => None,
+        }
+    }
+
+    fn probe(&self, at: usize, exists: &dyn Fn(&PathRef) -> bool) -> Probe {
         let clicked = self.offsets[at];
-        let (start, end, path) = path_at(&self.text, clicked)?;
+        let Some((start, end, path)) = path_at(&self.text, clicked) else { return Probe::Miss };
+        if start > clicked {
+            return Probe::Ahead(self.offsets.partition_point(|&o| o <= start) - 1);
+        }
         // `path_at` also answers for a position next to the path; a click there must not open it.
-        if !(start..end).contains(&clicked) || !exists(&path) {
-            return None;
+        if end <= clicked || !exists(&path) {
+            return Probe::Miss;
         }
         // The glyph that holds byte `b` of the text.
         let glyph = |b: usize| &self.glyphs[self.offsets.partition_point(|&o| o <= b) - 1];
-        let (first, last) = (glyph(start), glyph(end.checked_sub(1)?));
-        Some(LinkSpan {
+        let (first, last) = (glyph(start), glyph(end - 1));
+        Probe::Hit(LinkSpan {
             start: (first.row, first.col),
             end: (last.row, last.last_col),
             target: LinkTarget::Path { raw: path.raw, line: path.line, col: path.col },
@@ -242,5 +287,36 @@ mod tests {
             true
         });
         assert_eq!((probes.get(), spans.len()), (MAX_PROBES, MAX_PROBES));
+    }
+
+    #[test]
+    fn words_of_separators_cost_a_bounded_number_of_probes() {
+        let word = format!("./a{}", ":".repeat(4000));
+        let mut vt = VtParser::new(64, 200, 0);
+        vt.process(format!("{word} {word} {word}").as_bytes());
+        let started = std::time::Instant::now();
+        for found in [true, false] {
+            let mut spans = Vec::new();
+            let probes = path_spans(&vt.visible_row_texts(), &[], &|_| found, &mut spans);
+            assert!(probes <= 3 * (MAX_WORD_MISSES + 1), "{probes}");
+            assert_eq!(spans.len(), if found { 3 } else { 0 });
+        }
+        assert!(started.elapsed() < std::time::Duration::from_secs(60), "{:?}", started.elapsed());
+    }
+
+    #[test]
+    fn one_scan_probes_at_most_its_budget() {
+        let mut vt = VtParser::new(400, 200, 0);
+        vt.process("abcdefg ".repeat(9999).as_bytes());
+        let probes = path_spans(&vt.visible_row_texts(), &[], &|_| true, &mut Vec::new());
+        assert_eq!(probes, MAX_SCAN_PROBES);
+    }
+
+    #[test]
+    fn a_long_java_frame_is_still_found_by_the_scan() {
+        let frame = format!("{}.run(Foo.java:12)", "org.example.".repeat(12));
+        let mut vt = VtParser::new(4, 200, 0);
+        vt.process(frame.as_bytes());
+        assert_eq!(vt.visible_link_spans(&|_| true).len(), 1);
     }
 }
