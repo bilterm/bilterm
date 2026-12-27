@@ -3,12 +3,17 @@
 
 use std::path::{Path, PathBuf};
 
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::Terminal;
+use ratatui::backend::TestBackend;
 use ratatui::layout::Rect;
 
 use bilterm::action::Action;
 use bilterm::api::{AutomationControlPlane, JsonValue};
 use bilterm::colon_command::parse_colon_command;
 use bilterm::config::links::HintsDefault;
+use bilterm::input::handle_wm_key_event;
+use bilterm::links::LinkTarget;
 use bilterm::pane::HintsMode;
 use bilterm::wm::WindowManager;
 
@@ -104,4 +109,133 @@ fn entry_reads_the_config_default_and_hints_set_switches_the_mode() {
     assert!(colon(&mut p.wm, ":hints sideways").unwrap_err().contains("Usage: :hints"));
     colon(&mut p.wm, ":hints").unwrap();
     assert!(!p.wm.active_pane().hints_mode().active);
+}
+
+fn key(wm: &mut WindowManager, code: KeyCode, mods: KeyModifiers) {
+    handle_wm_key_event(wm, KeyEvent::new(code, mods)).unwrap();
+}
+
+fn press(wm: &mut WindowManager, code: KeyCode) {
+    key(wm, code, KeyModifiers::NONE);
+}
+
+/// Screen `(column, row)` of the first occurrence of `needle` in the rendered workspace.
+fn find(wm: &WindowManager, needle: &str) -> (u16, u16) {
+    let mut term = Terminal::new(TestBackend::new(W, H)).unwrap();
+    term.draw(|f| f.render_widget(bilterm::ui::WorkspaceWidget::new(wm), f.area())).unwrap();
+    let buf = term.backend().buffer();
+    for y in 0..H {
+        let line: String = (0..W).map(|x| buf[(x, y)].symbol().to_string()).collect();
+        if let Some(byte) = line.find(needle) {
+            return (line[..byte].chars().count() as u16, y);
+        }
+    }
+    panic!("{needle:?} is not on screen");
+}
+
+const URL: &str = "https://a.example/x";
+
+/// A person's workspace showing `path:3`, a URL and a git SHA (labels `a`, `b`, `c`).
+fn screen() -> (AutomationControlPlane, String, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let file = write(dir.path(), "a.txt").display().to_string();
+    let mut p = plane(false);
+    print(&mut p.wm, &format!("{file}:3\r\n{URL}\r\nd974c7f"));
+    (p, file, dir)
+}
+
+fn prompt(wm: &WindowManager) -> String {
+    wm.active_pane().prompt().text()
+}
+
+#[test]
+fn a_label_in_open_mode_opens_the_link_menu_at_the_hint() {
+    for (label, needle) in [('a', None), ('b', Some(URL))] {
+        let (mut p, file, _dir) = screen();
+        let at = find(&p.wm, needle.unwrap_or(&file));
+        colon(&mut p.wm, ":hints").unwrap();
+        press(&mut p.wm, KeyCode::Char(label));
+        assert!(!p.wm.active_pane().hints_mode().active);
+        let menu = p.wm.link_menu().expect("menu");
+        let want = match needle {
+            None => LinkTarget::Path { raw: file.clone(), line: Some(3), col: None },
+            Some(u) => LinkTarget::Url(u.to_string()),
+        };
+        assert_eq!(menu.target, want);
+        assert_eq!(menu.anchor, Some(at));
+        assert!(prompt(&p.wm).is_empty());
+    }
+}
+
+#[test]
+fn enter_opens_the_selected_hint_and_up_down_move() {
+    let (mut p, _file, _dir) = screen();
+    colon(&mut p.wm, ":hints").unwrap();
+    press(&mut p.wm, KeyCode::Down);
+    press(&mut p.wm, KeyCode::Down);
+    press(&mut p.wm, KeyCode::Up);
+    assert_eq!(p.wm.active_pane().hints_mode().selected, 1);
+    press(&mut p.wm, KeyCode::Enter);
+    assert_eq!(p.wm.link_menu().expect("menu").target, LinkTarget::Url(URL.into()));
+}
+
+#[test]
+fn shift_however_the_terminal_reports_it_copies_and_opens_nothing() {
+    for (ch, mods) in [('A', KeyModifiers::NONE), ('A', KeyModifiers::SHIFT), ('a', KeyModifiers::SHIFT)] {
+        let (mut p, file, _dir) = screen();
+        colon(&mut p.wm, ":hints").unwrap();
+        key(&mut p.wm, KeyCode::Char(ch), mods);
+        assert!(!p.wm.active_pane().hints_mode().active, "{ch} {mods:?}");
+        assert!(p.wm.link_menu().is_none(), "{ch} {mods:?}");
+        assert_eq!(p.wm.active_pane().prompt().yank_buffer, file, "{ch} {mods:?}");
+        assert!(prompt(&p.wm).is_empty());
+    }
+}
+
+#[test]
+fn insert_mode_inserts_and_yanks_the_shown_text() {
+    let (mut p, file, _dir) = screen();
+    colon(&mut p.wm, ":hints insert").unwrap();
+    press(&mut p.wm, KeyCode::Char('a'));
+    assert!(p.wm.link_menu().is_none());
+    assert_eq!(prompt(&p.wm), format!("{file}:3"));
+    assert_eq!(p.wm.active_pane().prompt().yank_buffer, format!("{file}:3"));
+}
+
+#[test]
+fn tab_and_backtab_flip_the_mode() {
+    let (mut p, _file, _dir) = screen();
+    colon(&mut p.wm, ":hints").unwrap();
+    for (code, want) in [(KeyCode::Tab, HintsMode::Insert), (KeyCode::BackTab, HintsMode::Open), (KeyCode::Tab, HintsMode::Insert)] {
+        press(&mut p.wm, code);
+        let h = p.wm.active_pane().hints_mode();
+        assert_eq!((h.active, h.mode, h.selected), (true, want, 0));
+    }
+    press(&mut p.wm, KeyCode::Char('b'));
+    assert_eq!(prompt(&p.wm), URL);
+    assert!(p.wm.link_menu().is_none());
+}
+
+#[test]
+fn a_hint_without_a_link_inserts_in_open_mode_and_is_only_yanked_with_shift() {
+    for (ch, inserted) in [('c', "d974c7f"), ('C', "")] {
+        let (mut p, _file, _dir) = screen();
+        colon(&mut p.wm, ":hints").unwrap();
+        press(&mut p.wm, KeyCode::Char(ch));
+        assert!(!p.wm.active_pane().hints_mode().active);
+        assert!(p.wm.link_menu().is_none());
+        assert_eq!(prompt(&p.wm), inserted);
+        assert_eq!(p.wm.active_pane().prompt().yank_buffer, "d974c7f");
+    }
+}
+
+#[test]
+fn an_api_caller_without_the_write_gate_cannot_open_the_menu_with_a_label() {
+    let (mut p, _file, _dir) = screen();
+    rpc(&mut p, ":hints open");
+    assert!(p.wm.active_pane().hints_mode().active);
+    request(&mut p, "pane.send_keys", "keys", JsonValue::Array(vec![JsonValue::String("a".into())]));
+    assert!(p.wm.link_menu().is_none());
+    let status = p.wm.active_pane().status_message().unwrap_or_default();
+    assert!(status.contains("allow_config_write"), "{status}");
 }

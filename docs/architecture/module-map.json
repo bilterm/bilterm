@@ -1529,7 +1529,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 63,
+          "line_count": 79,
           "name": "parse_links"
         },
         {
@@ -1666,7 +1666,7 @@
       "file_count": 68,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 12135,
+      "line_count": 12151,
       "name": "colon_command",
       "soft_warnings": [
         {
@@ -2497,6 +2497,12 @@
         {
           "file_count": 1,
           "kind": "file",
+          "line_count": 106,
+          "name": "hints_keys"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
           "line_count": 98,
           "name": "image_paste"
         },
@@ -2569,7 +2575,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 421,
+          "line_count": 403,
           "name": "modal"
         },
         {
@@ -2770,15 +2776,15 @@
         "wm"
       ],
       "entry": "src/input/mod.rs",
-      "file_count": 71,
+      "file_count": 72,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 17767,
+      "line_count": 17861,
       "name": "input",
       "soft_warnings": [
         {
           "file": "src/input/mod.rs",
-          "lines": 1008
+          "lines": 1014
         },
         {
           "file": "src/input/mouse.rs",
@@ -3087,7 +3093,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 193,
+          "line_count": 196,
           "name": "hints_mode"
         },
         {
@@ -3227,7 +3233,7 @@
       "file_count": 48,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 17067,
+      "line_count": 17070,
       "name": "pane",
       "soft_warnings": [
         {
@@ -5090,7 +5096,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 45,
+          "line_count": 69,
           "name": "hints"
         },
         {
@@ -5198,7 +5204,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 395,
+          "line_count": 412,
           "name": "link_menu"
         },
         {
@@ -5911,7 +5917,7 @@
       "file_count": 261,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 79684,
+      "line_count": 79725,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5957,7 +5963,7 @@
     },
     {
       "file": "src/input/mod.rs",
-      "lines": 1008
+      "lines": 1014
     },
     {
       "file": "src/input/mouse.rs",
@@ -6019,10 +6025,10 @@
   "summary": {
     "cross_module_edge_count": 307,
     "dag_violation_count": 0,
-    "file_count": 959,
+    "file_count": 960,
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 276300
+    "total_lines": 276454
   }
 }

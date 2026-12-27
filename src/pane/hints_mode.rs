@@ -22,6 +22,8 @@ pub struct HintsModeState {
     pub typed_prefix: String,
     pub selected: usize,
     pub mode: HintsMode,
+    /// The typed label held an uppercase letter: copy instead of the mode's action.
+    pub copy: bool,
 }
 
 /// The text shown on the cells of `span`.
@@ -72,6 +74,7 @@ impl CompositePane {
         }
         self.hints_mode.typed_prefix.clear();
         self.hints_mode.selected = 0;
+        self.hints_mode.copy = false;
         self.hints_mode.mode = mode;
         self.hints_mode.active = !hints.is_empty();
         self.hints_mode.hints = hints;
@@ -107,9 +110,7 @@ impl CompositePane {
     /// Accepts the hint at `idx`, inserting its text into `prompt` (when not `read_only`) and yanking via `OSC 52` (`ECO-01`).
     pub fn accept_hint_index(&mut self, idx: usize) -> Option<String> {
         let hint = self.hints_mode.hints.get(idx)?.clone();
-        self.hints_mode.active = false;
-        self.hints_mode.typed_prefix.clear();
-        self.record_yank(&hint.text);
+        self.yank_hint(idx)?;
         if !self.read_only {
             self.prompt.insert_str(&hint.text);
         }
@@ -117,33 +118,35 @@ impl CompositePane {
         Some(hint.text)
     }
 
-    /// Processes a typed hint label character (`a`..`z`), immediately accepting on an unambiguous match (`ECO-01`).
-    pub fn push_hint_char(&mut self, ch: char) -> Option<String> {
+    /// Leaves hints mode and yanks the text of hint `idx` without inserting it.
+    pub fn yank_hint(&mut self, idx: usize) -> Option<String> {
+        let text = self.hints_mode.hints.get(idx)?.text.clone();
+        self.hints_mode.active = false;
+        self.hints_mode.typed_prefix.clear();
+        self.record_yank(&text);
+        self.status_message = Some(format!("Copied: {text}"));
+        Some(text)
+    }
+
+    /// Processes a typed hint label character; an uppercase letter means copy. Returns the index
+    /// of the hint the label now names unambiguously (`ECO-01`).
+    pub fn push_hint_char(&mut self, ch: char) -> Option<usize> {
         let lower = ch.to_ascii_lowercase();
         if !lower.is_ascii_lowercase() {
             return None;
         }
-        self.hints_mode.typed_prefix.push(lower);
-        let prefix = self.hints_mode.typed_prefix.as_str();
-        let matching_indices: Vec<usize> = self
-            .hints_mode
-            .hints
-            .iter()
-            .enumerate()
-            .filter(|(_, h)| h.label.starts_with(prefix))
-            .map(|(i, _)| i)
-            .collect();
-
-        if matching_indices.is_empty() {
-            self.hints_mode.typed_prefix.clear();
+        let state = &mut self.hints_mode;
+        state.copy = ch.is_ascii_uppercase() || state.copy && !state.typed_prefix.is_empty();
+        state.typed_prefix.push(lower);
+        let prefix = state.typed_prefix.as_str();
+        let mut matching = state.hints.iter().enumerate().filter(|(_, h)| h.label.starts_with(prefix));
+        let Some((first, hint)) = matching.next() else {
+            state.typed_prefix.clear();
+            state.copy = false;
             return None;
-        }
-        self.hints_mode.selected = matching_indices[0];
-        if matching_indices.len() == 1 && self.hints_mode.hints[matching_indices[0]].label == prefix
-        {
-            return self.accept_hint_index(matching_indices[0]);
-        }
-        None
+        };
+        state.selected = first;
+        (matching.next().is_none() && hint.label == prefix).then_some(first)
     }
 }
 

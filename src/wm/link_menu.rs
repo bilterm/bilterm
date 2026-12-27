@@ -98,12 +98,14 @@ pub enum LinkMenuOp {
     Close,
     /// Run the Copy row of the open menu, else copy the target under the copy cursor.
     CopyTarget,
+    /// Copy what the menu's Copy row would give for this target (a hint's `Shift`+label).
+    CopyFound { target: LinkTarget },
 }
 
 impl LinkMenuOp {
     /// Whether an API caller needs `[api] allow_config_write` for this op.
     pub(crate) fn needs_write_gate(&self) -> bool {
-        !matches!(self, Self::Close | Self::CopyTarget)
+        !matches!(self, Self::Close | Self::CopyTarget | Self::CopyFound { .. })
     }
 
     pub fn colon_form(&self) -> String {
@@ -123,6 +125,10 @@ impl LinkMenuOp {
             Self::Pick(Some(n)) => format!(":link-menu pick {}", n + 1),
             Self::Close => ":link-menu close".to_string(),
             Self::CopyTarget => ":link-menu copy".to_string(),
+            Self::CopyFound { target: LinkTarget::Url(url) } => format!(":link-menu copy {url}"),
+            Self::CopyFound { target: LinkTarget::Path { raw, line, col } } => {
+                format!(":link-menu copy {}", target_text(raw, *line, *col))
+            }
         }
     }
 }
@@ -198,6 +204,17 @@ impl WindowManager {
             }
             LinkMenuOp::Close => self.url_open.menu = None,
             LinkMenuOp::Pick(idx) => return self.pick_link_row(idx),
+            LinkMenuOp::CopyFound { target } => {
+                let source = self.link_source_pane_id();
+                let found = match target {
+                    LinkTarget::Url(url) => Found::Text(url),
+                    LinkTarget::Path { raw, line, col } => Found::Path(PathRef { raw, line, col }),
+                };
+                match self.link_rows(source, found) {
+                    Ok(rows) => self.copy_link(source, &rows.target),
+                    Err(e) => self.link_status(&e),
+                }
+            }
             LinkMenuOp::CopyTarget => {
                 // Never routed through `Pick`: that is write-gated for API callers and can open.
                 if let Some(menu) = self.url_open.menu.take() {

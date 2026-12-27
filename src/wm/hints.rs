@@ -1,10 +1,12 @@
 //! Entry into hints mode through the `WindowManager` (`LINK-03`): the config default and the link
-//! menu's existence rule.
+//! menu's existence rule, and where a hint is on screen.
+
+use ratatui::layout::Rect;
 
 use crate::action::Action;
 use crate::config::links::HintsDefault;
 use crate::pane::HintsMode;
-use crate::wm::WindowManager;
+use crate::wm::{WindowManager, inset_window_frame};
 
 impl WindowManager {
     /// Executor for `Action::HintsToggle` and `Action::HintsSet`. Never quits.
@@ -41,5 +43,27 @@ impl WindowManager {
         if let Some(pane) = self.source_pane_mut(source) {
             pane.enter_hints_with(spans, mode);
         }
+    }
+
+    /// The screen cell `(column, row)` of canvas cell `(row, col)` of the pane hints are read from
+    /// (`None` when the pane has no known area).
+    pub(crate) fn hint_cell(&self, row: u16, col: u16) -> Option<(u16, u16)> {
+        let id = self.link_source_pane_id();
+        // The same workspace area `resize_all` lays the panes out in.
+        let (rows, cols) = self.default_size;
+        let mut top = u16::from(self.config().show_top_menubar && rows >= 4);
+        if top == 0 && self.shows_pill_bar(rows) {
+            top = 1;
+        }
+        let bottom = u16::from(self.config().show_dos_fkey_bar && rows >= 4 + top);
+        let ws = Rect::new(0, top, cols, rows.saturating_sub(top + bottom));
+        let inner = if id == 0 {
+            inset_window_frame(self.quick_terminal.overlay_rect(ws))
+        } else {
+            let (_, outer) = self.compute_workspace_rects(ws).into_iter().find(|(pane, _)| *pane == id)?;
+            if self.is_framed() { inset_window_frame(outer) } else { outer }
+        };
+        let canvas = self.source_pane(id)?.canvas_rect(inner);
+        (row < canvas.height && col < canvas.width).then(|| (canvas.x + col, canvas.y + row))
     }
 }

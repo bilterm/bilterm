@@ -121,7 +121,7 @@ keys -> input/hints_keys.rs
 
 **Files:** `src/pane/hints_mode.rs`, `src/pane/modes.rs`, `src/vt/detect.rs`
 
-**Produces:** `CanvasHint::link: Option<LinkTarget>`, `HintsModeState::mode: HintsMode` (= `HintsDefault`), `CompositePane::enter_hints_with(spans, mode)`. Link spans are first; IPv4, SHA and path-like tokens that overlap no span follow as plain hints; labels in reading order. A wrapped span's badge covers its first row segment.
+**Produces:** `CanvasHint::link: Option<LinkTarget>`, `HintsModeState::mode: HintsMode` (a `pane` enum: `pane` may not import `config`), `CompositePane::enter_hints_with(spans, mode)`. Link spans are first; IPv4, SHA and path-like tokens that overlap no span follow as plain hints; labels in reading order. A wrapped span's badge covers its first row segment.
 
 - [ ] **Step 1: write the tests** (`src/pane/hints_mode.rs`)
 
