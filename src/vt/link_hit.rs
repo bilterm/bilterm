@@ -66,14 +66,24 @@ fn path_spans(rows: &[RowText], urls: &[UrlSpan], exists: &dyn Fn(&PathRef) -> b
     for line in logical_lines(rows) {
         let line = Line::new(line);
         let (mut i, mut misses) = (0, 0);
+        // The word being walked: the glyph where it ends and whether it is too long for a path.
+        let mut word = (0, false);
         while i < line.glyphs.len() && probes < MAX_SCAN_PROBES {
             let g = &line.glyphs[i];
             if g.text.chars().all(char::is_whitespace) {
                 (i, misses) = (i + 1, 0);
                 continue;
             }
-            // A word that keeps missing, or is too long for a path, is left in one step.
-            if misses >= MAX_WORD_MISSES || line.word_too_long(i) {
+            // Measured once per word, so a long word costs its length and not its length squared.
+            if i >= word.0 {
+                word = line.word_at(i);
+            }
+            // A word that is too long for a path, or keeps missing, is left in one step.
+            if word.1 {
+                i = word.0;
+                continue;
+            }
+            if misses >= MAX_WORD_MISSES {
                 while i < line.glyphs.len() && !line.glyphs[i].text.chars().all(char::is_whitespace) {
                     i += 1;
                 }
@@ -138,11 +148,13 @@ impl<'a> Line<'a> {
         Self { glyphs, text, offsets }
     }
 
-    fn word_too_long(&self, at: usize) -> bool {
+    /// The glyph where the word under glyph `at` ends, and whether that word is too long for a path.
+    fn word_at(&self, at: usize) -> (usize, bool) {
         let b = self.offsets[at];
         let start = self.text[..b].rfind(char::is_whitespace).unwrap_or(0);
         let end = self.text[b..].find(char::is_whitespace).map_or(self.text.len(), |n| b + n);
-        end - start > MAX_WORD
+        let end_glyph = self.offsets.partition_point(|&o| o < end).max(at + 1);
+        (end_glyph, end - start > MAX_WORD)
     }
 
     /// The path under glyph `at`, if `exists` accepts it.
@@ -308,6 +320,16 @@ mod tests {
             assert_eq!(spans.len(), if found { 3 } else { 0 });
         }
         assert!(started.elapsed() < std::time::Duration::from_secs(60), "{:?}", started.elapsed());
+    }
+
+    #[test]
+    fn a_word_too_long_for_a_path_costs_no_probe_and_the_next_word_is_scanned() {
+        let long = "x".repeat(MAX_WORD + 40);
+        let mut vt = VtParser::new(64, 200, 0);
+        vt.process(format!("{long} src/x.rs {long}").as_bytes());
+        let mut spans = Vec::new();
+        let probes = path_spans(&vt.visible_row_texts(), &[], &|r| r.raw == "src/x.rs", &mut spans);
+        assert_eq!((probes, spans.len()), (1, 1));
     }
 
     #[test]
