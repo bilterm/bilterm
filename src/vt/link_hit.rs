@@ -1,5 +1,8 @@
 //! Link hit test over the visible viewport: a URL or a local path under a cell.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use crate::links::path::{PathRef, path_at};
 use crate::links::{LinkSpan, LinkTarget};
 use crate::vt::VtParser;
@@ -28,6 +31,19 @@ impl VtParser {
     /// Every link on the visible viewport, in reading order: the cells of each span are exactly
     /// those [`VtParser::link_span_at`] hits with its target.
     pub fn visible_link_spans(&self, exists: &dyn Fn(&PathRef) -> bool) -> Vec<LinkSpan> {
+        // Each lookup touches the file system: ask once per name, and about `MAX_PROBES` names.
+        let seen = RefCell::new(HashMap::<String, bool>::new());
+        let exists = |p: &PathRef| {
+            let mut seen = seen.borrow_mut();
+            if let Some(&known) = seen.get(&p.raw) {
+                return known;
+            }
+            let found = seen.len() < MAX_PROBES && exists(p);
+            if seen.len() < MAX_PROBES {
+                seen.insert(p.raw.clone(), found);
+            }
+            found
+        };
         let rows = self.visible_row_texts();
         let urls = find_urls(&rows);
         let mut spans: Vec<LinkSpan> = urls
@@ -41,7 +57,7 @@ impl VtParser {
                 let cell = (line.glyphs[i].row, line.glyphs[i].col);
                 // A URL has priority; a word too long for a path is not probed cell by cell.
                 let skip = urls.iter().any(|u| u.contains(cell.0, cell.1)) || line.word_too_long(i);
-                match if skip { None } else { line.path_span(i, exists) } {
+                match if skip { None } else { line.path_span(i, &exists) } {
                     Some(span) => {
                         while i < line.glyphs.len() && (line.glyphs[i].row, line.glyphs[i].col) <= span.end {
                             i += 1;
@@ -56,6 +72,9 @@ impl VtParser {
         spans
     }
 }
+
+/// Most names one screen scan looks up.
+const MAX_PROBES: usize = 256;
 
 /// Longest whitespace-free word scanned for a path (`PATH_MAX` plus a position).
 const MAX_WORD: usize = 4160;
@@ -210,5 +229,18 @@ mod tests {
                 assert_eq!(vt.link_span_at(row, col, &exists).as_ref(), want, "({row}, {col})");
             }
         }
+    }
+
+    #[test]
+    fn the_screen_scan_looks_up_a_bounded_number_of_paths() {
+        let mut vt = VtParser::new(60, 120, 0);
+        let text: String = (0..600).map(|i| format!("d/f{i:04}.rs ")).collect();
+        vt.process(text.as_bytes());
+        let probes = std::cell::Cell::new(0);
+        let spans = vt.visible_link_spans(&|_| {
+            probes.set(probes.get() + 1);
+            true
+        });
+        assert_eq!((probes.get(), spans.len()), (MAX_PROBES, MAX_PROBES));
     }
 }

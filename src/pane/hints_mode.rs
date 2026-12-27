@@ -29,6 +29,9 @@ pub struct HintsModeState {
     pub requested: bool,
 }
 
+/// `a`..`z`, then `aa`..`zz`: past this, labels repeat and could not be typed.
+const MAX_HINTS: usize = 26 * 27;
+
 /// The text shown on the cells of `span`.
 fn shown_text(rows: &[RowText], span: &LinkSpan) -> String {
     let mut text = String::new();
@@ -73,6 +76,7 @@ impl CompositePane {
             hints.push(CanvasHint { label: String::new(), row, start_col, end_col, text, kind, link: Some(span.target) });
         }
         hints.sort_by_key(|h| (h.row, h.start_col));
+        hints.truncate(MAX_HINTS);
         for (i, hint) in hints.iter_mut().enumerate() {
             hint.label = hint_index_to_label(i);
         }

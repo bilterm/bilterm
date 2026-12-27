@@ -108,12 +108,12 @@
       "file_count": 1,
       "hard_violations": [],
       "kind": "file",
-      "line_count": 1047,
+      "line_count": 1049,
       "name": "action_tests",
       "soft_warnings": [
         {
           "file": "src/action_tests.rs",
-          "lines": 1047
+          "lines": 1049
         }
       ]
     },
@@ -3093,7 +3093,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 224,
+          "line_count": 228,
           "name": "hints_mode"
         },
         {
@@ -3233,7 +3233,7 @@
       "file_count": 48,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 17076,
+      "line_count": 17080,
       "name": "pane",
       "soft_warnings": [
         {
@@ -4226,13 +4226,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 1093,
+          "line_count": 1096,
           "name": "help_catalog"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 309,
+          "line_count": 311,
           "name": "help_catalog_data"
         },
         {
@@ -4535,7 +4535,7 @@
       "file_count": 115,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 39265,
+      "line_count": 39270,
       "name": "ui",
       "soft_warnings": [
         {
@@ -4544,7 +4544,7 @@
         },
         {
           "file": "src/ui/help_catalog.rs",
-          "lines": 1093
+          "lines": 1096
         },
         {
           "file": "src/ui/mod.rs",
@@ -4663,7 +4663,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 214,
+          "line_count": 246,
           "name": "link_hit"
         },
         {
@@ -4752,7 +4752,7 @@
       "file_count": 23,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 9810,
+      "line_count": 9842,
       "name": "vt",
       "soft_warnings": [
         {
@@ -5949,7 +5949,7 @@
   "soft_warnings": [
     {
       "file": "src/action_tests.rs",
-      "lines": 1047
+      "lines": 1049
     },
     {
       "file": "src/api/mcp.rs",
@@ -6001,7 +6001,7 @@
     },
     {
       "file": "src/ui/help_catalog.rs",
-      "lines": 1093
+      "lines": 1096
     },
     {
       "file": "src/ui/mod.rs",
@@ -6035,6 +6035,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 276608
+    "total_lines": 276651
   }
 }

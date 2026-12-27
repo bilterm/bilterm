@@ -390,3 +390,68 @@ fn copy_shows_while_an_uppercase_prefix_is_typed_and_backspace_forgets_it() {
     assert!(!status(&p.wm).contains("COPY"), "{}", status(&p.wm));
     assert!(!p.wm.active_pane().hints_mode().copy);
 }
+
+#[test]
+fn a_label_typed_under_a_menu_the_copy_cursor_or_a_paste_prompt_goes_where_it_went_before() {
+    for up in ["menu", "copy cursor", "paste prompt"] {
+        let (mut p, _file, _dir) = screen();
+        colon(&mut p.wm, ":hints").unwrap();
+        match up {
+            "menu" => colon(&mut p.wm, ":link-menu https://b.example/").unwrap(),
+            "copy cursor" => drop(p.wm.apply(Action::CopyModeToggle).unwrap()),
+            _ => p.wm.active_pane_mut().set_pending_unsafe_paste(Some("x\ny".into())),
+        }
+        // The menu keeps its own keys; any other key closes it and goes on to the hints.
+        if up == "menu" {
+            press(&mut p.wm, KeyCode::Down);
+            assert_eq!(p.wm.link_menu().expect("menu").selected, 1);
+            assert_eq!(p.wm.active_pane().hints_mode().selected, 0);
+            press(&mut p.wm, KeyCode::Char('b'));
+            assert_eq!(p.wm.link_menu().expect("menu").target, LinkTarget::Url(URL.into()));
+            continue;
+        }
+        press(&mut p.wm, KeyCode::Char('b'));
+        let pane = p.wm.active_pane();
+        assert!(pane.hints_mode().active && pane.hints_mode().typed_prefix.is_empty(), "{up}");
+        assert!(prompt(&p.wm).is_empty() && pane.prompt().yank_buffer.is_empty(), "{up}");
+        assert!(p.wm.link_menu().is_none(), "{up}");
+    }
+}
+
+/// A full screen of links and one very long word: the scan ends, and no label is handed out twice.
+#[test]
+fn a_full_screen_of_links_gets_only_as_many_hints_as_there_are_labels() {
+    let mut p = plane(false);
+    p.wm.resize_all(Rect::new(0, 0, 200, 80)).unwrap();
+    let urls = "http://a/b ".repeat(1200);
+    let long = "x/".repeat(3000);
+    p.wm.active_pane_mut().process_pty_output(format!("{long}\r\n{urls}").as_bytes());
+    colon(&mut p.wm, ":hints").unwrap();
+    let hints = &p.wm.active_pane().hints_mode().hints;
+    assert_eq!(hints.len(), 702);
+    let labels: std::collections::BTreeSet<_> = hints.iter().map(|h| &h.label).collect();
+    assert_eq!(labels.len(), hints.len());
+}
+
+/// `:link-menu copy <target>` gives a blind API caller nothing `:open-path <target> copy` did not.
+#[test]
+fn a_blind_link_menu_copy_gives_the_same_text_as_open_path_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = write(dir.path(), "a.txt").display().to_string();
+    let missing = format!("{file}.gone");
+    for target in [file.as_str(), missing.as_str(), "~/a.txt:3:4", "rel/a.txt:7"] {
+        let mut got = Vec::new();
+        for cmd in [format!(":link-menu copy {target}"), format!(":open-path {target} copy")] {
+            let mut p = plane(false);
+            rpc(&mut p, &cmd);
+            got.push(p.wm.active_pane().prompt().yank_buffer.clone());
+        }
+        assert!(!got[0].is_empty(), "{target}");
+        assert_eq!(got[0], got[1], "{target}");
+    }
+    for cmd in [":link-menu copy /tmp/a\u{1b}]52;x", ":link-menu copy https://a.example/\u{202e}x"] {
+        let mut p = plane(false);
+        reply(&mut p, "wm.command", "command", JsonValue::String(cmd.into()));
+        assert!(p.wm.active_pane().prompt().yank_buffer.is_empty(), "{cmd:?}");
+    }
+}
