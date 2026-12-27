@@ -2497,7 +2497,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 104,
+          "line_count": 126,
           "name": "hints_keys"
         },
         {
@@ -2779,12 +2779,12 @@
       "file_count": 72,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 17886,
+      "line_count": 17906,
       "name": "input",
       "soft_warnings": [
         {
           "file": "src/input/mod.rs",
-          "lines": 1014
+          "lines": 1012
         },
         {
           "file": "src/input/mouse.rs",
@@ -3093,7 +3093,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 228,
+          "line_count": 246,
           "name": "hints_mode"
         },
         {
@@ -3233,7 +3233,7 @@
       "file_count": 48,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 17080,
+      "line_count": 17098,
       "name": "pane",
       "soft_warnings": [
         {
@@ -4663,7 +4663,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 246,
+          "line_count": 322,
           "name": "link_hit"
         },
         {
@@ -4752,7 +4752,7 @@
       "file_count": 23,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 9842,
+      "line_count": 9918,
       "name": "vt",
       "soft_warnings": [
         {
@@ -5102,7 +5102,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 84,
+          "line_count": 110,
           "name": "hints"
         },
         {
@@ -5923,7 +5923,7 @@
       "file_count": 261,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 79742,
+      "line_count": 79768,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5969,7 +5969,7 @@
     },
     {
       "file": "src/input/mod.rs",
-      "lines": 1014
+      "lines": 1012
     },
     {
       "file": "src/input/mouse.rs",
@@ -6035,6 +6035,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 276651
+    "total_lines": 276791
   }
 }

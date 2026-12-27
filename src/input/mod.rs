@@ -861,12 +861,10 @@ fn dispatch_pane_key(wm: &mut WindowManager, key: KeyEvent) -> Result<AppAction>
     let res = if hints_keys::takes_key(wm.active_pane(), key) {
         hints_keys::handle_wm_key(wm, key)
     } else {
+        let pane = wm.hints_pane_id();
         wm.active_pane_mut().hints_mode_mut().requested = false;
         let res = handle_key_event(wm.active_pane_mut(), key);
-        // A pane-level shortcut asked for hints: scan with what only the workspace knows.
-        if std::mem::take(&mut wm.active_pane_mut().hints_mode_mut().requested) {
-            wm.enter_hints(None);
-        }
+        wm.settle_key_hints(pane);
         res
     };
     wm.sync_clipboard_records();

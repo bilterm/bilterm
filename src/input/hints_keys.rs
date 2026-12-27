@@ -18,6 +18,15 @@ enum Step {
     Mode(HintsMode),
 }
 
+/// Whether `key` is one that turns hints on and off.
+fn toggles(pane: &CompositePane, key: KeyEvent) -> bool {
+    let alt_f = key.modifiers.contains(KeyModifiers::ALT)
+        && !key.modifiers.contains(KeyModifiers::CONTROL)
+        && matches!(key.code, KeyCode::Char('f' | 'F'));
+    let bound = |a: Option<Action>| a == Some(Action::HintsToggle);
+    alt_f || bound(pane.keymap().pane_action(key)) || bound(pane.keymap().global_action(key, false))
+}
+
 fn step(pane: &mut CompositePane, key: KeyEvent) -> Option<Step> {
     let len = pane.hints_mode().hints.len();
     if len == 0 {
@@ -26,8 +35,15 @@ fn step(pane: &mut CompositePane, key: KeyEvent) -> Option<Step> {
     }
     let state = pane.hints_mode();
     let (selected, copy, mode) = (state.selected, state.copy, state.mode);
+    if toggles(pane, key) {
+        pane.exit_hints_mode();
+        return None;
+    }
     match key.code {
         KeyCode::Esc => pane.exit_hints_mode(),
+        KeyCode::Char('c' | 'g') if key.modifiers == KeyModifiers::CONTROL => pane.exit_hints_mode(),
+        // Only a plain or Shift-modified character is a label.
+        KeyCode::Char(_) if !key.modifiers.difference(KeyModifiers::SHIFT).is_empty() => {}
         KeyCode::Enter => return Some(Step::Pick { idx: selected.min(len - 1), copy }),
         KeyCode::Tab | KeyCode::BackTab => {
             let other = match mode {
@@ -69,6 +85,12 @@ pub(super) fn takes_key(pane: &CompositePane, key: KeyEvent) -> bool {
 
 /// A key for the active pane's hints, with what only the workspace can do.
 pub(super) fn handle_wm_key(wm: &mut WindowManager, key: KeyEvent) -> Result<AppAction> {
+    // A caller without the write gate drives only a list it made; on any other it can only leave.
+    let leaves = key.code == KeyCode::Esc || toggles(wm.active_pane(), key);
+    if wm.api_path_blind() && !wm.active_pane().hints_mode().blind() && !leaves {
+        wm.refuse_hints();
+        return Ok(AppAction::Handled);
+    }
     let pane = wm.active_pane_mut();
     let action = match step(pane, key) {
         None => return Ok(AppAction::Handled),

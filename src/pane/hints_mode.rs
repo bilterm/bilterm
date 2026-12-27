@@ -27,6 +27,14 @@ pub struct HintsModeState {
     /// The pane on its own was asked for hints: the workspace then scans again, even when the
     /// pane's scan found nothing.
     pub requested: bool,
+    /// Built for an API caller without the write gate: `Insert` only, for everyone.
+    blind: bool,
+}
+
+impl HintsModeState {
+    pub fn blind(&self) -> bool {
+        self.blind
+    }
 }
 
 /// `a`..`z`, then `aa`..`zz`: past this, labels repeat and could not be typed.
@@ -83,6 +91,7 @@ impl CompositePane {
         self.hints_mode.typed_prefix.clear();
         self.hints_mode.selected = 0;
         self.hints_mode.copy = false;
+        self.hints_mode.blind = false;
         self.hints_mode.mode = mode;
         self.hints_mode.active = !hints.is_empty();
         self.hints_mode.hints = hints;
@@ -93,8 +102,17 @@ impl CompositePane {
         }
     }
 
-    /// Switches what a label does, keeping the hints.
+    /// Marks the list just built as one an API caller without the write gate chose.
+    pub(crate) fn mark_hints_blind(&mut self) {
+        self.hints_mode.blind = true;
+    }
+
+    /// Switches what a label does, keeping the hints. A blind list never opens.
     pub fn set_hints_mode(&mut self, mode: HintsMode) {
+        if self.hints_mode.blind && mode == HintsMode::Open {
+            self.status_message = Some("HINTS INSERT: list made over the API; Esc, then enter hints again to open".to_string());
+            return;
+        }
         self.hints_mode.mode = mode;
         self.set_hints_status();
     }

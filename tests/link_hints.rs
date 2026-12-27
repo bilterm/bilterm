@@ -296,46 +296,13 @@ fn an_api_toggle_without_the_write_gate_enters_insert_mode_even_when_the_default
 
 #[test]
 fn with_the_write_gate_an_api_caller_enters_open_mode() {
+    let open = Action::HintsSet(HintsMode::Open);
+    assert!(plane(false).wm.config_write_denied(&open).is_some());
+    assert!(plane(true).wm.config_write_denied(&open).is_none());
     let mut p = plane(true);
     print(&mut p.wm, URL);
     rpc(&mut p, ":hints open");
     assert_eq!(mode(&p.wm), Some(HintsMode::Open));
-}
-
-/// A list the blind caller built calls every path a link; the person's pick still looks.
-#[test]
-fn a_list_built_blind_does_not_give_a_person_a_menu_for_a_missing_path() {
-    let dir = tempfile::tempdir().unwrap();
-    let missing = format!("{}/missing.txt", bilterm::links::path::canonical(dir.path()).unwrap().display());
-    for label in ['a', 'A'] {
-        let mut p = plane(false);
-        print(&mut p.wm, &missing);
-        rpc(&mut p, ":hints");
-        assert_eq!(links(&p.wm), [(missing.clone(), true)]);
-        press(&mut p.wm, KeyCode::Tab);
-        assert_eq!(mode(&p.wm), Some(HintsMode::Open));
-        press(&mut p.wm, KeyCode::Char(label));
-        assert!(p.wm.link_menu().is_none(), "{label}");
-        assert!(p.wm.active_pane().prompt().yank_buffer.is_empty(), "{label}");
-        let status = p.wm.active_pane().status_message().unwrap_or_default();
-        assert!(status.starts_with("Link menu:"), "{status}");
-    }
-}
-
-/// A bare `name:line` is a link only to the workspace, which knows the pane's directory.
-#[test]
-fn the_shortcut_finds_links_only_the_workspace_can_see() {
-    for code in [KeyCode::F(3), KeyCode::Char('f')] {
-        let dir = tempfile::tempdir().unwrap();
-        write(dir.path(), "a.txt");
-        let mut p = plane(false);
-        p.wm.active_pane_mut().set_tracked_cwd(Some(dir.path().to_path_buf()));
-        print(&mut p.wm, "a.txt:2");
-        let mods = if code == KeyCode::F(3) { KeyModifiers::NONE } else { KeyModifiers::ALT };
-        key(&mut p.wm, code, mods);
-        assert_eq!(links(&p.wm), [("a.txt:2".to_string(), true)], "{code:?}");
-        assert_eq!(mode(&p.wm), Some(HintsMode::Open));
-    }
 }
 
 fn status(wm: &WindowManager) -> String {
@@ -458,5 +425,161 @@ fn a_blind_link_menu_copy_gives_the_same_text_as_open_path_copy() {
         let mut p = plane(false);
         reply(&mut p, "wm.command", "command", JsonValue::String(cmd.into()));
         assert!(p.wm.active_pane().prompt().yank_buffer.is_empty(), "{cmd:?}");
+    }
+}
+
+/// Types `line` as `pane.send_keys` chords, ending with `last`.
+fn type_over_api(p: &mut AutomationControlPlane, line: &str, last: &str) {
+    let chars: Vec<String> = line.chars().map(|c| if c == ' ' { "Space".to_string() } else { c.to_string() }).collect();
+    let mut keys: Vec<&str> = chars.iter().map(String::as_str).collect();
+    keys.push(last);
+    send_keys(p, &keys);
+}
+
+fn show_quick(p: &mut AutomationControlPlane, visible: bool) {
+    p.wm.quick_terminal_mut().visible = visible;
+    p.wm.resize_all(Rect::new(0, 0, W, H)).unwrap();
+}
+
+/// `Shift+Enter` and `Alt+Enter` add a line to the prompt and run nothing; `Ctrl+Enter` submits
+/// through the workspace, under its gate.
+#[test]
+fn no_enter_chord_gives_a_blind_caller_open_hints() {
+    for enter in ["shift+enter", "alt+enter", "ctrl+enter"] {
+        let mut p = plane(false);
+        print(&mut p.wm, URL);
+        type_over_api(&mut p, ":hints open", enter);
+        assert_eq!(mode(&p.wm), None, "{enter}");
+        assert!(p.wm.link_menu().is_none(), "{enter}");
+    }
+}
+
+/// Hints asked for by a key are built on the pane that has the keyboard, and on no other.
+#[test]
+fn hints_asked_for_by_key_are_built_on_the_pane_that_got_the_key() {
+    for (code, mods) in [(KeyCode::Char('f'), KeyModifiers::ALT), (KeyCode::F(3), KeyModifiers::NONE)] {
+        let mut p = plane(true);
+        print(&mut p.wm, URL);
+        show_quick(&mut p, true);
+        print(&mut p.wm, URL);
+        key(&mut p.wm, code, mods);
+        let hints = p.wm.quick_terminal().pane.hints_mode();
+        assert_eq!((hints.active, hints.blind()), (true, false), "{code:?}");
+        show_quick(&mut p, false);
+        assert_eq!(mode(&p.wm), None, "{code:?}");
+    }
+}
+
+/// Everything a key could change on a list.
+fn untouched(wm: &WindowManager) -> (bool, HintsMode, usize, String, String, String) {
+    let pane = wm.active_pane();
+    let h = pane.hints_mode();
+    (h.active, h.mode, h.selected, h.typed_prefix.clone(), pane.prompt().yank_buffer.clone(), pane.prompt().text())
+}
+
+#[test]
+fn a_blind_caller_cannot_drive_a_persons_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = write(dir.path(), "a.txt").display().to_string();
+    let mut screen = format!("{file}\r\n{file}.gone");
+    for i in 0..30 {
+        screen.push_str(&format!("\r\nhttps://a.example/{i}"));
+    }
+    let mut p = plane(false);
+    print(&mut p.wm, &screen);
+    colon(&mut p.wm, ":hints").unwrap();
+    assert_eq!(links(&p.wm)[..2], [(file.clone(), true), (format!("{file}.gone"), false)]);
+    let before = untouched(&p.wm);
+    let mut answers = Vec::new();
+    // `a` starts two-letter labels; `c` exists as a link, `b` names a missing path.
+    for keys in ["down", "up", "a", "b", "c", "shift+b", "shift+c", "tab", "enter", "backspace"] {
+        p.wm.active_pane_mut().set_status_message(None);
+        send_keys(&mut p, &[keys]);
+        assert_eq!(untouched(&p.wm), before, "{keys}");
+        assert!(p.wm.link_menu().is_none(), "{keys}");
+        answers.push(status(&p.wm));
+    }
+    assert!(answers.iter().all(|a| *a == answers[0] && a.contains("allow_config_write")), "{answers:?}");
+    send_keys(&mut p, &["esc"]);
+    assert_eq!(mode(&p.wm), None, "leaving stays allowed");
+    colon(&mut p.wm, ":hints").unwrap();
+    send_keys(&mut p, &["f3"]);
+    assert_eq!(mode(&p.wm), None, "so does the toggle");
+}
+
+#[test]
+fn a_blind_list_stays_insert_only_for_the_person_too() {
+    let (mut p, _file, _dir) = screen();
+    rpc(&mut p, ":hints");
+    press(&mut p.wm, KeyCode::Tab);
+    assert_eq!(mode(&p.wm), Some(HintsMode::Insert));
+    assert!(status(&p.wm).contains("enter hints again"), "{}", status(&p.wm));
+    colon(&mut p.wm, ":hints open").unwrap();
+    assert_eq!(mode(&p.wm), Some(HintsMode::Insert));
+    press(&mut p.wm, KeyCode::Char('b'));
+    assert_eq!(prompt(&p.wm), URL);
+    press(&mut p.wm, KeyCode::Enter);
+    assert!(p.wm.link_menu().is_none());
+    // Their own list opens again, and a path that is not there is no link on it.
+    print(&mut p.wm, "/no/such/file.txt");
+    colon(&mut p.wm, ":hints open").unwrap();
+    assert_eq!(mode(&p.wm), Some(HintsMode::Open));
+    assert!(links(&p.wm).contains(&("/no/such/file.txt".to_string(), false)));
+}
+
+#[test]
+fn a_persons_hints_line_keeps_the_mode_asked_for_and_shift_enter_only_adds_a_line() {
+    for (default, line, want) in [
+        (HintsDefault::Open, ":hints insert", HintsMode::Insert),
+        (HintsDefault::Insert, ":hints open", HintsMode::Open),
+    ] {
+        let mut p = plane(false);
+        p.wm.config_mut().links.hints_default = default;
+        print(&mut p.wm, URL);
+        for ch in line.chars() {
+            press(&mut p.wm, KeyCode::Char(ch));
+        }
+        key(&mut p.wm, KeyCode::Enter, KeyModifiers::SHIFT);
+        assert_eq!((mode(&p.wm), prompt(&p.wm)), (None, format!("{line}\n")));
+        press(&mut p.wm, KeyCode::Backspace);
+        key(&mut p.wm, KeyCode::Enter, KeyModifiers::CONTROL);
+        assert_eq!(mode(&p.wm), Some(want), "{line}");
+    }
+}
+
+/// `Tab` switches the mode of the hints on the pane that has the keyboard.
+#[test]
+fn tab_on_the_quick_terminals_hints_switches_its_mode_and_not_the_workspace_panes() {
+    let mut p = plane(true);
+    print(&mut p.wm, URL);
+    colon(&mut p.wm, ":hints").unwrap();
+    show_quick(&mut p, true);
+    print(&mut p.wm, URL);
+    colon(&mut p.wm, ":hints").unwrap();
+    press(&mut p.wm, KeyCode::Tab);
+    assert_eq!(p.wm.quick_terminal().pane.hints_mode().mode, HintsMode::Insert);
+    show_quick(&mut p, false);
+    assert_eq!(mode(&p.wm), Some(HintsMode::Open));
+}
+
+#[test]
+fn chords_are_not_labels() {
+    let ctrl = KeyModifiers::CONTROL;
+    let alt = KeyModifiers::ALT;
+    for (code, mods, leaves) in [
+        (KeyCode::Char('c'), ctrl, true),
+        (KeyCode::Char('g'), ctrl, true),
+        (KeyCode::F(3), KeyModifiers::NONE, true),
+        (KeyCode::Char('f'), alt, true),
+        (KeyCode::Char('F'), alt | KeyModifiers::SHIFT, true),
+        (KeyCode::Char('a'), ctrl, false),
+        (KeyCode::Char('a'), alt, false),
+    ] {
+        let (mut p, _file, _dir) = screen();
+        colon(&mut p.wm, ":hints").unwrap();
+        key(&mut p.wm, code, mods);
+        assert_eq!(mode(&p.wm).is_none(), leaves, "{code:?} {mods:?}");
+        assert!(p.wm.link_menu().is_none() && prompt(&p.wm).is_empty(), "{code:?} {mods:?}");
+        assert!(p.wm.active_pane().prompt().yank_buffer.is_empty(), "{code:?} {mods:?}");
     }
 }

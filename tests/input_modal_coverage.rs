@@ -176,8 +176,10 @@ fn hints_mode_typed_label_selects_and_backspace_trims_prefix() {
     assert_eq!(p.prompt().text(), text);
     // Unmapped key in hints mode (when inactive it would go elsewhere) -> covered via re-enter.
     let mut p = pane_with_hints();
-    handle_key_event(&mut p, k(KeyCode::F(3))).unwrap();
+    handle_key_event(&mut p, k(KeyCode::F(5))).unwrap();
     assert!(p.hints_mode().active, "unrelated keys leave hints mode open");
+    handle_key_event(&mut p, k(KeyCode::F(3))).unwrap();
+    assert!(!p.hints_mode().active, "the toggle leaves hints mode");
 }
 
 // ---------------------------------------------------------------------------------------------

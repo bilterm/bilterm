@@ -118,7 +118,7 @@ Enforced invariants:
 | --- | ---: |
 | Top-level modules | 44 |
 | Rust source files (`src/**/*.rs`) | 961 |
-| Total lines of code | 276,651 |
+| Total lines of code | 276,791 |
 | Cross-module dependency edges (`crate::`) | 307 |
 | Soft-limit warnings (`> 1000` LOC) | 20 |
 | Hard-limit violations (`> 1200` LOC) | 0 |
@@ -148,7 +148,7 @@ Enforced invariants:
 | `error` | file | `src/error.rs` | 1 | 236 | 0 | OK | 4 | 16 |
 | `ext_browser` | file | `src/ext_browser.rs` | 1 | 150 | 0 | OK | 1 | 4 |
 | `hosts` | dir | `src/hosts/mod.rs` | 8 | 1,690 | 7 | OK | 10 | 7 |
-| `input` | dir | `src/input/mod.rs` | 72 | 17,886 | 71 | WARN (3) | 19 | 11 |
+| `input` | dir | `src/input/mod.rs` | 72 | 17,906 | 71 | WARN (3) | 19 | 11 |
 | `integration` | dir | `src/integration/mod.rs` | 5 | 802 | 4 | OK | 3 | 0 |
 | `launcher` | file | `src/launcher.rs` | 1 | 384 | 0 | OK | 4 | 3 |
 | `launcher_terminal` | file | `src/launcher_terminal.rs` | 1 | 331 | 0 | OK | 0 | 1 |
@@ -156,7 +156,7 @@ Enforced invariants:
 | `links` | dir | `src/links/mod.rs` | 9 | 1,989 | 8 | OK | 2 | 12 |
 | `main` | file | `src/main.rs` | 1 | 1,086 | 0 | WARN (1) | 0 | 0 |
 | `mcp_console` | dir | `src/mcp_console/mod.rs` | 1 | 811 | 0 | OK | 3 | 3 |
-| `pane` | dir | `src/pane/mod.rs` | 48 | 17,080 | 33 | WARN (2) | 12 | 14 |
+| `pane` | dir | `src/pane/mod.rs` | 48 | 17,098 | 33 | WARN (2) | 12 | 14 |
 | `pty` | dir | `src/pty/mod.rs` | 13 | 2,797 | 12 | OK | 4 | 11 |
 | `remote` | dir | `src/remote/mod.rs` | 1 | 575 | 0 | OK | 2 | 9 |
 | `remote_cli` | file | `src/remote_cli.rs` | 1 | 513 | 0 | OK | 5 | 1 |
@@ -170,8 +170,8 @@ Enforced invariants:
 | `ui` | dir | `src/ui/mod.rs` | 115 | 39,270 | 90 | WARN (3) | 21 | 12 |
 | `url_open` | file | `src/url_open.rs` | 1 | 327 | 0 | OK | 2 | 5 |
 | `version_info` | file | `src/version_info.rs` | 1 | 76 | 0 | OK | 0 | 6 |
-| `vt` | dir | `src/vt/mod.rs` | 23 | 9,842 | 22 | WARN (1) | 5 | 12 |
-| `wm` | dir | `src/wm/mod.rs` | 261 | 79,742 | 184 | WARN (4) | 29 | 18 |
+| `vt` | dir | `src/vt/mod.rs` | 23 | 9,918 | 22 | WARN (1) | 5 | 12 |
+| `wm` | dir | `src/wm/mod.rs` | 261 | 79,768 | 184 | WARN (4) | 29 | 18 |
 
 ### Directory & Paired Submodule Breakdown
 
@@ -226,7 +226,7 @@ Enforced invariants:
 | `src/ui/drawer/navigator.rs` | 1,024 | WARN (> 1000) |
 | `src/ui/mod.rs` | 1,020 | WARN (> 1000) |
 | `src/editor/preview.rs` | 1,019 | WARN (> 1000) |
-| `src/input/mod.rs` | 1,014 | WARN (> 1000) |
+| `src/input/mod.rs` | 1,012 | WARN (> 1000) |
 | `src/wm/session.rs` | 1,011 | WARN (> 1000) |
 | `src/wm/v2_runtime.rs` | 1,002 | WARN (> 1000) |
 
