@@ -118,7 +118,7 @@ Enforced invariants:
 | --- | ---: |
 | Top-level modules | 44 |
 | Rust source files (`src/**/*.rs`) | 963 |
-| Total lines of code | 277,682 |
+| Total lines of code | 277,751 |
 | Cross-module dependency edges (`crate::`) | 309 |
 | Soft-limit warnings (`> 1000` LOC) | 20 |
 | Hard-limit violations (`> 1200` LOC) | 0 |
@@ -132,7 +132,7 @@ Enforced invariants:
 | `action_keys` | file | `src/action_keys.rs` | 1 | 79 | 0 | OK | 0 | 1 |
 | `action_tests` | file | `src/action_tests.rs` | 1 | 1,049 | 0 | WARN (1) | 12 | 0 |
 | `agent_guide` | file | `src/agent_guide.rs` | 1 | 185 | 0 | OK | 1 | 2 |
-| `api` | dir | `src/api/mod.rs` | 74 | 18,694 | 73 | WARN (1) | 23 | 13 |
+| `api` | dir | `src/api/mod.rs` | 74 | 18,727 | 73 | WARN (1) | 23 | 13 |
 | `app` | paired | `src/app.rs` | 2 | 638 | 1 | OK | 9 | 4 |
 | `attach` | dir | `src/attach/mod.rs` | 52 | 13,689 | 45 | OK | 17 | 8 |
 | `bridge` | dir | `src/bridge/mod.rs` | 11 | 2,811 | 10 | OK | 5 | 0 |
@@ -171,7 +171,7 @@ Enforced invariants:
 | `url_open` | file | `src/url_open.rs` | 1 | 327 | 0 | OK | 2 | 5 |
 | `version_info` | file | `src/version_info.rs` | 1 | 76 | 0 | OK | 0 | 6 |
 | `vt` | dir | `src/vt/mod.rs` | 23 | 9,946 | 22 | WARN (1) | 5 | 12 |
-| `wm` | dir | `src/wm/mod.rs` | 261 | 80,061 | 184 | WARN (4) | 29 | 18 |
+| `wm` | dir | `src/wm/mod.rs` | 261 | 80,097 | 184 | WARN (4) | 29 | 18 |
 
 ### Directory & Paired Submodule Breakdown
 

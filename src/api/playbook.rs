@@ -395,6 +395,17 @@ impl AutomationControlPlane {
         playbook: &Playbook,
         policy: SnapshotPolicy,
     ) -> std::result::Result<PlaybookReport, String> {
+        let previous = self.wm.enter_api_request();
+        let out = self.run_playbook_steps(playbook, policy);
+        self.wm.leave_api_request(previous);
+        out
+    }
+
+    fn run_playbook_steps(
+        &mut self,
+        playbook: &Playbook,
+        policy: SnapshotPolicy,
+    ) -> std::result::Result<PlaybookReport, String> {
         let mut completed = 0;
         for (idx, step) in playbook.steps.iter().enumerate() {
             let step_num = idx + 1;

@@ -26,6 +26,11 @@ pub struct ScriptStudioState {
     /// The API changed `lines`, so they run with API rights until a person clears the script or
     /// loads an unmarked one.
     pub api_edited: bool,
+    /// An API request is being handled, whatever its snapshot policy: what it does to `lines` is
+    /// the API's doing. Marks the script only; it gates nothing.
+    pub(crate) api_request: bool,
+    /// A command was left out of the recording; the status line has yet to say so.
+    skipped_line: bool,
     pub edit_mode: bool,
     pub run_log: Vec<ScriptLogLine>,
     pub float_pos: Option<(u16, u16)>,
@@ -51,6 +56,8 @@ impl Default for ScriptStudioState {
             step_pc: 0,
             recording: false,
             api_edited: false,
+            api_request: false,
+            skipped_line: false,
             edit_mode: false,
             run_log: Vec::new(),
             float_pos: None,
@@ -73,6 +80,11 @@ impl ScriptStudioState {
 
     pub fn record_colon_command(&mut self, colon_line: &str, api_origin: bool) {
         if self.recording && !colon_line.starts_with(":script") && !colon_line.starts_with(":studio") {
+            // A line break would be a second script line, run without ever having been a command.
+            if colon_line.chars().any(char::is_control) {
+                self.skipped_line = true;
+                return;
+            }
             self.api_edited |= api_origin;
             self.lines.push(colon_line.to_string());
         }
@@ -103,6 +115,30 @@ pub fn ensure_private_dir_all(path: &Path) -> std::io::Result<()> {
 }
 
 impl WindowManager {
+    /// Marks the start of an API request; hand the result to [`Self::leave_api_request`].
+    pub(crate) fn enter_api_request(&mut self) -> bool {
+        std::mem::replace(&mut self.script_studio.api_request, true)
+    }
+
+    pub(crate) fn leave_api_request(&mut self, previous: bool) {
+        self.script_studio.api_request = previous;
+    }
+
+    /// Whether a change to the script made now is the API's.
+    pub(crate) fn api_edits_script(&self) -> bool {
+        self.is_api_origin() || self.script_studio.api_request
+    }
+
+    /// The end of every `apply`: the keyboard settles, and a command left out of a recording is
+    /// reported after the command's own status message.
+    pub(crate) fn settle_after_apply(&mut self) {
+        self.settle_keyboard_owner();
+        if std::mem::take(&mut self.script_studio.skipped_line) {
+            let why = "Command not recorded: it contains a line break or another control character";
+            self.active_pane_mut().set_status_message(Some(why.to_string()));
+        }
+    }
+
     pub fn script_studio(&self) -> &ScriptStudioState {
         &self.script_studio
     }
@@ -266,7 +302,7 @@ impl WindowManager {
     pub fn script_studio_apply(&mut self, op: &ScriptStudioOp) -> Option<String> {
         use ScriptStudioOp as Op;
         if matches!(op, Op::AppendLine(_) | Op::InsertChar(_) | Op::Backspace | Op::NewLine | Op::DeleteLine) {
-            self.script_studio.api_edited |= self.is_api_origin();
+            self.script_studio.api_edited |= self.api_edits_script();
         }
         match op {
             ScriptStudioOp::Open => { self.open_script_studio(); Some("SCRIPT STUDIO: open".into()) }
@@ -427,7 +463,7 @@ impl WindowManager {
             }
             ScriptStudioOp::ClearScript => {
                 // Only a person's clear removes the mark.
-                self.script_studio.api_edited = self.is_api_origin();
+                self.script_studio.api_edited = self.api_edits_script();
                 self.script_studio.lines.clear();
                 self.script_studio.cursor_line = 0;
                 self.script_studio.cursor_col = 0;
@@ -471,7 +507,7 @@ impl WindowManager {
                     Ok(text) => {
                         self.script_studio.lines = text.lines().map(String::from).collect();
                         let marked = self.script_studio.lines.first().is_some_and(|l| l.trim_end() == API_EDITED_MARKER);
-                        self.script_studio.api_edited = marked || self.is_api_origin();
+                        self.script_studio.api_edited = marked || self.api_edits_script();
                         self.script_studio.script_name = format!("{clean_name}.bt");
                         self.script_studio.cursor_line = 0;
                         self.script_studio.cursor_col = 0;

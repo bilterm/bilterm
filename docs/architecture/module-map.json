@@ -254,7 +254,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 883,
+          "line_count": 894,
           "name": "playbook"
         },
         {
@@ -344,7 +344,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 961,
+          "line_count": 972,
           "name": "rpc_dispatch"
         },
         {
@@ -386,7 +386,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 212,
+          "line_count": 223,
           "name": "rpc_handlers"
         },
         {
@@ -620,7 +620,7 @@
       "file_count": 74,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 18694,
+      "line_count": 18727,
       "name": "api",
       "soft_warnings": [
         {
@@ -5520,7 +5520,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 533,
+          "line_count": 569,
           "name": "script_studio"
         },
         {
@@ -5939,7 +5939,7 @@
       "file_count": 261,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 80061,
+      "line_count": 80097,
       "name": "wm",
       "soft_warnings": [
         {
@@ -6051,6 +6051,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 277682
+    "total_lines": 277751
   }
 }

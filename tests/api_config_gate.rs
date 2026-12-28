@@ -2711,3 +2711,167 @@ fn a_persons_pane_command_still_runs_after_an_api_key_drove_hints() {
         assert_ne!(p.wm.active_pane().is_read_only(), locked);
     });
 }
+
+// 23. What an API request records
+
+/// API methods that record a command carrying a caller's text. `(method, params, keeps a line break)`.
+fn recorded_calls(text: &str) -> Vec<(&'static str, String)> {
+    let v = json_str(text);
+    vec![
+        ("session.move", format!(r#"{{"names":["x",{v}]}}"#)),
+        ("session.move", format!(r#"{{"name":{v},"to":"up"}}"#)),
+        ("session.rename", format!(r#"{{"old_name":"default","new_name":{v}}}"#)),
+        ("window.rename", format!(r#"{{"new_name":{v}}}"#)),
+        ("window.move", format!(r#"{{"target_session":{v}}}"#)),
+        ("clipboard.copy", format!(r#"{{"text":{v}}}"#)),
+        ("clipboard.window", format!(r#"{{"op":"filter","query":{v}}}"#)),
+        ("director.queue", format!(r#"{{"filter":{v}}}"#)),
+        ("agent.send", format!(r#"{{"to":"1","body":{v}}}"#)),
+        ("semantic.resolve", format!(r#"{{"phrase":{v}}}"#)),
+        ("web.open", format!(r#"{{"url":{v}}}"#)),
+        ("browser.open", format!(r#"{{"url":{v}}}"#)),
+        ("window.list", "{}".to_string()),
+    ]
+}
+
+fn recording_plane() -> AutomationControlPlane {
+    let mut p = paused_plane(false);
+    run_local(&mut p.wm, ":script clear");
+    run_local(&mut p.wm, ":script record on");
+    p
+}
+
+fn script_lines(p: &AutomationControlPlane) -> Vec<String> {
+    p.wm.script_studio().lines.clone()
+}
+
+/// Every line an API call leaves in the recorder must mark the script.
+#[test]
+fn every_api_call_that_is_recorded_marks_the_script() {
+    with_temp_xdg(|_| {
+        let (mut open, mut recorded) = (Vec::new(), 0);
+        for (method, params) in recorded_calls("plain") {
+            let mut p = recording_plane();
+            call(&mut p, method, &params);
+            if !script_lines(&p).is_empty() {
+                recorded += 1;
+                if !p.wm.script_studio().api_edited {
+                    open.push(method);
+                }
+            }
+        }
+        assert!(recorded >= 7, "only {recorded} calls were recorded");
+        assert!(open.is_empty(), "recorded without the mark: {open:?}");
+    });
+}
+
+#[test]
+fn a_recorded_line_never_carries_a_control_character() {
+    with_temp_xdg(|_| {
+        let mut open = Vec::new();
+        for brk in ["\n", "\r", "\r\n", "\u{1b}"] {
+            for (method, params) in recorded_calls(&format!("x{brk}:director auto resume")) {
+                let mut p = recording_plane();
+                call(&mut p, method, &params);
+                if script_lines(&p).iter().any(|l| l.chars().any(char::is_control)) {
+                    open.push(format!("{method} {brk:?}: {:?}", script_lines(&p)));
+                }
+            }
+        }
+        assert!(open.is_empty(), "{open:#?}");
+    });
+}
+
+#[test]
+fn a_command_that_is_not_recorded_says_why() {
+    with_temp_xdg(|_| {
+        let mut p = recording_plane();
+        call(&mut p, "clipboard.copy", &format!(r#"{{"text":{}}}"#, json_str("a\nb")));
+        assert!(status(&p).contains("not recorded"), "{}", status(&p));
+        run_local(&mut p.wm, ":zoom");
+        assert_eq!(script_lines(&p), [":zoom"]);
+    });
+}
+
+/// The API alone: recorder on, one call, save. A person then loads and runs the file.
+#[test]
+fn a_recorded_line_break_does_not_become_a_persons_command() {
+    with_temp_xdg(|_| {
+        for run in [":script run", ":script step"] {
+            let mut p = paused_plane(false);
+            run_local(&mut p.wm, ":script clear");
+            rpc(&mut p, ":script record on");
+            call(&mut p, "session.move", &format!(r#"{{"names":["x",{}]}}"#, json_str("x\n:director auto resume")));
+            rpc(&mut p, ":script record off");
+            api(&mut p, ":script save planted");
+            run_local(&mut p.wm, ":script clear");
+            run_local(&mut p.wm, ":script load planted");
+            for _ in 0..3 {
+                run_local(&mut p.wm, run);
+            }
+            assert!(paused(&mut p), "{run}: the planted line ran with a person's rights");
+        }
+    });
+}
+
+#[test]
+fn an_api_command_in_a_persons_recording_marks_it_through_save_and_load() {
+    with_temp_xdg(|_| {
+        for run in [":script run", ":script step"] {
+            let mut p = recording_plane();
+            run_local(&mut p.wm, ":director auto resume");
+            assert!(!p.wm.script_studio().api_edited, "a person's own recording is not marked");
+            call(&mut p, "window.list", "{}");
+            run_local(&mut p.wm, ":script record off");
+            assert!(p.wm.script_studio().api_edited);
+            run_local(&mut p.wm, ":script save mixed");
+            run_local(&mut p.wm, ":script clear");
+            run_local(&mut p.wm, ":script load mixed");
+            assert!(p.wm.script_studio().api_edited, "the mark is saved");
+            run_local(&mut p.wm, ":director auto pause");
+            for _ in 0..4 {
+                run_local(&mut p.wm, run);
+            }
+            assert!(paused(&mut p), "{run}");
+        }
+    });
+}
+
+#[test]
+fn a_persons_own_recording_is_unchanged() {
+    with_temp_xdg(|_| {
+        let mut p = recording_plane();
+        for cmd in [":zoom", ":director auto resume"] {
+            run_local(&mut p.wm, cmd);
+        }
+        assert_eq!(script_lines(&p), [":zoom", ":director auto resume"]);
+        assert!(!p.wm.script_studio().api_edited);
+    });
+}
+
+/// Every way in: a clear made during the request does not lift the mark.
+#[test]
+fn a_clear_during_any_api_request_keeps_the_mark() {
+    with_temp_xdg(|_| {
+        for entry in ["json-rpc", "mcp", "playbook", "playbook over the api"] {
+            let mut p = plane(false);
+            api(&mut p, ":script add :zoom");
+            let toml = "name = \"c\"\n[[steps]]\naction = \"colon\"\ncommand = \":script clear\"\n";
+            match entry {
+                "json-rpc" => api(&mut p, ":script clear"),
+                "mcp" => assert!(!mcp(&mut p, ":script clear").0),
+                "playbook" => {
+                    p.run_playbook(&bilterm::api::Playbook::from_toml_str(toml).unwrap()).unwrap();
+                }
+                _ => {
+                    let r = call(&mut p, "playbook.run", &format!(r#"{{"toml":{}}}"#, json_str(toml)));
+                    assert_eq!(err_of(&r), "");
+                }
+            }
+            assert!(script_lines(&p).is_empty(), "{entry}: not cleared");
+            assert!(p.wm.script_studio().api_edited, "{entry}");
+            run_local(&mut p.wm, ":script clear");
+            assert!(!p.wm.script_studio().api_edited, "{entry}: a person's clear lifts it");
+        }
+    });
+}

@@ -615,7 +615,7 @@ impl WindowManager {
         let quit = if let Action::Dispatch(op) = action { self.apply_dispatch_action(op) } else { execute_wm_colon_command(self, action) };
         self.sync_pane_names();
         self.drawer.invalidate_saved_sessions();
-        self.settle_keyboard_owner();
+        self.settle_after_apply();
         if quit {
             Ok(AppAction::Quit)
         } else {

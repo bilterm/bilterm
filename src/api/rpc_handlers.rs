@@ -14,6 +14,17 @@ impl AutomationControlPlane {
         action: crate::action::Action,
         policy: super::rpc::SnapshotPolicy,
     ) -> std::result::Result<crate::input::AppAction, String> {
+        let previous = self.wm.enter_api_request();
+        let out = self.apply_in_request(action, policy);
+        self.wm.leave_api_request(previous);
+        out
+    }
+
+    fn apply_in_request(
+        &mut self,
+        action: crate::action::Action,
+        policy: super::rpc::SnapshotPolicy,
+    ) -> std::result::Result<crate::input::AppAction, String> {
         let confine = match policy {
             super::rpc::SnapshotPolicy::Confined => Some(self.resolved_snapshot_dir()?),
             super::rpc::SnapshotPolicy::Trusted => None,

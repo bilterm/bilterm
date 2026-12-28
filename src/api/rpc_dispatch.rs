@@ -26,6 +26,17 @@ impl AutomationControlPlane {
         method: &str,
         params: &JsonValue,
     ) -> std::result::Result<JsonValue, String> {
+        let previous = self.wm.enter_api_request();
+        let out = self.dispatch_in_request(method, params);
+        self.wm.leave_api_request(previous);
+        out
+    }
+
+    fn dispatch_in_request(
+        &mut self,
+        method: &str,
+        params: &JsonValue,
+    ) -> std::result::Result<JsonValue, String> {
         // `on` / host-prefixed selectors run elsewhere, so no local check applies to them.
         if let Some(out) = self.dispatch_forward(method, params) {
             return out;
