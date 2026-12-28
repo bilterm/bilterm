@@ -169,6 +169,17 @@ async fn scoped_token_cannot_call_anything_else() {
 }
 
 #[tokio::test]
+async fn scoped_token_cannot_reach_other_hosts_with_on() {
+    let f = start().await;
+    let t = token(&f, Some(7)).await;
+    // `explorer.graph` is allowed for this token; `on` on it is not.
+    let r = rpc(&f, &t, r#"{"jsonrpc":"2.0","id":1,"method":"explorer.graph","params":{"on":"box"}}"#).await;
+    assert_eq!(status(&r), 403, "{r}");
+    assert!(body(&r).contains("'on' is not allowed for the explorer"), "{r}");
+    assert!(!body(&r).contains("result"), "{r}");
+}
+
+#[tokio::test]
 async fn missing_wrong_or_revoked_tokens_get_401() {
     let f = start().await;
     let b = r#"{"jsonrpc":"2.0","id":1,"method":"explorer.graph","params":{}}"#;
