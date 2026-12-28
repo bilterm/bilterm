@@ -159,7 +159,9 @@ impl DirectorState {
         let recent = journal.load_recent(false, MAX_MEMORY_EVENTS)?;
         let auto_count = self.learning.policy.auto_count();
         self.learning.memory = RuleMemory::from_events(&recent, cfg.rule_promote_min_hits, &cfg.rules);
-        self.learning.policy = AutoPolicyEngine::new(cfg.auto_paused);
+        // A pause carried over from a restarted host outlives the attach.
+        let paused = cfg.auto_paused || self.learning.policy.is_paused();
+        self.learning.policy = AutoPolicyEngine::new(paused);
         for _ in 0..auto_count {
             self.learning.policy.record_auto_executed();
         }

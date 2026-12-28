@@ -183,7 +183,7 @@ pub fn transfer_sessions_with(
     let mut stream = UnixStream::connect(target).map_err(|e| format!("cannot reach receiver at {}: {e}", target.display()))?;
     stream.set_write_timeout(Some(opts.ready_timeout)).map_err(|e| e.to_string())?;
     let staged = wm.stage_transfer(names)?;
-    let offer = Offer { version: wire::XFER_VERSION, writer_version: crate::version_info::short(), sessions: staged.sessions.clone(), retire };
+    let offer = Offer { version: wire::XFER_VERSION, writer_version: crate::version_info::short(), sessions: staged.sessions.clone(), retire, director_paused: wm.director().is_auto_paused() };
     let fds = staged.raw_fds();
     let pids: Vec<u32> = offer.sessions.iter().flat_map(|s| s.panes.iter().map(|p| p.pid)).collect();
     let report = TransferReport { sessions: names.to_vec(), panes: fds.len(), pids };

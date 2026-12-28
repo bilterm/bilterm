@@ -1968,7 +1968,7 @@
         {
           "file_count": 2,
           "kind": "dir",
-          "line_count": 472,
+          "line_count": 476,
           "name": "transfer"
         },
         {
@@ -2005,7 +2005,7 @@
       "file_count": 21,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 7117,
+      "line_count": 7121,
       "name": "daemon",
       "soft_warnings": []
     },
@@ -5034,7 +5034,7 @@
         {
           "file_count": 14,
           "kind": "dir",
-          "line_count": 5745,
+          "line_count": 5747,
           "name": "director"
         },
         {
@@ -5622,7 +5622,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 322,
+          "line_count": 326,
           "name": "session_transfer"
         },
         {
@@ -5939,7 +5939,7 @@
       "file_count": 261,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 80097,
+      "line_count": 80103,
       "name": "wm",
       "soft_warnings": [
         {
@@ -6051,6 +6051,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 277751
+    "total_lines": 277761
   }
 }

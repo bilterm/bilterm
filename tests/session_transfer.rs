@@ -84,6 +84,8 @@ type Served = Vec<Result<Option<(Vec<String>, bool)>, String>>;
 
 enum Cmd {
     Dump(mpsc::Sender<Dump>),
+    /// Whether auto-unblocking is paused, after the journal attaches as a starting host attaches it.
+    Paused(mpsc::Sender<bool>, PathBuf),
     Stop,
 }
 
@@ -113,6 +115,11 @@ fn spawn_receiver(dir: &std::path::Path, kind: SocketKind) -> Receiver {
                     let names = wm.live_session_names();
                     let _ = reply.send(names.into_iter().map(|n| { let d = wm.session_window_dump(&n); (n, d) }).collect());
                 }
+                Ok(Cmd::Paused(reply, state)) => {
+                    let cfg = wm.config().director.auto.clone();
+                    wm.director_mut().attach_journal(&state, &cfg).expect("journal");
+                    let _ = reply.send(wm.director().is_auto_paused());
+                }
                 Ok(Cmd::Stop) => return results,
                 Err(_) => std::thread::sleep(Duration::from_millis(5)),
             }
@@ -122,6 +129,12 @@ fn spawn_receiver(dir: &std::path::Path, kind: SocketKind) -> Receiver {
 }
 
 impl Receiver {
+    fn paused_after_attach(&self, state: &std::path::Path) -> bool {
+        bilterm::secure_fs::create_private_dir_all(state).unwrap();
+        let (t, r) = mpsc::channel();
+        self.tx.send(Cmd::Paused(t, state.to_path_buf())).unwrap();
+        r.recv_timeout(T).unwrap()
+    }
     fn dump(&self) -> Dump {
         let (t, r) = mpsc::channel();
         self.tx.send(Cmd::Dump(t)).unwrap();
@@ -348,4 +361,28 @@ fn a_connect_and_close_probe_is_not_a_refused_offer() {
     let s = l.accept_blocking(T).expect("half offer");
     let e = serve_connection(&mut wm, s, SocketKind::Takeover).expect_err("truncated offer");
     assert!(e.starts_with("bad offer:"), "{e}");
+}
+
+/// Only a person resumes auto-unblocking, so a live restart carries the pause to the new host.
+#[test]
+fn a_takeover_keeps_the_runtime_auto_unblock_pause() {
+    for paused in [true, false] {
+        let dir = tmp_dir("pause");
+        let recv = spawn_receiver(&dir, SocketKind::Takeover);
+        let mut wm = host_with_named_session("work");
+        wm.director_mut().set_auto_paused(paused);
+        let names = wm.live_session_names();
+        transfer_sessions(&mut wm, &names, &recv.path, true, TransferOpts::default()).expect("takeover");
+        assert_eq!(recv.paused_after_attach(&dir.join("state")), paused);
+        recv.stop();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// An offer from an older sender has no pause field: the receiver keeps its config's value.
+#[test]
+fn an_offer_without_the_pause_field_still_reads() {
+    let old = r#"{"version":1,"writer_version":"old","sessions":[],"retire":true}"#;
+    let offer: wire::Offer = serde_json::from_str(old).expect("old offer");
+    assert!(!offer.director_paused);
 }

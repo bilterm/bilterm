@@ -264,6 +264,10 @@ impl WindowManager {
             built.push((s, panes));
         }
         if takeover {
+            // Only a person resumes auto-unblocking: a restart must not do it for them.
+            if offer.director_paused {
+                self.director.set_auto_paused(true);
+            }
             let cur = self.config.history_session.clone();
             self.park_active_session();
             self.window_manage.background_sessions.remove(&cur);
