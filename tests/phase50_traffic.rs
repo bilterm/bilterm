@@ -184,7 +184,7 @@ fn bus_rpc_send_keys_records_keys_event() {
         assert!(!e.redacted);
     }
     enter_password_prompt(&mut plane.wm, 1);
-    rpc_ok(&mut plane, "pane.send_keys", r#"{"keys":["h","u","n"]}"#);
+    rpc_ok(&mut plane, "pane.send_keys", r#"{"keys":["h","u","n"],"allow_echo_lock":true}"#);
     let last = plane.wm.traffic().iter().last().unwrap();
     assert!(last.redacted);
     assert_eq!(last.preview, "[redacted]");

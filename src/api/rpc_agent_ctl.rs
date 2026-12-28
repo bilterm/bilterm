@@ -80,6 +80,7 @@ impl AutomationControlPlane {
         let text = need_text(params)?.to_string();
         let source = self.traffic_source(params)?;
         let (id, redact) = self.writable_target(params)?;
+        let _echo = crate::pane::api_write::waive_echo_lock(id, redact);
         let kind = self
             .wm
             .pane_mut(id)
@@ -310,6 +311,8 @@ impl AutomationControlPlane {
         let text = need_text(params)?.to_string();
         let source = self.traffic_source(params)?;
         let (id, redact) = self.writable_target(params)?;
+        // `redact` passed the check only with `allow_echo_lock`.
+        let _echo = crate::pane::api_write::waive_echo_lock(id, redact);
         let enter = params.get("enter").and_then(JsonValue::as_bool).unwrap_or(false);
         let mut bytes = text.clone().into_bytes();
         if enter {
@@ -343,6 +346,7 @@ impl AutomationControlPlane {
         };
         let source = self.traffic_source(params)?;
         let (id, redact) = self.writable_target(params)?;
+        let _echo = crate::pane::api_write::waive_echo_lock(id, redact);
         self.wm.send_bytes_to_pane(id, &bytes, Some(source), redact)?;
         Ok(JsonValue::obj([
             ("status", s("sent")),

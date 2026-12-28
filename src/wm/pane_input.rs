@@ -3,20 +3,11 @@
 use super::{PaneId, WindowManager};
 use crate::pane::CompositePane;
 
-/// The checks `pane.send` makes before it types into `pane`: read-only, browser window, and the
-/// `!ECHO LOCK` password prompt (waived by `allow_echo`). `Ok` says the text is to be redacted.
+/// The checks `pane.send` makes before it types into `pane` (see
+/// [`CompositePane::injection_check`]). `Ok` says the text is to be redacted.
 pub(crate) fn injection_check(pane: &CompositePane, id: PaneId, allow_echo: bool) -> Result<bool, String> {
-    if pane.is_read_only() {
-        return Err(format!("pane #{id} is locked read-only (PROT)"));
-    }
-    if pane.is_browser_window() {
-        return Err(format!("pane #{id} is a browser window, not a terminal"));
-    }
-    let redact = pane.is_injection_password_locked();
-    if redact && !allow_echo {
-        return Err(format!("pane #{id} is in !ECHO LOCK password prompt; set allow_echo_lock=true to override"));
-    }
-    Ok(redact)
+    debug_assert_eq!(id, pane.id());
+    pane.injection_check(allow_echo)
 }
 
 impl WindowManager {
@@ -32,6 +23,7 @@ impl WindowManager {
     /// Writes attach-client bytes to `pane`'s PTY. Refusals and write errors surface in the
     /// status line (the action path has no reply channel); the PROT lock is enforced here too.
     pub(crate) fn pane_input_bytes(&mut self, pane: PaneId, bytes: &[u8]) {
+        let _typed = crate::pane::api_write::waive_echo_lock(pane, true);
         let msg = match self.pane_input_allowed(pane) {
             Err(e) => Some(format!("Attach input rejected: {e}")),
             Ok(()) => {
@@ -68,6 +60,7 @@ impl WindowManager {
     /// Honors `is_read_only()` and refreshes the line discipline (`!ECHO` guard).
     pub fn pane_input_bytes_in_session(&mut self, session: &str, pane: PaneId, bytes: &[u8]) -> Result<(), String> {
         self.pane_input_allowed_in_session(session, pane)?;
+        let _typed = crate::pane::api_write::waive_echo_lock(pane, true);
         if session == self.config.history_session {
             let p = self
                 .panes

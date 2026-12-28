@@ -194,6 +194,9 @@ pub fn execute_voice_command(wm: &mut WindowManager, op: &VoiceOp) {
         }
         VoiceOp::InjectWav { pane_id, wav_bytes } => {
             let target_id = pane_id.unwrap_or_else(|| wm.active_pane_id());
+            if wm.source_pane_mut(target_id).is_some_and(|p| p.api_write_gate().is_err()) {
+                return;
+            }
             wm.stt_status_mut().transcribing = true;
             wm.stt_status_mut().target_pane_id = Some(target_id);
             if let Some(worker) = wm.ensure_stt_worker() {

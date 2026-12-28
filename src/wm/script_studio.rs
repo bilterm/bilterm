@@ -120,11 +120,19 @@ pub fn ensure_private_dir_all(path: &Path) -> std::io::Result<()> {
 impl WindowManager {
     /// Marks the start of an API request; hand the result to [`Self::leave_api_request`].
     pub(crate) fn enter_api_request(&mut self) -> bool {
-        std::mem::replace(&mut self.script_studio.api_request, true)
+        let previous = std::mem::replace(&mut self.script_studio.api_request, true);
+        self.sync_api_write_gate();
+        previous
     }
 
     pub(crate) fn leave_api_request(&mut self, previous: bool) {
         self.script_studio.api_request = previous;
+        self.sync_api_write_gate();
+    }
+
+    /// Turns the pane checks on while an API request, or an API-origin action, is running.
+    pub(crate) fn sync_api_write_gate(&self) {
+        crate::pane::api_write::set_api_gate(self.api_origin || self.script_studio.api_request);
     }
 
     /// Whether a change to the script made now is the API's.
@@ -136,6 +144,11 @@ impl WindowManager {
     /// reported after the command's own status message.
     pub(crate) fn settle_after_apply(&mut self) {
         self.settle_keyboard_owner();
+        // Over the route's own "sent" message, and as the failure of an API call or script line.
+        if let Some(why) = crate::pane::api_write::take_pending() {
+            self.record_automation_error(why.clone());
+            self.active_pane_mut().set_status_message(Some(why));
+        }
         if std::mem::take(&mut self.script_studio.skipped_line) {
             let why = "Command not recorded: it contains a line break or another control character";
             self.active_pane_mut().set_status_message(Some(why.to_string()));

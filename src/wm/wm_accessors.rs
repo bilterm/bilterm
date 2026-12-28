@@ -20,6 +20,7 @@ impl WindowManager {
     /// Marks subsequent actions as API-originated (used while `pane.send_keys` drives the prompt).
     pub fn set_api_origin(&mut self, on: bool) {
         self.api_origin = on;
+        self.sync_api_write_gate();
     }
 
     /// Marks actions as coming from an attach client's `Act` (`attach.kick` refuses these).

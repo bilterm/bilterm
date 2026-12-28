@@ -160,7 +160,7 @@ impl WindowManager {
                         };
                         let is_alt = pane.vt().is_alternate_screen();
                         let is_pw = pane.is_injection_password_locked();
-                        if !is_alt && !is_pw && !is_busy {
+                        if !is_alt && !is_pw && !is_busy && pane.api_may_write().is_ok() {
                             let preview = if *delivery == AgentDeliveryMode::File {
                                 format!("file {}", file_path.as_deref().unwrap_or(""))
                             } else {

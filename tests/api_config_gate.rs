@@ -2934,3 +2934,180 @@ fn what_is_not_recorded_does_not_mark_the_script() {
         }
     });
 }
+
+// 26. Bytes an API caller puts into a pane
+
+const LOCKS: [Protect; 3] = [
+    (lock_read_only, "read-only"),
+    (echo_off, "!ECHO LOCK"),
+    (password_prompt, "!ECHO LOCK"),
+];
+const PROMPTS: [Protect; 2] = [(echo_off, "!ECHO LOCK"), (password_prompt, "!ECHO LOCK")];
+
+fn untouched(wm: &WindowManager) -> bool {
+    wm.active_pane().last_pty_write().is_empty()
+}
+
+fn errors_and_writes_nothing(cases: &[Protect], prepare: fn(&mut AutomationControlPlane), method: &str, params: &str) {
+    for (protect, why) in cases {
+        let mut p = plane(true);
+        prepare(&mut p);
+        protect(&mut p.wm);
+        let e = err_of(&call(&mut p, method, params));
+        assert!(untouched(&p.wm), "{why} {params}: wrote {:?}", p.wm.active_pane().last_pty_write());
+        assert!(e.contains(why), "{why} {params}: error {e:?}");
+    }
+}
+
+fn nothing_to_prepare(_: &mut AutomationControlPlane) {}
+
+#[test]
+fn api_fkeys_send_passes_the_pane_checks() {
+    with_temp_xdg(|_| {
+        errors_and_writes_nothing(&LOCKS, nothing_to_prepare, "wm.command", r#"{"command":":fkeys send f5"}"#);
+    });
+}
+
+fn blocked_on_a_question(p: &mut AutomationControlPlane) {
+    p.wm.active_pane_mut().process_pty_output(b"\r\nDo you want to continue? [y/N] ");
+}
+
+#[test]
+fn api_agent_gate_passes_the_pane_checks() {
+    with_temp_xdg(|_| {
+        for cmd in [":agent approve", ":agent deny"] {
+            let mut p = plane(true);
+            blocked_on_a_question(&mut p);
+            assert_eq!(err_of(&rpc(&mut p, cmd)), "", "{cmd} on an ordinary pane");
+            assert!(!untouched(&p.wm), "{cmd} on an ordinary pane");
+            errors_and_writes_nothing(&[LOCKS[0], LOCKS[1]], blocked_on_a_question, "wm.command", &format!(r#"{{"command":"{cmd}"}}"#));
+        }
+    });
+}
+
+fn something_to_paste(p: &mut AutomationControlPlane) {
+    bilterm::clipboard::set_system_clipboard("hunter2");
+    p.wm.active_pane_mut().prompt_mut().yank_buffer = "hunter2".to_string();
+}
+
+#[test]
+fn api_paste_is_refused_on_protected_panes() {
+    with_temp_xdg(|_| {
+        for cmd in [":paste", ":clipboard paste"] {
+            let prepare: fn(&mut AutomationControlPlane) = |p| {
+                something_to_paste(p);
+                run_local(&mut p.wm, ":clipboard copy hunter2");
+            };
+            errors_and_writes_nothing(&PROMPTS, prepare, "wm.command", &format!(r#"{{"command":"{cmd}"}}"#));
+        }
+    });
+}
+
+#[test]
+fn api_key_chords_pass_the_pane_checks() {
+    with_temp_xdg(|_| {
+        for keys in [r#"["x","Enter"]"#, r#""Shift+F5""#] {
+            errors_and_writes_nothing(&LOCKS, nothing_to_prepare, "pane.send_keys", &format!(r#"{{"keys":{keys}}}"#));
+        }
+    });
+}
+
+#[test]
+fn send_keys_types_on_an_ordinary_pane_and_past_a_prompt_only_when_told() {
+    with_temp_xdg(|_| {
+        for (protect, _) in PROMPTS {
+            let mut p = plane(true);
+            protect(&mut p.wm);
+            let e = err_of(&call(&mut p, "pane.send_keys", r#"{"keys":["x"],"allow_echo_lock":true}"#));
+            assert_eq!(e, "");
+            assert_eq!(p.wm.active_pane().last_pty_write(), b"x");
+        }
+        let mut p = plane(true);
+        p.wm.active_pane_mut().process_pty_output(b"\x1b[?1049h");
+        assert_eq!(err_of(&call(&mut p, "pane.send_keys", r#"{"keys":["x"]}"#)), "");
+        assert_eq!(p.wm.active_pane().last_pty_write(), b"x");
+        // The override never opens a read-only pane.
+        let mut p = plane(true);
+        lock_read_only(&mut p.wm);
+        let e = err_of(&call(&mut p, "pane.send_keys", r#"{"keys":["x","Enter"],"allow_echo_lock":true}"#));
+        assert!(e.contains("read-only") && untouched(&p.wm), "{e:?}");
+    });
+}
+
+#[test]
+fn the_other_rpc_overrides_still_type() {
+    with_temp_xdg(|_| {
+        for (method, params) in [
+            ("pane.send", r#"{"text":"x","allow_echo_lock":true}"#),
+            ("pane.exec", r#"{"command":"x","allow_echo_lock":true}"#),
+            ("pane.send_keys", r#"{"bytes":"x","allow_echo_lock":true}"#),
+            ("agent.prompt", r#"{"text":"x","allow_echo_lock":true}"#),
+            ("agent.approve", r#"{"force":true,"allow_echo_lock":true}"#),
+        ] {
+            let mut p = plane(true);
+            echo_off(&mut p.wm);
+            assert_eq!(err_of(&call(&mut p, method, params)), "", "{method}");
+            assert!(!untouched(&p.wm), "{method}");
+        }
+    });
+}
+
+#[test]
+fn api_web_input_is_refused_at_a_password_prompt() {
+    with_temp_xdg(|_| {
+        errors_and_writes_nothing(&LOCKS, nothing_to_prepare, "web.input", r#"{"agentId":"pane-1","data":"x"}"#);
+    });
+}
+
+#[test]
+fn api_mail_never_types_into_a_read_only_pane() {
+    with_temp_xdg(|_| {
+        let mut p = plane(true);
+        p.wm.set_agent_messaging_enabled(true);
+        assert_eq!(err_of(&rpc(&mut p, ":agent name bob")), "");
+        lock_read_only(&mut p.wm);
+        let r = call(&mut p, "agent.send", r#"{"to":"bob","body":"hi","delivery":"nudge"}"#);
+        assert_eq!(err_of(&r), "", "the mail itself is kept");
+        assert!(untouched(&p.wm), "wrote {:?}", p.wm.active_pane().last_pty_write());
+        assert_eq!(r.get("result").and_then(|v| v.get("nudged")).and_then(JsonValue::as_bool), Some(false));
+    });
+}
+
+#[test]
+fn api_dictation_is_refused_on_protected_panes() {
+    with_temp_xdg(|_| {
+        errors_and_writes_nothing(&LOCKS, nothing_to_prepare, "voice.inject_wav", r#"{"wav_hex":"00","pane_id":1}"#);
+    });
+}
+
+#[test]
+fn a_script_the_api_edited_keeps_the_pane_checks_for_a_person() {
+    with_temp_xdg(|_| {
+        let mut p = plane(true);
+        assert_eq!(err_of(&rpc(&mut p, ":script add :fkeys send f5")), "");
+        password_prompt(&mut p.wm);
+        run_local(&mut p.wm, ":script run");
+        let (ok, out) = last_log(&p);
+        assert!(!ok && untouched(&p.wm) && out.contains("!ECHO LOCK"), "ok={ok} {out:?}");
+    });
+}
+
+#[test]
+fn a_persons_paste_and_approval_are_unchanged() {
+    with_temp_xdg(|_| {
+        for (protect, _) in PROMPTS {
+            let mut p = plane(false);
+            something_to_paste(&mut p);
+            protect(&mut p.wm);
+            // A refused API call first: it must leave nothing behind for the person.
+            let _ = call(&mut p, "pane.send_keys", r#"{"keys":["x"]}"#);
+            run_local(&mut p.wm, ":paste");
+            assert!(!untouched(&p.wm), "{}", status(&p));
+            assert!(!status(&p).contains("LOCK"), "{}", status(&p));
+        }
+        let mut p = plane(false);
+        blocked_on_a_question(&mut p);
+        run_local(&mut p.wm, ":agent approve");
+        assert!(!untouched(&p.wm), "{}", status(&p));
+    });
+}

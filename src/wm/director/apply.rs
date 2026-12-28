@@ -591,6 +591,8 @@ impl WindowManager {
         if pane.is_injection_password_locked() && !force_echo_lock {
             return Err("refused: pane is password-locked (!ECHO LOCK)".to_string());
         }
+        // `force_echo_lock` is this route's own override.
+        let _echo = crate::pane::api_write::waive_echo_lock(key.2, force_echo_lock);
         pane.write_to_pty(bytes).map_err(|e| e.to_string())
     }
 }

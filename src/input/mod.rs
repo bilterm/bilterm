@@ -154,7 +154,7 @@ pub fn handle_key_event(pane: &mut CompositePane, raw_key: KeyEvent) -> Result<A
     if let KeyCode::F(n @ 1..=12) = key.code
         && key.modifiers == KeyModifiers::SHIFT
     {
-        if !pane.is_read_only() {
+        if !pane.keys_locked() {
             let bytes = encode_key_to_pty_bytes_full(
                 KeyEvent::new(KeyCode::F(n), KeyModifiers::NONE),
                 pane.vt().is_application_cursor(),
@@ -262,7 +262,7 @@ pub fn handle_key_event(pane: &mut CompositePane, raw_key: KeyEvent) -> Result<A
                 }
             }
         }
-        if pane.is_read_only() {
+        if pane.keys_locked() {
             pane.set_status_message(Some(
                 "🔒 PROTECTED: Pane is locked read-only (:lock off or Ctrl+X l to unlock)"
                     .to_string(),
@@ -525,7 +525,7 @@ fn handle_command_prompt_key(pane: &mut CompositePane, key: KeyEvent) -> Result<
                 return Ok(AppAction::Handled);
             }
 
-            if pane.is_read_only() {
+            if pane.keys_locked() {
                 let _ = pane.submit_prompt();
                 return Ok(AppAction::Handled);
             }
@@ -735,7 +735,7 @@ pub fn handle_paste_event(pane: &mut CompositePane, pasted_text: &str) -> Result
             Ok(AppAction::Handled)
         }
         InputRoutingMode::RawPtyPassthrough => {
-            if pane.is_read_only() {
+            if pane.keys_locked() {
                 pane.set_status_message(Some(
                     "🔒 PROTECTED: Pane is locked read-only (:lock off or Ctrl+X l to unlock)"
                         .to_string(),

@@ -266,7 +266,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 463,
+          "line_count": 467,
           "name": "rpc_agent_ctl"
         },
         {
@@ -344,7 +344,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 973,
+          "line_count": 981,
           "name": "rpc_dispatch"
         },
         {
@@ -506,7 +506,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 136,
+          "line_count": 140,
           "name": "rpc_voice"
         },
         {
@@ -620,7 +620,7 @@
       "file_count": 74,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 18733,
+      "line_count": 18749,
       "name": "api",
       "soft_warnings": [
         {
@@ -1374,7 +1374,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 205,
+          "line_count": 208,
           "name": "execute_voice"
         },
         {
@@ -1667,7 +1667,7 @@
       "file_count": 68,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 12216,
+      "line_count": 12219,
       "name": "colon_command",
       "soft_warnings": [
         {
@@ -3028,6 +3028,12 @@
           "name": "alias"
         },
         {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 117,
+          "name": "api_write"
+        },
+        {
           "file_count": 13,
           "kind": "dir",
           "line_count": 4251,
@@ -3180,7 +3186,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 979,
+          "line_count": 980,
           "name": "scroll"
         },
         {
@@ -3246,10 +3252,10 @@
         "vt"
       ],
       "entry": "src/pane/mod.rs",
-      "file_count": 48,
+      "file_count": 49,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 17147,
+      "line_count": 17268,
       "name": "pane",
       "soft_warnings": [
         {
@@ -3258,7 +3264,7 @@
         },
         {
           "file": "src/pane/mod.rs",
-          "lines": 1186
+          "lines": 1189
         }
       ]
     },
@@ -4902,7 +4908,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 459,
+          "line_count": 460,
           "name": "agents_hud"
         },
         {
@@ -5034,7 +5040,7 @@
         {
           "file_count": 14,
           "kind": "dir",
-          "line_count": 5747,
+          "line_count": 5749,
           "name": "director"
         },
         {
@@ -5310,7 +5316,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 129,
+          "line_count": 122,
           "name": "pane_input"
         },
         {
@@ -5520,7 +5526,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 572,
+          "line_count": 585,
           "name": "script_studio"
         },
         {
@@ -5868,7 +5874,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 522,
+          "line_count": 523,
           "name": "wm_accessors"
         },
         {
@@ -5939,7 +5945,7 @@
       "file_count": 261,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 80160,
+      "line_count": 80170,
       "name": "wm",
       "soft_warnings": [
         {
@@ -6005,7 +6011,7 @@
     },
     {
       "file": "src/pane/mod.rs",
-      "lines": 1186
+      "lines": 1189
     },
     {
       "file": "src/tmux/mod.rs",
@@ -6047,10 +6053,10 @@
   "summary": {
     "cross_module_edge_count": 309,
     "dag_violation_count": 0,
-    "file_count": 963,
+    "file_count": 964,
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 277824
+    "total_lines": 277974
   }
 }

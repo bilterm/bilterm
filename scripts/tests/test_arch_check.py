@@ -315,6 +315,17 @@ class PinnedExecutorTests(unittest.TestCase):
             for n in names:
                 self.assertIn(f"uses {n} in `pick`", res.stdout)
 
+    def test_pane_bytes_have_one_way_out(self) -> None:
+        names = ("write_bytes", "push_input", "send_query_reply", "set_api_gate", "waive_echo_lock")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = create_fixture(Path(tmp))
+            body = "".join(f"    {n}();\n" for n in names)
+            (root / "src" / "wm" / "menu.rs").write_text(f"fn pick() {{\n{body}}}\n", encoding="utf-8")
+            run_arch_check(root, "--update")
+            res = run_arch_check(root, "--check")
+            for n in names:
+                self.assertIn(f"uses {n} in `pick`", res.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

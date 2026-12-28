@@ -664,6 +664,27 @@ PINNED_CALLS: dict[str, tuple[tuple[str, str], ...]] = {
         ("src/input/mod.rs", "dispatch_pane_key"),
         ("src/input/copy_mode_keys.rs", "handle_copy_mode_key"),
     ),
+    # Bytes leave a pane only through `write_to_pty`, which asks the pane checks for API callers.
+    "write_bytes": (("src/pane/scroll.rs", "write_to_pty"),),
+    "push_input": (("src/pane/transport.rs", "write_bytes"),),
+    # Answers to the child's own terminal queries, never caller text.
+    "send_query_reply": (
+        ("src/pane/mod.rs", "process_pty_output"),
+        ("src/pane/scroll.rs", "flush_query_responses"),
+    ),
+    "set_api_gate": (("src/wm/script_studio.rs", "sync_api_write_gate"),),
+    # The only way past the password prompt: an `allow_echo_lock` parameter (or `force_echo_lock`),
+    # and a person's own keystrokes from an attach client.
+    "waive_echo_lock": (
+        ("src/api/rpc_dispatch.rs", "dispatch_in_request"),
+        ("src/api/rpc_agent_ctl.rs", "rpc_agent_prompt"),
+        ("src/api/rpc_agent_ctl.rs", "rpc_pane_send"),
+        ("src/api/rpc_agent_ctl.rs", "rpc_send_raw_bytes"),
+        ("src/wm/agents_hud.rs", "agent_approve_pane"),
+        ("src/wm/director/apply.rs", "send_unblock_payload"),
+        ("src/wm/pane_input.rs", "pane_input_bytes"),
+        ("src/wm/pane_input.rs", "pane_input_bytes_in_session"),
+    ),
 }
 
 CFG_TEST_RE = re.compile(r"#!?\[cfg\((?:test|all\(test\b[^\]]*)\)\]")
@@ -777,7 +798,8 @@ def pinned_call_violations(root: Path) -> list[str]:
                         line = code.count("\n", 0, m.start()) + 1
                         found.append(
                             f"{rel}:{line} uses {name} in `{where or '<module>'}`: "
-                            "run commands through WindowManager::apply"
+                            "run commands through WindowManager::apply; pane bytes through write_to_pty "
+                            "(see PINNED_CALLS)"
                         )
     return found
 

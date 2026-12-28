@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Security
+- Everything an API request types into a pane now passes the checks of `pane.send`: nothing is written to a read-only pane, a browser window or a pane at a password prompt. Before, `:fkeys send`, `:agent approve|deny`, paste, `pane.send_keys` chords, `web.input`, agent mail nudges and `voice.inject_wav` could. `pane.send_keys` gains `allow_echo_lock` (default `false`). Your own keys, paste and approvals are not affected.
 - API callers can no longer write Bilterm's own config file through the editor, exports, history save, recordings or snapshots. A person at the keyboard is not affected.
 - Keys typed over the API (`pane.send_keys`) now follow the file rules of the other API routes. In an editor window, Ctrl+S, Ctrl+O and the save-as prompt need `[api] allow_config_write = true` and stay under the window's working directory. A typed `:record start <name>` or `:canvas export <name>` takes a plain file name and writes it to the snapshot folder. Before, typed keys could write a file at any path, with the switch off too. The `send_keys` steps of a playbook follow the same rules; a `colon` step in a playbook you start yourself is not limited.
 - Without `[api] allow_quick_terminal_write`, API callers can no longer type or paste into your open quick terminal. `pane.send_keys` chords are refused while it is open, as are paste, `:agent approve|deny`, `:fkeys send`, `:script run|step` and sending a compose draft to it. Your own keys are not affected.

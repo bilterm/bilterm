@@ -127,10 +127,14 @@ impl AutomationControlPlane {
         if let Some(why) = self.wm.quick_terminal_write_denied(&action) {
             return Err(why);
         }
+        let refused = crate::pane::api_write::refusals();
         let _ = self
             .wm
             .apply(action)
             .map_err(|e| e.to_string())?;
+        if crate::pane::api_write::refusals() != refused {
+            return Err(crate::pane::api_write::last_refusal());
+        }
         Ok(voice_status_json(self.wm.stt_status()))
     }
 }

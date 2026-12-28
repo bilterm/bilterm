@@ -89,6 +89,7 @@ impl AutomationControlPlane {
                     ));
                 }
                 let redact = pane.is_injection_password_locked();
+                let _echo = crate::pane::api_write::waive_echo_lock(target_id, allow_echo_lock);
                 pane.submit_command(cmd).map_err(|e| e.to_string())?;
                 self.wm.record_traffic_with(
                     source,
@@ -226,6 +227,8 @@ impl AutomationControlPlane {
                 // Redaction is decided before dispatch: the chords may leave the prompt state.
                 let target = self.wm.active_pane_id();
                 let redact = self.wm.pane_mut(target).is_some_and(|p| p.is_password_prompt());
+                let allow_echo = params.get("allow_echo_lock").and_then(JsonValue::as_bool).unwrap_or(false);
+                let _echo = crate::pane::api_write::waive_echo_lock(target, allow_echo);
                 // Typed keys are confined like `wm.command`: a file name they give lands in the snapshot dir.
                 let confine = self.resolved_snapshot_dir().ok();
                 let prev = self.wm.is_api_origin();
@@ -236,8 +239,13 @@ impl AutomationControlPlane {
                     for (sent, chord) in chords.iter().enumerate() {
                         let key_ev = parse_key_chord_str(chord)
                             .ok_or_else(|| format!("unrecognized key chord: {chord}"))?;
-                        handle_wm_key_event(&mut self.wm, key_ev)
-                            .map_err(|e| format!("key dispatch error: {e}"))?;
+                        let refused = crate::pane::api_write::refusals();
+                        let handled = handle_wm_key_event(&mut self.wm, key_ev);
+                        if crate::pane::api_write::refusals() != refused {
+                            let why = crate::pane::api_write::last_refusal();
+                            return Err(format!("key not delivered: {why} ({sent} of {} chords sent)", chords.len()));
+                        }
+                        handled.map_err(|e| format!("key dispatch error: {e}"))?;
                         // A window holding the keyboard drops pane input: stop, never report it sent.
                         if self.wm.take_key_refused() {
                             if self.wm.api_write_barred() {

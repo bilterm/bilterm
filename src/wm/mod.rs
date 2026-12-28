@@ -642,9 +642,9 @@ impl WindowManager {
         self.automation_error = None;
         self.command_data = None;
         let prev_origin = self.api_origin;
-        self.api_origin = prev_origin || confine.is_some();
+        self.set_api_origin(prev_origin || confine.is_some());
         let res = self.apply(action);
-        self.api_origin = prev_origin;
+        self.set_api_origin(prev_origin);
         self.automation_confine_dir = None;
         if let Some(err) = self.automation_error.take() {
             return Err(err);

@@ -17,6 +17,7 @@ pub mod highlight;
 mod image_paste;
 mod activity;
 mod alias;
+pub(crate) mod api_write;
 mod mail_name;
 #[cfg(unix)]
 pub mod handover;
@@ -335,6 +336,8 @@ impl CompositePane {
     /// in-memory `prompt.history`, resets scrollback, records the command block in `VtParser`
     /// and `HistoryStore`, and writes `cmd + "\n"` to the PTY.
     pub fn submit_command(&mut self, cmd: &str) -> Result<()> {
+        // Before anything is recorded: a refused command leaves no history.
+        self.api_write_gate().map_err(crate::error::BiltermError::Pty)?;
         if self.read_only {
             self.status_message = Some(
                 "🔒 PROTECTED: Pane is locked read-only (:lock off or Alt+L to unlock)"
