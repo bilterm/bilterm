@@ -2891,3 +2891,46 @@ fn explorer_open_external_needs_the_flag() {
         assert!(!e.contains("allow_config_write"), "{e:?}");
     });
 }
+
+// 25. The recorder keeps commands only
+
+/// Actions without a colon form. A line without `:` is typed into the shell when the script runs.
+fn not_commands() -> Vec<bilterm::action::Action> {
+    use bilterm::action::{Action, VoiceOp};
+    vec![
+        Action::PaneInputBytes { pane: 1, bytes: b"hunter2\r".to_vec() },
+        Action::AttachResize { cols: 100, rows: 30 },
+        Action::Voice(VoiceOp::ApplyTranscript { pane_id: None, text: "$(id)".into(), is_final: true }),
+        Action::Voice(VoiceOp::UpdateTelemetry { recording: true, transcribing: false, rms_db: -20, elapsed_ms: 5, error: None }),
+    ]
+}
+
+#[test]
+fn the_recorder_keeps_only_commands() {
+    with_temp_xdg(|_| {
+        let mut kept = Vec::new();
+        for a in not_commands() {
+            let mut p = recording_plane();
+            let name = format!("{a:?}");
+            let _ = p.wm.apply(a);
+            kept.extend(script_lines(&p).into_iter().map(|l| format!("{name} -> {l}")));
+        }
+        assert!(kept.is_empty(), "recorded as shell text: {kept:#?}");
+    });
+}
+
+#[test]
+fn what_is_not_recorded_does_not_mark_the_script() {
+    with_temp_xdg(|_| {
+        for a in not_commands() {
+            let mut p = recording_plane();
+            p.wm.set_api_origin(true);
+            let _ = p.wm.apply(a.clone());
+            p.wm.set_api_origin(false);
+            assert!(!p.wm.script_studio().api_edited, "{a:?}");
+            assert_eq!(err_of(&rpc(&mut p, ":zoom")), "");
+            assert_eq!(script_lines(&p), [":zoom"], "{a:?}");
+            assert!(p.wm.script_studio().api_edited, "a real command recorded during an API request");
+        }
+    });
+}

@@ -5520,7 +5520,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 569,
+          "line_count": 572,
           "name": "script_studio"
         },
         {
@@ -5939,7 +5939,7 @@
       "file_count": 261,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 80157,
+      "line_count": 80160,
       "name": "wm",
       "soft_warnings": [
         {
@@ -6051,6 +6051,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 277821
+    "total_lines": 277824
   }
 }

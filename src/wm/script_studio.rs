@@ -79,7 +79,10 @@ impl ScriptStudioState {
     }
 
     pub fn record_colon_command(&mut self, colon_line: &str, api_origin: bool) {
-        if self.recording && !colon_line.starts_with(":script") && !colon_line.starts_with(":studio") {
+        // Commands only: an action with no colon form arrives as debug text, which a run would type
+        // into the shell (and attached typing may be a password).
+        let command = colon_line.starts_with(':') && !colon_line.starts_with(":script") && !colon_line.starts_with(":studio");
+        if self.recording && command {
             // A line break would be a second script line, run without ever having been a command.
             if colon_line.chars().any(char::is_control) {
                 self.skipped_line = true;
