@@ -538,6 +538,8 @@ Executes any internal Bilterm `:colon` command. Can include leading `:` or omit 
   ```
 If the command produces structured data (such as `:get`, `:set`, `:config list`, `:state`), the result contains a `"data"` field containing the structured JSON object.
 
+Session colon commands work here and over the MCP colon tool, for example `:session switch <name>` and `:session next [all]` / `:session prev [all]` (`previous` also works). The last two walk the running sessions in drawer order and wrap; `all` adds the saved ones and starts them as `:session switch` does.
+
 #### `events.poll`
 Drains or inspects the asynchronous ring buffer of workspace events.
 - **Parameters**:
