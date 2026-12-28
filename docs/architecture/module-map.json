@@ -5552,7 +5552,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 93,
+          "line_count": 119,
           "name": "session_cycle"
         },
         {
@@ -5929,7 +5929,7 @@
       "file_count": 262,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 79862,
+      "line_count": 79888,
       "name": "wm",
       "soft_warnings": [
         {
@@ -6041,6 +6041,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 276950
+    "total_lines": 276976
   }
 }

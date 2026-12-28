@@ -128,7 +128,7 @@ fn a_single_session_stays_and_says_so() {
     wm.save_session("zed").unwrap();
     run(&mut wm, ":session next");
     assert_eq!(active(&wm), "alpha");
-    assert_eq!(status(&wm), "No other running session (1 saved: :session next all)");
+    assert_eq!(status(&wm), "No other running session (1 not running: :session next all)");
 }
 
 #[test]
@@ -292,4 +292,37 @@ fn wm_command_walks_the_sessions() {
     cp.dispatch_method("wm.command", &params).unwrap();
     assert_eq!(active(&cp.wm), "beta");
     assert_eq!(status(&cp.wm), "session 2/2: beta");
+}
+
+/// A workspace started under a raw name (`-s my.proj`) plus the running session `other` (active).
+fn raw_named(name: &str) -> (WindowManager, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut wm = WindowManager::new_headless(30, 100);
+    use_dir(&mut wm, &dir);
+    wm.config_mut().history_session = name.to_string();
+    run(&mut wm, ":session new other");
+    (wm, dir)
+}
+
+#[test]
+fn a_running_session_with_a_dot_in_its_name_is_visited_both_ways() {
+    let _home = common::sandbox_user_dirs();
+    for cmd in [":session next", ":session prev", ":session next all", ":session prev all"] {
+        let (mut wm, _dir) = raw_named("my.proj");
+        let home_pane = wm.ordered_sessions_with_active();
+        run(&mut wm, cmd);
+        assert_eq!(active(&wm), "my.proj", "{cmd}: {home_pane:?} {}", status(&wm));
+        assert!(status(&wm).ends_with(": my.proj"), "{}", status(&wm));
+        // And away from it again.
+        run(&mut wm, cmd);
+        assert_eq!(active(&wm), "other", "{cmd}: {}", status(&wm));
+    }
+}
+
+#[test]
+fn a_name_with_whitespace_is_skipped() {
+    let _home = common::sandbox_user_dirs();
+    let (mut wm, _dir) = raw_named("my proj");
+    run(&mut wm, ":session next");
+    assert_eq!(active(&wm), "other", "{}", status(&wm));
 }
