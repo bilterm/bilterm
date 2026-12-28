@@ -329,6 +329,7 @@ fn is_repeatable_wm_action(action: &Action) -> bool {
             | Action::PaneFocusDirection { .. }
             | Action::DeckNext
             | Action::DeckPrev
+            | Action::SessionCycle { .. }
             | Action::ScrollPageBack
             | Action::ScrollPageAdvance
     )
@@ -526,6 +527,7 @@ pub(super) fn handle_wm_user_binding_or_leader_entry(
                 | Action::PaneFocusDirection { .. }
                 | Action::DeckNext
                 | Action::DeckPrev
+                | Action::SessionCycle { .. }
         )
     {
         return Ok(Some(wm.apply(tab_digit_action(wm, key, action))?));

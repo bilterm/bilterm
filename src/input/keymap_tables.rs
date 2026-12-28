@@ -235,6 +235,10 @@ pub const DEFAULT_GLOBAL_BINDINGS: &[(KeyModifiers, KeyCode, Action)] = &[
     (KeyModifiers::NONE, KeyCode::F(2), Action::SplitHorizontal),
     (KeyModifiers::NONE, KeyCode::F(5), Action::ZoomToggle),
     (KeyModifiers::NONE, KeyCode::F(6), Action::DeckNext),
+    // Session carousel, `F6` one level up: next / previous running session (`:session next|prev`).
+    // `Shift+F6` is not free: Shift+Fn sends the plain Fn to the program.
+    (KeyModifiers::CONTROL, KeyCode::F(6), Action::SessionCycle { forward: true, all: false }),
+    (KeyModifiers::CONTROL.union(KeyModifiers::SHIFT), KeyCode::F(6), Action::SessionCycle { forward: false, all: false }),
     (KeyModifiers::NONE, KeyCode::F(9), Action::InspectorToggle(None)),
     (KeyModifiers::NONE, KeyCode::F(10), Action::QuakeToggle),
     // Multi-pane Window Manager Alt-chords

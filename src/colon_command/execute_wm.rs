@@ -377,6 +377,7 @@ pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bo
             }
             false
         }
+        ColonCommand::SessionCycle { forward, all } => wm.cycle_session(forward, all),
         ColonCommand::SessionList => {
             wm.open_session_list();
             false
