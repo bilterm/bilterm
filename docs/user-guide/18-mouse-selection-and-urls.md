@@ -118,7 +118,7 @@ To give a path yourself, use `:open-path` or `:link-menu`, or select it first. S
 2. `~/` is your home directory on the machine bilterm runs on.
 3. Anything else is joined to the working directory of the source pane (from `OSC 7`, else the running process, else a `cd` bilterm saw).
 
-The source pane is the one with the keyboard, for `:open-path` and `:link-menu` alike. While the quick terminal is open, that is the quick terminal. An API caller without `[api] allow_quick_terminal_write` gets the workspace pane instead.
+The source pane is the one with the keyboard, for `:open-path` and `:link-menu` alike. While the quick terminal is open, that is the quick terminal. An API caller without `[api] allow_quick_terminal_write` gets the workspace pane instead. Hints asked for by a key belong to the pane that has the keyboard; hints asked for by an API command use the source pane.
 
 If the pane's directory is unknown, the open is refused and you are asked for an absolute path. bilterm never guesses with its own directory. Symlinks are followed, and the file that was found is the one that is checked and opened.
 
@@ -129,7 +129,7 @@ If the pane's directory is unknown, the open is refused and you are asked for an
 | Left click on a path | With `path_click = "select"` (default), selects the whole path. With `"open"`, also runs the default action. With `"off"`, paths are not special. |
 | Right click on a path | Opens the file menu (not with `path_click = "off"`). |
 
-Inside a program that uses the mouse, hold `Shift`. From the keyboard, put the copy-mode cursor on the path and run `:link-menu`. Menu keys are the same as for URLs (`Up`/`Down`, `j`/`k`, `Tab`, `Enter`, `1`..`9`, `Esc`, `q`).
+Inside a program that uses the mouse, hold `Shift`. From the keyboard, use [keyboard hints](#keyboard-hints), or put the copy-mode cursor on the path and run `:link-menu`. Menu keys are the same as for URLs (`Up`/`Down`, `j`/`k`, `Tab`, `Enter`, `1`..`9`, `Esc`, `q`).
 
 ### The file menu
 
@@ -205,13 +205,37 @@ Use Copy path in those cases.
 
 A pane on another machine offers only Copy path and Insert path, on the text as written.
 
+### Keyboard hints
+
+`F3`, `Alt+F` with an empty prompt, the leader key then `f`, or `:hints` puts a label on every URL, path, IPv4 address, git commit id and path-like word on the screen. No mouse and no new chord is needed.
+
+| Key | Effect |
+|-----|--------|
+| a label | `OPEN` mode: a URL or path opens its link menu; anything else is inserted at the prompt and copied. `INSERT` mode: the text is inserted and copied |
+| `Shift` + label | Copy only. A URL or path gives what the menu's Copy path or Copy row would give |
+| `Tab`, `Shift+Tab` | Switch between `OPEN` and `INSERT` |
+| `Up`, `Down` | Move the selection |
+| `Enter` | Act on the selected hint in the current mode |
+| `Backspace` | Take back a typed letter |
+| `Esc`, `Ctrl+C`, `Ctrl+G`, or the key that opened hints | Leave hints |
+
+Only a plain or `Shift` character is a label. Other `Ctrl` or `Alt` chords do nothing while hints are up.
+
+`:hints open` and `:hints insert` start in that mode, or switch the mode of the hints shown. The default mode is `[links] hints_default`.
+
+The status line shows the mode, the selected label and whether it is a `link` or `text`. A link hint is underlined with a yellow badge; a text hint has a grey badge and no underline. On a console that shows neither, read the status line.
+
+`COPY` appears in the status line while a typed label holds an uppercase letter. A one-letter label acts at once, so `COPY` shows only for a letter that needs a second one. With more than 26 hints, a letter that also begins two-letter labels only selects its hint: press `Enter` to act on it.
+
+A path is a link only if it exists (in a remote pane, or for an API caller without the write gate, it is taken as written). The scan is bounded: it looks up at most 256 paths, gives at most 702 labels, leaves a word after 64 characters that start no path, and probes at most 65,536 characters of one screen. A right click still finds a path past those limits.
+
 ### `[links]` settings
 
 ```toml
 [links]
 # Left click on a path: "select" (default), "open", "off".
 path_click = "select"
-# "open" (default) or "insert". Reserved for keyboard hints; no effect yet.
+# What a hint label does: "open" (default) or "insert".
 hints_default = "open"
 # Editor command. Empty: $VISUAL, $EDITOR, built-in. "builtin": built-in.
 editor = ""
@@ -230,8 +254,11 @@ The same rules hold for keys sent with `pane.send_keys`: a typed command or a me
 | `:open-path ... copy` / `insert` | Allowed, on the raw text. The path is not resolved or looked up. | Resolved and checked, as for you |
 | `:open-path` with any other verb, or none | Refused | Allowed, same rules as for you |
 | `:link-menu` (open), `next`, `prev` | Refused | Allowed |
+| `:hints`, `:hints insert` | Allowed, always `INSERT` mode; every path counts as a link and none is looked up | Allowed, same rules as for you |
+| `:hints open` | Refused | Allowed |
+| Hint keys sent while hints it did not make are shown | Refused; `Esc` and the hints toggle leave hints | Allowed |
 | `:link-menu close` | Allowed | Allowed |
-| `:link-menu copy` | Allowed, raw text | Allowed |
+| `:link-menu copy [target]` | Allowed, raw text | Allowed |
 | `:link-menu pick` (every row, Copy too) | Refused | Allowed |
 | `:open-url`, `:web external` | Refused | Allowed |
 | `:set links.*` | Refused | Refused |
@@ -248,6 +275,8 @@ The built-in editor opens only files inside the workspace for API callers.
 - The link menu closes when its pane is removed or its session is replaced or left.
 - Program output alone never opens a browser or a file: an open needs your click, key, command, or an allowed API call.
 - An API caller without `[api] allow_config_write` cannot open or steer the link menu, so it cannot put a link under your next `Enter`.
+- A hint list made for such a caller stays in `INSERT` mode for everyone, so your next label key does not open a menu it arranged. Leave hints and enter them again to open links.
+- Such a caller's hint keys (labels, `Up`, `Down`, `Enter`, `Tab`) are refused on a list it did not make. It can leave hints, and by command it can switch them to insert mode; neither opens anything.
 
 ## Limits
 
@@ -261,4 +290,4 @@ The built-in editor opens only files inside the workspace for API callers.
 - On Windows, an editor or pager that is a batch file (`.cmd`, `.bat`) starts in the opened file's directory, and `cmd.exe` looks in the current directory before `PATH`. A batch file that calls a helper by bare name could run a file of that name from that directory. Prefer an `.exe` as the editor or pager.
 - Insert types into whatever program is at the prompt on the normal screen.
 - `PAGER=cat` on a short file gives a pane that closes at once.
-- Keyboard hints, `OSC 8` hyperlinks and paths in remote panes (beyond copy and insert) are not covered yet.
+- `OSC 8` hyperlinks and paths in remote panes (beyond copy and insert) are not covered yet.

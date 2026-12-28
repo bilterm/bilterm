@@ -4,6 +4,7 @@ pub mod agents_list_keys;
 mod agents_window;
 pub mod browser_keys;
 mod editor_keys;
+mod hints_keys;
 pub mod chord;
 pub mod client_event;
 pub mod clipboard_window;
@@ -83,7 +84,7 @@ use crate::input::keymap::{
     handle_wm_shortcut_key, handle_wm_user_binding_or_leader_entry,
 };
 use crate::input::modal::{
-    handle_copy_mode_key, handle_fuzzy_search_key, handle_hints_mode_key,
+    handle_copy_mode_key, handle_fuzzy_search_key,
     handle_history_popup_key, handle_unsafe_paste_modal_key, handle_wm_modal_key,
 };
 use crate::pane::CompositePane;
@@ -124,7 +125,7 @@ pub fn handle_key_event(pane: &mut CompositePane, raw_key: KeyEvent) -> Result<A
 
     // If QuickSelect 3270 Field Hints mode is active on the OutputCanvas (ECO-01), route keys to it first
     if pane.hints_mode().active {
-        return handle_hints_mode_key(pane, key);
+        return hints_keys::handle_pane_key(pane, key);
     }
 
     // If fuzzy history search is active, route keys to fuzzy search modal first
@@ -857,7 +858,15 @@ fn dispatch_pane_key(wm: &mut WindowManager, key: KeyEvent) -> Result<AppAction>
     wm.active_pane_mut().set_smart_ctrl_v_paste(smart);
     wm.active_pane_mut().set_image_paste(images);
     wm.active_pane_mut().set_keymap(km);
-    let res = handle_key_event(wm.active_pane_mut(), key);
+    let res = if hints_keys::takes_key(wm.active_pane(), key) {
+        hints_keys::handle_wm_key(wm, key)
+    } else {
+        let pane = wm.hints_pane_id();
+        wm.active_pane_mut().hints_mode_mut().requested = false;
+        let res = handle_key_event(wm.active_pane_mut(), key);
+        wm.settle_key_hints(pane);
+        res
+    };
     wm.sync_clipboard_records();
     if matches!(res, Ok(AppAction::Quit)) && wm.hold_for_quit_confirm(crate::wm::QuitIntent::Quit) {
         return Ok(AppAction::Handled);

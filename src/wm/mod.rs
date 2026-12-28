@@ -58,6 +58,7 @@ pub mod host_gui_pixels;
 pub mod host_surfaces;
 pub mod host_view;
 mod attach_resize;
+mod hints;
 mod pane_input;
 mod wm_accessors;
 mod wm_toggles;
@@ -1132,17 +1133,7 @@ impl WindowManager {
     /// inversely by its per-pane font scale so larger fonts have fewer cols/rows and smaller fonts have more.
     pub fn resize_all(&mut self, area: Rect) -> Result<()> {
         self.default_size = (area.height.max(1), area.width.max(1));
-        let mut top_off = u16::from(self.config.show_top_menubar && area.y == 0 && area.height >= 4);
-        if top_off == 0 && self.shows_pill_bar(area.height) {
-            top_off = 1; // navigator pills (non-Legacy only; never true for Legacy)
-        }
-        let bot_off = u16::from(self.config.show_dos_fkey_bar && area.height >= 4 + top_off);
-        let ws_area = Rect::new(
-            area.x,
-            area.y + top_off,
-            area.width,
-            area.height.saturating_sub(top_off + bot_off),
-        );
+        let ws_area = self.workspace_area(area);
         let framed = self.is_framed();
         let rects = self.with_hidden_tab_rects(self.compute_workspace_rects(ws_area));
         for (id, rect) in rects {

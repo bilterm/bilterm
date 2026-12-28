@@ -43,6 +43,8 @@ pub struct CanvasHint {
     pub end_col: u16,
     pub text: String,
     pub kind: CanvasHintKind,
+    /// What the hint opens (`None`: it can only be inserted or copied).
+    pub link: Option<crate::links::LinkTarget>,
 }
 
 impl VtParser {
@@ -179,6 +181,7 @@ impl VtParser {
                 end_col,
                 text,
                 kind,
+                link: None,
             })
             .collect()
     }
@@ -261,7 +264,7 @@ impl VtParser {
     }
 }
 
-fn hint_index_to_label(idx: usize) -> String {
+pub(crate) fn hint_index_to_label(idx: usize) -> String {
     if idx < 26 {
         ((b'a' + idx as u8) as char).to_string()
     } else {
