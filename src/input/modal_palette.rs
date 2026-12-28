@@ -2,7 +2,7 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-use crate::colon_command::{execute_wm_colon_command, parse_colon_command};
+use crate::colon_command::parse_colon_command;
 use crate::error::Result;
 use crate::input::AppAction;
 use crate::wm::{Modal, WindowManager};
@@ -15,7 +15,7 @@ pub(in crate::input) fn execute_menubar_selection(
     wm.close_modal();
     let cmd_str = crate::ui::modals::menubar_item_command(category, item).unwrap_or(":help");
     if let Some(Ok(cmd)) = parse_colon_command(cmd_str)
-        && execute_wm_colon_command(wm, cmd)
+        && matches!(wm.apply(cmd)?, AppAction::Quit)
     {
         return Ok(AppAction::Quit);
     }
@@ -484,7 +484,7 @@ pub(super) fn handle_active_modal_overlay_key(
                         } else {
                             match parse_colon_command(&cmd_str) {
                                 Some(Ok(cmd)) => {
-                                    if execute_wm_colon_command(wm, cmd) {
+                                    if matches!(wm.apply(cmd)?, AppAction::Quit) {
                                         return Ok(Some(AppAction::Quit));
                                     }
                                 }

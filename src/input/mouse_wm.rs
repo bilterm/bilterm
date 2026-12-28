@@ -367,13 +367,10 @@ fn handle_modal_inner_left_click(
         return None;
     };
     wm.close_modal();
-    let quit = crate::colon_command::execute_wm_colon_command(wm, cmd);
+    // A refusal or failure shows in the status line; the click is consumed either way.
+    let applied = wm.apply(cmd);
     let _ = wm.resize_all(workspace_area);
-    Some(if quit {
-        AppAction::Quit
-    } else {
-        AppAction::Handled
-    })
+    Some(applied.unwrap_or(AppAction::Handled))
 }
 
 pub(super) fn handle_quick_terminal_border_mouse_down(

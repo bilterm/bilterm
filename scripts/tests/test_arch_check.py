@@ -241,5 +241,31 @@ class ArchCheckTests(unittest.TestCase):
             self.assertEqual(chk.returncode, 0, msg=chk.stdout + chk.stderr)
 
 
+
+class PinnedExecutorTests(unittest.TestCase):
+    def test_executor_called_outside_apply_fails_and_test_code_is_ignored(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = create_fixture(Path(tmp))
+            (root / "src" / "wm" / "mod.rs").write_text(
+                "#[cfg(test)]\nmod helpers;\n"
+                "use crate::colon_command::execute_wm_colon_command;\n"
+                "pub fn apply() { execute_wm_colon_command(); }\n"
+                "#[cfg(test)]\nmod t { fn x() { execute_wm_colon_command(); } }\n",
+                encoding="utf-8",
+            )
+            (root / "src" / "wm" / "helpers.rs").write_text(
+                "fn y() { execute_wm_colon_command(); }\n", encoding="utf-8"
+            )
+            run_arch_check(root, "--update")
+            self.assertEqual(run_arch_check(root, "--check").returncode, 0)
+            (root / "src" / "wm" / "menu.rs").write_text(
+                "fn pick() { if true { execute_wm_colon_command(); } }\n", encoding="utf-8"
+            )
+            run_arch_check(root, "--update")
+            res = run_arch_check(root, "--check")
+            self.assertEqual(res.returncode, 1)
+            self.assertIn("src/wm/menu.rs:1 uses execute_wm_colon_command in `pick`", res.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -305,6 +305,12 @@ impl WindowManager {
     }
 
     pub fn director_apply(&mut self, op: DirectorOp) -> Result<String, String> {
+        // The console's keys call this directly, so the write gate is asked here too.
+        if self.is_api_origin()
+            && let Some(why) = self.config_write_denied(&crate::action::Action::Director(op.clone()))
+        {
+            return Err(why);
+        }
         let now_ms = now_epoch_ms();
         let out = match op {
             DirectorOp::Open => {

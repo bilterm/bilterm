@@ -2308,3 +2308,282 @@ fn api_file_writes_cannot_land_in_the_scripts_folder() {
         assert!(scripts.join("mine.toml").exists());
     });
 }
+
+// 19. Keys that run a command: palette, menu bar, pane prompt
+
+/// `(command, part of its refusal, refused with the switch on too)`.
+const KEYED: &[(&str, &str, bool)] = &[
+    (":director auto resume", "cannot be done over the API", true),
+    (":set exit_protection off", "cannot be changed over the API", true),
+    (":restore all", "restore now/all", false),
+    (":keys profile windows", "key and mode changes", false),
+];
+
+fn keyed_state(p: &mut AutomationControlPlane) -> String {
+    format!("{} {}", gate_state(p), dotted::get_key(p.wm.config(), "exit_protection").unwrap())
+}
+
+fn keyed_cases() -> impl Iterator<Item = (bool, &'static str, &'static str)> {
+    [false, true].into_iter().flat_map(|flag| {
+        KEYED.iter().filter(move |(_, _, always)| !flag || *always).map(move |&(cmd, why, _)| (flag, cmd, why))
+    })
+}
+
+/// Sends one chord through `pane.send_keys`, returning its error (empty when none).
+fn chord(p: &mut AutomationControlPlane, name: &str) -> String {
+    keys(p, &[name])
+}
+
+#[test]
+fn keys_sent_over_the_api_do_not_run_a_refused_command_from_the_palette() {
+    with_temp_xdg(|_| {
+        let mut open = Vec::new();
+        for (flag, cmd, why) in keyed_cases() {
+            let mut p = paused_plane(flag);
+            let before = keyed_state(&mut p);
+            chord(&mut p, "Ctrl+p");
+            type_text_spaced(&mut p, cmd);
+            chord(&mut p, "Enter");
+            let e = status(&p);
+            let after = keyed_state(&mut p);
+            if !e.contains(why) || after != before {
+                open.push(format!("flag={flag} {cmd}: {e:?} {before} -> {after}"));
+            }
+        }
+        assert!(open.is_empty(), "{open:#?}");
+    });
+}
+
+fn type_text_spaced(p: &mut AutomationControlPlane, text: &str) {
+    for c in text.chars() {
+        type_key(p, &if c == ' ' { "Space".to_string() } else { c.to_string() });
+    }
+}
+
+/// Category and item of the menu entry that runs `command`.
+fn menu_entry(command: &str) -> (usize, usize) {
+    bilterm::ui::menu_model::MENUBAR_CATEGORIES
+        .iter()
+        .enumerate()
+        .find_map(|(c, cat)| cat.items.iter().position(|i| i.command == command).map(|i| (c, i)))
+        .expect("menu entry")
+}
+
+#[test]
+fn an_api_enter_does_not_run_a_gated_entry_of_a_menu_a_person_opened() {
+    with_temp_xdg(|_| {
+        let mut p = plane(false);
+        let (category, item) = menu_entry(":session processes");
+        *p.wm.modal_mut() = bilterm::wm::Modal::Menubar { category, item };
+        let before = p.wm.config().session_restore_processes;
+        chord(&mut p, "Enter");
+        let e = status(&p);
+        assert_eq!(p.wm.config().session_restore_processes, before, "{e:?}");
+        assert!(e.contains("allow_config_write"), "{e:?}");
+    });
+}
+
+#[test]
+fn a_persons_palette_menu_and_prompt_still_run_commands() {
+    use crossterm::event::KeyCode;
+    with_temp_xdg(|_| {
+        let mut p = paused_plane(false);
+        let wm = &mut p.wm;
+        let (category, item) = menu_entry(":session processes");
+        let before = wm.config().session_restore_processes;
+        *wm.modal_mut() = bilterm::wm::Modal::Menubar { category, item };
+        person_key(wm, KeyCode::Enter);
+        assert_ne!(wm.config().session_restore_processes, before);
+        for text in [":director auto resume", ":set exit_protection off"] {
+            bilterm::input::handle_wm_key_event(
+                wm,
+                crossterm::event::KeyEvent::new(KeyCode::Char('p'), crossterm::event::KeyModifiers::CONTROL),
+            )
+            .unwrap();
+            for c in text.chars() {
+                person_key(wm, KeyCode::Char(c));
+            }
+            person_key(wm, KeyCode::Enter);
+        }
+        assert_eq!(dotted::get_key(wm.config(), "exit_protection").unwrap(), "\"off\"");
+        assert!(!paused(&mut p));
+    });
+}
+
+#[test]
+fn keys_sent_over_the_api_do_not_run_a_refused_command_from_the_prompt() {
+    with_temp_xdg(|_| {
+        let mut open = Vec::new();
+        for (flag, cmd, why) in keyed_cases() {
+            for enter in ["Enter", "Ctrl+Enter"] {
+                let mut p = paused_plane(flag);
+                let before = keyed_state(&mut p);
+                type_text_spaced(&mut p, cmd);
+                chord(&mut p, enter);
+                let e = status(&p);
+                let after = keyed_state(&mut p);
+                if !e.contains(why) || after != before {
+                    open.push(format!("flag={flag} {enter} {cmd}: {e:?} {before} -> {after}"));
+                }
+            }
+        }
+        assert!(open.is_empty(), "{open:#?}");
+    });
+}
+
+/// With a person's mouse selection up, Enter with a modifier goes to the pane-level router.
+#[test]
+fn an_api_enter_over_a_mouse_selection_passes_the_gate_at_the_pane_prompt() {
+    in_temp_cwd(|dir| {
+        let mut p = plane(false);
+        type_text_spaced(&mut p, ":history save pane-level.txt");
+        p.wm.active_pane_mut().enter_copy_mode();
+        p.wm.active_pane_mut().copy_mode_mut().origin = bilterm::pane::CopyOrigin::Mouse;
+        chord(&mut p, "Ctrl+Enter");
+        let e = status(&p);
+        assert!(!dir.join("pane-level.txt").exists(), "{e:?}");
+        assert!(e.contains("history saves to a path"), "{e:?}");
+    });
+}
+
+#[test]
+fn a_persons_enter_over_a_mouse_selection_still_runs_the_prompt_command() {
+    in_temp_cwd(|dir| {
+        let mut p = plane(false);
+        type_text_spaced(&mut p, ":history save pane-level.txt");
+        p.wm.active_pane_mut().enter_copy_mode();
+        p.wm.active_pane_mut().copy_mode_mut().origin = bilterm::pane::CopyOrigin::Mouse;
+        bilterm::input::handle_wm_key_event(
+            &mut p.wm,
+            crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Enter, crossterm::event::KeyModifiers::CONTROL),
+        )
+        .unwrap();
+        assert!(dir.join("pane-level.txt").exists(), "status: {}", status(&p));
+    });
+}
+
+// 20. `!` script lines and protected panes
+
+fn lock_read_only(wm: &mut WindowManager) {
+    wm.active_pane_mut().set_read_only(true);
+}
+
+fn echo_off(wm: &mut WindowManager) {
+    wm.active_pane_mut().line_discipline_mut().echo_enabled = false;
+}
+
+fn password_prompt(wm: &mut WindowManager) {
+    wm.active_pane_mut().process_pty_output(b"\r\n[sudo] password for someone:");
+    echo_off(wm);
+}
+
+/// Runs a one-line `!` script; returns the run log's last line and whether the pane was written.
+fn bang_line(p: &mut AutomationControlPlane, over_api: bool) -> (bool, String, bool) {
+    run_local(&mut p.wm, ":script add !echo hi");
+    if over_api {
+        let _ = rpc(p, ":script run");
+    } else {
+        run_local(&mut p.wm, ":script run");
+    }
+    let (ok, out) = last_log(p);
+    (ok, out, !p.wm.active_pane().last_pty_write().is_empty())
+}
+
+type Protect = (fn(&mut WindowManager), &'static str);
+
+#[test]
+fn an_api_script_line_is_refused_where_pane_send_is() {
+    with_temp_xdg(|_| {
+        let cases: [Protect; 3] = [
+            (lock_read_only, "locked read-only (PROT)"),
+            (echo_off, "!ECHO LOCK password prompt"),
+            (password_prompt, "!ECHO LOCK password prompt"),
+        ];
+        for (protect, why) in cases {
+            let mut p = plane(true);
+            protect(&mut p.wm);
+            let send = err_of(&call(&mut p, "pane.send", r#"{"text":"x"}"#));
+            assert!(send.contains(why), "pane.send: {send:?}");
+            let (ok, out, wrote) = bang_line(&mut p, true);
+            assert!(!ok && !wrote && out.contains(why), "{why}: ok={ok} wrote={wrote} {out:?}");
+        }
+    });
+}
+
+#[test]
+fn a_persons_script_line_keeps_the_read_only_lock_and_may_answer_a_prompt() {
+    with_temp_xdg(|_| {
+        let mut p = plane(false);
+        lock_read_only(&mut p.wm);
+        let (ok, out, wrote) = bang_line(&mut p, false);
+        assert!(!ok && !wrote && out.contains("locked read-only (PROT)"), "ok={ok} wrote={wrote} {out:?}");
+
+        let mut p = plane(false);
+        password_prompt(&mut p.wm);
+        let (_, out, _) = bang_line(&mut p, false);
+        assert!(!out.contains("LOCK"), "{out:?}");
+    });
+}
+
+// 21. The Director Console's own keys
+
+/// A plane with one rule waiting for review and the console open, opened over the API.
+fn console_plane(flag: bool) -> AutomationControlPlane {
+    use bilterm::wm::director::{BlockerKind, BlockerSnapshot};
+    let mut p = plane(flag);
+    let snap = BlockerSnapshot {
+        origin: "local".into(),
+        session: "main".into(),
+        pane_id: 1,
+        pane_key: "k".into(),
+        coords: "c".into(),
+        tool_id: Some("grok-build".into()),
+        binding_kind: "pinned".into(),
+        state: "blocked".into(),
+        blocker_kind: BlockerKind::YesNo,
+        password_locked: false,
+        read_only: false,
+        prompt_tail: vec!["Allow lint? [y/N]".into()],
+        prompt_hash: 1,
+        parsed_choices: Vec::new(),
+        blocked_since_ms: 1,
+        snoozed_until_ms: None,
+        advice: Vec::new(),
+    };
+    for _ in 0..3 {
+        p.wm.director_mut().record_decision(&snap, None, "choice:1", Some(true), "human:console", 5);
+    }
+    api(&mut p, ":director");
+    p
+}
+
+/// The Rules tab is a person's choice here: `pane.send_keys` lowercases letters, so it cannot send `R` or `P`.
+#[test]
+fn api_keys_in_the_director_console_do_not_review_rules() {
+    with_temp_xdg(|_| {
+        for flag in [false, true] {
+            for review in ["p", "x"] {
+                let mut p = console_plane(flag);
+                p.wm.director_mut().learning_mut().tab = bilterm::wm::director::DirectorTab::Rules;
+                type_key(&mut p, review);
+                assert_eq!(p.wm.director().candidate_rules().len(), 1, "flag={flag} {review}");
+                let said = p.wm.director().console.last_message.clone().unwrap_or_default();
+                assert!(said.contains("cannot be done over the API"), "flag={flag} {review}: {said:?}");
+            }
+        }
+    });
+}
+
+#[test]
+fn a_person_in_the_director_console_still_resumes_and_reviews() {
+    use crossterm::event::KeyCode;
+    with_temp_xdg(|_| {
+        let mut p = console_plane(false);
+        api(&mut p, ":director auto pause");
+        for c in ['P', 'R', 'p'] {
+            person_key(&mut p.wm, KeyCode::Char(c));
+        }
+        assert!(!p.wm.director().is_auto_paused());
+        assert!(p.wm.director().candidate_rules().is_empty());
+    });
+}

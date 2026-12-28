@@ -47,6 +47,7 @@
         "config",
         "hosts",
         "input",
+        "pane",
         "thin",
         "ui",
         "wm"
@@ -265,7 +266,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 472,
+          "line_count": 463,
           "name": "rpc_agent_ctl"
         },
         {
@@ -619,7 +620,7 @@
       "file_count": 74,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 18702,
+      "line_count": 18693,
       "name": "api",
       "soft_warnings": [
         {
@@ -2625,7 +2626,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 1081,
+          "line_count": 1078,
           "name": "mouse_wm"
         },
         {
@@ -2793,12 +2794,12 @@
       "file_count": 72,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 17918,
+      "line_count": 17929,
       "name": "input",
       "soft_warnings": [
         {
           "file": "src/input/mod.rs",
-          "lines": 1008
+          "lines": 1022
         },
         {
           "file": "src/input/mouse.rs",
@@ -2806,7 +2807,7 @@
         },
         {
           "file": "src/input/mouse_wm.rs",
-          "lines": 1081
+          "lines": 1078
         }
       ]
     },
@@ -3230,6 +3231,7 @@
         "wm"
       ],
       "depends_on": [
+        "action",
         "clipboard",
         "clipboard_image",
         "editor",
@@ -3247,7 +3249,7 @@
       "file_count": 48,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 17125,
+      "line_count": 17147,
       "name": "pane",
       "soft_warnings": [
         {
@@ -3256,7 +3258,7 @@
         },
         {
           "file": "src/pane/mod.rs",
-          "lines": 1164
+          "lines": 1186
         }
       ]
     },
@@ -5032,7 +5034,7 @@
         {
           "file_count": 14,
           "kind": "dir",
-          "line_count": 5739,
+          "line_count": 5745,
           "name": "director"
         },
         {
@@ -5308,7 +5310,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 112,
+          "line_count": 129,
           "name": "pane_input"
         },
         {
@@ -5518,7 +5520,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 526,
+          "line_count": 533,
           "name": "script_studio"
         },
         {
@@ -5937,7 +5939,7 @@
       "file_count": 261,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 80003,
+      "line_count": 80033,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5983,7 +5985,7 @@
     },
     {
       "file": "src/input/mod.rs",
-      "lines": 1008
+      "lines": 1022
     },
     {
       "file": "src/input/mouse.rs",
@@ -5991,7 +5993,7 @@
     },
     {
       "file": "src/input/mouse_wm.rs",
-      "lines": 1081
+      "lines": 1078
     },
     {
       "file": "src/main.rs",
@@ -6003,7 +6005,7 @@
     },
     {
       "file": "src/pane/mod.rs",
-      "lines": 1164
+      "lines": 1186
     },
     {
       "file": "src/tmux/mod.rs",
@@ -6043,12 +6045,12 @@
     }
   ],
   "summary": {
-    "cross_module_edge_count": 308,
+    "cross_module_edge_count": 309,
     "dag_violation_count": 0,
     "file_count": 963,
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 277593
+    "total_lines": 277647
   }
 }

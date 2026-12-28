@@ -118,8 +118,8 @@ Enforced invariants:
 | --- | ---: |
 | Top-level modules | 44 |
 | Rust source files (`src/**/*.rs`) | 963 |
-| Total lines of code | 277,593 |
-| Cross-module dependency edges (`crate::`) | 308 |
+| Total lines of code | 277,647 |
+| Cross-module dependency edges (`crate::`) | 309 |
 | Soft-limit warnings (`> 1000` LOC) | 20 |
 | Hard-limit violations (`> 1200` LOC) | 0 |
 | Layer-DAG violations | 0 |
@@ -128,11 +128,11 @@ Enforced invariants:
 
 | Module | Kind | Entry | Files | LOC | Children | Budget | Fan-out | Fan-in |
 | --- | --- | --- | ---: | ---: | ---: | --- | ---: | ---: |
-| `action` | file | `src/action.rs` | 1 | 800 | 0 | OK | 12 | 11 |
+| `action` | file | `src/action.rs` | 1 | 800 | 0 | OK | 12 | 12 |
 | `action_keys` | file | `src/action_keys.rs` | 1 | 79 | 0 | OK | 0 | 1 |
 | `action_tests` | file | `src/action_tests.rs` | 1 | 1,049 | 0 | WARN (1) | 12 | 0 |
 | `agent_guide` | file | `src/agent_guide.rs` | 1 | 185 | 0 | OK | 1 | 2 |
-| `api` | dir | `src/api/mod.rs` | 74 | 18,702 | 73 | WARN (1) | 23 | 13 |
+| `api` | dir | `src/api/mod.rs` | 74 | 18,693 | 73 | WARN (1) | 23 | 13 |
 | `app` | paired | `src/app.rs` | 2 | 638 | 1 | OK | 9 | 4 |
 | `attach` | dir | `src/attach/mod.rs` | 52 | 13,689 | 45 | OK | 17 | 8 |
 | `bridge` | dir | `src/bridge/mod.rs` | 11 | 2,811 | 10 | OK | 5 | 0 |
@@ -148,7 +148,7 @@ Enforced invariants:
 | `error` | file | `src/error.rs` | 1 | 236 | 0 | OK | 4 | 16 |
 | `ext_browser` | file | `src/ext_browser.rs` | 1 | 150 | 0 | OK | 1 | 4 |
 | `hosts` | dir | `src/hosts/mod.rs` | 8 | 1,690 | 7 | OK | 10 | 7 |
-| `input` | dir | `src/input/mod.rs` | 72 | 17,918 | 71 | WARN (3) | 19 | 11 |
+| `input` | dir | `src/input/mod.rs` | 72 | 17,929 | 71 | WARN (3) | 19 | 11 |
 | `integration` | dir | `src/integration/mod.rs` | 5 | 802 | 4 | OK | 3 | 0 |
 | `launcher` | file | `src/launcher.rs` | 1 | 384 | 0 | OK | 4 | 3 |
 | `launcher_terminal` | file | `src/launcher_terminal.rs` | 1 | 331 | 0 | OK | 0 | 1 |
@@ -156,7 +156,7 @@ Enforced invariants:
 | `links` | dir | `src/links/mod.rs` | 9 | 1,989 | 8 | OK | 2 | 12 |
 | `main` | file | `src/main.rs` | 1 | 1,089 | 0 | WARN (1) | 0 | 0 |
 | `mcp_console` | dir | `src/mcp_console/mod.rs` | 1 | 811 | 0 | OK | 3 | 3 |
-| `pane` | dir | `src/pane/mod.rs` | 48 | 17,125 | 33 | WARN (2) | 12 | 14 |
+| `pane` | dir | `src/pane/mod.rs` | 48 | 17,147 | 33 | WARN (2) | 13 | 14 |
 | `pty` | dir | `src/pty/mod.rs` | 13 | 2,797 | 12 | OK | 4 | 11 |
 | `remote` | dir | `src/remote/mod.rs` | 1 | 575 | 0 | OK | 2 | 9 |
 | `remote_cli` | file | `src/remote_cli.rs` | 1 | 513 | 0 | OK | 5 | 1 |
@@ -171,7 +171,7 @@ Enforced invariants:
 | `url_open` | file | `src/url_open.rs` | 1 | 327 | 0 | OK | 2 | 5 |
 | `version_info` | file | `src/version_info.rs` | 1 | 76 | 0 | OK | 0 | 6 |
 | `vt` | dir | `src/vt/mod.rs` | 23 | 9,946 | 22 | WARN (1) | 5 | 12 |
-| `wm` | dir | `src/wm/mod.rs` | 261 | 80,003 | 184 | WARN (4) | 29 | 18 |
+| `wm` | dir | `src/wm/mod.rs` | 261 | 80,033 | 184 | WARN (4) | 29 | 18 |
 
 ### Directory & Paired Submodule Breakdown
 
@@ -189,7 +189,7 @@ Enforced invariants:
 | `dos` | `backend` (11), `image` (17), `launch` (3) | 8 | `image` (3,793) |
 | `editor` | - | 12 | `preview` (1,019) |
 | `hosts` | - | 7 | `link` (448) |
-| `input` | - | 71 | `mouse_wm` (1,081) |
+| `input` | - | 71 | `mouse_wm` (1,078) |
 | `integration` | - | 4 | `tests` (144) |
 | `links` | - | 8 | `safety_tests` (422) |
 | `pane` | `browser_canvas` (13), `video_canvas` (3) | 31 | `browser_canvas` (4,251) |
@@ -203,7 +203,7 @@ Enforced invariants:
 | `traffic` | - | 7 | `meter` (746) |
 | `ui` | `design` (6), `drawer` (6), `gui_font` (11), `gui_macos` (4), `tui_media_gfx` (2) | 85 | `gui_font` (4,388) |
 | `vt` | - | 22 | `worker` (783) |
-| `wm` | `director` (14), `dispatch` (5), `drawer` (13), `group_view` (5), `quick_terminal` (5), `registry` (9), `semantic` (18), `session_find` (5), `tool_registry` (6), `traffic_monitor` (2), `tray` (5) | 173 | `director` (5,739) |
+| `wm` | `director` (14), `dispatch` (5), `drawer` (13), `group_view` (5), `quick_terminal` (5), `registry` (9), `semantic` (18), `session_find` (5), `tool_registry` (6), `traffic_monitor` (2), `tray` (5) | 173 | `director` (5,745) |
 
 ### Line-Budget Watchlist (`> 1000` / `> 1200` LOC)
 
@@ -211,8 +211,8 @@ Enforced invariants:
 | --- | ---: | --- |
 | `src/colon_command/execute_wm.rs` | 1,197 | WARN (> 1000) |
 | `src/wm/mod.rs` | 1,191 | WARN (> 1000) |
+| `src/pane/mod.rs` | 1,186 | WARN (> 1000) |
 | `src/wm/layout_profile.rs` | 1,171 | WARN (> 1000) |
-| `src/pane/mod.rs` | 1,164 | WARN (> 1000) |
 | `src/api/mcp.rs` | 1,152 | WARN (> 1000) |
 | `src/tmux/mod.rs` | 1,112 | WARN (> 1000) |
 | `src/ui/help_catalog.rs` | 1,096 | WARN (> 1000) |
@@ -220,21 +220,21 @@ Enforced invariants:
 | `src/pane/completion.rs` | 1,090 | WARN (> 1000) |
 | `src/main.rs` | 1,089 | WARN (> 1000) |
 | `src/vt/mod.rs` | 1,083 | WARN (> 1000) |
-| `src/input/mouse_wm.rs` | 1,081 | WARN (> 1000) |
+| `src/input/mouse_wm.rs` | 1,078 | WARN (> 1000) |
 | `src/input/mouse.rs` | 1,062 | WARN (> 1000) |
 | `src/action_tests.rs` | 1,049 | WARN (> 1000) |
 | `src/ui/drawer/navigator.rs` | 1,024 | WARN (> 1000) |
+| `src/input/mod.rs` | 1,022 | WARN (> 1000) |
 | `src/ui/mod.rs` | 1,020 | WARN (> 1000) |
 | `src/editor/preview.rs` | 1,019 | WARN (> 1000) |
 | `src/wm/session.rs` | 1,011 | WARN (> 1000) |
-| `src/input/mod.rs` | 1,008 | WARN (> 1000) |
 | `src/wm/v2_runtime.rs` | 1,004 | WARN (> 1000) |
 
 ### Cross-Module Dependency Summary
 
 | Module | Depends on (`crate::`) | Depended by |
 | --- | --- | --- |
-| `action` | `action_keys`, `colon_command`, `config`, `daemon`, `editor`, `hosts`, `links`, `pane`, `speech`, `stt`, `ui`, `wm` | `action_tests`, `api`, `attach`, `colon_command`, `command_registry`, `config`, `hosts`, `input`, `thin`, `ui`, `wm` |
+| `action` | `action_keys`, `colon_command`, `config`, `daemon`, `editor`, `hosts`, `links`, `pane`, `speech`, `stt`, `ui`, `wm` | `action_tests`, `api`, `attach`, `colon_command`, `command_registry`, `config`, `hosts`, `input`, `pane`, `thin`, `ui`, `wm` |
 | `action_keys` | - | `action` |
 | `action_tests` | `action`, `api`, `colon_command`, `config`, `editor`, `hosts`, `input`, `links`, `pane`, `pty`, `ui`, `wm` | - |
 | `agent_guide` | `secure_fs` | `api`, `wm` |
@@ -262,7 +262,7 @@ Enforced invariants:
 | `links` | `ext_browser`, `url_open` | `action`, `action_tests`, `attach`, `colon_command`, `ext_browser`, `input`, `pane`, `thin`, `ui`, `url_open`, `vt`, `wm` |
 | `main` | - | - |
 | `mcp_console` | `daemon`, `ui`, `wm` | `input`, `ui`, `wm` |
-| `pane` | `clipboard`, `clipboard_image`, `editor`, `error`, `input`, `links`, `pty`, `remote`, `secure_fs`, `tmux`, `traffic`, `vt` | `action`, `action_tests`, `api`, `app`, `attach`, `colon_command`, `command_registry`, `config`, `daemon`, `input`, `remote`, `tmux`, `ui`, `wm` |
+| `pane` | `action`, `clipboard`, `clipboard_image`, `editor`, `error`, `input`, `links`, `pty`, `remote`, `secure_fs`, `tmux`, `traffic`, `vt` | `action`, `action_tests`, `api`, `app`, `attach`, `colon_command`, `command_registry`, `config`, `daemon`, `input`, `remote`, `tmux`, `ui`, `wm` |
 | `pty` | `attach`, `error`, `secure_fs`, `traffic` | `action_tests`, `api`, `app`, `daemon`, `input`, `pane`, `thin`, `tmux`, `ui`, `vt`, `wm` |
 | `remote` | `error`, `pane` | `api`, `colon_command`, `config`, `hosts`, `pane`, `remote_cli`, `thin`, `tmux`, `wm` |
 | `remote_cli` | `config`, `error`, `remote`, `secure_fs`, `thin` | `hosts` |

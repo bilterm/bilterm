@@ -1,6 +1,23 @@
 //! Raw input from an attach client (`Action::PaneInputBytes`, plan T-A5).
 
 use super::{PaneId, WindowManager};
+use crate::pane::CompositePane;
+
+/// The checks `pane.send` makes before it types into `pane`: read-only, browser window, and the
+/// `!ECHO LOCK` password prompt (waived by `allow_echo`). `Ok` says the text is to be redacted.
+pub(crate) fn injection_check(pane: &CompositePane, id: PaneId, allow_echo: bool) -> Result<bool, String> {
+    if pane.is_read_only() {
+        return Err(format!("pane #{id} is locked read-only (PROT)"));
+    }
+    if pane.is_browser_window() {
+        return Err(format!("pane #{id} is a browser window, not a terminal"));
+    }
+    let redact = pane.is_injection_password_locked();
+    if redact && !allow_echo {
+        return Err(format!("pane #{id} is in !ECHO LOCK password prompt; set allow_echo_lock=true to override"));
+    }
+    Ok(redact)
+}
 
 impl WindowManager {
     /// Checks that raw bytes may be written to `pane` (exists, not locked read-only).

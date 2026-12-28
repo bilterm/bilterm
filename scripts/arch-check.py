@@ -623,6 +623,102 @@ def _print_warnings_and_hard_errors(data: dict[str, Any]) -> bool:
     return failed
 
 
+# Commands reach an executor only through `WindowManager::apply`, which holds the API gate.
+# Executor name -> the (file, enclosing fn) pairs allowed to call it outside tests.
+PINNED_CALLS: dict[str, tuple[tuple[str, str], ...]] = {
+    "execute_wm_colon_command": (
+        ("src/wm/mod.rs", "apply"),
+        ("src/colon_command/execute_wm.rs", "execute_wm_colon_command"),
+    ),
+    "execute_colon_command": (
+        ("src/colon_command/execute_wm.rs", "execute_wm_colon_command"),
+        ("src/colon_command/execute.rs", "execute_colon_command"),
+        ("src/input/mod.rs", "run_pane_command"),
+    ),
+}
+
+CFG_TEST_RE = re.compile(r"#!?\[cfg\((?:test|all\(test\b[^\]]*)\)\]")
+CFG_TEST_MOD_RE = re.compile(r"#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;")
+PIN_TOKEN_RE = re.compile(r"\buse\b[^;]*;|\bfn\s+(\w+)|[A-Za-z_]\w*|[{}()\[\];]")
+
+
+def _blank_test_items(code: str) -> str:
+    """Blank every `#[cfg(test)]` item (braced or `;`-ended), keeping line numbers."""
+    while (m := CFG_TEST_RE.search(code)) is not None:
+        i, braces, other = m.end(), 0, 0
+        if m.group(0).startswith("#!"):
+            i = len(code)
+        while i < len(code):
+            ch = code[i]
+            i += 1
+            if ch in "([":
+                other += 1
+            elif ch in ")]":
+                other -= 1
+            elif ch == "{":
+                braces += 1
+            elif ch == "}":
+                braces -= 1
+                if braces == 0:
+                    break
+            elif ch == ";" and braces == 0 and other == 0:
+                break
+        code = code[: m.start()] + "\n" * code.count("\n", m.start(), i) + code[i:]
+    return code
+
+
+def pinned_call_violations(root: Path) -> list[str]:
+    """Non-test uses of a pinned executor outside the functions allowed to call it."""
+    src_dir = root / "src"
+    codes: dict[str, str] = {}
+    test_files: set[Path] = set()
+    for path in sorted(src_dir.rglob("*.rs")):
+        text = path.read_text(encoding="utf-8", errors="replace")
+        code = "\n".join(line for _, line in strip_rust_comments_and_strings(text))
+        base = path.parent if path.name in ("mod.rs", "lib.rs", "main.rs") else path.with_suffix("")
+        for name in CFG_TEST_MOD_RE.findall(code):
+            test_files.update((base / f"{name}.rs", base / name / "mod.rs"))
+        codes[path.relative_to(root).as_posix()] = code
+
+    found: list[str] = []
+    for rel, code in codes.items():
+        if root / rel in test_files or Path(rel).name == "tests.rs" or rel.endswith("_tests.rs"):
+            continue
+        code = _blank_test_items(code)
+        fns: list[str] = []  # enclosing fn per open brace
+        pending, nest = "", 0
+        for m in PIN_TOKEN_RE.finditer(code):
+            tok = m.group(0)
+            if m.group(1):
+                pending = m.group(1)
+            elif tok in "([":
+                nest += 1
+            elif tok in ")]":
+                nest -= 1
+            elif tok == "{":
+                fns.append(pending or (fns[-1] if fns else ""))
+                pending = ""
+            elif tok == "}":
+                if fns:
+                    fns.pop()
+            elif tok == ";":
+                if nest == 0:
+                    pending = ""
+            else:
+                names = [n for n in PINNED_CALLS if n == tok]
+                if tok.startswith("use"):  # a plain import is fine; a rename would hide calls
+                    names = [n for n in PINNED_CALLS if re.search(rf"\b{n}\s+as\b", tok)]
+                for name in names:
+                    where = fns[-1] if fns else ""
+                    if (rel, where) not in PINNED_CALLS[name]:
+                        line = code.count("\n", 0, m.start()) + 1
+                        found.append(
+                            f"{rel}:{line} uses {name} in `{where or '<module>'}`: "
+                            "run commands through WindowManager::apply"
+                        )
+    return found
+
+
 def cmd_check(root: Path) -> int:
     live = scan_repo(root)
     map_path = root / MODULE_MAP_REL
@@ -687,6 +783,9 @@ def cmd_check(root: Path) -> int:
                 failed = True
 
     if _print_warnings_and_hard_errors(live):
+        failed = True
+    for message in pinned_call_violations(root):
+        print(f"error: {message}")
         failed = True
 
     s = live["summary"]

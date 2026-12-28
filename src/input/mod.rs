@@ -514,7 +514,7 @@ fn handle_command_prompt_key(pane: &mut CompositePane, key: KeyEvent) -> Result<
                 let _ = pane.prompt_mut().take_submission();
                 match cmd_res {
                     Ok(cmd) => {
-                        if execute_colon_command(pane, cmd) {
+                        if run_pane_command(pane, cmd) {
                             return Ok(AppAction::Quit);
                         }
                     }
@@ -854,12 +854,20 @@ fn dispatch_pane_key(wm: &mut WindowManager, key: KeyEvent) -> Result<AppAction>
     wm.active_pane_mut().set_smart_ctrl_v_paste(smart);
     wm.active_pane_mut().set_image_paste(images);
     wm.active_pane_mut().set_keymap(km);
+    // An API caller's commands go to the window manager, whose `apply` holds the write gate.
+    let api = wm.is_api_origin();
+    wm.active_pane_mut().collect_commands(api);
     let res = if hints_keys::takes_key(wm.active_pane(), key) {
         hints_keys::handle_wm_key(wm, key)
     } else {
         let pane = wm.hints_pane_id();
         wm.active_pane_mut().hints_mode_mut().requested = false;
-        let res = handle_key_event(wm.active_pane_mut(), key);
+        let mut res = handle_key_event(wm.active_pane_mut(), key);
+        for cmd in wm.active_pane_mut().take_commands() {
+            if matches!(wm.apply(cmd)?, AppAction::Quit) {
+                res = Ok(AppAction::Quit);
+            }
+        }
         wm.settle_key_hints(pane);
         res
     };
@@ -868,6 +876,12 @@ fn dispatch_pane_key(wm: &mut WindowManager, key: KeyEvent) -> Result<AppAction>
         return Ok(AppAction::Handled);
     }
     res
+}
+
+/// Runs a command from a pane-level key, unless the window manager is collecting it for `apply`.
+/// Returns `true` when the application should quit.
+fn run_pane_command(pane: &mut CompositePane, cmd: Action) -> bool {
+    pane.hand_over_command(cmd).is_some_and(|cmd| execute_colon_command(pane, cmd))
 }
 
 /// Handles `Enter` submissions on the active `WindowManager` pane (in-prompt `:colon` commands and broadcast mode).
@@ -930,7 +944,7 @@ fn handle_pane_alt_or_fkey_shortcut(
                         pane.prompt_mut().move_word_left();
                     }
                 } else {
-                    let _ = execute_colon_command(pane, Action::PromptBottom);
+                    let _ = run_pane_command(pane, Action::PromptBottom);
                 }
                 return Ok(Some(AppAction::Handled));
             }
@@ -942,7 +956,7 @@ fn handle_pane_alt_or_fkey_shortcut(
                         pane.prompt_mut().move_word_right();
                     }
                 } else {
-                    let _ = execute_colon_command(pane, Action::HintsToggle);
+                    let _ = run_pane_command(pane, Action::HintsToggle);
                 }
                 return Ok(Some(AppAction::Handled));
             }
@@ -995,7 +1009,7 @@ fn handle_pane_alt_or_fkey_shortcut(
     }
 
     if let Some(action) = pane.keymap().pane_action(key) {
-        let _ = execute_colon_command(pane, action);
+        let _ = run_pane_command(pane, action);
         return Ok(Some(AppAction::Handled));
     }
 

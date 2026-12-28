@@ -234,10 +234,17 @@ impl WindowManager {
             let cmd = trimmed.strip_prefix('!').unwrap_or(trimmed);
             let payload = format!("{}\n", cmd);
             // Asked per line: an earlier one may have shown the quick terminal.
-            if self.api_write_barred() {
-                let why = crate::wm::wm_accessors::QUICK_WRITE_DISABLED;
-                self.record_automation_error(why.to_string());
-                return ScriptLogLine { line_no: line_idx + 1, source: trimmed.to_string(), output: why.to_string(), ok: false };
+            // API lines pass what `pane.send` checks. A person's own may answer a password prompt,
+            // as their `:send` may, but never types into a locked or browser pane.
+            let pane = self.active_pane();
+            let refused = if self.api_write_barred() {
+                Some(crate::wm::wm_accessors::QUICK_WRITE_DISABLED.to_string())
+            } else {
+                crate::wm::pane_input::injection_check(pane, pane.id(), !self.is_api_origin()).err()
+            };
+            if let Some(why) = refused {
+                self.record_automation_error(why.clone());
+                return ScriptLogLine { line_no: line_idx + 1, source: trimmed.to_string(), output: why, ok: false };
             }
             match self.active_pane_mut().write_input(payload.as_bytes()) {
                 Ok(()) => ScriptLogLine {

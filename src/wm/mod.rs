@@ -59,7 +59,7 @@ pub mod host_surfaces;
 pub mod host_view;
 mod attach_resize;
 mod hints;
-mod pane_input;
+pub(crate) mod pane_input;
 mod wm_accessors;
 mod wm_toggles;
 pub mod command_window;

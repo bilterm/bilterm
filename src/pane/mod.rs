@@ -184,6 +184,8 @@ pub struct CompositePane {
     exit_code: Option<i32>,
     /// Intercepts `Ctrl+V` in `RawPtyPassthrough` / `ALT_SCREEN` to paste text unless media is on the clipboard (`CLIP-01`).
     smart_ctrl_v_paste: bool,
+    /// `Some` while the window manager collects this pane's key commands to run them itself.
+    window_commands: Option<Vec<crate::action::Action>>,
     /// Image paste delivery and budgets (`[clipboard.images]`).
     image_paste: crate::clipboard_image::ImagePasteSettings,
     /// Effective key bindings pushed by the owning workspace before each key (Phase 63); `legacy` standalone.
@@ -267,6 +269,7 @@ impl CompositePane {
             link_banner: None,
             exit_code: None,
             smart_ctrl_v_paste: true,
+            window_commands: None,
             image_paste: crate::clipboard_image::ImagePasteSettings::on(),
             keymap: crate::input::keyprofile::EffectiveKeymap::legacy_default(),
             pending_clipboard_records: Vec::new(),
@@ -912,6 +915,25 @@ impl CompositePane {
     /// The key bindings this pane routes with (`legacy` until its workspace pushes the active profile).
     pub fn keymap(&self) -> &crate::input::keyprofile::EffectiveKeymap {
         &self.keymap
+    }
+
+    pub(crate) fn collect_commands(&mut self, on: bool) {
+        self.window_commands = on.then(Vec::new);
+    }
+
+    /// Keeps `cmd` for the window manager while it is collecting; else gives it back to run here.
+    pub(crate) fn hand_over_command(&mut self, cmd: crate::action::Action) -> Option<crate::action::Action> {
+        match self.window_commands.as_mut() {
+            Some(kept) => {
+                kept.push(cmd);
+                None
+            }
+            None => Some(cmd),
+        }
+    }
+
+    pub(crate) fn take_commands(&mut self) -> Vec<crate::action::Action> {
+        self.window_commands.take().unwrap_or_default()
     }
 
     pub fn set_keymap(&mut self, keymap: crate::input::keyprofile::EffectiveKeymap) {
