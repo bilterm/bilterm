@@ -51,6 +51,8 @@ Welcome to the official User Guide for **Bilterm (`v3.2.0`)** — the Rust + Rat
     - Drag, word, line and block selection, mouse-reporting bypass, click a URL to select and open it, right-click browser menu, file paths (editor, pager, default app, copy, insert), `:open-url` / `:link-menu` (alias `:url-menu`) / `:open-path`, `[browser] url_click*` and `[links]` settings, thin-client behaviour and security.
 19. **[Chapter 19: The Thin GUI](19-thin-gui.md)**
     - `bilterm --thin-gui` and `gui_ui_mode = "thin"`: a native window (Linux/X11, macOS) that is a thin client of host `main`; `--in-process` fallback, client-local zoom keys (`Ctrl`/`Cmd`), the `:font` notice, pixel surfaces and their caps, known gaps.
+20. **[Chapter 20: Linked Hosts](20-linked-hosts.md)**
+    - Cross-host control over ssh: `:hosts`, `--on NAME|@tag`, the `on` param, host-prefixed selectors, per-host results, async tickets, permissions, limits and troubleshooting.
 
 ---
 

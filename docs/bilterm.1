@@ -132,6 +132,11 @@ Toggle zoom/maximize on focused composite pane.
 \fBF6\fR (\fBAlt+Tab\fR) / \fBAlt+1..9\fR
 Shuffle Z-order window deck or selectively raise pane #1..#9.
 .TP
+\fBCtrl+F6\fR / \fBCtrl+Shift+F6\fR / \fB:session next\fR|\fBprev\fR [\fBall\fR]
+Switch to the next or previous running session, in drawer order. Terminals that cannot send
+\fBCtrl+F6\fR (Linux text console; macOS unless the system shortcut is off) use the commands
+or a \fB[keys.bind]\fR entry.
+.TP
 \fBF7\fR (\fBAlt+Shift+D\fR) / \fB:drawer\fR
 Toggle \fBNavigator\fR-style Slide-Out Sessions/Windows/Panes & Fleet Drawer (supports \fBLeft\fR/\fBRight\fR/\fBTop\fR/\fBBottom\fR docking, \fBOnDemand\fR/\fBFixed\fR/\fBAutoHide\fR, and \fBOverlay\fR/\fBPush\fR modes).
 .TP

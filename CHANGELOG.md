@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Appearance import and export, changing clipboard or command history persistence, turning agent messaging on or off, saving history to a chosen path, loading fonts from a path, URL or Google Fonts name, and looking up theme files by path or name over the API need `allow_config_write`.
 - Without `allow_config_write`, a plan file that fails to parse in `swarm.load` or `:swarm load` over the API is reported by line and column only, with no text from the file.
 
+### Added
+- Session carousel: `Ctrl+F6` / `Ctrl+Shift+F6` and `:session next|prev [all]` walk the sessions in drawer order (running ones; `all` includes saved ones), also in the palette, completion, help, the menu bar, `wm.command` and MCP. `Shift+F6` is unchanged. Terminals that cannot send `Ctrl+F6` use the commands or a `[keys.bind]` entry.
+
 ### Changed
 - API callers with `allow_config_write = true` can `:set` only the appearance list and the keys the owner names in the new `[api] settable_keys` list (exact key, `prefix.*` or `*`; never `[api]`, `[director]` or `[links]`). See `docs/API.md`. The local prompt is not affected.
 - The navigator drawer keeps one fixed session order (the persisted, user-arranged one, changed with `:session move` or drag): activating, parking or restoring a session never moves its row, and there is no live/saved regrouping.
@@ -48,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - The Director console can float: `:director float` (key `f` in the console, RPC/MCP `director` op `float`) turns it into a non-modal side window that stays above the panes and across session switches; `Esc` hands the keyboard back, `q` or `:director close` closes it, `:director unfloat` returns to the modal, and `:focus director` takes the keyboard. The window can be dragged by its top border and resized by its right/bottom edge or corner (clamped to the workspace, never smaller than 48x10), or set with `:director move <col> <row>` and `:director size <cols> <rows>` (`default` restores the built-in placement; RPC/MCP `director` ops `move`/`size`). Open state and geometry are saved in `<session_dir>/ui/director_window.toml` (0600) and restored at startup without taking the keyboard.
+- Cross-host control (swarm of swarms phase 3, #362): `--on NAME|@tag` for `bilterm ctl`, `agent`, `pane` and `say`, an `on` param on every RPC method and MCP tool, and host-prefixed selectors (`monster:w1:p2`, `@gpu:p1`). `hosts.call` with `async: true` returns a ticket for `hosts.result` and `:hosts result`. A `@tag` call returns one result per host, and a failing host is a result with `"ok": false`; a tag that no link carries is an error (`no host links tagged @x`). API and MCP callers need `[api] allow_config_write = true`. See user guide chapter 20 (Linked Hosts).
 
 ## [3.12.0] - 2026-12-23
 

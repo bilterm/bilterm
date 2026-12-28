@@ -636,6 +636,7 @@ PINNED_CALLS: dict[str, tuple[tuple[str, str], ...]] = {
         ("src/colon_command/execute.rs", "execute_colon_command"),
         ("src/input/mod.rs", "run_pane_command"),
     ),
+    "execute_session_command": (("src/colon_command/execute_wm.rs", "execute_wm_colon_command"),),
     "apply_restore_op": (("src/colon_command/execute_wm.rs", "execute_wm_colon_command"),),
     "script_studio_apply": (("src/colon_command/execute_wm.rs", "execute_wm_colon_command"),),
     "apply_dispatch_action": (("src/wm/mod.rs", "apply"),),
