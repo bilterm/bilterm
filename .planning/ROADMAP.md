@@ -1372,7 +1372,7 @@ QT2, TR2, BW2 and DW2 (commit `5d67287`) and QT3 (commit `6028551`) are shipped 
 **Status**: Complete (2026-12-24). Code merged in PR #362 (`dd2ef7b`), built without a GSD plan. Deferred by owner decision: the check between two real machines (`.planning/STATE.md`, Deferred Items). Record: `.planning/phases/72-sos-phase-3-cross-host-control/72-VERIFICATION.md`. Source: `docs/plans/swarm-of-swarms.md`.
 **Success Criteria** (what must be TRUE):
 
-  1. `bilterm ctl|agent|pane|say --on NAME|@tag`, and the RPC/MCP `on` param, run on the chosen host(s); selectors such as `monster:w1:p2` and `@gpu` resolve, an unknown host prefix gives a clear local error, down links still count as hosts, and a tag matching no host is reported as an empty match.
+  1. `bilterm ctl|agent|pane|say --on NAME|@tag`, and the RPC/MCP `on` param, run on the chosen host(s); selectors such as `monster:w1:p2` and `@gpu` resolve, an unknown host prefix gives a clear local error, down links still count as hosts, and a tag matching no host is reported as the error `no host links tagged @x`.
   2. A slow call returns a ticket that `hosts.result` polls (bounded pending calls); a tag fan-out returns one result per host and a partial failure is a normal result, not an error.
   3. API/MCP callers without `[api] allow_config_write` cannot make cross-host calls; transport stays ssh only with no new listener.
   4. `UNI-R01` paths: **Command** `:hosts call <name|@tag> <method> [json]` and CLI `--on`; **API** `hosts.call`/`hosts.result`, `on` on RPC/MCP; **Mouse** and **Keys**: `uniformity_exceptions` entry in `72-VERIFICATION.md` (owner 2026-12-24), until Phase 79 adds the host-row action.

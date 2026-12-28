@@ -168,6 +168,9 @@ pub enum Action {
     VersionInfo,
     SessionSave(String),
     SessionRestore(String),
+    /// `:session next|prev [all]`: walk to the neighbouring session in the drawer order (running
+    /// sessions only, unless `all`).
+    SessionCycle { forward: bool, all: bool },
     SessionList,
     /// Operations on the selectable Session List popup modal (`Modal::SessionList`).
     SessionListOp(crate::wm::session_list::SessionListOp),
@@ -739,6 +742,11 @@ impl Action {
             Self::SplitVertical => ":split v".to_string(),
             Self::DeckNext => ":deck next".to_string(),
             Self::DeckPrev => ":deck prev".to_string(),
+            Self::SessionCycle { forward, all } => format!(
+                ":session {}{}",
+                if *forward { "next" } else { "prev" },
+                if *all { " all" } else { "" }
+            ),
             Self::FocusPane(id) => format!(":focus {id}"),
             Self::FocusPaneNamed(name) => format!(":focus @{name}"),
             Self::ZoomToggle => ":zoom".to_string(),

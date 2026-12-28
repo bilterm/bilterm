@@ -391,6 +391,10 @@ fn wheel_and_move_after_a_click_reach_the_pane() {
                         let p = inner_points(rect)[n];
                         mouse(&mut wm, MouseEventKind::Down(MouseButton::Left), p);
                         mouse(&mut wm, MouseEventKind::Up(MouseButton::Left), p);
+                        // A menu entry that opens a dialog rightly keeps the pointer from the pane.
+                        if matches!(overlay, Overlay::Menubar) && wm.rename_dialog().is_some() {
+                            return None;
+                        }
                     }
                     let at = pane_point_outside(&wm, rect)?;
                     let before = below_state(&wm, &ids);

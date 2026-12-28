@@ -204,7 +204,9 @@ reaches another host, including the two shorthands below, is a `hosts.call` and 
 | `hosts.result` | `ticket` | `{"ticket","state":"pending" or "done",...}`. A read. |
 
 `@tag` means every link whose `[remotes.NAME]` profile has the tag; a link made with
-`:hosts connect NAME as OTHER` keeps `NAME`'s tags.
+`:hosts connect NAME as OTHER` keeps `NAME`'s tags. A tag that no link carries is an error,
+`no host links tagged @x`, for `hosts.call` and `on`, never an empty `results` array. (In a selector,
+such a tag is not a host part; see the precedence below.)
 
 **`on`.** Any method takes `"on": "NAME"` or `"on": "@tag"`: the call is sent to that host instead
 of running here. One host returns the remote result unchanged; a tag returns `{"results":[...]}`.
@@ -538,6 +540,8 @@ Executes any internal Bilterm `:colon` command. Can include leading `:` or omit 
   }
   ```
 If the command produces structured data (such as `:get`, `:set`, `:config list`, `:state`), the result contains a `"data"` field containing the structured JSON object.
+
+Session colon commands work here and over the MCP colon tool, for example `:session switch <name>` and `:session next [all]` / `:session prev [all]` (`previous` also works). The last two walk the running sessions in drawer order and wrap; `all` adds the saved ones and starts them as `:session switch` does.
 
 #### `events.poll`
 Drains or inspects the asynchronous ring buffer of workspace events.
