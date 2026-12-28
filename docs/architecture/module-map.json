@@ -3102,7 +3102,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 168,
+          "line_count": 173,
           "name": "handover"
         },
         {
@@ -3255,7 +3255,7 @@
       "file_count": 49,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 17268,
+      "line_count": 17273,
       "name": "pane",
       "soft_warnings": [
         {
@@ -6057,6 +6057,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 278013
+    "total_lines": 278018
   }
 }

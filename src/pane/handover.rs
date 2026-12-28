@@ -75,6 +75,9 @@ pub struct PaneBundle {
     /// Semantic-addressing alias (absent from older senders).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alias: Option<String>,
+    /// The read-only lock (absent from older senders, whose locks do not travel).
+    #[serde(default)]
+    pub read_only: bool,
 }
 
 impl CompositePane {
@@ -123,6 +126,7 @@ impl CompositePane {
             agent: self.saved_agent().cloned(),
             alias: self.alias.clone(),
             remote_target: self.remote_target.clone(),
+            read_only: self.read_only,
         }
     }
 
@@ -146,6 +150,7 @@ impl CompositePane {
         pane.seed_saved_agent(b.agent.clone());
         pane.alias = b.alias.clone();
         pane.remote_target = b.remote_target.clone();
+        pane.read_only = b.read_only;
         pane.vt.process(&b.replay);
         let _ = pane.vt.take_query_responses();
         pane.restore_persisted_history();

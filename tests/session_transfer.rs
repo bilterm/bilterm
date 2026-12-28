@@ -408,6 +408,34 @@ fn offer_of(sender: &mut WindowManager, name: &str, paused: bool) -> (wire::Offe
     (offer, fds)
 }
 
+/// A pane the person locked stays locked on the receiving host.
+#[test]
+fn a_transfer_keeps_the_read_only_lock() {
+    for locked in [true, false] {
+        let mut sender = host_with_named_session("work");
+        sender.active_pane_mut().set_read_only(locked);
+        let mut receiver = WindowManager::new_host(24, 80).expect("receiver host");
+        let (offer, fds) = offer_of(&mut sender, "work", false);
+        let id = offer.sessions[0].panes[0].id;
+        receiver.install_transfer(&offer, fds, false).expect("install");
+        let refused = receiver.pane_input_allowed_in_session("work", id);
+        assert_eq!(refused.is_err(), locked, "{refused:?}");
+    }
+}
+
+/// A bundle from a host that predates the lock field still reads, as unlocked.
+#[test]
+fn a_bundle_without_the_lock_field_still_reads() {
+    let mut sender = host_with_named_session("work");
+    sender.active_pane_mut().set_read_only(true);
+    let (offer, _fds) = offer_of(&mut sender, "work", false);
+    let bundle = &offer.sessions[0].panes[0];
+    let mut v = serde_json::to_value(bundle).unwrap();
+    assert_eq!(v.as_object_mut().unwrap().remove("read_only"), Some(serde_json::Value::Bool(true)));
+    let old: bilterm::pane::handover::PaneBundle = serde_json::from_value(v).expect("old bundle");
+    assert!(!old.read_only);
+}
+
 /// A transfer can set the receiver's auto-unblock pause and can never clear it.
 #[test]
 fn a_transfer_without_takeover_sets_the_pause_and_never_clears_it() {
