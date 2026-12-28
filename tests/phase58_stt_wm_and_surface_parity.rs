@@ -297,3 +297,35 @@ fn test_voice_prompt_staging_and_auto_submit() {
         "Prompt should be submitted and cleared when auto_submit is true"
     );
 }
+
+#[test]
+fn delayed_dictation_rechecks_the_target_before_staging_or_submitting() {
+    for auto_submit in [false, true] {
+        for reason in ["!ECHO LOCK", "read-only", "browser window"] {
+            let mut wm = WindowManager::new_headless(24, 80);
+            wm.config_mut().stt.auto_submit = auto_submit;
+            let target = wm.active_pane_id();
+            wm.stt_status_mut().transcribing = true;
+            let pane = wm.active_pane_mut();
+            pane.prompt_mut().insert_str("draft");
+            match reason {
+                "!ECHO LOCK" => pane.line_discipline_mut().echo_enabled = false,
+                "read-only" => pane.set_read_only(true),
+                _ => pane.make_browser_window("about:blank"),
+            }
+
+            // The worker delivers this action outside the original API request.
+            wm.apply(Action::Voice(VoiceOp::ApplyTranscript {
+                pane_id: Some(target),
+                text: "late transcript".into(),
+                is_final: true,
+            }))
+            .unwrap();
+
+            assert_eq!(wm.active_pane().prompt().text(), "draft", "{reason}");
+            assert!(wm.active_pane().last_pty_write().is_empty());
+            assert!(!wm.stt_status().transcribing);
+            assert!(wm.stt_status().last_error.as_deref().unwrap().contains(reason));
+        }
+    }
+}

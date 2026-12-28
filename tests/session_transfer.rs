@@ -321,6 +321,19 @@ fn receiver_refuses_a_name_collision_and_sender_keeps_its_session() {
 }
 
 #[test]
+fn retiring_a_host_requires_every_live_session_before_connecting() {
+    let mut wm = host_with_named_session("work");
+    let names = wm.live_session_names();
+    assert_eq!(names.len(), 2);
+    let target = tmp_dir("partial").join("absent.sock");
+    for subset in [vec![names[0].clone()], vec![names[1].clone()], vec![names[0].clone(); 2]] {
+        let err = transfer_sessions(&mut wm, &subset, &target, true, TransferOpts::default()).expect_err("partial retirement");
+        assert!(err.contains("every live session"), "{err}");
+        assert_eq!(wm.live_session_names(), names);
+    }
+}
+
+#[test]
 fn takeover_receiver_replaces_its_pristine_session_with_all_of_the_senders() {
     let dir = tmp_dir("take");
     let recv = spawn_receiver(&dir, SocketKind::Takeover);

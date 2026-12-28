@@ -12,6 +12,7 @@ use super::{CompositePane, PaneId};
 #[derive(Default)]
 struct Gate {
     active: bool,
+    deny_unlock: bool,
     /// Pane whose password prompt the caller acknowledged.
     echo_waived: Option<PaneId>,
     refusals: u64,
@@ -24,9 +25,10 @@ thread_local! {
     static GATE: RefCell<Gate> = RefCell::new(Gate::default());
 }
 
-pub(crate) fn set_api_gate(on: bool) {
+pub(crate) fn set_api_gate(on: bool, allow_config_write: bool) {
     GATE.with_borrow_mut(|g| {
         g.active = on;
+        g.deny_unlock = on && !allow_config_write;
         if !on {
             g.pending = None;
         }
@@ -92,6 +94,11 @@ impl CompositePane {
             return Ok(());
         }
         self.injection_check(waived).map(|_| ())
+    }
+
+    /// Check the transition here so bulk actions and pointer gestures obey the same rule.
+    pub(crate) fn api_unlock_denied(&self) -> bool {
+        self.is_read_only() && GATE.with_borrow(|g| g.deny_unlock) && self.api_write_gate().is_err()
     }
 
     /// Read-only, asked where a key is dropped before any write, so that an API caller is told.

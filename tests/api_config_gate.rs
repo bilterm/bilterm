@@ -3111,3 +3111,47 @@ fn a_persons_paste_and_approval_are_unchanged() {
         assert!(!untouched(&p.wm), "{}", status(&p));
     });
 }
+
+#[test]
+fn unlocking_a_protected_pane_requires_config_write_over_the_api() {
+    with_temp_xdg(|_| {
+        for flag in [false, true] {
+            for chord in [":lock off", "Alt+l", ":window bulk pin off", ":window bulk pin"] {
+                let mut p = plane(flag);
+                run_local(&mut p.wm, ":window select all");
+                assert_eq!(err_of(&rpc(&mut p, ":lock on")), "");
+                assert!(p.wm.active_pane().is_read_only());
+                let error = if chord == "Alt+l" { keys(&mut p, &[chord]) } else { err_of(&rpc(&mut p, chord)) };
+                assert_eq!(p.wm.active_pane().is_read_only(), !flag, "{chord} {error}");
+                assert_eq!(error.is_empty(), flag, "{chord} {error}");
+                p.wm.active_pane_mut().set_read_only(false);
+                assert!(!p.wm.active_pane().is_read_only());
+            }
+        }
+    });
+}
+
+#[test]
+fn synthetic_output_only_reaches_unlocked_detached_terminals() {
+    with_temp_xdg(|_| {
+        let feed = |p: &mut AutomationControlPlane| err_of(&call(p, "pane.feed_output", r#"{"data":"\u001b[?1049h"}"#));
+        let mut p = plane(false);
+        assert_eq!(feed(&mut p), "");
+        assert!(p.wm.active_pane().vt().is_alternate_screen());
+        let mut p = plane(false);
+        password_prompt(&mut p.wm);
+        assert!(!feed(&mut p).is_empty());
+        assert!(p.wm.active_pane().is_injection_password_locked());
+        let mut p = plane(true);
+        p.wm.active_pane_mut().set_remote_input_tap(true);
+        assert!(!feed(&mut p).is_empty());
+        assert!(!p.wm.active_pane().vt().is_alternate_screen());
+        #[cfg(unix)]
+        {
+            p.wm = WindowManager::new_host(24, 80).expect("host");
+            assert!(p.wm.active_pane().has_pty());
+            assert!(!feed(&mut p).is_empty());
+            assert!(!p.wm.active_pane().vt().is_alternate_screen());
+        }
+    });
+}

@@ -303,6 +303,12 @@ impl WindowManager {
                 Ok(format!("Bulk tiled {} window(s)", selected.len()))
             }
             WindowBulkOp::Pin(opt) => {
+                // Refuse a mixed selection before changing any pane or recording undo.
+                if *opt != Some(true)
+                    && selected.iter().filter_map(|id| self.panes.get(id)).any(CompositePane::api_unlock_denied)
+                {
+                    return Err("cannot remove read-only protection over the API".into());
+                }
                 self.capture_topology_undo(
                     &format!("bulk pin {} window(s)", selected.len()),
                     vec![self.config.history_session.clone()],

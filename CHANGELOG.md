@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Security
+- API callers without `allow_config_write` can no longer remove a pane's read-only lock. `pane.feed_output` and the playbook `feed_output` step now work only on a pane with no running program, because fed output could hide a password prompt from the checks.
+- Dictated text that arrives when its pane is read-only, a browser window or at a password prompt is dropped, from your microphone too. A swarm retry is not typed into such a pane; the node fails instead.
+- `session.transfer` with `retire` is refused unless every live session moves. Before, the sessions left out ended with the host.
 - A live daemon restart and a session transfer now keep a pane's read-only lock. Before, every window arrived unlocked on the new host.
 - Everything an API request types into a pane now passes the checks of `pane.send`: nothing is written to a read-only pane, a browser window or a pane at a password prompt. Before, `:fkeys send`, `:agent approve|deny`, paste, `pane.send_keys` chords, `web.input`, agent mail nudges and `voice.inject_wav` could. `pane.send_keys` gains `allow_echo_lock` (default `false`). Your own keys, paste and approvals are not affected.
 - API callers can no longer write Bilterm's own config file through the editor, exports, history save, recordings or snapshots. A person at the keyboard is not affected.
