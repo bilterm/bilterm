@@ -1,10 +1,51 @@
-//! Bilterm's own config file, which no API caller may write through a path-taking route.
+//! Bilterm's own config file and scripts folder, which no API caller may write through a
+//! path-taking route.
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::RwLock;
 
 /// The refusal for an API write aimed at the config file.
 pub const CONFIG_WRITE_REFUSED: &str = "bilterm's config file cannot be written over the API";
+
+/// The refusal for an API write aimed into the scripts folder: a file placed there would run
+/// without the mark `:script save` gives a script edited over the API.
+pub const SCRIPTS_WRITE_REFUSED: &str = "bilterm's scripts folder cannot be written over the API";
+
+/// Where scripts are saved (`~/.config/bilterm/scripts`).
+pub fn scripts_dir() -> PathBuf {
+    if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME")
+        && !xdg.is_empty()
+    {
+        PathBuf::from(xdg).join("bilterm").join("scripts")
+    } else if let Ok(home) = std::env::var("HOME")
+        && !home.is_empty()
+    {
+        PathBuf::from(home).join(".config").join("bilterm").join("scripts")
+    } else {
+        PathBuf::from(".config/bilterm/scripts")
+    }
+}
+
+/// Why an API caller may not write the path `target` it chose.
+pub fn api_write_refusal(target: &Path) -> Option<&'static str> {
+    if is_config_file(target) {
+        Some(CONFIG_WRITE_REFUSED)
+    } else if is_within(target, &scripts_dir()) {
+        Some(SCRIPTS_WRITE_REFUSED)
+    } else {
+        None
+    }
+}
+
+/// `true` when `target` lies under `dir`, under this or any other name.
+fn is_within(target: &Path, dir: &Path) -> bool {
+    let (target, dir) = (resolve(target), resolve(dir));
+    let fold = |p: &Path| match cfg!(any(windows, target_os = "macos")) {
+        true => PathBuf::from(p.to_string_lossy().to_lowercase()),
+        false => p.to_path_buf(),
+    };
+    fold(&target).starts_with(fold(&dir)) || target.ancestors().any(|a| same_inode(a, &dir))
+}
 
 /// A `-c/--config` file, protected in addition to the default path.
 static EXPLICIT: RwLock<Option<PathBuf>> = RwLock::new(None);

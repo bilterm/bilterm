@@ -293,15 +293,15 @@ impl EditorState {
         Ok(format!("saved {}", path.display()))
     }
 
-    /// An API caller saves only with the switch on, never the config file, and only under the
+    /// An API caller saves only with the switch on, never the config file or a script, and only under the
     /// window's working directory: the rules of `editor.save`, for typed keys too.
     fn check_target(&self, path: &Path) -> Result<(), SaveError> {
         let Caller::Api { files } = self.caller else { return Ok(()) };
         if !files {
             return Err(SaveError::Failed(API_FILES_DISABLED.into()));
         }
-        if crate::config::protected::is_config_file(path) {
-            return Err(SaveError::Failed(crate::config::protected::CONFIG_WRITE_REFUSED.into()));
+        if let Some(why) = crate::config::protected::api_write_refusal(path) {
+            return Err(SaveError::Failed(why.into()));
         }
         io::confine_to_root(path, &self.cwd).map(|_| ()).map_err(SaveError::Failed)
     }

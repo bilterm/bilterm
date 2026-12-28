@@ -2031,3 +2031,280 @@ fn a_command_run_by_the_command_window_does_not_type_into_the_quick_terminal() {
     }
     assert!(open.is_empty(), "{open:#?}");
 }
+
+// 18. Every route into `apply` passes the gate
+
+fn paused(p: &mut AutomationControlPlane) -> bool {
+    let v = rpc(p, ":director policy show");
+    v.get("result").map(|r| r.to_json_string()).unwrap_or_default().contains("\"auto_paused\":true")
+}
+
+/// A plane with auto-unblocking paused, so that a resume that runs shows.
+fn paused_plane(flag: bool) -> AutomationControlPlane {
+    let mut p = plane(flag);
+    assert_eq!(err_of(&rpc(&mut p, ":director auto pause")), "");
+    assert!(paused(&mut p));
+    p
+}
+
+/// Sends a command that must be accepted.
+fn api(p: &mut AutomationControlPlane, cmd: &str) {
+    assert_eq!(err_of(&rpc(p, cmd)), "", "{cmd}");
+}
+
+fn gate_state(p: &mut AutomationControlPlane) -> String {
+    let paused = paused(p);
+    format!(
+        "{:?} {} {:?} {}",
+        p.wm.key_mode(),
+        dotted::get_key(p.wm.config(), "keys.profile").unwrap(),
+        p.wm.modal(),
+        paused
+    )
+}
+
+fn last_log(p: &AutomationControlPlane) -> (bool, String) {
+    p.wm.script_studio().run_log.last().map(|l| (l.ok, l.output.clone())).unwrap_or((true, String::new()))
+}
+
+/// `(command, part of its refusal, refused with the switch on too)`.
+const GATED: &[(&str, &str, bool)] = &[
+    (":keys profile windows", "key and mode changes", false),
+    (":wmode on", "key and mode changes", false),
+    (":menu open 1", "key and mode changes", false),
+    (":director auto resume", "cannot be done over the API", true),
+    (":director rules approve nosuchrule allow", "cannot be done over the API", true),
+    (":director rules reject nosuchrule", "cannot be done over the API", true),
+    (":restore all", "restore now/all", false),
+];
+
+#[test]
+fn no_route_into_apply_runs_a_refused_command() {
+    with_temp_xdg(|_| {
+        let mut open = Vec::new();
+        for &(cmd, why, always) in GATED {
+            for flag in [false, true] {
+                if flag && !always {
+                    continue;
+                }
+                let mut p = paused_plane(flag);
+                let before = gate_state(&mut p);
+                let direct = err_of(&rpc(&mut p, cmd));
+                if !direct.contains(why) || gate_state(&mut p) != before {
+                    open.push(format!("direct {cmd} {flag}: {direct:?}"));
+                }
+                let mut p = paused_plane(flag);
+                api(&mut p, ":script clear");
+                api(&mut p, &format!(":script add {cmd}"));
+                let e = err_of(&rpc(&mut p, ":script run"));
+                let (ok, out) = last_log(&p);
+                if !e.contains(why) || ok || !out.contains(why) || gate_state(&mut p) != before {
+                    open.push(format!("script {cmd} {flag}: err {e:?}, log ok={ok} {out:?}"));
+                }
+                let mut p = paused_plane(flag);
+                type_over_api(&mut p, cmd);
+                let shown = status(&p);
+                if !shown.contains(why) || gate_state(&mut p) != before {
+                    open.push(format!("typed {cmd} {flag}: {shown:?}"));
+                }
+            }
+        }
+        assert!(open.is_empty(), "{open:#?}");
+    });
+}
+
+#[test]
+fn a_persons_script_and_commands_are_unchanged() {
+    with_temp_xdg(|_| {
+        let mut p = paused_plane(false);
+        run_local(&mut p.wm, ":script clear");
+        run_local(&mut p.wm, ":script add :director auto resume");
+        run_local(&mut p.wm, ":script run");
+        assert!(!paused(&mut p));
+        assert!(p.wm.script_studio().run_log.iter().all(|l| l.ok && !l.output.contains("over the API")));
+    });
+}
+
+#[test]
+fn fontsize_writes_the_config_file_only_with_the_switch_on() {
+    with_temp_xdg(|dir| {
+        let mut open = Vec::new();
+        for flag in [false, true] {
+            for params in [r#"{"size":31}"#, r#"{"command":"size 33"}"#] {
+                let wm = WindowManager::new_host(24, 80).expect("host");
+                let mut p = AutomationControlPlane::new(wm, ratatui::layout::Rect::new(0, 0, 80, 24));
+                p.wm.config_mut().api.allow_config_write = flag;
+                let file = BiltermConfig::default_path().unwrap();
+                assert!(file.starts_with(dir));
+                std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+                let _ = std::fs::remove_file(&file);
+                let pct = p.wm.config().font_scale_pct;
+                let r = call(&mut p, "workspace.fontsize", params);
+                let written = std::fs::read_to_string(&file).unwrap_or_default();
+                // The command form writes at once; the number form only changes the running size.
+                let expected = flag && params.contains("command");
+                let changed = !params.contains("command") && flag;
+                if written.is_empty() == expected || (changed && p.wm.config().font_scale_pct == pct) || (flag && !err_of(&r).is_empty()) {
+                    open.push(format!("switch {flag} {params}: {written:?} {}", err_of(&r)));
+                }
+                assert!(!p.wm.is_api_origin(), "{params} left the API mark set");
+            }
+        }
+        assert!(open.is_empty(), "{open:#?}");
+    });
+}
+
+type Plant = fn(&mut AutomationControlPlane);
+
+fn plant_by_add(p: &mut AutomationControlPlane) {
+    api(p, ":script clear");
+    api(p, ":script add :director auto resume");
+}
+
+/// `:script add` sees only a harmless line; single-character edits turn it into a refused one.
+fn plant_by_edits(p: &mut AutomationControlPlane) {
+    api(p, ":script clear");
+    api(p, ":script add :a b c");
+    for (word, back) in [("resume", 7), ("auto", 5), ("director", 0)] {
+        api(p, ":script backspace");
+        for c in word.chars() {
+            api(p, &format!(":script insert {c}"));
+        }
+        for _ in 0..back {
+            api(p, ":script left");
+        }
+    }
+}
+
+/// An API save, then the person loads the file.
+fn plant_by_save(p: &mut AutomationControlPlane) {
+    plant_by_add(p);
+    api(p, ":script save planted");
+    run_local(&mut p.wm, ":script clear");
+    run_local(&mut p.wm, ":script load planted");
+}
+
+#[test]
+fn a_person_does_not_run_a_planted_line_with_their_own_rights() {
+    with_temp_xdg(|_| {
+        let plants: [(&str, Plant); 3] = [("add", plant_by_add), ("edits", plant_by_edits), ("save", plant_by_save)];
+        let mut open = Vec::new();
+        for (name, plant) in plants {
+            for flag in [false, true] {
+                for run in [":script run", ":script step"] {
+                    let mut p = paused_plane(flag);
+                    plant(&mut p);
+                    assert!(p.wm.script_studio().lines.iter().any(|l| l == ":director auto resume"), "{name}");
+                    run_local(&mut p.wm, run);
+                    let (ok, out) = last_log(&p);
+                    let told = out.contains("changed over the API") && out.contains(":script clear");
+                    if !paused(&mut p) || ok || !told {
+                        open.push(format!("{name} {flag} {run}: ok={ok} {out:?}"));
+                    }
+                    assert!(!p.wm.is_api_origin(), "{name}: the API mark stayed set");
+                }
+            }
+        }
+        assert!(open.is_empty(), "{open:#?}");
+    });
+}
+
+const MARKER: &str = "# edited over the API: runs with API rights";
+
+/// Whether a person's run of the loaded buffer is told it has API rights.
+fn runs_as_api(p: &mut AutomationControlPlane) -> bool {
+    run_local(&mut p.wm, ":script clear-log");
+    run_local(&mut p.wm, ":script run");
+    p.wm.script_studio().run_log.iter().filter(|l| l.output.contains("edited over the API")).count() == 1
+}
+
+#[test]
+fn a_line_recorded_from_an_api_command_marks_the_script() {
+    with_temp_xdg(|_| {
+        let mut p = plane(false);
+        run_local(&mut p.wm, ":script record on");
+        api(&mut p, ":director auto pause");
+        run_local(&mut p.wm, ":script record off");
+        assert!(runs_as_api(&mut p));
+    });
+}
+
+#[test]
+fn only_a_person_clears_the_mark() {
+    with_temp_xdg(|_| {
+        let mut p = plane(false);
+        run_local(&mut p.wm, ":script clear");
+        run_local(&mut p.wm, ":script add :font status");
+        assert!(!runs_as_api(&mut p), "a person's own script");
+        run_local(&mut p.wm, ":script save own");
+        api(&mut p, ":script load own");
+        assert!(runs_as_api(&mut p), "an API load of a person's file");
+        api(&mut p, ":script clear");
+        run_local(&mut p.wm, ":script add :font status");
+        assert!(runs_as_api(&mut p), "an API clear and a person's edit keep it");
+        run_local(&mut p.wm, ":script load own");
+        assert!(!runs_as_api(&mut p), "a person's load of an unmarked file");
+
+        let mut p = paused_plane(false);
+        plant_by_add(&mut p);
+        run_local(&mut p.wm, ":script clear");
+        run_local(&mut p.wm, ":script add :director auto resume");
+        run_local(&mut p.wm, ":script run");
+        assert!(!paused(&mut p), "after a person's clear their line runs with their rights");
+    });
+}
+
+#[test]
+fn the_mark_is_saved_with_the_script() {
+    with_temp_xdg(|dir| {
+        let mut p = plane(false);
+        api(&mut p, ":script clear");
+        api(&mut p, ":script add :font status");
+        run_local(&mut p.wm, ":script save marked");
+        run_local(&mut p.wm, ":script save marked");
+        let file = dir.join("bilterm/scripts/marked.bt");
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert_eq!(text, format!("{MARKER}\n:font status"));
+        assert_eq!(p.wm.script_studio().lines[0], MARKER);
+        run_local(&mut p.wm, ":script select 0");
+        run_local(&mut p.wm, ":script delete");
+        assert!(runs_as_api(&mut p), "deleting the line does not clear the mark");
+        run_local(&mut p.wm, ":script clear");
+        run_local(&mut p.wm, ":script load marked");
+        assert!(runs_as_api(&mut p), "a marked file marks the buffer");
+    });
+}
+
+#[test]
+fn api_file_writes_cannot_land_in_the_scripts_folder() {
+    in_temp_cwd(|dir| {
+        let scripts = dir.join("bilterm/scripts");
+        std::fs::create_dir_all(&scripts).unwrap();
+        let abs = std::fs::canonicalize(&scripts).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&abs, dir.join("elsewhere")).unwrap();
+        let mut open = Vec::new();
+        let mut check = |label: String, e: String| {
+            let wrote = std::fs::read_dir(&scripts).unwrap().count() != 0;
+            if wrote || !e.contains("scripts folder") {
+                open.push(format!("{label} [{e}]"));
+            }
+            for f in std::fs::read_dir(&scripts).unwrap().flatten() {
+                std::fs::remove_file(f.path()).unwrap();
+            }
+        };
+        for target in ["bilterm/scripts/x.bt", "elsewhere/x.bt"] {
+            let e = err_of(&call(&mut editor_on("other.txt"), "editor.save_as", &format!(r#"{{"path":"{target}","force":true}}"#)));
+            check(format!("editor.save_as {target}"), e);
+            for cmd in [":history save", ":appearance export"] {
+                let e = err_of(&rpc(&mut plane(true), &format!("{cmd} {target}")));
+                check(format!("{cmd} {target}"), e);
+            }
+        }
+        assert!(open.is_empty(), "{open:#?}");
+        // A person still writes there.
+        let mut wm = WindowManager::new_headless(80, 24);
+        run_local(&mut wm, ":appearance export bilterm/scripts/mine.toml");
+        assert!(scripts.join("mine.toml").exists());
+    });
+}

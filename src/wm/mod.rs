@@ -606,8 +606,8 @@ impl WindowManager {
         }
         // Any action may create, rename or delete a saved session: drop the Navigator's snapshot
         // before and after so rows rebuilt during or right after it are fresh (WR-05).
-        // Commands run by another command (`:commands run`, script lines) pass only this check.
-        if self.refuse_api_quick_write(&action) {
+        // The one check every API-origin action passes, whatever route brought it here.
+        if self.refuse_api_write(&action) {
             return Ok(AppAction::Handled);
         }
         self.drawer.invalidate_saved_sessions();

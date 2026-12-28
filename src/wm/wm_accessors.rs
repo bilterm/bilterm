@@ -260,24 +260,7 @@ impl WindowManager {
         types.then(|| QUICK_WRITE_DISABLED.to_string())
     }
 
-    /// [`Self::apply`]'s gate: an API-originated `action` that would type into the quick
-    /// terminal, by the focused pane or by `quick.cd`, does not run. Returns `true`, having
-    /// reported why.
-    pub(crate) fn refuse_api_quick_write(&mut self, action: &Action) -> bool {
-        if !self.is_api_origin() {
-            return false;
-        }
-        let cd = matches!(action, Action::QuickTerminal(op) if op.is_pty_write())
-            && !self.config.api.allow_quick_terminal_write;
-        if !cd && self.quick_terminal_write_denied(action).is_none() {
-            return false;
-        }
-        self.record_automation_error(QUICK_WRITE_DISABLED.to_string());
-        self.active_pane_mut().set_status_message(Some(QUICK_WRITE_DISABLED.to_string()));
-        true
-    }
-
-    /// Executor-side gate: typed keys (`pane.send_keys`) skip the check in `apply_automation`.
+    /// Point-of-use gate, asked by [`Self::apply`] and by the executors reached around it.
     /// Returns `true`, having reported why, when an API-originated `action` must not run.
     pub(crate) fn refuse_api_write(&mut self, action: &Action) -> bool {
         if !self.is_api_origin() {
@@ -310,12 +293,10 @@ impl WindowManager {
     }
 
     /// Call right before a write to a path the caller chose: an API caller may not write the
-    /// config file. The refusal is recorded and shown.
+    /// config file or into the scripts folder. The refusal is recorded and shown.
     pub(crate) fn check_api_write_target(&mut self, path: &Path) -> Result<(), String> {
-        if !self.is_api_origin() || !crate::config::protected::is_config_file(path) {
-            return Ok(());
-        }
-        let err = crate::config::protected::CONFIG_WRITE_REFUSED.to_string();
+        let refusal = crate::config::protected::api_write_refusal(path).filter(|_| self.is_api_origin());
+        let Some(err) = refusal.map(str::to_string) else { return Ok(()) };
         self.record_automation_error(err.clone());
         self.active_pane_mut().set_status_message(Some(err.clone()));
         Err(err)

@@ -31,6 +31,14 @@ impl AutomationControlPlane {
         &mut self,
         params: &JsonValue,
     ) -> std::result::Result<JsonValue, String> {
+        let prev = self.wm.is_api_origin();
+        self.wm.set_api_origin(true);
+        let res = self.fontsize_as_api(params);
+        self.wm.set_api_origin(prev);
+        res
+    }
+
+    fn fontsize_as_api(&mut self, params: &JsonValue) -> std::result::Result<JsonValue, String> {
         // This method skips `apply`, so it passes the switch itself. Without it the command runs
         // first, so that a refusal changes nothing.
         let host_sources = self.wm.config().api.allow_config_write;

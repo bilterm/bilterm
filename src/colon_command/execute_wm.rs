@@ -38,8 +38,8 @@ fn confined_recording_path(wm: &mut WindowManager, p: &str) -> Option<std::path:
 /// Executes a parsed `ColonCommand` against the multi-pane `WindowManager`.
 pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bool {
     if wm.script_studio().recording {
-        let colon_line = cmd.colon_form_or_summary();
-        wm.script_studio_mut().record_colon_command(&colon_line);
+        let (colon_line, api) = (cmd.colon_form_or_summary(), wm.is_api_origin());
+        wm.script_studio_mut().record_colon_command(&colon_line, api);
     }
     match cmd {
         ColonCommand::SplitHorizontal => {

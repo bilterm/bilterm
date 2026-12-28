@@ -385,7 +385,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 204,
+          "line_count": 212,
           "name": "rpc_handlers"
         },
         {
@@ -619,7 +619,7 @@
       "file_count": 74,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 18694,
+      "line_count": 18702,
       "name": "api",
       "soft_warnings": [
         {
@@ -1769,7 +1769,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 90,
+          "line_count": 131,
           "name": "protected"
         },
         {
@@ -1856,7 +1856,7 @@
       "file_count": 21,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 3206,
+      "line_count": 3247,
       "name": "config",
       "soft_warnings": []
     },
@@ -5518,7 +5518,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 487,
+          "line_count": 526,
           "name": "script_studio"
         },
         {
@@ -5866,7 +5866,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 526,
+          "line_count": 507,
           "name": "wm_accessors"
         },
         {
@@ -5937,7 +5937,7 @@
       "file_count": 261,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 79983,
+      "line_count": 80003,
       "name": "wm",
       "soft_warnings": [
         {
@@ -6049,6 +6049,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 277524
+    "total_lines": 277593
   }
 }
