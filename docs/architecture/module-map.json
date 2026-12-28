@@ -1296,7 +1296,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 88,
+          "line_count": 105,
           "name": "execute_daemon_transfer"
         },
         {
@@ -1667,7 +1667,7 @@
       "file_count": 68,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 12219,
+      "line_count": 12236,
       "name": "colon_command",
       "soft_warnings": [
         {
@@ -1938,7 +1938,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 260,
+          "line_count": 263,
           "name": "restart_live"
         },
         {
@@ -1968,7 +1968,7 @@
         {
           "file_count": 2,
           "kind": "dir",
-          "line_count": 476,
+          "line_count": 493,
           "name": "transfer"
         },
         {
@@ -2005,7 +2005,7 @@
       "file_count": 21,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 7121,
+      "line_count": 7141,
       "name": "daemon",
       "soft_warnings": []
     },
@@ -5628,7 +5628,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 326,
+          "line_count": 328,
           "name": "session_transfer"
         },
         {
@@ -5945,7 +5945,7 @@
       "file_count": 261,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 80170,
+      "line_count": 80172,
       "name": "wm",
       "soft_warnings": [
         {
@@ -6057,6 +6057,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 277974
+    "total_lines": 278013
   }
 }

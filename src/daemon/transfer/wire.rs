@@ -55,8 +55,8 @@ pub struct Offer {
     /// The sender will exit after a successful transfer (live restart).
     #[serde(default)]
     pub retire: bool,
-    /// The sender's auto-unblocking was paused at runtime. A new host taking over starts paused;
-    /// absent or `false` leaves the config's value.
+    /// The sender's auto-unblocking was paused at runtime. The receiver becomes paused, with or
+    /// without takeover; absent or `false` changes nothing there.
     #[serde(default)]
     pub director_paused: bool,
 }
@@ -75,7 +75,11 @@ pub enum Msg {
     Refuse { why: String },
     Commit,
     Abort,
-    Adopted,
+    /// `director_paused`: the receiver's auto-unblocking is paused. Older receivers omit it.
+    Adopted {
+        #[serde(default)]
+        director_paused: bool,
+    },
     Failed { why: String },
 }
 

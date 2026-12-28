@@ -386,3 +386,80 @@ fn an_offer_without_the_pause_field_still_reads() {
     let offer: wire::Offer = serde_json::from_str(old).expect("old offer");
     assert!(!offer.director_paused);
 }
+
+/// A real offer with one window, and its master fds as a receiver would get them.
+fn offer_of(sender: &mut WindowManager, name: &str, paused: bool) -> (wire::Offer, Vec<std::os::fd::OwnedFd>) {
+    use std::os::fd::BorrowedFd;
+    let staged = sender.stage_transfer(&[name.to_string()]).expect("stage");
+    let fds = staged
+        .raw_fds()
+        .into_iter()
+        // SAFETY: the fds stay open inside `staged` while they are duplicated.
+        .map(|fd| unsafe { BorrowedFd::borrow_raw(fd) }.try_clone_to_owned().expect("dup"))
+        .collect();
+    let offer = wire::Offer {
+        version: wire::XFER_VERSION,
+        writer_version: "test".into(),
+        sessions: staged.sessions.clone(),
+        retire: false,
+        director_paused: paused,
+    };
+    sender.rollback_transfer(staged);
+    (offer, fds)
+}
+
+/// A transfer can set the receiver's auto-unblock pause and can never clear it.
+#[test]
+fn a_transfer_without_takeover_sets_the_pause_and_never_clears_it() {
+    let mut sender = host_with_named_session("work");
+    let mut receiver = WindowManager::new_host(24, 80).expect("receiver host");
+    let (offer, fds) = offer_of(&mut sender, "work", true);
+    receiver.install_transfer(&offer, fds, false).expect("install");
+    assert!(receiver.director().is_auto_paused(), "a paused sender pauses the receiver");
+    let said = receiver.active_pane().status_message().unwrap_or_default().to_string();
+    assert!(said.contains("Auto-unblocking is paused"), "{said:?}");
+
+    let mut other = host_with_named_session("other");
+    let (offer, fds) = offer_of(&mut other, "other", false);
+    receiver.install_transfer(&offer, fds, false).expect("install");
+    assert!(receiver.director().is_auto_paused(), "an unpaused sender changes nothing");
+}
+
+#[test]
+fn a_plain_transfer_from_a_paused_host_pauses_the_receiver_and_says_so() {
+    for paused in [true, false] {
+        let dir = tmp_dir("plain-pause");
+        let recv = spawn_receiver(&dir, SocketKind::Accept);
+        let mut wm = host_with_named_session("work");
+        wm.director_mut().set_auto_paused(paused);
+        let rep = transfer_sessions(&mut wm, &["work".into()], &recv.path, false, TransferOpts::default()).expect("transfer");
+        assert_eq!(recv.paused_after_attach(&dir.join("state")), paused);
+        assert_eq!(rep.pause_kept, paused.then_some(true));
+        recv.stop();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// An older receiver adopts and answers without saying anything about the pause.
+#[test]
+fn a_receiver_that_does_not_confirm_the_pause_is_reported() {
+    let dir = tmp_dir("old-recv");
+    let path = dir.join("old.sock");
+    let listener = std::os::unix::net::UnixListener::bind(&path).expect("bind");
+    let old = std::thread::spawn(move || {
+        use std::io::Write;
+        let (mut s, _) = listener.accept().expect("accept");
+        let (_offer, _fds) = wire::recv_offer(&mut s).expect("offer");
+        wire::write_msg(&mut s, &Msg::Ready).expect("ready");
+        assert_eq!(wire::read_msg(&mut s).expect("commit"), Msg::Commit);
+        let frame = br#"{"t":"adopted"}"#;
+        s.write_all(&(frame.len() as u32).to_be_bytes()).expect("length");
+        s.write_all(frame).expect("adopted");
+    });
+    let mut wm = host_with_named_session("work");
+    wm.director_mut().set_auto_paused(true);
+    let rep = transfer_sessions(&mut wm, &["work".into()], &path, false, TransferOpts::default()).expect("the transfer is not refused");
+    assert_eq!(rep.pause_kept, Some(false));
+    old.join().expect("old receiver");
+    let _ = std::fs::remove_dir_all(&dir);
+}

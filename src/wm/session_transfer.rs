@@ -264,10 +264,6 @@ impl WindowManager {
             built.push((s, panes));
         }
         if takeover {
-            // Only a person resumes auto-unblocking: a restart must not do it for them.
-            if offer.director_paused {
-                self.director.set_auto_paused(true);
-            }
             let cur = self.config.history_session.clone();
             self.park_active_session();
             self.window_manage.background_sessions.remove(&cur);
@@ -304,6 +300,12 @@ impl WindowManager {
             if self.activate_parked_session(&pick) {
                 self.reflow_default_viewport();
             }
+        }
+        // Only a person resumes auto-unblocking: moving sessions must not do it for them.
+        if offer.director_paused && !self.director.is_auto_paused() {
+            self.director.set_auto_paused(true);
+            let why = "Auto-unblocking is paused: the sessions came from a paused host (:director auto resume)";
+            self.active_pane_mut().set_status_message(Some(why.to_string()));
         }
         for bg in self.window_manage.background_sessions.values_mut().filter(|b| !b.panes.is_empty()) {
             for p in bg.panes.values_mut() {

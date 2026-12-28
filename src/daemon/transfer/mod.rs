@@ -149,7 +149,13 @@ pub struct TransferReport {
     pub sessions: Vec<String>,
     pub panes: usize,
     pub pids: Vec<u32>,
+    /// `None` when this host's auto-unblocking was not paused; else whether the receiver
+    /// confirmed that it is paused too.
+    pub pause_kept: Option<bool>,
 }
+
+/// Said when a paused sender's receiver does not answer that it is paused too.
+pub const PAUSE_NOT_CONFIRMED: &str = "The receiver did not confirm the auto-unblock pause and may be auto-unblocking; run `:director auto pause` there";
 
 /// Sender timeouts (tests shorten them).
 #[derive(Clone, Copy, Debug)]
@@ -186,7 +192,7 @@ pub fn transfer_sessions_with(
     let offer = Offer { version: wire::XFER_VERSION, writer_version: crate::version_info::short(), sessions: staged.sessions.clone(), retire, director_paused: wm.director().is_auto_paused() };
     let fds = staged.raw_fds();
     let pids: Vec<u32> = offer.sessions.iter().flat_map(|s| s.panes.iter().map(|p| p.pid)).collect();
-    let report = TransferReport { sessions: names.to_vec(), panes: fds.len(), pids };
+    let mut report = TransferReport { sessions: names.to_vec(), panes: fds.len(), pids, pause_kept: None };
 
     let fail = |wm: &mut WindowManager, stream: &UnixStream, staged, why: String| -> Result<TransferReport, String> {
         let _ = stream_shutdown(stream);
@@ -208,8 +214,14 @@ pub fn transfer_sessions_with(
     }
     let _ = stream.set_read_timeout(Some(opts.adopt_timeout));
     match wire::read_msg(&mut stream) {
-        Ok(Msg::Adopted) => {
+        Ok(Msg::Adopted { director_paused }) => {
             commit(wm, staged);
+            if offer.director_paused {
+                report.pause_kept = Some(director_paused);
+                if !director_paused {
+                    tracing::warn!("{PAUSE_NOT_CONFIRMED}");
+                }
+            }
             Ok(report)
         }
         Ok(Msg::Failed { why }) => fail(wm, &stream, staged, format!("receiver failed to adopt: {why}")),
@@ -260,7 +272,8 @@ pub fn serve_connection(wm: &mut WindowManager, mut stream: UnixStream, kind: So
     }
     match wm.install_transfer(&offer, fds, takeover) {
         Ok(names) => {
-            if wire::write_msg(&mut stream, &Msg::Adopted).is_err() {
+            let director_paused = wm.director().is_auto_paused();
+            if wire::write_msg(&mut stream, &Msg::Adopted { director_paused }).is_err() {
                 wm.uninstall_transfer(&names);
                 return Err("sender went away before the adoption was confirmed".into());
             }

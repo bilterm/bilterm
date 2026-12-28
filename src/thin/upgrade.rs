@@ -180,7 +180,7 @@ mod tests {
 
     #[test]
     fn notices_say_what_happened() {
-        let r = RestartReport { name: "main".into(), old_pid: 10, new_pid: 20, sessions: vec!["default".into()], panes: 3, pids: vec![1, 2, 3], new_is_serving: true };
+        let r = RestartReport { name: "main".into(), old_pid: 10, new_pid: 20, sessions: vec!["default".into()], panes: 3, pids: vec![1, 2, 3], new_is_serving: true, pause_kept: None };
         let d = done_notice(&r);
         assert!(d.contains("pid 10 -> 20") && d.contains("3 terminal(s)") && d.contains(crate::version_info::VERSION), "{d}");
         let f = failed_notice("main", "receiver failed to adopt");
