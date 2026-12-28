@@ -69,6 +69,7 @@
 | **`F6`** / `Ctrl+Tab` / `Alt+Tab` | `<L> o` / `<L> n` / `<L> Tab` / `<L> F6` | `:deck next` | Shuffle Z-order pane deck top-to-bottom (or focus next pane). `Ctrl+Tab` needs a terminal with the kitty keyboard protocol (or `--gui`); a plain terminal sends a bare `Tab` for it, so use `<L> Tab` or `Ctrl+Alt+X` / `Ctrl+Alt+Z` (walks every window). `Alt+Tab` is taken by the desktop and only exists on the `legacy` key profile |
 | `Ctrl+Shift+Tab` | `<L> BackTab` | `:deck prev` | Previous window (the deck rotated backwards) |
 | `Alt+Shift+Tab` | `<L> p` / `<L> Shift+Tab` | `:deck prev` | Shuffle Z-order pane deck bottom-to-top (or focus previous pane) |
+| **`Ctrl+F6`** / `Ctrl+Shift+F6` | — | `:session next` / `:session prev` | Walk the running sessions, next / previous ([Chapter 3](03-window-manager-and-z-stack.md#session-carousel)). Not every terminal can send these; see there. `Shift+F6` still sends a plain `F6` to the program |
 | **`F7`** / `Alt+Shift+D` | `<L> d` / `<L> D` | `:drawer [toggle]` | Toggle Navigator-style Slide-Out Sessions/Windows/Panes & Fleet Drawer |
 | — | `<L> !` | `:drawer attention` | Focus the next pane needing attention (blocked, then errored, then done) |
 | `Ctrl+Alt+A` | — | `:agents toggle` | Open the Agent Traffic window, or close it when open (also menu View > Agent Traffic and the Navigator footer `@ agents` button; every `F` key is already taken) |

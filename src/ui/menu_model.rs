@@ -48,6 +48,8 @@ pub const MENUBAR_CATEGORIES: &[MenuCategory] = &[
             mi("Toggle Auto-Relaunch Apps", ":session processes", 'A'),
             mi("Quit", ":quit", 'Q'),
             mi("Rename Session...", ":session rename", 'E'),
+            mi("Next Session", ":session next", 'O'),
+            mi("Previous Session", ":session prev", 'U'),
         ],
     },
     MenuCategory {

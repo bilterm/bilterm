@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Session carousel: `Ctrl+F6` / `Ctrl+Shift+F6` and `:session next|prev [all]` walk the sessions in drawer order (running ones; `all` includes saved ones), also in the palette, completion, help, the menu bar, `wm.command` and MCP. `Shift+F6` is unchanged. Terminals that cannot send `Ctrl+F6` use the commands or a `[keys.bind]` entry.
+
 ### Changed
 - The navigator drawer keeps one fixed session order (the persisted, user-arranged one, changed with `:session move` or drag): activating, parking or restoring a session never moves its row, and there is no live/saved regrouping.
 - An API caller (RPC, MCP, `pane.send_keys`, injected clicks) without `[api] allow_config_write` can no longer open or steer the link menu, so it cannot put a link under your next Enter. `:link-menu close` and `:link-menu copy` still work.

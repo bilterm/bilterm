@@ -27,6 +27,7 @@ mod pane_mail_tests;
 #[cfg(test)]
 mod pane_origin_tests;
 mod session_order;
+mod session_cycle;
 mod recording_cap;
 pub mod agent_state;
 pub mod agent_events;
