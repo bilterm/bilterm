@@ -241,7 +241,7 @@ remote window with an explicit value use `hosts.call`.
 |--------|--------|--------|
 | `attach.clients` | none | Read-only list of clients attached to this host's attach socket, or a `disabled` report when the host was started without `--attach`. Same data as `:daemon attach` and MCP `attach_clients`. The attach wire protocol itself is not JSON-RPC; see [user guide chapter 15](user-guide/15-attaching-to-a-session-host.md) and `docs/plans/session-host-p2-attach.md`. |
 | `attach.kick` | `client_id` (integer) or `ro` (true); exactly one | Closes one attach client, or every read-only client, with `Bye{kicked}` (client exit code 4). Result `{kicked:[ids], count}`; unknown id or a host without `--attach` is an error. Same gate as `daemon.stop`. Same as `:daemon attach kick <id>\|--ro` and MCP `bilterm_daemon` `action="attach_kick"`. An attach client's own `Act` can never trigger it. |
-| `session.transfer` | `to` (daemon name), `sessions` (array, default the active session) or `all`; optional `takeover`, `retire` | Moves live sessions to another session host over `host-<to>.xfer.sock` (PTY master fds via `SCM_RIGHTS`): same child pids, terminal history and screen carried over, nothing restarted. Both hosts need `--host-ptys`; unix only. All-or-nothing: on refusal, timeout or failure the sender reclaims every PTY and keeps working. Result `{status, to, sessions, panes, pids}`, plus `director_paused` (and `warning` when `false`) if this host's auto-unblocking was paused (see **Restart and transfer**). Same as `:daemon transfer ...` / `:session transfer ...`, `bilterm daemon transfer`, MCP `bilterm_daemon` `action="session_transfer"`. |
+| `session.transfer` | `to` (daemon name), `sessions` (array, default the active session) or `all`; optional `takeover`, `retire` | Moves live sessions to another session host over `host-<to>.xfer.sock` (PTY master fds via `SCM_RIGHTS`): same child pids, terminal history and screen carried over, nothing restarted. Retiring the sender requires transferring every live session. Both hosts need `--host-ptys`; unix only. All-or-nothing: on refusal, timeout or failure the sender reclaims every PTY and keeps working. Result `{status, to, sessions, panes, pids}`, plus `director_paused` (and `warning` when `false`) if this host's auto-unblocking was paused (see **Restart and transfer**). Same as `:daemon transfer ...` / `:session transfer ...`, `bilterm daemon transfer`, MCP `bilterm_daemon` `action="session_transfer"`. |
 | `daemon.restart` | `live: true`, `name` (default this host) | Starts a new `--takeover` daemon, transfers every session to it, retires the old host (it exits, releasing lock and sockets); the new one then serves the same socket. No shell is killed or reset. Result `{status: restarted\|handed_over, name, old_pid, new_pid, sessions, panes, pids}`. Same as `:daemon restart --live`, `bilterm daemon restart --live`, MCP `action="restart"`. |
 
 ### Daemon Management: `daemon.*`
@@ -385,6 +385,9 @@ Dynamically queries or scales terminal font metrics and cell dimensions.
 
 #### `pane.exec`
 Submits a command into a composite pane with protection against password prompt overrides and read-only locks.
+API callers can enable read-only protection. Removing it through a command or key requires
+`[api] allow_config_write = true`. Delayed dictation and swarm retries check pane protection
+again at delivery.
 - **Parameters**:
   - `command` (string, required): Shell command line to submit.
   - `pane_id` (integer, optional): Target pane ID (defaults to active pane).
@@ -458,7 +461,8 @@ Extracts full text lines, cursor coordinates, OSC 133 command blocks, visible fi
   ```
 
 #### `pane.feed_output`
-Injects raw byte data directly into the virtual terminal parser.
+Injects raw bytes into a detached terminal for testing. Both this method and the playbook
+`feed_output` step refuse panes with a local PTY, a remote bridge, or a password prompt.
 - **Parameters**:
   - `data` (string, required): Stream text/ANSI data.
   - `pane_id` (integer, optional): Defaults to active pane ID.

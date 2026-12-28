@@ -254,17 +254,64 @@ impl WindowManager {
             let decision = self.swarm_surface.runtime.healers.get_mut(&id).map(|h| h.on_failure(&cmd, res.exit_code, &res.output));
             match decision {
                 Some(HealDecision::Retry { prompt, .. }) => {
-                    let _ = orch.retry(&id);
-                    if let Some(p) = self.swarm_surface.runtime.panes.get(&id).copied()
-                        && let Some(pane) = self.pane_mut(p)
-                    {
-                        let _ = pane.inject_prompt(&prompt);
+                    // A background retry has no live request or echo waiver. Check the
+                    // destination now, even if the verify started on an unlocked pane.
+                    let delivered = self.swarm_surface.runtime.pane_for(&id)
+                        .and_then(|p| self.panes.get_mut(&p))
+                        .is_some_and(|pane| {
+                            pane.injection_check(false).is_ok() && pane.inject_prompt(&prompt).is_ok()
+                        });
+                    if delivered {
+                        let _ = orch.retry(&id);
+                    } else {
+                        let _ = orch.fail(&id);
                     }
                 }
                 _ => {
                     let _ = orch.fail(&id);
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::swarm::{SwarmOrchestrator, SwarmPlan};
+
+    #[test]
+    fn retry_checks_the_pane_when_verification_finishes() {
+        for protection in ["password", "read-only", "none"] {
+            let mut wm = WindowManager::new_headless(24, 80);
+            let pane = wm.active_pane_id();
+            let plan = SwarmPlan::parse("[[node]]\nid = 'job'\nprompt = 'work'\nverify_cmd = 'check'").unwrap();
+            let mut orch = SwarmOrchestrator::new(plan);
+            orch.start_ready().unwrap();
+            orch.begin_verify("job").unwrap();
+            wm.swarm_surface.swarm = Some(orch);
+            let rt = &mut wm.swarm_surface.runtime;
+            rt.panes.insert("job".into(), pane);
+            rt.healers.insert("job".into(), HealLoop::new(HealPolicy::new(1)));
+            let (tx, rx) = channel();
+            rt.pending.insert("job".into(), rx);
+
+            match protection {
+                "password" => {
+                    let pane = wm.active_pane_mut();
+                    pane.process_pty_output(b"\r\n[sudo] password for someone:");
+                    pane.line_discipline_mut().echo_enabled = false;
+                    assert!(pane.is_injection_password_locked());
+                }
+                "read-only" => wm.active_pane_mut().set_read_only(true),
+                _ => {}
+            }
+            tx.send(VerifyResult { exit_code: 1, output: "failed".into(), timed_out: false }).unwrap();
+            wm.swarm_poll();
+
+            let delivered = protection == "none";
+            assert_eq!(!wm.active_pane().last_pty_write().is_empty(), delivered, "{protection}");
+            assert_eq!(wm.swarm_node_info(pane).unwrap().state, if delivered { "running" } else { "failed" });
         }
     }
 }

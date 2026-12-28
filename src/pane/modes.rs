@@ -901,6 +901,9 @@ impl CompositePane {
 
     /// Sets or clears the Read-Only / Protected 3270 Field Lock (`:lock` / `Alt+L`, `ECO-04`).
     pub fn set_read_only(&mut self, locked: bool) {
+        if !locked && self.api_unlock_denied() {
+            return;
+        }
         self.read_only = locked;
         self.status_message = Some(format!(
             "Pane #{} Read-Only Protection: {}",
@@ -913,6 +916,6 @@ impl CompositePane {
     pub fn toggle_read_only(&mut self) -> bool {
         let next = !self.read_only;
         self.set_read_only(next);
-        next
+        self.read_only
     }
 }

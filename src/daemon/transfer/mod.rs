@@ -173,6 +173,11 @@ impl Default for TransferOpts {
 /// Sender: moves `names` to the host listening on `target`. On `Err` every session is exactly as
 /// before (all PTYs reclaimed).
 pub fn transfer_sessions(wm: &mut WindowManager, names: &[String], target: &Path, retire: bool, opts: TransferOpts) -> Result<TransferReport, String> {
+    // Retirement exits the entire host. Check before connecting or releasing any PTY.
+    // Interactive quit separately hands off only transferable sessions via transfer_sessions_with.
+    if retire && wm.live_session_names().iter().any(|name| !names.contains(name)) {
+        return Err("cannot retire the host unless every live session is transferred".into());
+    }
     transfer_sessions_with(wm, names, target, retire, opts, WindowManager::commit_transfer)
 }
 

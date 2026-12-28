@@ -163,6 +163,16 @@ pub fn execute_voice_command(wm: &mut WindowManager, op: &VoiceOp) {
                 let target_id = pane_id.unwrap_or_else(|| wm.active_pane_id());
                 let auto_submit = wm.config().stt.auto_submit;
                 if let Some(pane) = wm.pane_mut(target_id) {
+                    // The worker can finish after the request ends and the pane changes.
+                    // No delayed dictation (WAV or microphone) inherits an echo waiver.
+                    if let Err(why) = pane.injection_check(false) {
+                        let message = format!("Dictation blocked: {why}");
+                        pane.set_status_message(Some(message.clone()));
+                        wm.stt_status_mut().last_error = Some(message);
+                        wm.stt_status_mut().transcribing = false;
+                        wm.sync_stt_badges();
+                        return;
+                    }
                     pane.insert_dictated_text(text);
                     pane.set_status_message(Some(format!("Dictated: \"{text}\"")));
                     if auto_submit {
