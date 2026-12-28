@@ -117,8 +117,8 @@ Enforced invariants:
 | Metric | Value |
 | --- | ---: |
 | Top-level modules | 44 |
-| Rust source files (`src/**/*.rs`) | 964 |
-| Total lines of code | 277,981 |
+| Rust source files (`src/**/*.rs`) | 965 |
+| Total lines of code | 278,006 |
 | Cross-module dependency edges (`crate::`) | 309 |
 | Soft-limit warnings (`> 1000` LOC) | 20 |
 | Hard-limit violations (`> 1200` LOC) | 0 |
@@ -139,7 +139,7 @@ Enforced invariants:
 | `cli` | dir | `src/cli/mod.rs` | 14 | 3,188 | 13 | OK | 9 | 1 |
 | `clipboard` | file | `src/clipboard.rs` | 1 | 740 | 0 | OK | 1 | 8 |
 | `clipboard_image` | dir | `src/clipboard_image/mod.rs` | 4 | 1,221 | 3 | OK | 2 | 6 |
-| `colon_command` | dir | `src/colon_command/mod.rs` | 68 | 12,222 | 67 | WARN (2) | 26 | 9 |
+| `colon_command` | dir | `src/colon_command/mod.rs` | 69 | 12,247 | 68 | WARN (2) | 26 | 9 |
 | `command_registry` | file | `src/command_registry.rs` | 1 | 725 | 0 | OK | 4 | 1 |
 | `config` | dir | `src/config/mod.rs` | 21 | 3,247 | 20 | OK | 14 | 13 |
 | `daemon` | dir | `src/daemon/mod.rs` | 21 | 7,121 | 19 | OK | 8 | 11 |
@@ -183,7 +183,7 @@ Enforced invariants:
 | `bridge` | - | 10 | `config` (452) |
 | `cli` | - | 13 | `dispatch_watch` (614) |
 | `clipboard_image` | - | 3 | `source` (387) |
-| `colon_command` | - | 67 | `execute_wm` (1,198) |
+| `colon_command` | - | 68 | `execute_wm` (1,149) |
 | `config` | - | 20 | `dotted` (384) |
 | `daemon` | `transfer` (2) | 18 | `supervise` (984) |
 | `dos` | `backend` (11), `image` (17), `launch` (3) | 8 | `image` (3,793) |
@@ -209,11 +209,11 @@ Enforced invariants:
 
 | File | LOC | Status |
 | --- | ---: | --- |
-| `src/colon_command/execute_wm.rs` | 1,198 | WARN (> 1000) |
 | `src/wm/mod.rs` | 1,192 | WARN (> 1000) |
 | `src/pane/mod.rs` | 1,186 | WARN (> 1000) |
 | `src/wm/layout_profile.rs` | 1,171 | WARN (> 1000) |
 | `src/api/mcp.rs` | 1,152 | WARN (> 1000) |
+| `src/colon_command/execute_wm.rs` | 1,149 | WARN (> 1000) |
 | `src/tmux/mod.rs` | 1,112 | WARN (> 1000) |
 | `src/ui/help_catalog.rs` | 1,100 | WARN (> 1000) |
 | `src/pane/completion.rs` | 1,094 | WARN (> 1000) |

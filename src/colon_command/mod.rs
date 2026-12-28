@@ -14,6 +14,7 @@ pub mod execute_director;
 pub mod execute_find;
 pub mod execute_keys;
 pub mod execute_link;
+mod execute_session;
 pub mod execute_speech;
 pub mod execute_voice;
 pub mod execute_media;

@@ -1356,6 +1356,12 @@
         {
           "file_count": 1,
           "kind": "file",
+          "line_count": 73,
+          "name": "execute_session"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
           "line_count": 84,
           "name": "execute_speech"
         },
@@ -1392,7 +1398,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 1198,
+          "line_count": 1149,
           "name": "execute_wm"
         },
         {
@@ -1664,15 +1670,15 @@
         "wm"
       ],
       "entry": "src/colon_command/mod.rs",
-      "file_count": 68,
+      "file_count": 69,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 12222,
+      "line_count": 12247,
       "name": "colon_command",
       "soft_warnings": [
         {
           "file": "src/colon_command/execute_wm.rs",
-          "lines": 1198
+          "lines": 1149
         },
         {
           "file": "src/colon_command/parse_visual.rs",
@@ -5979,7 +5985,7 @@
     },
     {
       "file": "src/colon_command/execute_wm.rs",
-      "lines": 1198
+      "lines": 1149
     },
     {
       "file": "src/colon_command/parse_visual.rs",
@@ -6053,10 +6059,10 @@
   "summary": {
     "cross_module_edge_count": 309,
     "dag_violation_count": 0,
-    "file_count": 964,
+    "file_count": 965,
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 277981
+    "total_lines": 278006
   }
 }
