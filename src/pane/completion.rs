@@ -596,7 +596,7 @@ const COLON_COMMANDS: &[(&str, &[&str])] = &[
     (":links", &[]),
     (":url", &[]),
     (":inspector", &["on", "off", "toggle"]),
-    (":hints", &[]),
+    (":hints", &["open", "insert"]),
     (":lock", &["on", "off", "toggle"]),
     (":broadcast", &["on", "off", "toggle"]),
     (":menubar", &["on", "off", "toggle"]),

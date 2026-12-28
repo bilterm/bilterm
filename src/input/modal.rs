@@ -11,24 +11,6 @@ use crate::wm::WindowManager;
 
 pub(super) use modal_palette::execute_menubar_selection;
 
-pub(super) fn handle_hints_mode_key(pane: &mut CompositePane, key: KeyEvent) -> Result<AppAction> {
-    let len = pane.hints_mode().hints.len();
-    if len == 0 {
-        pane.exit_hints_mode();
-        return Ok(AppAction::Handled);
-    }
-    match key.code {
-        KeyCode::Esc => pane.exit_hints_mode(),
-        KeyCode::Enter => { let _ = pane.accept_hint_index(pane.hints_mode().selected.min(len - 1)); }
-        KeyCode::Down | KeyCode::Tab => pane.hints_mode_mut().selected = (pane.hints_mode().selected + 1) % len,
-        KeyCode::Up | KeyCode::BackTab => pane.hints_mode_mut().selected = (pane.hints_mode().selected + len - 1) % len,
-        KeyCode::Backspace => { pane.hints_mode_mut().typed_prefix.pop(); }
-        KeyCode::Char(ch) => { let _ = pane.push_hint_char(ch); }
-        _ => {}
-    }
-    Ok(AppAction::Handled)
-}
-
 pub(super) fn handle_unsafe_paste_modal_key(
     pane: &mut CompositePane,
     key: KeyEvent,

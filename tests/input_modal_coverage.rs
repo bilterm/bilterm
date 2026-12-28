@@ -123,15 +123,19 @@ fn hints_mode_navigation_wraps_and_esc_exits() {
 
     handle_key_event(&mut p, k(KeyCode::Down)).unwrap();
     assert_eq!(p.hints_mode().selected, 1);
+    // Tab switches the mode and keeps the selection.
+    let mode = p.hints_mode().mode;
     handle_key_event(&mut p, k(KeyCode::Tab)).unwrap();
-    assert_eq!(p.hints_mode().selected, 2 % n);
+    assert_eq!(p.hints_mode().selected, 1);
+    assert_ne!(p.hints_mode().mode, mode);
 
     // Up from 0 wraps to the last hint.
     p.hints_mode_mut().selected = 0;
     handle_key_event(&mut p, k(KeyCode::Up)).unwrap();
     assert_eq!(p.hints_mode().selected, n - 1);
     handle_key_event(&mut p, k(KeyCode::BackTab)).unwrap();
-    assert_eq!(p.hints_mode().selected, n - 2);
+    assert_eq!(p.hints_mode().selected, n - 1);
+    assert_eq!(p.hints_mode().mode, mode);
 
     // Down from the last wraps to 0.
     p.hints_mode_mut().selected = n - 1;
@@ -172,8 +176,10 @@ fn hints_mode_typed_label_selects_and_backspace_trims_prefix() {
     assert_eq!(p.prompt().text(), text);
     // Unmapped key in hints mode (when inactive it would go elsewhere) -> covered via re-enter.
     let mut p = pane_with_hints();
-    handle_key_event(&mut p, k(KeyCode::F(3))).unwrap();
+    handle_key_event(&mut p, k(KeyCode::F(5))).unwrap();
     assert!(p.hints_mode().active, "unrelated keys leave hints mode open");
+    handle_key_event(&mut p, k(KeyCode::F(3))).unwrap();
+    assert!(!p.hints_mode().active, "the toggle leaves hints mode");
 }
 
 // ---------------------------------------------------------------------------------------------

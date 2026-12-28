@@ -147,6 +147,10 @@ impl WindowManager {
             return (!self.config.api.allow_config_write)
                 .then(|| crate::wm::url_open::API_OPEN_DISABLED.to_string());
         }
+        // Hints in Open mode let the person's next keys open the link menu (see below).
+        if matches!(action, Action::HintsSet(crate::pane::HintsMode::Open)) {
+            return (!self.config.api.allow_config_write).then(|| crate::wm::link_menu::API_MENU_DISABLED.to_string());
+        }
         // What the link menu shows is what the person's next Enter runs.
         if let Action::LinkMenu(op) = action
             && op.needs_write_gate()

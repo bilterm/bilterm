@@ -455,3 +455,50 @@ fn editor_board_and_preview_redact_tokens_and_studio_html_has_csp() {
     assert!(bilterm::editor::preview::is_raw_html_path(Some(std::path::Path::new("demo.html"))));
     assert!(bilterm::editor::preview::is_raw_html_path(Some(std::path::Path::new("chart.svg"))));
 }
+
+#[test]
+fn bulk_close_preserves_dirty_files_and_selection_until_saved_or_forced() {
+    let (_g, d) = sandbox();
+    for force in [false, true] {
+        let f = d.path().join("bulk.txt");
+        std::fs::write(&f, "original").unwrap();
+        let mut wm = WindowManager::new_headless(30, 100);
+        colon(&mut wm, &format!(":edit {}", f.display()));
+        let editor = wm.active_pane_id();
+        type_str(&mut wm, "edited ");
+        colon(&mut wm, ":window select all");
+        let selected = wm.selected_windows().clone();
+        assert_eq!(selected.len(), 2);
+        for _ in 0..2 {
+            colon(&mut wm, ":window bulk close");
+            assert_eq!(wm.pane_count(), 2);
+            assert_eq!(wm.selected_windows(), &selected);
+            assert_eq!(wm.active_pane().editor().unwrap().buf.text(), "edited original");
+        }
+        if force {
+            colon(&mut wm, ":window bulk close --force");
+            assert_eq!(std::fs::read_to_string(&f).unwrap(), "original");
+        } else {
+            press(&mut wm, KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL));
+            colon(&mut wm, ":window bulk close");
+            assert_eq!(std::fs::read_to_string(&f).unwrap(), "edited original");
+        }
+        assert!(wm.pane(editor).is_none());
+        assert!(wm.selected_windows().is_empty());
+    }
+}
+
+#[test]
+fn focused_close_prunes_only_the_closed_selection() {
+    let (_g, d) = sandbox();
+    let mut wm = WindowManager::new_headless(30, 100);
+    let first = wm.active_pane_id();
+    let f = d.path().join("clean.txt");
+    std::fs::write(&f, "clean").unwrap();
+    colon(&mut wm, &format!(":edit {}", f.display()));
+    colon(&mut wm, ":window select all");
+    colon(&mut wm, ":close");
+    assert_eq!(wm.selected_windows(), &[first].into_iter().collect());
+    colon(&mut wm, ":window bulk close");
+    assert!(wm.pane(first).is_none());
+}

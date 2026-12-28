@@ -82,6 +82,7 @@ mod tests {
     #[derive(Default)]
     struct Log {
         keys: Vec<KeyEvent>,
+        mouse: Vec<MediaMouseEvent>,
         pasted: Vec<String>,
         crashed: bool,
     }
@@ -95,7 +96,10 @@ mod tests {
         fn reload(&mut self) -> Result<()> { Ok(()) }
         fn stop(&mut self) -> Result<()> { Ok(()) }
         fn resize_viewport(&mut self, _w: u16, _h: u16, _s: f32) -> Result<()> { Ok(()) }
-        fn dispatch_mouse(&mut self, _e: MediaMouseEvent) -> Result<()> { Ok(()) }
+        fn dispatch_mouse(&mut self, event: MediaMouseEvent) -> Result<()> {
+            self.0.lock().unwrap().mouse.push(event);
+            Ok(())
+        }
         fn dispatch_key(&mut self, k: KeyEvent) -> Result<()> {
             self.0.lock().unwrap().keys.push(k);
             Ok(())
@@ -127,6 +131,29 @@ mod tests {
 
     fn browser(wm: &mut WindowManager) -> &mut BrowserCanvasState {
         wm.active_pane_mut().browser_canvas_mut().unwrap()
+    }
+
+    #[test]
+    fn browser_pointer_actions_reach_engine() {
+        use crate::action::{Action, BrowserOp};
+        use crate::pane::browser_canvas::MediaMouseEventKind::{Down, Up, Wheel};
+        use crossterm::event::MouseButton;
+
+        let (mut wm, log) = wm_with_engine();
+        wm.apply(Action::Browser(BrowserOp::Click {
+            x_px: 10, y_px: 12, button: 1, pane_id: None,
+        })).unwrap();
+        wm.apply(Action::Browser(BrowserOp::Scroll {
+            delta_x: -4, delta_y: 10, pane_id: None,
+        })).unwrap();
+        let log = log.lock().unwrap();
+        assert_eq!(log.mouse.len(), 3);
+        assert_eq!(log.mouse[0].kind, Down(MouseButton::Right));
+        assert_eq!(log.mouse[1].kind, Up(MouseButton::Right));
+        for event in &log.mouse[..2] {
+            assert_eq!((event.x_px, event.y_px), (10, 12));
+        }
+        assert_eq!(log.mouse[2].kind, Wheel { delta_x: -4, delta_y: 10 });
     }
 
     #[test]
