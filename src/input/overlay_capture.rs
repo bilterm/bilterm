@@ -117,6 +117,20 @@ pub(super) fn capture_paste(wm: &mut WindowManager, text: &str) -> Option<crate:
     None
 }
 
+/// What is decided before a key is routed anywhere. An API key is not handled at all while it
+/// would land on a quick terminal the API may not write to; asked per key, since an earlier one
+/// may have shown it.
+pub(super) fn before_routing(wm: &mut WindowManager, key: KeyEvent) -> Option<AppAction> {
+    if wm.api_write_barred() {
+        wm.note_key_refused();
+        return Some(AppAction::Handled);
+    }
+    if key.code == KeyCode::Esc && super::drawer_drag::cancel_drag_on_esc(wm) {
+        return Some(AppAction::Handled);
+    }
+    super::quit_keys::intercept(wm, key)
+}
+
 /// The one key rule: while a window holds the keyboard no key reaches the pane, except F-keys and
 /// Alt chords, which are pane-level shortcuts (F4 prompt mode, F3 hints) and not input.
 pub(super) fn window_keeps_key(wm: &WindowManager, key: KeyEvent) -> bool {

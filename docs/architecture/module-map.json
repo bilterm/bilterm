@@ -295,7 +295,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 308,
+          "line_count": 312,
           "name": "rpc_clipboard"
         },
         {
@@ -343,7 +343,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 953,
+          "line_count": 961,
           "name": "rpc_dispatch"
         },
         {
@@ -619,7 +619,7 @@
       "file_count": 74,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 18682,
+      "line_count": 18694,
       "name": "api",
       "soft_warnings": [
         {
@@ -2631,7 +2631,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 138,
+          "line_count": 152,
           "name": "overlay_capture"
         },
         {
@@ -2793,12 +2793,12 @@
       "file_count": 72,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 17908,
+      "line_count": 17918,
       "name": "input",
       "soft_warnings": [
         {
           "file": "src/input/mod.rs",
-          "lines": 1012
+          "lines": 1008
         },
         {
           "file": "src/input/mouse.rs",
@@ -5380,7 +5380,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 482,
+          "line_count": 485,
           "name": "prompt_popup"
         },
         {
@@ -5518,7 +5518,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 481,
+          "line_count": 487,
           "name": "script_studio"
         },
         {
@@ -5866,7 +5866,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 466,
+          "line_count": 526,
           "name": "wm_accessors"
         },
         {
@@ -5937,7 +5937,7 @@
       "file_count": 261,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 79910,
+      "line_count": 79983,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5946,7 +5946,7 @@
         },
         {
           "file": "src/wm/mod.rs",
-          "lines": 1187
+          "lines": 1191
         },
         {
           "file": "src/wm/session.rs",
@@ -5983,7 +5983,7 @@
     },
     {
       "file": "src/input/mod.rs",
-      "lines": 1012
+      "lines": 1008
     },
     {
       "file": "src/input/mouse.rs",
@@ -6031,7 +6031,7 @@
     },
     {
       "file": "src/wm/mod.rs",
-      "lines": 1187
+      "lines": 1191
     },
     {
       "file": "src/wm/session.rs",
@@ -6049,6 +6049,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 277429
+    "total_lines": 277524
   }
 }

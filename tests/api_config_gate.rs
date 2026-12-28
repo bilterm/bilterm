@@ -1814,3 +1814,220 @@ fn typed_keys_cannot_save_the_compose_draft_to_a_file() {
         }
     });
 }
+
+// 17. Typed keys and the quick terminal
+
+/// A control plane with a line of links on the workspace pane and on the visible quick terminal.
+fn quick_plane(quick_write: bool) -> AutomationControlPlane {
+    let mut p = plane(true);
+    p.wm.config_mut().api.allow_quick_terminal_write = quick_write;
+    p.wm.resize_all(ratatui::layout::Rect::new(0, 0, 80, 24)).unwrap();
+    p.wm.active_pane_mut().process_pty_output(b"\r\nsee https://example.invalid/a\r\n");
+    p.wm.quick_terminal_mut().visible = true;
+    p.wm.active_pane_mut().process_pty_output(b"\r\nsee https://example.invalid/q\r\n");
+    p
+}
+
+fn keys(p: &mut AutomationControlPlane, chords: &[&str]) -> String {
+    let arr = JsonValue::Array(chords.iter().map(|c| JsonValue::String((*c).into())).collect()).to_json_string();
+    err_of(&call(p, "pane.send_keys", &format!(r#"{{"keys":{arr}}}"#)))
+}
+
+/// Prompt text, last PTY write, hints, copy mode, prompt mode and visibility of the quick terminal.
+fn quick_state(p: &AutomationControlPlane) -> String {
+    let q = p.wm.quick_terminal();
+    format!(
+        "{:?} {:?} {} {:?} {} {:?} {}",
+        q.pane.prompt().text(),
+        q.pane.last_pty_write(),
+        q.pane.hints_mode().active,
+        q.pane.hints_mode().mode,
+        q.pane.copy_mode().active,
+        q.pane.effective_routing_mode(),
+        q.visible
+    )
+}
+
+fn person_key(wm: &mut WindowManager, code: crossterm::event::KeyCode) {
+    let key = crossterm::event::KeyEvent::new(code, crossterm::event::KeyModifiers::NONE);
+    bilterm::input::handle_wm_key_event(wm, key).unwrap();
+}
+
+fn assert_quick_refusal(e: &str, sent: usize, of: usize) {
+    for part in ["allow_quick_terminal_write", ":quake hide", "wm.command", "pane.send", "pane id"] {
+        assert!(e.contains(part), "{part} missing in: {e}");
+    }
+    assert!(e.contains(&format!("{sent} of {of} chords sent")), "{e}");
+    assert!(!e.contains("window holds the keyboard"), "{e}");
+}
+
+#[test]
+fn typed_text_and_enter_do_not_reach_the_quick_terminal() {
+    let mut p = quick_plane(false);
+    let before = quick_state(&p);
+    assert_quick_refusal(&keys(&mut p, &["l", "s", "Enter"]), 0, 3);
+    assert_quick_refusal(&keys(&mut p, &["Enter"]), 0, 1);
+    assert_eq!(quick_state(&p), before);
+}
+
+#[test]
+fn typed_keys_do_not_reach_a_raw_quick_terminal() {
+    let mut p = quick_plane(false);
+    p.wm.active_pane_mut().process_pty_output(b"\x1b[?1049h");
+    let before = quick_state(&p);
+    assert_quick_refusal(&keys(&mut p, &["x", "Enter"]), 0, 2);
+    assert_eq!(quick_state(&p), before);
+}
+
+#[test]
+fn pane_level_chords_change_nothing_on_the_quick_terminal() {
+    for chord in ["f3", "alt+f", "f4", "f12", "ctrl+g", "tab", "esc"] {
+        let mut p = quick_plane(false);
+        let before = quick_state(&p);
+        assert_quick_refusal(&keys(&mut p, &[chord]), 0, 1);
+        assert_eq!(quick_state(&p), before, "{chord}");
+    }
+}
+
+#[test]
+fn typed_keys_do_not_drive_hints_a_person_opened_on_the_quick_terminal() {
+    let mut p = quick_plane(false);
+    run_local(&mut p.wm, ":hints");
+    let before = quick_state(&p);
+    for chord in ["a", "tab", "Enter", "esc"] {
+        assert_quick_refusal(&keys(&mut p, &[chord]), 0, 1);
+    }
+    assert_eq!(quick_state(&p), before);
+}
+
+#[test]
+fn a_chord_after_the_one_that_shows_the_quick_terminal_is_refused() {
+    let mut p = quick_plane(false);
+    p.wm.quick_terminal_mut().visible = false;
+    let e = keys(&mut p, &[":", "q", "u", "a", "k", "e", "Enter", "x", "Enter"]);
+    assert_quick_refusal(&e, 7, 9);
+    assert!(p.wm.is_quick_terminal_visible());
+    assert_eq!(p.wm.quick_terminal().pane.prompt().text(), "");
+    // What the message says to do works.
+    assert_eq!(err_of(&rpc(&mut p, ":quake hide")), "");
+    assert_eq!(keys(&mut p, &["x"]), "");
+    assert_eq!(p.wm.active_pane().prompt().text(), "x");
+}
+
+#[test]
+fn a_playbook_send_keys_step_is_refused_too() {
+    let mut p = quick_plane(false);
+    let before = quick_state(&p);
+    let toml = "name = \"t\"\n[[steps]]\naction = \"send_keys\"\nkeys = [\"x\"]\n";
+    let r = call(&mut p, "playbook.run", &format!(r#"{{"toml":{}}}"#, json_str(toml)));
+    let text = r.to_json_string();
+    assert!(text.contains("allow_quick_terminal_write"), "{text}");
+    assert_eq!(quick_state(&p), before);
+}
+
+#[test]
+fn with_the_switch_on_typed_keys_reach_the_quick_terminal() {
+    let mut p = quick_plane(true);
+    assert_eq!(keys(&mut p, &["l", "s"]), "");
+    assert_eq!(p.wm.quick_terminal().pane.prompt().text(), "ls");
+    assert_eq!(keys(&mut p, &["Enter"]), "");
+    assert!(p.wm.quick_terminal().pane.last_pty_write().starts_with(b"ls"));
+}
+
+#[test]
+fn a_persons_key_reaches_the_quick_terminal() {
+    let mut p = quick_plane(false);
+    person_key(&mut p.wm, crossterm::event::KeyCode::Char('x'));
+    assert_eq!(p.wm.quick_terminal().pane.prompt().text(), "x");
+}
+
+/// Puts `clip` in the quick terminal's clipboard ring, as a person's copy does.
+fn copy_on_quick(p: &mut AutomationControlPlane) {
+    run_local(&mut p.wm, ":clipboard copy clip");
+}
+
+#[test]
+fn api_paste_does_not_reach_the_quick_terminal() {
+    let mut open = Vec::new();
+    for (method, params) in [
+        ("clipboard.paste", r#"{"index":1}"#),
+        ("clipboard.paste", "{}"),
+        ("clipboard.window", r#"{"op":"paste"}"#),
+        ("wm.command", r#"{"command":":paste"}"#),
+        ("wm.command", r#"{"command":":clipboard paste 1"}"#),
+        ("wm.command", r#"{"command":":clipboard paste"}"#),
+        ("wm.command", r#"{"command":":paste raw"}"#),
+    ] {
+        let mut p = quick_plane(false);
+        copy_on_quick(&mut p);
+        let before = quick_state(&p);
+        let e = err_of(&call(&mut p, method, params));
+        if !e.contains("allow_quick_terminal_write") || quick_state(&p) != before {
+            open.push(format!("{method} {params}: {e:?}"));
+        }
+    }
+    assert!(open.is_empty(), "{open:#?}");
+}
+
+#[test]
+fn api_commands_that_type_do_not_reach_the_quick_terminal() {
+    fn script(wm: &mut WindowManager) {
+        run_local(wm, ":script add !echo hi");
+    }
+    type Setup = fn(&mut WindowManager);
+    let cases: [(&str, Setup); 5] = [
+        (":fkeys send 5", |_| {}),
+        (":agent approve", |wm| wm.active_pane_mut().process_pty_output(b"\r\nDo you want to proceed?\r\n")),
+        (":script run", script),
+        (":script step", script),
+        (":compose submit", |wm| {
+            run_local(wm, ":compose open");
+            wm.prompt_popup_editor_mut().expect("popup").buf.insert("echo hi");
+        }),
+    ];
+    let mut open = Vec::new();
+    for (cmd, setup) in cases {
+        let mut p = quick_plane(false);
+        setup(&mut p.wm);
+        let before = quick_state(&p);
+        let e = err_of(&rpc(&mut p, cmd));
+        if !e.contains("allow_quick_terminal_write") || quick_state(&p) != before {
+            open.push(format!("{cmd}: {e:?}"));
+        }
+    }
+    assert!(open.is_empty(), "{open:#?}");
+}
+
+#[test]
+fn a_script_run_over_the_api_does_not_type_into_the_quick_terminal_it_shows() {
+    let mut open = Vec::new();
+    for lines in [&[":quake show", "!echo hi"][..], &[":quake show", ":fkeys send 5"], &[":quake show", ":quake cd /"]] {
+        let mut p = quick_plane(false);
+        p.wm.quick_terminal_mut().visible = false;
+        for line in lines {
+            run_local(&mut p.wm, &format!(":script add {line}"));
+        }
+        let _ = rpc(&mut p, ":script run");
+        let written = p.wm.quick_terminal().pane.last_pty_write();
+        if !written.is_empty() {
+            open.push(format!("{lines:?}: {:?}", String::from_utf8_lossy(written)));
+        }
+    }
+    assert!(open.is_empty(), "{open:#?}");
+}
+
+#[test]
+fn a_command_run_by_the_command_window_does_not_type_into_the_quick_terminal() {
+    let mut open = Vec::new();
+    for (inner, visible) in [(":paste", true), (":fkeys send 5", true), (":quake cd /", false)] {
+        let mut p = quick_plane(false);
+        copy_on_quick(&mut p);
+        p.wm.quick_terminal_mut().visible = visible;
+        let before = quick_state(&p);
+        let e = err_of(&rpc(&mut p, &format!(":commands run {inner}")));
+        if !e.contains("allow_quick_terminal_write") || quick_state(&p) != before {
+            open.push(format!("{inner}: {e:?}"));
+        }
+    }
+    assert!(open.is_empty(), "{open:#?}");
+}

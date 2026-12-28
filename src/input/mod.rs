@@ -770,11 +770,7 @@ pub fn handle_paste_event(pane: &mut CompositePane, pasted_text: &str) -> Result
 pub fn handle_wm_key_event(wm: &mut WindowManager, raw_key: KeyEvent) -> Result<AppAction> {
     wm.reset_cursor_blink();
     let key = normalize_macos_option_key(raw_key, wm.config().macos_option_as_alt, &wm.key_env());
-    if key.code == KeyCode::Esc && drawer_drag::cancel_drag_on_esc(wm) {
-        return Ok(AppAction::Handled);
-    }
-
-    if let Some(action) = quit_keys::intercept(wm, key) {
+    if let Some(action) = overlay_capture::before_routing(wm, key) {
         return Ok(action);
     }
 

@@ -369,6 +369,9 @@ impl WindowManager {
                 if self.quick_terminal.pane.spawn_generation() != generation {
                     return Err(gone.into());
                 }
+                if self.is_api_origin() && !self.config.api.allow_quick_terminal_write {
+                    return Err(crate::wm::wm_accessors::QUICK_WRITE_DISABLED.into());
+                }
                 self.quick_terminal.visible = true;
                 (deliver(&mut self.quick_terminal.pane, &text, submit)?, "the quick terminal".into())
             }

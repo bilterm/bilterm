@@ -146,6 +146,16 @@ impl AutomationControlPlane {
         ]))
     }
 
+    /// Runs a `clipboard.*` op; one that pastes is refused while it would reach a quick terminal
+    /// the API may not write to.
+    fn apply_clipboard_op(&mut self, op: ClipboardWindowOp) -> Result<(), String> {
+        let action = Action::ClipboardWindow(op);
+        if let Some(why) = self.wm.quick_terminal_write_denied(&action) {
+            return Err(why);
+        }
+        self.wm.apply(action).map(|_| ()).map_err(|e| e.to_string())
+    }
+
     pub(super) fn rpc_clipboard_paste(&mut self, params: &JsonValue) -> Result<JsonValue, String> {
         self.wm.ensure_clipboard_registry_seeded();
         if params.get("image").and_then(JsonValue::as_bool).unwrap_or(false) {
@@ -169,10 +179,7 @@ impl AutomationControlPlane {
         } else {
             ClipboardWindowOp::PasteSelected
         };
-        let _ = self
-            .wm
-            .apply(Action::ClipboardWindow(op))
-            .map_err(|e| e.to_string())?;
+        self.apply_clipboard_op(op)?;
         Ok(JsonValue::obj([
             ("status", JsonValue::String("pasted".to_string())),
             (
@@ -287,10 +294,7 @@ impl AutomationControlPlane {
             "clear" => ClipboardWindowOp::ClearUnpinned,
             other => return Err(format!("unknown clipboard.window op: {other}")),
         };
-        let _ = self
-            .wm
-            .apply(Action::ClipboardWindow(op))
-            .map_err(|e| e.to_string())?;
+        self.apply_clipboard_op(op)?;
         let win = self.wm.clipboard_window();
         Ok(JsonValue::obj([
             ("open", JsonValue::Bool(win.active)),

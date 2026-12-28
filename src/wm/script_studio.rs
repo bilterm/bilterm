@@ -208,6 +208,12 @@ impl WindowManager {
         } else {
             let cmd = trimmed.strip_prefix('!').unwrap_or(trimmed);
             let payload = format!("{}\n", cmd);
+            // Asked per line: an earlier one may have shown the quick terminal.
+            if self.api_write_barred() {
+                let why = crate::wm::wm_accessors::QUICK_WRITE_DISABLED;
+                self.record_automation_error(why.to_string());
+                return ScriptLogLine { line_no: line_idx + 1, source: trimmed.to_string(), output: why.to_string(), ok: false };
+            }
             match self.active_pane_mut().write_input(payload.as_bytes()) {
                 Ok(()) => ScriptLogLine {
                     line_no: line_idx + 1,

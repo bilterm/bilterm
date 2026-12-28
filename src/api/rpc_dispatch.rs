@@ -228,6 +228,14 @@ impl AutomationControlPlane {
                             .map_err(|e| format!("key dispatch error: {e}"))?;
                         // A window holding the keyboard drops pane input: stop, never report it sent.
                         if self.wm.take_key_refused() {
+                            if self.wm.api_write_barred() {
+                                return Err(format!(
+                                    "key not delivered: the quick terminal is open and [api] allow_quick_terminal_write \
+                                     is false ({sent} of {} chords sent); use `:quake hide` over wm.command, \
+                                     or pane.send with a pane id",
+                                    chords.len()
+                                ));
+                            }
                             return Err(format!(
                                 "key not delivered: the {} window holds the keyboard ({sent} of {} chords sent); \
                                  use `:focus pane` first, or pane.send to address the pane",

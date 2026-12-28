@@ -9,8 +9,12 @@ use super::{agent_mail, context_bus, prompt_queue, swarm_surface, Modal, WindowM
 use crate::action::{Action, AppearanceOp, KeysOp};
 use crate::wm::agent_mail::AgentMailOp;
 use crate::wm::clipboard_window::ClipboardWindowOp;
+use crate::wm::script_studio::ScriptStudioOp;
 use crate::wm::director::LearningOp;
 use crate::config::api_settable::api_refusal;
+
+pub(crate) const QUICK_WRITE_DISABLED: &str =
+    "quick terminal writes over the API are disabled; set [api] allow_quick_terminal_write = true in config.toml";
 
 impl WindowManager {
     /// Marks subsequent actions as API-originated (used while `pane.send_keys` drives the prompt).
@@ -90,6 +94,9 @@ impl WindowManager {
     /// Why `action` must be refused for an API-originated caller (config write gate, `[api]`).
     /// Returns `None` when the action is allowed. Local (non-API) callers are never gated.
     pub fn config_write_denied(&self, action: &Action) -> Option<String> {
+        if let Some(why) = self.quick_terminal_write_denied(action) {
+            return Some(why);
+        }
         // Phase 63: key-profile switches and keyboard-mode changes are mutations too (`keys.profile`,
         // `keys.window_mode`, `menu.open` RPC and the same colon forms over `wm.command`).
         if matches!(action, Action::Keys(KeysOp::Profile(Some(_))) | Action::WindowMode(_) | Action::MenuOpen { .. }) {
@@ -173,9 +180,7 @@ impl WindowManager {
         if let Action::QuickTerminal(op) = action
             && op.is_pty_write()
         {
-            return (!self.config.api.allow_quick_terminal_write).then(|| {
-                "quick terminal writes over the API are disabled; set [api] allow_quick_terminal_write = true in config.toml".to_string()
-            });
+            return (!self.config.api.allow_quick_terminal_write).then(|| QUICK_WRITE_DISABLED.to_string());
         }
         // Spec 4: only a human resumes auto-unblocking or reviews learned rules (pause stays open to all).
         if let Action::Director(crate::wm::director::op::DirectorOp::Learning(op)) = action
@@ -215,6 +220,61 @@ impl WindowManager {
             return Some("config writes over the API are disabled; set [api] allow_config_write = true in config.toml".to_string());
         }
         None
+    }
+
+    /// `true` while the focused pane is the quick terminal and the API may not write into it.
+    pub(crate) fn quick_terminal_barred(&self) -> bool {
+        self.quick_terminal.visible && !self.config.api.allow_quick_terminal_write
+    }
+
+    /// `true` when an API-originated key or script line must not be written.
+    pub(crate) fn api_write_barred(&self) -> bool {
+        self.is_api_origin() && self.quick_terminal_barred()
+    }
+
+    /// Why an API caller may not run `action` now: it types into the focused pane, which is the
+    /// quick terminal.
+    pub(crate) fn quick_terminal_write_denied(&self, action: &Action) -> Option<String> {
+        if !self.quick_terminal_barred() {
+            return None;
+        }
+        let types = match action {
+            Action::PasteClipboard | Action::AgentGate(_) => true,
+            Action::ClipboardWindow(op) => matches!(
+                op,
+                ClipboardWindowOp::PasteSelected | ClipboardWindowOp::PasteIndex(_) | ClipboardWindowOp::PasteImage
+            ),
+            Action::ScriptStudio(op) => matches!(op, ScriptStudioOp::RunAll | ScriptStudioOp::StepNext),
+            Action::FkeyModeCommand(Some(arg)) => arg.starts_with("send "),
+            // `:paste raw`, `:clipboard raw-ctrl-v` and `:clipboard paste` in their string form.
+            Action::SelectCommand(Some(line)) => {
+                let mut words = line.split_whitespace();
+                words.next().is_some_and(|w| w.eq_ignore_ascii_case("clipboard"))
+                    && words.next().is_some_and(|w| {
+                        let w = w.to_ascii_lowercase();
+                        matches!(w.as_str(), "paste" | "raw" | "raw-ctrl-v") || w.parse::<usize>().is_ok()
+                    })
+            }
+            _ => false,
+        };
+        types.then(|| QUICK_WRITE_DISABLED.to_string())
+    }
+
+    /// [`Self::apply`]'s gate: an API-originated `action` that would type into the quick
+    /// terminal, by the focused pane or by `quick.cd`, does not run. Returns `true`, having
+    /// reported why.
+    pub(crate) fn refuse_api_quick_write(&mut self, action: &Action) -> bool {
+        if !self.is_api_origin() {
+            return false;
+        }
+        let cd = matches!(action, Action::QuickTerminal(op) if op.is_pty_write())
+            && !self.config.api.allow_quick_terminal_write;
+        if !cd && self.quick_terminal_write_denied(action).is_none() {
+            return false;
+        }
+        self.record_automation_error(QUICK_WRITE_DISABLED.to_string());
+        self.active_pane_mut().set_status_message(Some(QUICK_WRITE_DISABLED.to_string()));
+        true
     }
 
     /// Executor-side gate: typed keys (`pane.send_keys`) skip the check in `apply_automation`.
