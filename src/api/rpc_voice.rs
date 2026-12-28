@@ -123,12 +123,13 @@ impl AutomationControlPlane {
             return Err("missing 'wav_base64' or 'wav_hex' parameter".to_string());
         };
 
+        let action = Action::Voice(VoiceOp::InjectWav { pane_id, wav_bytes });
+        if let Some(why) = self.wm.quick_terminal_write_denied(&action) {
+            return Err(why);
+        }
         let _ = self
             .wm
-            .apply(Action::Voice(VoiceOp::InjectWav {
-                pane_id,
-                wav_bytes,
-            }))
+            .apply(action)
             .map_err(|e| e.to_string())?;
         Ok(voice_status_json(self.wm.stt_status()))
     }

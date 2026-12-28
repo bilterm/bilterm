@@ -239,7 +239,11 @@ impl WindowManager {
             return None;
         }
         let types = match action {
-            Action::PasteClipboard | Action::AgentGate(_) => true,
+            Action::PasteClipboard | Action::AgentGate(_) | Action::SearchPromptPrefill => true,
+            // The transcript of the caller's audio is dictated into the target pane.
+            Action::Voice(crate::action::VoiceOp::InjectWav { pane_id, .. }) => {
+                pane_id.is_none_or(|id| id == self.quick_terminal.pane.id())
+            }
             Action::ClipboardWindow(op) => matches!(
                 op,
                 ClipboardWindowOp::PasteSelected | ClipboardWindowOp::PasteIndex(_) | ClipboardWindowOp::PasteImage
@@ -271,6 +275,17 @@ impl WindowManager {
         };
         self.record_automation_error(err.clone());
         self.active_pane_mut().set_status_message(Some(err));
+        true
+    }
+
+    /// Asked where text is put in the focused pane's prompt: `true` (and the refusal recorded)
+    /// when that prompt is the quick terminal's and an API caller may not write it.
+    pub(crate) fn refuse_api_prompt_fill(&mut self) -> bool {
+        if !self.api_write_barred() {
+            return false;
+        }
+        self.record_automation_error(QUICK_WRITE_DISABLED.to_string());
+        self.active_pane_mut().set_status_message(Some(QUICK_WRITE_DISABLED.to_string()));
         true
     }
 

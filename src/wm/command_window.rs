@@ -280,6 +280,9 @@ impl WindowManager {
     fn execute_command_string(&mut self, raw: &str) -> Option<String> {
         let cmd_str = if raw.trim().starts_with(':') { raw.trim().to_string() } else { format!(":{}", raw.trim()) };
         if raw.ends_with(' ') {
+            if self.refuse_api_prompt_fill() {
+                return None;
+            }
             self.drawer.focused = false;
             let p = self.active_pane_mut().prompt_mut();
             p.manual_raw_override = false;

@@ -118,7 +118,7 @@ Enforced invariants:
 | --- | ---: |
 | Top-level modules | 44 |
 | Rust source files (`src/**/*.rs`) | 963 |
-| Total lines of code | 277,647 |
+| Total lines of code | 277,682 |
 | Cross-module dependency edges (`crate::`) | 309 |
 | Soft-limit warnings (`> 1000` LOC) | 20 |
 | Hard-limit violations (`> 1200` LOC) | 0 |
@@ -132,14 +132,14 @@ Enforced invariants:
 | `action_keys` | file | `src/action_keys.rs` | 1 | 79 | 0 | OK | 0 | 1 |
 | `action_tests` | file | `src/action_tests.rs` | 1 | 1,049 | 0 | WARN (1) | 12 | 0 |
 | `agent_guide` | file | `src/agent_guide.rs` | 1 | 185 | 0 | OK | 1 | 2 |
-| `api` | dir | `src/api/mod.rs` | 74 | 18,693 | 73 | WARN (1) | 23 | 13 |
+| `api` | dir | `src/api/mod.rs` | 74 | 18,694 | 73 | WARN (1) | 23 | 13 |
 | `app` | paired | `src/app.rs` | 2 | 638 | 1 | OK | 9 | 4 |
 | `attach` | dir | `src/attach/mod.rs` | 52 | 13,689 | 45 | OK | 17 | 8 |
 | `bridge` | dir | `src/bridge/mod.rs` | 11 | 2,811 | 10 | OK | 5 | 0 |
 | `cli` | dir | `src/cli/mod.rs` | 14 | 3,188 | 13 | OK | 9 | 1 |
 | `clipboard` | file | `src/clipboard.rs` | 1 | 740 | 0 | OK | 1 | 8 |
 | `clipboard_image` | dir | `src/clipboard_image/mod.rs` | 4 | 1,221 | 3 | OK | 2 | 6 |
-| `colon_command` | dir | `src/colon_command/mod.rs` | 68 | 12,213 | 67 | WARN (2) | 26 | 9 |
+| `colon_command` | dir | `src/colon_command/mod.rs` | 68 | 12,216 | 67 | WARN (2) | 26 | 9 |
 | `command_registry` | file | `src/command_registry.rs` | 1 | 725 | 0 | OK | 4 | 1 |
 | `config` | dir | `src/config/mod.rs` | 21 | 3,247 | 20 | OK | 14 | 13 |
 | `daemon` | dir | `src/daemon/mod.rs` | 21 | 7,117 | 19 | OK | 8 | 11 |
@@ -148,7 +148,7 @@ Enforced invariants:
 | `error` | file | `src/error.rs` | 1 | 236 | 0 | OK | 4 | 16 |
 | `ext_browser` | file | `src/ext_browser.rs` | 1 | 150 | 0 | OK | 1 | 4 |
 | `hosts` | dir | `src/hosts/mod.rs` | 8 | 1,690 | 7 | OK | 10 | 7 |
-| `input` | dir | `src/input/mod.rs` | 72 | 17,929 | 71 | WARN (3) | 19 | 11 |
+| `input` | dir | `src/input/mod.rs` | 72 | 17,932 | 71 | WARN (3) | 19 | 11 |
 | `integration` | dir | `src/integration/mod.rs` | 5 | 802 | 4 | OK | 3 | 0 |
 | `launcher` | file | `src/launcher.rs` | 1 | 384 | 0 | OK | 4 | 3 |
 | `launcher_terminal` | file | `src/launcher_terminal.rs` | 1 | 331 | 0 | OK | 0 | 1 |
@@ -171,7 +171,7 @@ Enforced invariants:
 | `url_open` | file | `src/url_open.rs` | 1 | 327 | 0 | OK | 2 | 5 |
 | `version_info` | file | `src/version_info.rs` | 1 | 76 | 0 | OK | 0 | 6 |
 | `vt` | dir | `src/vt/mod.rs` | 23 | 9,946 | 22 | WARN (1) | 5 | 12 |
-| `wm` | dir | `src/wm/mod.rs` | 261 | 80,033 | 184 | WARN (4) | 29 | 18 |
+| `wm` | dir | `src/wm/mod.rs` | 261 | 80,061 | 184 | WARN (4) | 29 | 18 |
 
 ### Directory & Paired Submodule Breakdown
 
@@ -223,8 +223,8 @@ Enforced invariants:
 | `src/input/mouse_wm.rs` | 1,078 | WARN (> 1000) |
 | `src/input/mouse.rs` | 1,062 | WARN (> 1000) |
 | `src/action_tests.rs` | 1,049 | WARN (> 1000) |
+| `src/input/mod.rs` | 1,025 | WARN (> 1000) |
 | `src/ui/drawer/navigator.rs` | 1,024 | WARN (> 1000) |
-| `src/input/mod.rs` | 1,022 | WARN (> 1000) |
 | `src/ui/mod.rs` | 1,020 | WARN (> 1000) |
 | `src/editor/preview.rs` | 1,019 | WARN (> 1000) |
 | `src/wm/session.rs` | 1,011 | WARN (> 1000) |

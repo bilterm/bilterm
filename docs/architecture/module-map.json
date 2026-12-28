@@ -506,7 +506,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 135,
+          "line_count": 136,
           "name": "rpc_voice"
         },
         {
@@ -620,7 +620,7 @@
       "file_count": 74,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 18693,
+      "line_count": 18694,
       "name": "api",
       "soft_warnings": [
         {
@@ -1320,7 +1320,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 498,
+          "line_count": 501,
           "name": "execute_find"
         },
         {
@@ -1667,7 +1667,7 @@
       "file_count": 68,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 12213,
+      "line_count": 12216,
       "name": "colon_command",
       "soft_warnings": [
         {
@@ -2794,12 +2794,12 @@
       "file_count": 72,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 17929,
+      "line_count": 17932,
       "name": "input",
       "soft_warnings": [
         {
           "file": "src/input/mod.rs",
-          "lines": 1022
+          "lines": 1025
         },
         {
           "file": "src/input/mouse.rs",
@@ -4998,7 +4998,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 452,
+          "line_count": 455,
           "name": "command_window"
         },
         {
@@ -5058,7 +5058,7 @@
         {
           "file_count": 13,
           "kind": "paired",
-          "line_count": 4150,
+          "line_count": 4153,
           "name": "drawer"
         },
         {
@@ -5580,7 +5580,7 @@
         {
           "file_count": 5,
           "kind": "dir",
-          "line_count": 1861,
+          "line_count": 1865,
           "name": "session_find"
         },
         {
@@ -5724,7 +5724,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 243,
+          "line_count": 246,
           "name": "tmux_manager"
         },
         {
@@ -5868,7 +5868,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 507,
+          "line_count": 522,
           "name": "wm_accessors"
         },
         {
@@ -5939,7 +5939,7 @@
       "file_count": 261,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 80033,
+      "line_count": 80061,
       "name": "wm",
       "soft_warnings": [
         {
@@ -5985,7 +5985,7 @@
     },
     {
       "file": "src/input/mod.rs",
-      "lines": 1022
+      "lines": 1025
     },
     {
       "file": "src/input/mouse.rs",
@@ -6051,6 +6051,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 277647
+    "total_lines": 277682
   }
 }

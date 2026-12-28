@@ -854,18 +854,21 @@ fn dispatch_pane_key(wm: &mut WindowManager, key: KeyEvent) -> Result<AppAction>
     wm.active_pane_mut().set_smart_ctrl_v_paste(smart);
     wm.active_pane_mut().set_image_paste(images);
     wm.active_pane_mut().set_keymap(km);
-    // An API caller's commands go to the window manager, whose `apply` holds the write gate.
-    let api = wm.is_api_origin();
-    wm.active_pane_mut().collect_commands(api);
     let res = if hints_keys::takes_key(wm.active_pane(), key) {
         hints_keys::handle_wm_key(wm, key)
     } else {
         let pane = wm.hints_pane_id();
         wm.active_pane_mut().hints_mode_mut().requested = false;
+        // An API caller's commands go to the window manager, whose `apply` holds the write gate.
+        // Collect and take around this one call: it cannot move focus, so no pane stays collecting.
+        let api = wm.is_api_origin();
+        wm.active_pane_mut().collect_commands(api);
         let mut res = handle_key_event(wm.active_pane_mut(), key);
         for cmd in wm.active_pane_mut().take_commands() {
-            if matches!(wm.apply(cmd)?, AppAction::Quit) {
-                res = Ok(AppAction::Quit);
+            match wm.apply(cmd) {
+                Ok(AppAction::Quit) => res = Ok(AppAction::Quit),
+                Ok(_) => {}
+                Err(e) => res = Err(e),
             }
         }
         wm.settle_key_hints(pane);

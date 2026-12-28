@@ -2587,3 +2587,127 @@ fn a_person_in_the_director_console_still_resumes_and_reviews() {
         assert!(p.wm.director().candidate_rules().is_empty());
     });
 }
+
+// 22. The quick terminal's prompt, and commands a pane was asked to hand over
+
+fn quick_prompt(p: &AutomationControlPlane) -> String {
+    p.wm.quick_terminal().pane.prompt().text()
+}
+
+/// Something for every prompt-filling command to work from.
+fn fill_setup(p: &mut AutomationControlPlane) {
+    p.wm.pane_mut(1).unwrap().submit_command("make zz-target").unwrap();
+    p.wm.poll_all_ptys();
+}
+
+/// A query whose first Command Window row is a command that still needs its arguments.
+fn unfinished_row_query(wm: &WindowManager) -> String {
+    bilterm::wm::command_window::PALETTE_ITEMS
+        .iter()
+        .filter(|i| i.colon_command.ends_with(' '))
+        .find(|i| {
+            wm.filtered_palette_items_for(i.title).first().is_some_and(|(_, top)| top.colon_command == i.colon_command)
+        })
+        .expect("a row that needs arguments")
+        .title
+        .to_string()
+}
+
+/// Commands that put text in the prompt: what leads up to each, then the command itself.
+fn fill_routes(wm: &WindowManager) -> Vec<(Vec<String>, &'static str)> {
+    let plain = |cmd| (Vec::new(), cmd);
+    vec![
+        plain(":search prefill"),
+        plain(":find-prefill"),
+        plain(":drawer rename"),
+        plain(":ssh-tmux prefill"),
+        (vec![":find history zz-target".to_string()], ":finder prefill"),
+        (vec![format!(":commands query {}", unfinished_row_query(wm))], ":commands run"),
+    ]
+}
+
+/// Runs each route over the API; returns `(command, error, prompt before, prompt after)`.
+fn run_fill_routes(quick_write: bool) -> Vec<(&'static str, String, String, String)> {
+    let routes = fill_routes(&quick_plane(quick_write).wm);
+    routes
+        .into_iter()
+        .map(|(lead, cmd)| {
+            let mut p = quick_plane(quick_write);
+            fill_setup(&mut p);
+            for l in &lead {
+                api(&mut p, l);
+            }
+            let before = quick_prompt(&p);
+            let e = err_of(&rpc(&mut p, cmd));
+            (cmd, e, before, quick_prompt(&p))
+        })
+        .collect()
+}
+
+#[test]
+fn api_commands_do_not_fill_the_quick_terminals_prompt_without_its_switch() {
+    with_temp_xdg(|_| {
+        let open: Vec<_> = run_fill_routes(false)
+            .into_iter()
+            .filter(|(_, e, before, after)| before != after || !e.contains("allow_quick_terminal_write"))
+            .collect();
+        assert!(open.is_empty(), "{open:#?}");
+    });
+}
+
+#[test]
+fn with_the_switch_on_those_commands_fill_the_prompt() {
+    with_temp_xdg(|_| {
+        let idle: Vec<_> =
+            run_fill_routes(true).into_iter().filter(|(_, _, before, after)| before == after).collect();
+        assert!(idle.is_empty(), "{idle:#?}");
+    });
+}
+
+#[test]
+fn a_person_still_fills_the_quick_terminals_prompt() {
+    with_temp_xdg(|_| {
+        let mut idle = Vec::new();
+        for (lead, cmd) in fill_routes(&quick_plane(false).wm) {
+            let mut p = quick_plane(false);
+            fill_setup(&mut p);
+            for l in &lead {
+                run_local(&mut p.wm, l);
+            }
+            let before = quick_prompt(&p);
+            run_local(&mut p.wm, cmd);
+            if quick_prompt(&p) == before {
+                idle.push((cmd, status(&p)));
+            }
+        }
+        assert!(idle.is_empty(), "{idle:#?}");
+    });
+}
+
+#[test]
+fn api_dictation_does_not_reach_the_quick_terminal() {
+    with_temp_xdg(|_| {
+        let mut p = quick_plane(false);
+        let e = err_of(&call(&mut p, "voice.inject_wav", r#"{"wav_hex":"52494646"}"#));
+        assert!(e.contains("allow_quick_terminal_write"), "{e:?}");
+        assert!(!p.wm.stt_status().transcribing);
+    });
+}
+
+/// The key goes to the hints branch; the pane must not keep collecting afterwards.
+#[test]
+fn a_persons_pane_command_still_runs_after_an_api_key_drove_hints() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    with_temp_xdg(|_| {
+        let mut p = plane(false);
+        p.wm.active_pane_mut().process_pty_output(b"\r\nsee https://example.invalid/a\r\n");
+        run_local(&mut p.wm, ":hints");
+        assert!(p.wm.active_pane().hints_mode().active);
+        type_key(&mut p, "Esc");
+        assert!(!p.wm.active_pane().hints_mode().active);
+        let locked = p.wm.active_pane().is_read_only();
+        let key = KeyEvent::new(KeyCode::Char('l'), KeyModifiers::ALT);
+        bilterm::input::handle_key_event(p.wm.active_pane_mut(), key).unwrap();
+        assert_ne!(p.wm.active_pane().is_read_only(), locked);
+    });
+}
