@@ -2875,3 +2875,19 @@ fn a_clear_during_any_api_request_keeps_the_mark() {
         }
     });
 }
+
+// 24. The explorer in the system browser
+
+#[test]
+fn explorer_open_external_needs_the_flag() {
+    with_temp_xdg(|_| {
+        let mut p = plane(false);
+        let e = err_of(&call(&mut p, "explorer.open", r#"{"external":true}"#));
+        assert!(e.contains("allow_config_write"), "{e:?}");
+        assert_eq!(p.wm.explorer_state().port(), None, "no server was started for a refused call");
+        let mut p = plane(true);
+        // No server runs in a test process; only the gate's refusal must be gone.
+        let e = err_of(&call(&mut p, "explorer.open", r#"{"external":true}"#));
+        assert!(!e.contains("allow_config_write"), "{e:?}");
+    });
+}

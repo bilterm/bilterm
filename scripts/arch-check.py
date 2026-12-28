@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from collections import defaultdict
@@ -635,21 +636,60 @@ PINNED_CALLS: dict[str, tuple[tuple[str, str], ...]] = {
         ("src/colon_command/execute.rs", "execute_colon_command"),
         ("src/input/mod.rs", "run_pane_command"),
     ),
+    "apply_restore_op": (("src/colon_command/execute_wm.rs", "execute_wm_colon_command"),),
+    "script_studio_apply": (("src/colon_command/execute_wm.rs", "execute_wm_colon_command"),),
+    "apply_dispatch_action": (("src/wm/mod.rs", "apply"),),
+    "execute_web_open_external": (
+        ("src/colon_command/execute_wm.rs", "execute_wm_colon_command"),
+        # Refuses an API-origin caller itself (`api_path_blind`); `explorer.open` also asks first.
+        ("src/wm/explorer_graph.rs", "explorer_open"),
+    ),
+    # `director_apply` asks the write gate itself, at its top, so every caller below is covered there.
+    "director_apply": (
+        ("src/colon_command/execute_director.rs", "execute_director"),
+        ("src/colon_command/execute_find.rs", "jump_director"),
+        ("src/input/director_console.rs", "handle_director_console_key"),
+        ("src/input/director_learning_keys.rs", "run_console_cmd"),
+        ("src/wm/director/learning_ops.rs", "director_auto_evaluate"),
+    ),
+    # Runs a pane-level command with no window manager: while an API key is handled the pane
+    # collects instead, and `dispatch_pane_key` sends what it collected to `apply`.
+    "run_pane_command": (
+        ("src/input/mod.rs", "handle_command_prompt_key"),
+        ("src/input/mod.rs", "handle_pane_alt_or_fkey_shortcut"),
+    ),
+    # The pane key router: `dispatch_pane_key` sets the collector around it; the copy-mode
+    # fall-through is already inside that call.
+    "handle_key_event": (
+        ("src/input/mod.rs", "dispatch_pane_key"),
+        ("src/input/copy_mode_keys.rs", "handle_copy_mode_key"),
+    ),
 }
 
 CFG_TEST_RE = re.compile(r"#!?\[cfg\((?:test|all\(test\b[^\]]*)\)\]")
-CFG_TEST_MOD_RE = re.compile(r"#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;")
+CFG_TEST_MOD_RE = re.compile(
+    r"#\[cfg\((?:test|all\(test\b[^\]]*)\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;"
+)
+MOD_DECL_RE = re.compile(r"\bmod\s+(\w+)\s*;")
+PATH_MOD_RE = re.compile(r'#\[path\s*=\s*"([^"]+)"\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;')
+ITEM_START_RE = re.compile(
+    r"\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?(?:fn|struct|enum|union|impl|mod|trait|use|static|const|type|unsafe|async|extern|let|macro_rules)\b"
+)
 PIN_TOKEN_RE = re.compile(r"\buse\b[^;]*;|\bfn\s+(\w+)|[A-Za-z_]\w*|[{}()\[\];]")
 
 
 def _blank_test_items(code: str) -> str:
-    """Blank every `#[cfg(test)]` item (braced or `;`-ended), keeping line numbers."""
+    """Blank every `#[cfg(test)]` item (braced or `;`-ended, or a field / variant / match arm
+    ending at its `,` or the closing brace around it), keeping line numbers."""
     while (m := CFG_TEST_RE.search(code)) is not None:
         i, braces, other = m.end(), 0, 0
+        is_item = ITEM_START_RE.match(code, i) is not None
         if m.group(0).startswith("#!"):
             i = len(code)
         while i < len(code):
             ch = code[i]
+            if ch == "}" and braces == 0:
+                break
             i += 1
             if ch in "([":
                 other += 1
@@ -660,29 +700,52 @@ def _blank_test_items(code: str) -> str:
             elif ch == "}":
                 braces -= 1
                 if braces == 0:
+                    if not is_item and code[i:].lstrip().startswith(","):
+                        i = code.index(",", i) + 1
                     break
-            elif ch == ";" and braces == 0 and other == 0:
+            elif braces == 0 and other == 0 and (ch == ";" or (ch == "," and not is_item)):
                 break
         code = code[: m.start()] + "\n" * code.count("\n", m.start(), i) + code[i:]
     return code
+
+
+def _module_files(path: Path, raw: str, name: str) -> list[Path]:
+    """Where `mod name;` in `path` can live."""
+    for target, declared in PATH_MOD_RE.findall(raw):
+        if declared == name:
+            return [Path(os.path.normpath(path.parent / target))]
+    base = path.parent if path.name in ("mod.rs", "lib.rs", "main.rs") else path.with_suffix("")
+    return [base / f"{name}.rs", base / name / "mod.rs"]
 
 
 def pinned_call_violations(root: Path) -> list[str]:
     """Non-test uses of a pinned executor outside the functions allowed to call it."""
     src_dir = root / "src"
     codes: dict[str, str] = {}
+    raws: dict[Path, str] = {}
     test_files: set[Path] = set()
     for path in sorted(src_dir.rglob("*.rs")):
         text = path.read_text(encoding="utf-8", errors="replace")
         code = "\n".join(line for _, line in strip_rust_comments_and_strings(text))
-        base = path.parent if path.name in ("mod.rs", "lib.rs", "main.rs") else path.with_suffix("")
-        for name in CFG_TEST_MOD_RE.findall(code):
-            test_files.update((base / f"{name}.rs", base / name / "mod.rs"))
+        raws[path] = text
         codes[path.relative_to(root).as_posix()] = code
+        # A file is test-only when its `mod` line says so, whatever the file is called.
+        for name in CFG_TEST_MOD_RE.findall(code):
+            test_files.update(_module_files(path, text, name))
+    pending_files = list(test_files)
+    while pending_files:  # modules a test-only file declares are test-only too
+        path = pending_files.pop()
+        if path not in raws:
+            continue
+        for name in MOD_DECL_RE.findall(codes[path.relative_to(root).as_posix()]):
+            for child in _module_files(path, raws[path], name):
+                if child not in test_files:
+                    test_files.add(child)
+                    pending_files.append(child)
 
     found: list[str] = []
     for rel, code in codes.items():
-        if root / rel in test_files or Path(rel).name == "tests.rs" or rel.endswith("_tests.rs"):
+        if root / rel in test_files:
             continue
         code = _blank_test_items(code)
         fns: list[str] = []  # enclosing fn per open brace

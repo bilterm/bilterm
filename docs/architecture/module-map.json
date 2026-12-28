@@ -344,7 +344,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 972,
+          "line_count": 973,
           "name": "rpc_dispatch"
         },
         {
@@ -368,7 +368,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 97,
+          "line_count": 101,
           "name": "rpc_explorer"
         },
         {
@@ -494,7 +494,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 152,
+          "line_count": 153,
           "name": "rpc_traffic"
         },
         {
@@ -620,7 +620,7 @@
       "file_count": 74,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 18727,
+      "line_count": 18733,
       "name": "api",
       "soft_warnings": [
         {
@@ -5508,13 +5508,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 139,
+          "line_count": 142,
           "name": "restore_ui"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 191,
+          "line_count": 242,
           "name": "restore_ui_tests"
         },
         {
@@ -5939,7 +5939,7 @@
       "file_count": 261,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 80103,
+      "line_count": 80157,
       "name": "wm",
       "soft_warnings": [
         {
@@ -6051,6 +6051,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 277761
+    "total_lines": 277821
   }
 }

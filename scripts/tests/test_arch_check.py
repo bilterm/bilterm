@@ -266,6 +266,55 @@ class PinnedExecutorTests(unittest.TestCase):
             self.assertEqual(res.returncode, 1)
             self.assertIn("src/wm/menu.rs:1 uses execute_wm_colon_command in `pick`", res.stdout)
 
+    def test_only_the_mod_line_makes_a_file_test_only(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = create_fixture(Path(tmp))
+            wm = root / "src" / "wm"
+            call = "fn y() { apply_restore_op(); }\n"
+            (wm / "mod.rs").write_text(
+                '#[cfg(test)]\n#[path = "a_tests.rs"]\nmod a;\n'
+                "#[cfg(all(test, unix))]\nmod b;\nmod live_tests;\n",
+                encoding="utf-8",
+            )
+            (wm / "a_tests.rs").write_text("mod inner;\n" + call, encoding="utf-8")
+            (wm / "a_tests").mkdir()
+            (wm / "a_tests" / "inner.rs").write_text(call, encoding="utf-8")
+            (wm / "b.rs").write_text(call, encoding="utf-8")
+            (wm / "live_tests.rs").write_text(call, encoding="utf-8")
+            run_arch_check(root, "--update")
+            res = run_arch_check(root, "--check")
+            self.assertIn("src/wm/live_tests.rs:1 uses apply_restore_op", res.stdout)
+            self.assertEqual(res.stdout.count("uses apply_restore_op"), 1, res.stdout)
+
+    def test_a_test_only_field_or_arm_does_not_hide_the_code_after_it(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = create_fixture(Path(tmp))
+            (root / "src" / "wm" / "mod.rs").write_text(
+                "struct S {\n    a: u8,\n    #[cfg(test)]\n    pub(crate) probe: HashMap<u8, u8>,\n"
+                "    b: u8,\n    #[cfg(test)]\n    last: u8\n}\n"
+                "fn after() { script_studio_apply(); }\n"
+                "fn m() { match 1 {\n    #[cfg(test)]\n    1 => {}\n    _ => { apply_dispatch_action(); }\n} }\n",
+                encoding="utf-8",
+            )
+            run_arch_check(root, "--update")
+            res = run_arch_check(root, "--check")
+            self.assertIn("src/wm/mod.rs:9 uses script_studio_apply in `after`", res.stdout)
+            self.assertIn("uses apply_dispatch_action in `m`", res.stdout)
+
+    def test_every_executor_is_pinned(self) -> None:
+        names = (
+            "apply_restore_op", "director_apply", "execute_web_open_external", "script_studio_apply",
+            "apply_dispatch_action", "run_pane_command", "handle_key_event",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = create_fixture(Path(tmp))
+            body = "".join(f"    {n}();\n" for n in names)
+            (root / "src" / "wm" / "menu.rs").write_text(f"fn pick() {{\n{body}}}\n", encoding="utf-8")
+            run_arch_check(root, "--update")
+            res = run_arch_check(root, "--check")
+            for n in names:
+                self.assertIn(f"uses {n} in `pick`", res.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -50,9 +50,10 @@ impl AutomationControlPlane {
     /// Applies a traffic action as an API-origin caller (write-gated verbs are refused unless
     /// `[api] allow_config_write = true`).
     fn traffic_apply_api(&mut self, op: TrafficMonitorOp) -> Result<(), String> {
+        let prev = self.wm.is_api_origin();
         self.wm.set_api_origin(true);
         let r = self.wm.apply_automation(Action::TrafficMonitor(op), None);
-        self.wm.set_api_origin(false);
+        self.wm.set_api_origin(prev);
         r.map(|_| ())
     }
 
