@@ -732,3 +732,26 @@ fn open_state_and_geometry_survive_a_restart() {
     third.apply(Action::Director(DirectorOp::Float)).unwrap();
     assert_eq!(third.director_window_rect(ws_of(&third, screen)), Some(want));
 }
+
+/// A person may answer a password prompt from the console; text an API caller left there may not.
+#[test]
+fn a_reply_typed_over_the_api_does_not_answer_a_password_prompt() {
+    for (over_api, api_enter) in [(false, false), (true, false), (true, true)] {
+        let (mut wm, target) = wm_with_active_blocker();
+        let id = target.2;
+        let p = wm.pane_mut(id).unwrap();
+        p.process_pty_output(b"[sudo] password for alice: ");
+        p.prompt_mut().running_command = Some("sudo ls".into());
+        wm.refresh_director_snapshots(true);
+        wm.set_api_origin(over_api);
+        handle_director_console_key(&mut wm, key(KeyCode::Char('r'))).unwrap();
+        handle_director_console_paste(&mut wm, "secret");
+        wm.set_api_origin(false);
+        wm.set_api_origin(api_enter);
+        crate::input::handle_wm_key_event(&mut wm, key(KeyCode::Enter)).unwrap();
+        wm.set_api_origin(false);
+        let wrote = !wm.pane(id).unwrap().last_pty_write().is_empty();
+        assert_eq!(wrote, !over_api, "{:?}", wm.director().console.last_message);
+        assert!(!wm.director().console.reply_open);
+    }
+}

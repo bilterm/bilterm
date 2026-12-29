@@ -530,6 +530,13 @@ fn handle_command_prompt_key(pane: &mut CompositePane, key: KeyEvent) -> Result<
                 return Ok(AppAction::Handled);
             }
 
+            // An API caller's text stays off a password prompt whoever presses Enter.
+            if pane.prompt().is_api_typed()
+                && let Err(why) = pane.injection_check(false)
+            {
+                pane.set_status_message(Some(format!("{why}; the text in the prompt was typed over the API")));
+                return Ok(AppAction::Handled);
+            }
             pane.submit_prompt()?;
             Ok(AppAction::Handled)
         }
@@ -629,6 +636,7 @@ fn handle_command_prompt_key(pane: &mut CompositePane, key: KeyEvent) -> Result<
 /// `Palette`, `Find`, prompt fuzzy search) and floating utility windows get first refusal,
 /// otherwise the text is pasted into the active pane via [`handle_paste_event`].
 pub fn handle_wm_paste_event(wm: &mut WindowManager, pasted_text: &str) -> Result<AppAction> {
+    wm.settle_api_typed();
     if wm.quit_confirm().is_some() {
         return Ok(AppAction::Handled);
     }
@@ -769,6 +777,7 @@ pub fn handle_paste_event(pane: &mut CompositePane, pasted_text: &str) -> Result
 /// Routes a `KeyEvent` across the multi-pane `WindowManager` (`WM-01..05`, `ARCH-R01.2`).
 pub fn handle_wm_key_event(wm: &mut WindowManager, raw_key: KeyEvent) -> Result<AppAction> {
     wm.reset_cursor_blink();
+    wm.settle_api_typed();
     let key = normalize_macos_option_key(raw_key, wm.config().macos_option_as_alt, &wm.key_env());
     if let Some(action) = overlay_capture::before_routing(wm, key) {
         return Ok(action);
@@ -861,11 +870,12 @@ fn dispatch_pane_key(wm: &mut WindowManager, key: KeyEvent) -> Result<AppAction>
         wm.active_pane_mut().hints_mode_mut().requested = false;
         // An API caller's commands go to the window manager, whose `apply` holds the write gate.
         // Collect and take around this one call: it cannot move focus, so no pane stays collecting.
-        let api = wm.is_api_origin();
+        let marked = key.code == KeyCode::Enter && wm.active_pane().prompt().is_api_typed();
+        let api = wm.is_api_origin() || marked;
         wm.active_pane_mut().collect_commands(api);
         let mut res = handle_key_event(wm.active_pane_mut(), key);
         for cmd in wm.active_pane_mut().take_commands() {
-            match wm.apply(cmd) {
+            match wm.run_api_typed(marked, |wm| wm.apply(cmd)) {
                 Ok(AppAction::Quit) => res = Ok(AppAction::Quit),
                 Ok(_) => {}
                 Err(e) => res = Err(e),
@@ -905,10 +915,11 @@ fn handle_wm_enter_submission(
             return Ok(Some(wm.apply(Action::ScrollPageAdvance)?));
         }
         let text = wm.active_pane().prompt().text();
+        let marked = wm.active_pane().prompt().is_api_typed();
         if let Some(cmd_res) = parse_colon_command(&text) {
             let _ = wm.active_pane_mut().prompt_mut().take_submission();
             return match cmd_res {
-                Ok(action) => Ok(Some(wm.apply(action)?)),
+                Ok(action) => Ok(Some(wm.run_api_typed(marked, |wm| wm.apply(action))?)),
                 Err(err) => {
                     wm.active_pane_mut().set_status_message(Some(err));
                     Ok(Some(AppAction::Handled))
@@ -919,7 +930,12 @@ fn handle_wm_enter_submission(
         // Broadcast fans out over workspace panes; the quick terminal is an overlay and submits to itself.
         if wm.is_broadcast_input() && !wm.is_quick_terminal_visible() && !wm.active_pane().is_read_only() {
             let submitted = wm.active_pane_mut().prompt_mut().take_submission();
-            wm.broadcast_command(&submitted)?;
+            let sent = wm.run_api_typed(marked, |wm| wm.broadcast_command(&submitted));
+            if marked && let Err(why) = &sent {
+                wm.show_api_typed_refusal(&why.to_string());
+                return Ok(Some(AppAction::Handled));
+            }
+            sent?;
             return Ok(Some(AppAction::Handled));
         }
     }

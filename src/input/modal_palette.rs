@@ -282,6 +282,9 @@ pub(super) fn handle_active_modal_overlay_key(
     wm: &mut WindowManager,
     key: KeyEvent,
 ) -> Result<Option<AppAction>> {
+    if key.code == KeyCode::Enter && wm.modal_text_is_api_typed() && !wm.is_api_origin() {
+        return wm.run_api_typed(true, |wm| handle_active_modal_overlay_key(wm, key));
+    }
     match wm.modal_mut() {
         Modal::None => {
             if !wm.is_leader_pending() {
@@ -397,28 +400,10 @@ pub(super) fn handle_active_modal_overlay_key(
                 KeyCode::Char('p') | KeyCode::Char('P')
                     if key.modifiers.contains(KeyModifiers::ALT) =>
                 {
-                    let q = wm
-                        .palette_state()
-                        .map(|(q, _)| q.to_string())
-                        .unwrap_or_default();
-                    wm.close_modal();
-                    wm.command_window_mut().pinned = true;
-                    if !q.is_empty() {
-                        wm.command_window_mut().query = q;
-                    }
-                    wm.open_command_window();
+                    wm.pin_palette();
                 }
                 KeyCode::Char('*') => {
-                    let q = wm
-                        .palette_state()
-                        .map(|(q, _)| q.to_string())
-                        .unwrap_or_default();
-                    wm.close_modal();
-                    wm.command_window_mut().pinned = true;
-                    if !q.is_empty() {
-                        wm.command_window_mut().query = q;
-                    }
-                    wm.open_command_window();
+                    wm.pin_palette();
                 }
                 KeyCode::Esc => {
                     wm.close_modal();

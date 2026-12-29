@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Security
+- Text an API caller types without submitting it now runs with API rights when you press `Enter`, until you empty it. This covers pane prompts, the palette, the `:commands` window, the `:compose` draft and Director Console replies.
+- Keys sent over the API can no longer answer a password prompt through a Director Console reply. `director.unblock` with `force_echo_lock` still can.
 - API callers without `allow_config_write` can no longer remove a pane's read-only lock. `pane.feed_output` and the playbook `feed_output` step now work only on a pane with no running program, because fed output could hide a password prompt from the checks.
 - Dictated text that arrives when its pane is read-only, a browser window or at a password prompt is dropped, from your microphone too. A swarm retry is not typed into such a pane; the node fails instead.
 - `session.transfer` with `retire` is refused unless every live session moves. Before, the sessions left out ended with the host.

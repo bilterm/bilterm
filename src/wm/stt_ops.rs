@@ -43,12 +43,13 @@ pub fn drain_stt_events(wm: &mut WindowManager) {
                 pane_id,
                 text,
                 is_final,
+                over_api,
             } => {
-                let _ = wm.apply(Action::Voice(VoiceOp::ApplyTranscript {
+                let _ = wm.run_api_typed(over_api, |wm| wm.apply(Action::Voice(VoiceOp::ApplyTranscript {
                     pane_id,
                     text,
                     is_final,
-                }));
+                })));
             }
             SttEvent::Error(err) => {
                 wm.stt_status.last_error = Some(err.clone());

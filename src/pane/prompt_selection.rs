@@ -12,6 +12,7 @@ impl FloatingPromptState {
         if text.is_empty() {
             return;
         }
+        self.note_api_text(text);
         self.yank_buffer = text.to_string();
         self.yank_history.retain(|existing| existing != text);
         self.yank_history.insert(0, text.to_string());
@@ -163,6 +164,7 @@ impl FloatingPromptState {
     pub(crate) fn remove_selected_span_raw(&mut self) -> Option<String> {
         let text = self.selected_text()?;
         let ((sr, sc), (er, ec)) = self.selection_range()?;
+        self.note_api_text(&text);
         let er = er.min(self.lines.len() - 1);
         if sr == er {
             let b0 = Self::char_to_byte(&self.lines[sr], sc);
@@ -217,6 +219,7 @@ impl FloatingPromptState {
         }
         let line_text = self.lines[self.cursor_row].clone();
         self.record_undo();
+        self.note_api_text(&line_text);
         if self.lines.len() > 1 {
             self.lines.remove(self.cursor_row);
             if self.cursor_row >= self.lines.len() {

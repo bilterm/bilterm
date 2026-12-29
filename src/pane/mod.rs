@@ -23,6 +23,7 @@ mod mail_name;
 pub mod handover;
 pub mod history_store;
 pub mod modes;
+mod prompt_api;
 pub mod prompt_editor;
 pub mod prompt_selection;
 pub mod redact;
@@ -360,6 +361,8 @@ impl CompositePane {
             return self.write_to_pty(&payload);
         }
         if !cmd_str.trim().is_empty() {
+            // Not only typed text: a command sent with `pane.send` is an API caller's too.
+            self.prompt.note_api_text(&cmd_str);
             if self.prompt.history.last() != Some(&cmd_str) {
                 self.prompt.history.push(cmd_str.clone());
             }

@@ -21,7 +21,8 @@ pub enum SttCommand {
     /// Aborts active recording and discards audio without transcribing.
     Cancel,
     /// Directly injects a WAV buffer for deterministic headless testing or external audio pipelines.
-    InjectWav { pane_id: Option<usize>, wav_bytes: Vec<u8> },
+    /// `over_api`: an API caller sent the audio, so the text is theirs.
+    InjectWav { pane_id: Option<usize>, wav_bytes: Vec<u8>, over_api: bool },
     /// Switches the active STT provider kind at runtime.
     SetProvider(SttBackendKind),
     /// Clean shutdown of the worker task.
@@ -74,7 +75,11 @@ impl SttHandle {
     }
 
     pub fn inject_wav(&self, pane_id: Option<usize>, wav_bytes: Vec<u8>) {
-        let _ = self.cmd_tx.send(SttCommand::InjectWav { pane_id, wav_bytes });
+        self.inject_wav_from(pane_id, wav_bytes, false);
+    }
+
+    pub fn inject_wav_from(&self, pane_id: Option<usize>, wav_bytes: Vec<u8>, over_api: bool) {
+        let _ = self.cmd_tx.send(SttCommand::InjectWav { pane_id, wav_bytes, over_api });
     }
 
     pub fn set_provider(&self, provider: SttBackendKind) {
@@ -218,9 +223,9 @@ impl SttWorker {
                                     target_pane_id = pane_id;
                                 }
                             }
-                            SttCommand::InjectWav { pane_id, wav_bytes } => {
+                            SttCommand::InjectWav { pane_id, wav_bytes, over_api } => {
                                 self.emit_telemetry(false, true, -96, 0, None);
-                                self.transcribe_wav(pane_id, wav_bytes).await;
+                                self.transcribe_wav(pane_id, wav_bytes, over_api).await;
                                 self.emit_telemetry(false, false, -96, 0, None);
                             }
                             SttCommand::SetProvider(kind) => {
@@ -346,9 +351,9 @@ impl SttWorker {
                         // Already stopped
                         self.emit_telemetry(false, false, -96, 0, None);
                     }
-                    SttCommand::InjectWav { pane_id, wav_bytes } => {
+                    SttCommand::InjectWav { pane_id, wav_bytes, over_api } => {
                         self.emit_telemetry(false, true, -96, 0, None);
-                        self.transcribe_wav(pane_id, wav_bytes).await;
+                        self.transcribe_wav(pane_id, wav_bytes, over_api).await;
                         self.emit_telemetry(false, false, -96, 0, None);
                     }
                     SttCommand::SetProvider(kind) => {
@@ -388,10 +393,10 @@ impl SttWorker {
             return;
         }
         let wav_bytes = encode_pcm_bytes_to_wav(&pcm);
-        self.transcribe_wav(pane_id, wav_bytes).await;
+        self.transcribe_wav(pane_id, wav_bytes, false).await;
     }
 
-    async fn transcribe_wav(&self, pane_id: Option<usize>, wav_bytes: Vec<u8>) {
+    async fn transcribe_wav(&self, pane_id: Option<usize>, wav_bytes: Vec<u8>, over_api: bool) {
         let req = TranscriptionRequest {
             wav_bytes,
             model: self.config.model.clone(),
@@ -405,6 +410,7 @@ impl SttWorker {
                     pane_id,
                     text: resp.text,
                     is_final: true,
+                    over_api,
                 });
             }
             Err(e) => {

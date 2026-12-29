@@ -701,6 +701,7 @@ impl WindowManager {
             }
             Self::attach_history(&mut pane, &self.config.history_settings());
             pane.prompt_mut().history = crate::wm::session_checkpoint::bounded_history(&sp.history, self.config.session_history_limit);
+            pane.prompt_mut().restore_api_marks(sp.prompt_api_typed, &sp.api_history);
             if self.config.clipboard_history_persist && !sp.yank_history.is_empty() {
                 for item in sp.yank_history.iter().rev() {
                     pane.prompt_mut().push_yank_entry(item);

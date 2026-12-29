@@ -209,8 +209,9 @@ pub fn execute_voice_command(wm: &mut WindowManager, op: &VoiceOp) {
             }
             wm.stt_status_mut().transcribing = true;
             wm.stt_status_mut().target_pane_id = Some(target_id);
+            let over_api = wm.api_is_typing();
             if let Some(worker) = wm.ensure_stt_worker() {
-                worker.inject_wav(Some(target_id), wav_bytes.clone());
+                worker.inject_wav_from(Some(target_id), wav_bytes.clone(), over_api);
             }
             wm.sync_stt_badges();
         }

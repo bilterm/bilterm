@@ -415,7 +415,10 @@ impl WindowManager {
                         return None;
                     }
                 };
-                self.execute_command_string(&raw)
+                let marked = self.commands_query_is_api_typed();
+                let status = self.run_api_typed(marked, |wm| wm.execute_command_string(&raw))?;
+                // The reason a marked query was refused is on the status line by now.
+                Some(self.active_pane().status_message().filter(|_| marked).map_or(status, str::to_string))
             }
             CommandWindowOp::ExecuteCommand(raw) => self.execute_command_string(raw),
             CommandWindowOp::ClearLog => {

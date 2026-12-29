@@ -285,7 +285,36 @@ impl WindowManager {
         ed.goto_line(ed.buf.line_count());
         ed.buf.cursor = ed.buf.end_pos();
         self.prompt_popup.editor = Some(RefCell::new(ed));
+        let marked = self.draft_mark_file().is_ok_and(|f| f.exists());
+        self.draft_loaded(marked);
         Ok(())
+    }
+
+    /// Exists while the saved draft has text of an API caller, so that a restart keeps the mark.
+    fn draft_mark_file(&self) -> Result<PathBuf, String> {
+        Ok(self.prompt_dir()?.join("draft-typed-over-api"))
+    }
+
+    pub(crate) fn save_draft_mark(&mut self, on: bool) {
+        let saved = self.draft_mark_file().and_then(|file| match on {
+            true => {
+                if let Some(dir) = file.parent() {
+                    io::ensure_scratch_dir(dir).map_err(|e| e.to_string())?;
+                }
+                crate::secure_fs::write_private_file(&file, b"").map_err(|e| e.to_string())
+            }
+            false => match std::fs::remove_file(&file) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+                _ => Ok(()),
+            },
+        });
+        if let Err(e) = saved {
+            tracing::warn!(error = %e, "prompt draft: API mark not saved");
+        }
+    }
+
+    pub(crate) fn prompt_draft_version(&self) -> Option<(u64, u64)> {
+        self.prompt_popup.editor.as_ref().map(|e| e.borrow().buf.version())
     }
 
     fn open_prompt_popup(&mut self) -> Result<(), String> {
@@ -428,6 +457,13 @@ impl WindowManager {
 
     /// Executes `Action::PromptPopup`. Outcomes go to the status bar (and the popup while open).
     pub fn apply_prompt_popup_op(&mut self, op: PromptPopupOp) {
+        if matches!(op, PromptPopupOp::Send | PromptPopupOp::Submit) && !self.is_api_origin() {
+            // Loading also finds out whether a saved draft is an API caller's.
+            let _ = self.load_prompt_draft();
+            if self.draft_is_api_typed() {
+                return self.run_api_typed(true, |wm| wm.apply_prompt_popup_op(op));
+            }
+        }
         if op.is_sensitive() && self.is_api_origin() && !self.config.api.allow_config_write {
             return self.prompt_popup_failed(
                 "prompt send and history over the API are disabled; set [api] allow_config_write = true in config.toml".into(),

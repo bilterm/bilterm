@@ -12,6 +12,8 @@ use super::{CompositePane, PaneId};
 #[derive(Default)]
 struct Gate {
     active: bool,
+    /// Text put in a prompt now is an API caller's.
+    typing: bool,
     deny_unlock: bool,
     /// Pane whose password prompt the caller acknowledged.
     echo_waived: Option<PaneId>,
@@ -33,6 +35,14 @@ pub(crate) fn set_api_gate(on: bool, allow_config_write: bool) {
             g.pending = None;
         }
     });
+}
+
+pub(crate) fn set_typing(on: bool) {
+    GATE.with_borrow_mut(|g| g.typing = on);
+}
+
+pub(crate) fn is_typing() -> bool {
+    GATE.with_borrow(|g| g.typing)
 }
 
 /// Restores the previous waiver when dropped.

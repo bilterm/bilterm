@@ -2450,7 +2450,7 @@ fn an_api_enter_over_a_mouse_selection_passes_the_gate_at_the_pane_prompt() {
 fn a_persons_enter_over_a_mouse_selection_still_runs_the_prompt_command() {
     in_temp_cwd(|dir| {
         let mut p = plane(false);
-        type_text_spaced(&mut p, ":history save pane-level.txt");
+        type_as_person(&mut p.wm, ":history save pane-level.txt");
         p.wm.active_pane_mut().enter_copy_mode();
         p.wm.active_pane_mut().copy_mode_mut().origin = bilterm::pane::CopyOrigin::Mouse;
         bilterm::input::handle_wm_key_event(
@@ -3152,6 +3152,265 @@ fn synthetic_output_only_reaches_unlocked_detached_terminals() {
             assert!(p.wm.active_pane().has_pty());
             assert!(!feed(&mut p).is_empty());
             assert!(!p.wm.active_pane().vt().is_alternate_screen());
+        }
+    });
+}
+
+// 27. Text an API caller typed and left for a person's Enter
+
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+fn person_chord(wm: &mut WindowManager, code: KeyCode, mods: KeyModifiers) {
+    bilterm::input::handle_wm_key_event(wm, KeyEvent::new(code, mods)).unwrap();
+}
+
+fn person_ctrl(wm: &mut WindowManager, c: char) {
+    person_chord(wm, KeyCode::Char(c), KeyModifiers::CONTROL);
+}
+
+fn type_as_person(wm: &mut WindowManager, text: &str) {
+    for c in text.chars() {
+        person_key(wm, KeyCode::Char(c));
+    }
+}
+
+/// Needs a person: refused to an API caller without the config write switch.
+const PERSONAL: &str = ":director auto resume";
+
+/// `true` when a person's Enter ran [`PERSONAL`]; checks that a refusal explains itself.
+fn enter_ran(p: &mut AutomationControlPlane) -> bool {
+    person_key(&mut p.wm, KeyCode::Enter);
+    // First: asking for the state writes the status line.
+    let e = status(p);
+    let ran = !paused(p);
+    assert_eq!(!ran, e.contains("typed over the API"), "ran={ran} status={e:?}");
+    ran
+}
+
+#[test]
+fn a_persons_enter_does_not_lend_rights_to_text_the_api_typed() {
+    with_temp_xdg(|_| {
+        // Pane prompt, palette, `:commands` window.
+        for opener in ["", "Ctrl+p", ":commands open"] {
+            let mut p = paused_plane(false);
+            match opener {
+                "" => {}
+                ":commands open" => assert_eq!(err_of(&rpc(&mut p, opener)), ""),
+                key => assert_eq!(chord(&mut p, key), ""),
+            }
+            type_text_spaced(&mut p, PERSONAL);
+            assert!(!enter_ran(&mut p), "{opener:?}");
+
+            // The same text from the person runs.
+            let mut p = paused_plane(false);
+            match opener {
+                "" => {}
+                ":commands open" => run_local(&mut p.wm, opener),
+                _ => person_ctrl(&mut p.wm, 'p'),
+            }
+            type_as_person(&mut p.wm, PERSONAL);
+            person_key(&mut p.wm, KeyCode::Enter);
+            assert!(!paused(&mut p), "{opener:?} {}", status(&p));
+        }
+    });
+}
+
+#[test]
+fn a_persons_edit_keeps_the_mark_and_emptying_the_prompt_clears_it() {
+    with_temp_xdg(|_| {
+        let mut p = paused_plane(false);
+        type_text_spaced(&mut p, ":director auto resum");
+        person_key(&mut p.wm, KeyCode::Char('e'));
+        assert!(!enter_ran(&mut p));
+
+        let mut p = paused_plane(false);
+        type_text_spaced(&mut p, "ls");
+        person_key(&mut p.wm, KeyCode::Backspace);
+        person_key(&mut p.wm, KeyCode::Backspace);
+        type_as_person(&mut p.wm, PERSONAL);
+        person_key(&mut p.wm, KeyCode::Enter);
+        assert!(!paused(&mut p), "{}", status(&p));
+
+        // One changed letter of a person's own text is enough.
+        let mut p = paused_plane(false);
+        type_as_person(&mut p.wm, ":director auto resum");
+        type_text_spaced(&mut p, "e");
+        assert!(!enter_ran(&mut p));
+    });
+}
+
+#[test]
+fn the_mark_comes_back_with_the_text_from_yank_undo_and_history() {
+    with_temp_xdg(|_| {
+        type Recall = fn(&mut AutomationControlPlane);
+        let ways: [(&str, Recall); 4] = [
+            ("kill and yank", |p| {
+                person_ctrl(&mut p.wm, 'u');
+                assert!(p.wm.active_pane().prompt().text().is_empty());
+                person_ctrl(&mut p.wm, 'y');
+            }),
+            ("cut and yank", |p| {
+                p.wm.active_pane_mut().prompt_mut().select_all();
+                p.wm.active_pane_mut().prompt_mut().cut_selection_or_line();
+                person_ctrl(&mut p.wm, 'y');
+            }),
+            ("undo", |p| {
+                p.wm.active_pane_mut().prompt_mut().clear_line();
+                assert!(p.wm.active_pane_mut().prompt_mut().undo());
+            }),
+            ("history", |p| {
+                chord(p, "Enter");
+                person_key(&mut p.wm, KeyCode::Up);
+            }),
+        ];
+        for (name, recall) in ways {
+            let mut p = paused_plane(false);
+            type_text_spaced(&mut p, PERSONAL);
+            recall(&mut p);
+            assert_eq!(p.wm.active_pane().prompt().text(), PERSONAL, "{name}");
+            assert!(p.wm.active_pane().prompt().is_api_typed(), "{name}");
+            assert!(!enter_ran(&mut p), "{name}");
+        }
+        // A person's own history entry is theirs, also over an API caller's text.
+        let mut p = paused_plane(false);
+        type_as_person(&mut p.wm, ":fontsize status");
+        person_key(&mut p.wm, KeyCode::Enter);
+        type_text_spaced(&mut p, "x");
+        person_key(&mut p.wm, KeyCode::Up);
+        assert!(!p.wm.active_pane().prompt().is_api_typed());
+    });
+}
+
+#[test]
+fn the_mark_follows_the_palette_query_into_the_commands_window() {
+    with_temp_xdg(|_| {
+        let mut p = paused_plane(false);
+        chord(&mut p, "Ctrl+p");
+        type_text_spaced(&mut p, PERSONAL);
+        person_chord(&mut p.wm, KeyCode::Char('p'), KeyModifiers::ALT);
+        assert_eq!(p.wm.command_window().query, PERSONAL);
+        assert!(!enter_ran(&mut p));
+
+        // Emptied by the person, then their own text.
+        for _ in PERSONAL.chars() {
+            person_key(&mut p.wm, KeyCode::Backspace);
+        }
+        type_as_person(&mut p.wm, PERSONAL);
+        person_key(&mut p.wm, KeyCode::Enter);
+        assert!(!paused(&mut p), "{}", status(&p));
+    });
+}
+
+#[test]
+fn a_compose_draft_the_api_typed_is_not_sent_by_a_person() {
+    with_temp_xdg(|_| {
+        let mut p = plane(false);
+        assert_eq!(err_of(&rpc(&mut p, ":compose open")), "");
+        type_text_spaced(&mut p, "planted");
+        person_ctrl(&mut p.wm, 's');
+        assert!(status(&p).contains("typed over the API"), "{}", status(&p));
+        assert_eq!(p.wm.prompt_popup_text(), "planted", "the draft is kept");
+        assert_eq!(p.wm.active_pane().prompt().text(), "");
+        run_local(&mut p.wm, ":compose hide");
+
+        // A restart reads the draft and its mark back.
+        let mut p = plane(false);
+        run_local(&mut p.wm, ":compose open");
+        assert_eq!(p.wm.prompt_popup_text().trim_end(), "planted");
+        person_ctrl(&mut p.wm, 's');
+        assert!(status(&p).contains("typed over the API"), "{}", status(&p));
+
+        for _ in 0.."planted\n".len() {
+            person_key(&mut p.wm, KeyCode::Backspace);
+        }
+        type_as_person(&mut p.wm, "mine");
+        person_ctrl(&mut p.wm, 's');
+        assert!(!status(&p).contains("typed over the API"), "{}", status(&p));
+        assert_eq!(p.wm.active_pane().prompt().text(), "mine");
+        assert!(!p.wm.active_pane().prompt().is_api_typed());
+
+        // Opening a person's saved draft over the API is no edit.
+        let mut p = plane(false);
+        run_local(&mut p.wm, ":compose open");
+        type_as_person(&mut p.wm, "saved");
+        run_local(&mut p.wm, ":compose hide");
+        let mut p = plane(false);
+        assert_eq!(err_of(&rpc(&mut p, ":compose open")), "");
+        person_ctrl(&mut p.wm, 's');
+        assert_eq!(p.wm.active_pane().prompt().text(), "saved", "{}", status(&p));
+    });
+}
+
+#[test]
+fn a_saved_session_keeps_the_mark_of_prompt_and_history() {
+    with_temp_xdg(|_| {
+        let mut p = paused_plane(false);
+        type_text_spaced(&mut p, PERSONAL);
+        chord(&mut p, "Enter");
+        type_text_spaced(&mut p, PERSONAL);
+        let id = p.wm.active_pane_id();
+        let saved = p.wm.save_session("marks").map(|_| ()).map_err(|e| e.to_string());
+        assert_eq!(saved, Ok(()));
+        let mut q = paused_plane(false);
+        q.wm.restore_session("marks").unwrap();
+        let prompt = q.wm.pane(id).unwrap().prompt();
+        assert_eq!(prompt.text(), PERSONAL);
+        assert!(prompt.is_api_typed());
+        let prompt = q.wm.pane_mut(id).unwrap().prompt_mut();
+        prompt.clear_line();
+        prompt.history_prev();
+        assert_eq!(prompt.text(), PERSONAL);
+        assert!(prompt.is_api_typed());
+    });
+}
+
+#[test]
+fn text_the_api_typed_stays_off_a_password_prompt() {
+    with_temp_xdg(|_| {
+        let mut p = plane(false);
+        type_text_spaced(&mut p, "planted");
+        // Echo is off and nothing on screen says why: the prompt box stays when it was asked for.
+        echo_off(&mut p.wm);
+        p.wm.active_pane_mut().prompt_mut().force_command_prompt = true;
+        person_key(&mut p.wm, KeyCode::Enter);
+        assert!(untouched(&p.wm), "{}", status(&p));
+        assert!(status(&p).contains("typed over the API"), "{}", status(&p));
+        assert_eq!(p.wm.active_pane().prompt().text(), "planted");
+    });
+}
+
+#[test]
+fn an_attached_terminals_action_leaves_a_mark_too() {
+    with_temp_xdg(|_| {
+        let mut p = paused_plane(false);
+        p.wm.set_attach_origin(true);
+        type_text_spaced(&mut p, PERSONAL);
+        p.wm.set_attach_origin(false);
+        assert!(!enter_ran(&mut p));
+    });
+}
+
+/// The text arrives after the request ended.
+#[test]
+fn dictation_from_audio_the_api_sent_is_api_text() {
+    with_temp_xdg(|_| {
+        for over_api in [true, false] {
+            let mut p = plane(false);
+            p.wm.config_mut().stt.provider = "mock".into();
+            if over_api {
+                assert_eq!(err_of(&call(&mut p, "voice.inject_wav", r#"{"wav_hex":"00","pane_id":1}"#)), "");
+            } else {
+                p.wm.ensure_stt_worker().expect("worker").inject_wav(Some(1), vec![0]);
+            }
+            for _ in 0..200 {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                p.wm.drain_stt_events();
+                if !p.wm.active_pane().prompt().text().is_empty() {
+                    break;
+                }
+            }
+            assert!(!p.wm.active_pane().prompt().text().is_empty(), "{}", status(&p));
+            assert_eq!(p.wm.active_pane().prompt().is_api_typed(), over_api);
         }
     });
 }

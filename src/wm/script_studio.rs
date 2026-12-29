@@ -131,11 +131,12 @@ impl WindowManager {
     }
 
     /// Turns the pane checks on while an API request, or an API-origin action, is running.
-    pub(crate) fn sync_api_write_gate(&self) {
+    pub(crate) fn sync_api_write_gate(&mut self) {
         crate::pane::api_write::set_api_gate(
             self.api_origin || self.script_studio.api_request,
             self.config.api.allow_config_write,
         );
+        self.sync_api_typing();
     }
 
     /// Whether a change to the script made now is the API's.

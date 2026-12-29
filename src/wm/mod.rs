@@ -63,6 +63,7 @@ mod hints;
 pub(crate) mod pane_input;
 mod wm_accessors;
 mod wm_toggles;
+mod api_typed;
 pub mod command_window;
 pub mod context_bus;
 pub mod context_queue_ops;
@@ -325,6 +326,7 @@ pub struct WindowManager {
     picker_row: bool,
     /// True while applying an `Act` that came from an attach client (never allowed to kick).
     attach_origin: bool,
+    pub(crate) api_typed: api_typed::ApiTyped,
     /// Test-only record of every applied `Action` (parity harness); `None` = off.
     #[cfg(test)]
     action_trace: Option<Vec<String>>,
@@ -523,6 +525,7 @@ impl WindowManager {
             api_origin: false,
             picker_row: false,
             attach_origin: false,
+            api_typed: api_typed::ApiTyped::default(),
             #[cfg(test)]
             action_trace: None,
             tmux_control: None,

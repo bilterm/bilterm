@@ -50,6 +50,9 @@ pub fn handle_director_console_key(
     key: KeyEvent,
 ) -> Result<Option<AppAction>> {
     if wm.director().console.reply_open {
+        if key.code == KeyCode::Enter && wm.reply_is_api_typed() && !wm.is_api_origin() {
+            return wm.run_api_typed(true, |wm| handle_director_console_key(wm, key));
+        }
         match key.code {
             KeyCode::Esc => {
                 wm.director_mut().console.reply_open = false;
@@ -63,7 +66,8 @@ pub fn handle_director_console_key(
                     // and remains writable + password-locked; `director_apply` re-checks PROT.
                     let cached = wm.director().snapshots().get(&target).cloned();
                     let force_echo_lock = match cached.as_ref() {
-                        Some(s) if s.password_locked && !s.read_only => {
+                        // An API caller opts in with `director.unblock`, never by typing here.
+                        Some(s) if s.password_locked && !s.read_only && !wm.is_api_origin() => {
                             if wm.is_live_echo_lock_matching(&target, s.prompt_hash) {
                                 true
                             } else {

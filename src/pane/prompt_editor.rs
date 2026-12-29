@@ -41,6 +41,7 @@ struct EditorSnapshot {
     lines: Vec<String>,
     cursor_row: usize,
     cursor_col: usize,
+    api_typed: bool,
 }
 
 /// Interactive state for the pane's `FloatingCommandPrompt` overlay (`PANE-01..04`).
@@ -83,6 +84,10 @@ pub struct FloatingPromptState {
     pub yank_history: Vec<String>,
     /// Active cursor index inside `yank_history` for `Alt+Y` yank-pop cycling.
     pub yank_ring_index: usize,
+    /// An API caller typed some of the text: see [`Self::is_api_typed`].
+    pub(super) api_typed: bool,
+    /// Texts of an API caller that `history` or the yank ring may bring back.
+    pub(super) api_texts: std::collections::HashSet<String>,
     undo_stack: Vec<EditorSnapshot>,
     redo_stack: Vec<EditorSnapshot>,
     /// Interactive `Ctrl+R` fuzzy history search state (`nucleo-matcher`).
@@ -120,6 +125,8 @@ impl Default for FloatingPromptState {
             yank_buffer: String::new(),
             yank_history: Vec::new(),
             yank_ring_index: 0,
+            api_typed: false,
+            api_texts: std::collections::HashSet::new(),
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             fuzzy_search: FuzzyHistorySearchState::default(),
@@ -136,6 +143,7 @@ impl FloatingPromptState {
             lines: self.lines.clone(),
             cursor_row: self.cursor_row,
             cursor_col: self.cursor_col,
+            api_typed: self.api_typed,
         }
     }
 
@@ -158,7 +166,9 @@ impl FloatingPromptState {
         self.cursor_row = self.cursor_row.min(self.lines.len() - 1);
         let row_len = self.lines[self.cursor_row].chars().count();
         self.cursor_col = self.cursor_col.min(row_len);
-        self.input = self.lines.join("\n");
+        let input = self.lines.join("\n");
+        self.mark_edit(&input);
+        self.input = input;
 
         let mut flat_idx = 0;
         for r in 0..self.cursor_row {
@@ -178,6 +188,7 @@ impl FloatingPromptState {
         self.cursor_row = self.lines.len() - 1;
         self.cursor_col = self.lines[self.cursor_row].chars().count();
         self.sync_from_lines();
+        self.mark_replaced(text);
     }
 
     /// Returns the full multi-line command text.
@@ -255,6 +266,7 @@ impl FloatingPromptState {
             }
         }
         self.sync_from_lines();
+        self.mark_inserted(&normalized);
     }
 
     /// Inserts a newline (`Shift+Enter` or `Alt+Enter`) splitting the current line at `cursor_col`.
@@ -506,6 +518,7 @@ impl FloatingPromptState {
         self.cursor_row = prev.cursor_row;
         self.cursor_col = prev.cursor_col;
         self.sync_from_lines();
+        self.api_typed |= prev.api_typed && !self.input.is_empty();
         true
     }
 
@@ -520,6 +533,7 @@ impl FloatingPromptState {
         self.cursor_row = next.cursor_row;
         self.cursor_col = next.cursor_col;
         self.sync_from_lines();
+        self.api_typed |= next.api_typed && !self.input.is_empty();
         true
     }
 
@@ -542,6 +556,7 @@ impl FloatingPromptState {
         self.completion.clear();
         self.selection_anchor = None;
         let full = self.text();
+        self.note_submitted(&full);
         self.lines = vec![String::new()];
         self.cursor_row = 0;
         self.cursor_col = 0;
