@@ -47,6 +47,11 @@ pub struct UrlOpenState {
     pub(super) menu: Option<super::link_menu::LinkMenuState>,
     /// The open menu's URL was offered by a remote pane.
     pub(super) menu_remote: bool,
+    /// The pane whose link the open menu highlights, where its viewport was, and its selection
+    /// before that.
+    pub(super) menu_highlight: Option<(crate::pane::PaneId, usize, crate::pane::CopyModeState)>,
+    /// Where "Open with" looks for applications (`None`: the XDG data directories).
+    pub(super) app_dirs: Option<Vec<std::path::PathBuf>>,
 }
 
 /// Most opens queued for a client within one applied event (a burst is a bug, not a user).
