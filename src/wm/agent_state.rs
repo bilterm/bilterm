@@ -242,7 +242,8 @@ impl AgentTracker {
 /// Identity token of a pane: first whitespace token of the running command (else of the title),
 /// base name only, `[A-Za-z0-9._-]`, at most 32 chars; `#<id>` when nothing usable remains.
 fn identity_token(id: PaneId, command: Option<&str>, title: &str) -> String {
-    let first = |s: &str| s.split_whitespace().next().unwrap_or("").to_string();
+    // Past `VAR=value` words (a profile's `CLAUDE_CONFIG_DIR=...`).
+    let first = |s: &str| s.split_whitespace().find(|w| !w.contains('=')).unwrap_or("").to_string();
     let raw = match command.map(str::trim).filter(|c| !c.is_empty()) {
         Some(c) => first(c),
         None => first(title),

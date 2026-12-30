@@ -16,6 +16,7 @@ use crate::wm::WindowManager;
 use crate::wm::agent_registry::{self, Badge};
 use crate::wm::agent_ident;
 use crate::wm::agent_ident::IdSource;
+use crate::wm::agent_profile;
 use crate::wm::agent_scrape::{self, Claimant};
 use crate::wm::fg_probe::start_unix_ms;
 use crate::wm::fg_probe::{Foreground, LABEL_CAP, probe_foreground};
@@ -125,10 +126,24 @@ impl WindowManager {
                 && agent_scrape::supports(&saved.agent)
             {
                 let cwd = pane.resolve_cwd().to_string_lossy().into_owned();
-                claimants.push(Claimant { pane: id, agent: saved.agent.clone(), cwd, started_ms });
+                let root = agent_profile::usable(&saved.agent, saved.profile.as_ref()).map(|p| std::path::PathBuf::from(&p.dir));
+                claimants.push(Claimant { pane: id, agent: saved.agent.clone(), cwd, started_ms, root });
             }
         }
         self.restore_run.begin_scrape(home.to_path_buf(), claimants, taken);
+    }
+
+    /// Profile name of the pane's agent (`claude-ultra`), when not the default one.
+    pub fn agent_profile_name(&self, id: PaneId) -> Option<String> {
+        let saved = self.panes.get(&id)?.saved_agent()?;
+        agent_profile::shown_name(&saved.agent, saved.profile.as_ref())
+    }
+
+    /// `name` of an agent row with the profile shown in its place or after it.
+    pub(crate) fn agent_row_name(&self, id: PaneId, name: &str) -> String {
+        let Some(profile) = self.agent_profile_name(id) else { return name.to_string() };
+        let is_agent = self.panes.get(&id).and_then(|p| p.saved_agent()).is_some_and(|a| a.agent == name);
+        if is_agent || name == profile { profile } else { format!("{name} ({profile})") }
     }
 
     fn badge_ascii(&self) -> bool {
@@ -164,7 +179,8 @@ impl WindowManager {
     }
 
     /// `activity` object of RPC / MCP pane listings: `agent` (id or null), `process`, `label`,
-    /// `icon` (the glyph), `color` (`#rrggbb`) and `badge` (`<icon> <label>`). Additive; present
+    /// `icon` (the glyph), `color` (`#rrggbb`), `badge` (`<icon> <label>`) and `agent_profile`
+    /// (the configuration profile name, or null). Additive; present
     /// whatever the badge toggle says.
     pub fn pane_activity_json(&self, id: PaneId) -> JsonValue {
         let act = self.panes.get(&id).map(|p| p.activity().clone()).unwrap_or_default();
@@ -180,6 +196,7 @@ impl WindowManager {
                 text(badge.as_ref().map(|b| format!("#{:02x}{:02x}{:02x}", b.color.0, b.color.1, b.color.2))),
             ),
             ("badge", text(badge.as_ref().map(Badge::text))),
+            ("agent_profile", text(self.agent_profile_name(id))),
         ])
     }
 }

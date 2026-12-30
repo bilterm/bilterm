@@ -89,6 +89,8 @@ pub struct AgentsListRow {
     pub is_active_pane: bool,
     /// Unread messages in the pane's mailbox (`AGT-03`).
     pub unread_mail: usize,
+    /// The agent's configuration profile (`claude-ultra`), when not the default one.
+    pub profile: Option<String>,
     /// Restore state of the pane (`⏸ parked`, `⏳ #3 queued`, ...); Enter on the row launches it.
     pub restore: Option<String>,
 }
@@ -157,13 +159,14 @@ impl WindowManager {
                 let restore = self.restore_tile_label(s.pane_id);
                 AgentsListRow {
                     pane_id: s.pane_id,
-                    name: sanitize_display(&s.name, LIST_NAME_CAP),
+                    name: sanitize_display(&self.agent_row_name(s.pane_id, &s.name), LIST_NAME_CAP),
                     state: s.state,
                     since_ms: s.since_ms,
                     is_agent: s.profile.is_some() || s.reported || self.restore_launchable(s.pane_id),
                     restore,
                     is_active_pane: s.pane_id == active,
                     unread_mail,
+                    profile: self.agent_profile_name(s.pane_id),
                 }
             })
             .filter(|r| self.agents_list.filter == ListFilter::All || r.is_agent)

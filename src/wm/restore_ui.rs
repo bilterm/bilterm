@@ -133,6 +133,10 @@ impl WindowManager {
         if sum.failed > 0 {
             msg.push_str(&format!(", {} failed", sum.failed));
         }
+        let skipped = std::mem::take(&mut self.restore_run.skipped);
+        if skipped > 0 {
+            msg.push_str(&format!(", {skipped} not run (pane in use)"));
+        }
         self.active_pane_mut().set_status_toast(msg, WAVE_TOAST_MS);
         true
     }
