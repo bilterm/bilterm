@@ -2,7 +2,7 @@
 //! execute launches, show parked panes, and the `:restore` operations.
 //!
 //! The scheduler itself is pure (`restore_sched.rs`); everything that touches a pane lives here.
-//! "Ready" is PTY output quiet for 1.5 s after the first output, or a 25 s timeout. An agent
+//! What may be typed, and when, is in `gate`. "Ready" (of a launched command) is PTY output quiet for 1.5 s after the first output, or a 25 s timeout. An agent
 //! slot waits for a foreground program before that quiet time starts (shell echo does not count).
 
 use std::collections::BTreeSet;
@@ -118,6 +118,10 @@ pub struct RestoreRunState {
     sample_override: Option<SysSample>,
     /// Per-pane note on how its command was derived (`resume claude ...`, `no session id ...`).
     notes: std::collections::BTreeMap<PaneId, String>,
+    /// What each job's pane looked like when armed (`gate`).
+    watch: std::collections::BTreeMap<PaneId, gate::Watch>,
+    /// Jobs of the current wave dropped because someone used the pane.
+    skipped: usize,
     /// Agent panes seen with a program (not the shell) in front since their launch.
     seen_fg: BTreeSet<PaneId>,
     /// Where agents keep their state; `None` = the user's home.
@@ -200,6 +204,8 @@ impl Default for RestoreRunState {
             sample_at_ms: None,
             sample_override: None,
             notes: Default::default(),
+            watch: Default::default(),
+            skipped: 0,
             seen_fg: BTreeSet::new(),
             home_override: None,
             guard: BootGuard::default(),
@@ -267,7 +273,20 @@ impl WindowManager {
             r.pretyped.remove(&key);
             r.notes.remove(&key);
             r.seen_fg.remove(&key);
+            r.watch.remove(&key);
         }
+    }
+
+    /// Ends the job of `key` for good.
+    fn restore_forget(&mut self, key: usize) {
+        let r = &mut self.restore_run;
+        r.sched.remove(key);
+        r.seen_seq.remove(&key);
+        r.screen_at.remove(&key);
+        r.pretyped.remove(&key);
+        r.notes.remove(&key);
+        r.seen_fg.remove(&key);
+        r.watch.remove(&key);
     }
 
     /// Re-keys the pending relaunch of a window that moved between sessions.
@@ -287,6 +306,9 @@ impl WindowManager {
         }
         if let Some(v) = r.screen_at.remove(&old) {
             r.screen_at.insert(new, v);
+        }
+        if let Some(v) = r.watch.remove(&old) {
+            r.watch.insert(new, v);
         }
         if let Some(v) = r.notes.remove(&old) {
             r.notes.insert(new, v);
@@ -350,6 +372,7 @@ impl WindowManager {
             self.restore_run.sched.clear();
             self.restore_run.wave = None;
             self.restore_run.guard = BootGuard::default();
+            self.restore_run.skipped = 0;
             self.restore_run.safe_wave_unclean = None;
         }
         let safe = std::mem::take(&mut self.restore_run.safe_next);
@@ -432,6 +455,7 @@ impl WindowManager {
             if let Some(p) = self.panes.get_mut(&e.pane) {
                 p.set_status_message(Some(msg));
             }
+            self.restore_arm(key);
         }
     }
 
@@ -502,6 +526,7 @@ impl WindowManager {
         let cfg = self.restore_sched_config();
         self.restore_run.sched.set_config(cfg);
         changed |= self.restore_observe(now_ms);
+        changed |= self.restore_gate(now_ms);
         let sys = self.restore_sys(now_ms);
         let focused = self.restore_here(self.active_pane_id());
         let session = self.config.history_session.clone();
@@ -619,6 +644,9 @@ impl WindowManager {
 
     /// Feeds an end of the launched command into the scheduler and reports the outcome on the pane.
     fn restore_report_exit(&mut self, pane: PaneId, clean: bool, now_ms: u64) -> bool {
+        // Someone used the pane since the launch: whatever ended, they ended it.
+        let by_hand = self.restore_run.watch.get(&pane).zip(self.restore_pane(pane)).is_some_and(|(w, p)| w.input_since(p));
+        let clean = clean || by_hand;
         let Some(state) = self.restore_run.sched.note_exit(pane, clean, now_ms) else { return false };
         let cmd = self.restore_run.sched.command_of(pane).unwrap_or("").to_string();
         let id = self.restore_split(pane).1;
@@ -652,6 +680,8 @@ impl WindowManager {
         let id = self.restore_split(l.pane).1;
         let pretyped = self.restore_run.pretyped.remove(&l.pane);
         self.restore_run.seen_fg.remove(&l.pane);
+        // Input from here on is after the launch.
+        self.restore_arm(l.pane);
         let Some(p) = self.restore_pane_mut(l.pane) else { return false };
         if (p.has_exited() || p.held_exited_shell().is_some()) && p.respawn_shell_in_place().is_err() {
             p.set_status_message(Some(format!("✖ restore: shell of #{id} could not be restarted")));
@@ -662,7 +692,7 @@ impl WindowManager {
         }
         let payload = format!("{}\n", l.command);
         let agent = l.class == LaunchClass::Agent;
-        match p.write_to_pty(payload.as_bytes()) {
+        match p.write_system_pty(payload.as_bytes()) {
             Ok(()) => {
                 let seq = p.output_seq();
                 let text = if agent { Some(p.screen_text()) } else { None };
@@ -698,6 +728,13 @@ impl WindowManager {
         let id = pane.unwrap_or_else(|| self.active_pane_id());
         let ms = self.restore_now_ms(now);
         let key = self.restore_here(id);
+        let launchable = matches!(
+            self.restore_run.sched.state_of(key),
+            Some(JobState::Parked | JobState::Queued | JobState::Retrying { .. } | JobState::Failed)
+        );
+        if launchable && let Some(why) = self.restore_refusal(key) {
+            return format!("restore: #{id} not launched: {why}");
+        }
         match self.restore_run.sched.launch_now(key, ms) {
             Some(l) => {
                 let cmd = l.command.clone();
@@ -724,6 +761,7 @@ impl WindowManager {
             return "restore: nothing is parked".to_string();
         }
         for p in self.restore_run.sched.panes_in(|s| *s == JobState::Queued) {
+            self.restore_arm(p);
             self.restore_run.pretyped.remove(&p);
             let text = self.restore_run.sched.command_of(p).map(str::to_string).unwrap_or_default();
             if let Some(pane) = self.restore_pane_mut(p) {
@@ -834,6 +872,9 @@ impl WindowManager {
 #[path = "restore_ui.rs"]
 mod ui;
 
+#[path = "restore_gate.rs"]
+mod gate;
+
 #[cfg(test)]
 #[path = "restore_run_tests.rs"]
 mod tests;
@@ -853,3 +894,7 @@ mod final_tests;
 #[cfg(test)]
 #[path = "restore_set_tests.rs"]
 mod set_tests;
+
+#[cfg(test)]
+#[path = "restore_gate_tests.rs"]
+mod gate_tests;

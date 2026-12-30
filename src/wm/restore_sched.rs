@@ -431,6 +431,8 @@ pub struct RestoreScheduler {
     jobs: BTreeMap<PaneId, Job>,
     paused: bool,
     next_ok_ms: BTreeMap<LaunchClass, u64>,
+    /// Jobs the caller found unsafe to type into right now; they keep their place and attempts.
+    held: std::collections::BTreeSet<PaneId>,
     launch_count: u64,
     breaker_until_ms: u64,
     breaker_level: u32,
@@ -452,6 +454,7 @@ impl RestoreScheduler {
             jobs: BTreeMap::new(),
             paused: false,
             next_ok_ms: BTreeMap::new(),
+            held: Default::default(),
             launch_count: 0,
             breaker_until_ms: 0,
             breaker_level: 0,
@@ -506,6 +509,18 @@ impl RestoreScheduler {
         self.breaker_until_ms = 0;
         self.breaker_level = 0;
         self.halved = false;
+    }
+
+    /// Replaces the set of jobs [`Self::poll`] must not launch.
+    pub fn set_held(&mut self, held: std::collections::BTreeSet<PaneId>) {
+        self.held = held;
+    }
+
+    /// Stops trying: the job waits for the user.
+    pub fn park(&mut self, pane: PaneId) {
+        if let Some(j) = self.jobs.get_mut(&pane) {
+            j.state = JobState::Parked;
+        }
     }
 
     pub fn pause(&mut self) {
@@ -840,7 +855,7 @@ impl RestoreScheduler {
                     };
                 (j.class, j.host.clone(), ok)
             };
-            if !session_ok {
+            if !session_ok || self.held.contains(&pane) {
                 continue;
             }
             if self.starting(class) >= self.cap_of(class) || inp.now_ms < self.next_ok_ms.get(&class).copied().unwrap_or(0) {

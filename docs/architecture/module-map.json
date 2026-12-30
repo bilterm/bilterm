@@ -1235,7 +1235,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 304,
+          "line_count": 306,
           "name": "execute_agents"
         },
         {
@@ -1666,7 +1666,7 @@
       "file_count": 68,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 12157,
+      "line_count": 12159,
       "name": "colon_command",
       "soft_warnings": [
         {
@@ -2833,7 +2833,7 @@
       "file_count": 5,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 802,
+      "line_count": 804,
       "name": "integration",
       "soft_warnings": []
     },
@@ -3003,7 +3003,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 123,
+          "line_count": 139,
           "name": "activity"
         },
         {
@@ -3165,7 +3165,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 979,
+          "line_count": 995,
           "name": "scroll"
         },
         {
@@ -3233,7 +3233,7 @@
       "file_count": 48,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 17102,
+      "line_count": 17137,
       "name": "pane",
       "soft_warnings": [
         {
@@ -3242,7 +3242,7 @@
         },
         {
           "file": "src/pane/mod.rs",
-          "lines": 1164
+          "lines": 1167
         }
       ]
     },
@@ -4790,7 +4790,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 261,
+          "line_count": 293,
           "name": "agent_ident"
         },
         {
@@ -4820,19 +4820,31 @@
         {
           "file_count": 1,
           "kind": "file",
+          "line_count": 202,
+          "name": "agent_profile"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 250,
+          "name": "agent_profile_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
           "line_count": 253,
           "name": "agent_registry"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 69,
+          "line_count": 76,
           "name": "agent_report"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 357,
+          "line_count": 376,
           "name": "agent_resume"
         },
         {
@@ -4844,7 +4856,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 350,
+          "line_count": 369,
           "name": "agent_scrape"
         },
         {
@@ -4856,7 +4868,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 607,
+          "line_count": 608,
           "name": "agent_state"
         },
         {
@@ -4904,7 +4916,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 511,
+          "line_count": 514,
           "name": "agents_list"
         },
         {
@@ -5072,7 +5084,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 475,
+          "line_count": 482,
           "name": "fg_probe"
         },
         {
@@ -5192,7 +5204,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 1171,
+          "line_count": 1178,
           "name": "layout_profile"
         },
         {
@@ -5270,7 +5282,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 189,
+          "line_count": 206,
           "name": "pane_activity"
         },
         {
@@ -5318,7 +5330,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 282,
+          "line_count": 283,
           "name": "pane_names"
         },
         {
@@ -5444,13 +5456,25 @@
         {
           "file_count": 1,
           "kind": "file",
+          "line_count": 182,
+          "name": "restore_gate"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 192,
+          "name": "restore_gate_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
           "line_count": 69,
           "name": "restore_guard"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 838,
+          "line_count": 900,
           "name": "restore_run"
         },
         {
@@ -5462,7 +5486,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 901,
+          "line_count": 918,
           "name": "restore_sched"
         },
         {
@@ -5492,7 +5516,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 139,
+          "line_count": 143,
           "name": "restore_ui"
         },
         {
@@ -5926,19 +5950,19 @@
         "vt"
       ],
       "entry": "src/wm/mod.rs",
-      "file_count": 262,
+      "file_count": 266,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 79888,
+      "line_count": 80911,
       "name": "wm",
       "soft_warnings": [
         {
           "file": "src/wm/layout_profile.rs",
-          "lines": 1171
+          "lines": 1178
         },
         {
           "file": "src/wm/mod.rs",
-          "lines": 1185
+          "lines": 1186
         },
         {
           "file": "src/wm/session.rs",
@@ -5995,7 +6019,7 @@
     },
     {
       "file": "src/pane/mod.rs",
-      "lines": 1164
+      "lines": 1167
     },
     {
       "file": "src/tmux/mod.rs",
@@ -6019,11 +6043,11 @@
     },
     {
       "file": "src/wm/layout_profile.rs",
-      "lines": 1171
+      "lines": 1178
     },
     {
       "file": "src/wm/mod.rs",
-      "lines": 1185
+      "lines": 1186
     },
     {
       "file": "src/wm/session.rs",
@@ -6037,10 +6061,10 @@
   "summary": {
     "cross_module_edge_count": 307,
     "dag_violation_count": 0,
-    "file_count": 962,
+    "file_count": 966,
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 276976
+    "total_lines": 278038
   }
 }

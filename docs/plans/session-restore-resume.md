@@ -158,6 +158,16 @@ background trickle reaches them. Configurable: `restore.background = "trickle" |
 *Ready* detection: agent hook `ready`/`idle` if present, else PTY output quiet for 1.5 s after
 first output, else timeout. A pane that is never ready in 25 s counts as started (do not wedge the queue).
 
+Pane gates (`src/wm/restore_gate.rs`), checked before every launch and retry:
+- defer (no attempt used): shell not in front or not at its prompt (OSC 133 mark when the shell
+  sends them, else output quiet 1.5 s, or silent 25 s), password prompt or echo-off, alternate
+  screen, a draft in the prompt editor, read-only; after 5 min of this the job is parked;
+- drop for good: a person or API caller wrote to the pane since the job was queued
+  (`CompositePane::input_seq`; the restore's own typing does not count);
+- after a launch, the same count: an exit after someone used the pane is intended, not a failure;
+- foreground not probeable (Windows, remote): the program-in-front check is skipped, and an agent
+  returning to the shell is not detected, so only a shell exit can lead to a retry.
+
 Gates checked before each launch (defer, do not drop):
 - load: `loadavg1 / ncores < 0.75` (Linux `/proc/loadavg`, macOS `sysctl vm.loadavg`);
 - memory: `MemAvailable > 2 x class estimate` (agent estimate 1 GB, learned from the observed RSS

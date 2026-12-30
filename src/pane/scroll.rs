@@ -543,6 +543,22 @@ impl CompositePane {
 
     /// Writes raw bytes to the underlying `PtySession` if one is attached (`v1.1.0` / `v1.4.0`).
     pub fn write_to_pty(&mut self, bytes: &[u8]) -> crate::error::Result<()> {
+        self.input_seq = self.input_seq.wrapping_add(1);
+        self.write_system_pty(bytes)
+    }
+
+    /// How many times a person or API caller has written to this pane.
+    pub(crate) fn input_seq(&self) -> u64 {
+        self.input_seq
+    }
+
+    /// No local PTY and no remote link: nothing on the other end.
+    pub(crate) fn has_no_transport(&self) -> bool {
+        self.transport.is_none()
+    }
+
+    /// [`Self::write_to_pty`] for bilterm's own restore typing, which is not input.
+    pub(crate) fn write_system_pty(&mut self, bytes: &[u8]) -> crate::error::Result<()> {
         self.count_pty_less_tx(bytes.len());
         self.last_pty_write.clear();
         self.last_pty_write.extend_from_slice(bytes);

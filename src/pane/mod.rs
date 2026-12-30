@@ -159,6 +159,8 @@ pub struct CompositePane {
     /// Last outbound `OSC 52` clipboard escape sequence emitted by `:yank` or child PTY passthrough.
     last_osc52_sequence: Option<String>,
     /// Last raw byte payload written to the underlying PTY (`write_to_pty`).
+    /// Writes by a person or an API caller (`write_to_pty`); the restore never types over them.
+    input_seq: u64,
     last_pty_write: Vec<u8>,
     /// Count of PTY output batches fed to the VT (restore readiness probe).
     output_seq: u64,
@@ -253,6 +255,7 @@ impl CompositePane {
             pending_unsafe_paste: None,
             status_message: None,
             last_osc52_sequence: None,
+            input_seq: 0,
             last_pty_write: Vec::new(),
             output_seq: 0,
             last_canvas_size: (canvas_rows, canvas_cols),
