@@ -287,6 +287,7 @@ impl App {
             LoopStats::bump(&stats.turns);
             let now = Instant::now();
             if self.needs_redraw && pacer.can_draw(now) {
+                let _busy = crate::stall_watchdog::busy("draw");
                 draw(self)?;
                 self.needs_redraw = false;
                 pacer.drew(now);
@@ -303,6 +304,7 @@ impl App {
             tokio::select! {
                 biased;
                 _ = tick.tick() => {
+                    let _busy = crate::stall_watchdog::busy("tick");
                     LoopStats::bump(&stats.ticks);
                     if let Some(handler) = live.as_mut() {
                         handler.poll_waiters(&mut self.wm);
@@ -324,6 +326,7 @@ impl App {
                     self.should_quit = true;
                 }
                 maybe_event = events.next() => {
+                    let _busy = crate::stall_watchdog::busy("input event");
                     let redraw_was_pending = self.needs_redraw;
                     let sent_before = crate::pty::wake::input_seq();
                     self.on_input_stream_item(maybe_event, &mut input_errors);
@@ -335,6 +338,7 @@ impl App {
                 }
                 Some(req) = next_live_request(&mut live_rx) => {
                     let crate::api::RpcRequest { line, reply, peer_pid } = req;
+                    let _busy = crate::stall_watchdog::busy(crate::stall_watchdog::rpc_method(&line));
                     if let Some(handler) = live.as_mut() {
                         handler.handle(&mut self.wm, &line, reply, peer_pid);
                     }
@@ -343,6 +347,7 @@ impl App {
                 _ = tokio::time::sleep_until(frame_due), if self.needs_redraw => {}
                 _ = crate::pty::wake::output_ready(&mut output_seen) => {
                     LoopStats::bump(&stats.pty_wakes);
+                    let busy = crate::stall_watchdog::busy("pane output");
                     let drained = self.wm.drain_pty_output();
                     if drained.exited {
                         // Reap or hold the pane now, exactly as the tick would.
@@ -352,6 +357,7 @@ impl App {
                         self.needs_redraw = true;
                         pacer.output_arrived();
                     }
+                    drop(busy);
                     // Let the runtime turn its timer and I/O drivers even if output keeps this
                     // arm ready on every turn (matters on a current-thread runtime).
                     tokio::task::yield_now().await;
@@ -363,6 +369,7 @@ impl App {
     }
 
     pub fn poll_all_ptys(&mut self) -> bool {
+        let _busy = crate::stall_watchdog::busy("pane poll");
         let changed = self.wm.poll_all_ptys();
         if changed {
             self.needs_redraw = true;
@@ -415,6 +422,7 @@ impl App {
         match item {
             Some(Ok(event)) => {
                 *consecutive_errors = 0;
+                let _busy = crate::stall_watchdog::busy("input event");
                 let _ = self.handle_crossterm_event(event);
                 self.needs_redraw = true;
             }
@@ -438,6 +446,7 @@ impl App {
     /// write on one pane, a rejected command) is shown in the status line and must never end
     /// the event loop of any front end (the GUI loops propagate this result with `?`).
     pub fn handle_crossterm_event(&mut self, event: Event) -> Result<()> {
+        let _busy = crate::stall_watchdog::busy("input event");
         if let Err(err) = self.dispatch_crossterm_event(event) {
             self.report_event_error(&err);
         }

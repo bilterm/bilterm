@@ -556,10 +556,15 @@ async fn serve_loop<A: RpcAcceptor>(
             }
             Some(req) = req_rx.recv() => {
                 let RpcRequest { line, reply, peer_pid } = req;
+                let _busy = crate::stall_watchdog::busy(crate::stall_watchdog::rpc_method(&line));
                 waiters.handle(&mut plane, &line, reply, peer_pid);
             }
-            _ = wait_tick.tick(), if !waiters.is_empty() => waiters.poll(&mut plane),
+            _ = wait_tick.tick(), if !waiters.is_empty() => {
+                let _busy = crate::stall_watchdog::busy("agent wait poll");
+                waiters.poll(&mut plane);
+            }
             _ = host_tick.tick(), if plane.is_host() => {
+                let _busy = crate::stall_watchdog::busy("host tick");
                 plane.host_tick();
                 if plane.retire_due() {
                     // Sessions were handed to a new host: leave without touching any shell.
