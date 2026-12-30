@@ -36,6 +36,8 @@ pub struct Claimant {
     pub cwd: String,
     /// Unix milliseconds the agent process started.
     pub started_ms: u64,
+    /// The pane's non-default configuration directory (its profile).
+    pub root: Option<PathBuf>,
 }
 
 /// A conversation found on disk.
@@ -179,10 +181,11 @@ fn agy_conversations(home: &Path, since_ms: u64) -> Vec<Conversation> {
 /// `~/.codex/sessions/YYYY/MM/DD/rollout-<time>-<uuid>.jsonl`: the id is the file name's UUID; the
 /// first line is the session header (`payload.cwd`, or `cwd` in older files). Only files created at
 /// or after `since_ms` are opened, at most [`MAX_META_READS`].
-fn codex_conversations(home: &Path, since_ms: u64) -> Vec<Conversation> {
+/// Rollouts of subagent threads (reviewers, guardians) are not the pane's conversation.
+fn codex_conversations(dir: &Path, since_ms: u64) -> Vec<Conversation> {
     let mut out = Vec::new();
     let mut reads = 0;
-    let root = home.join(".codex").join("sessions");
+    let root = dir.join("sessions");
     for year in entries(&root).unwrap_or_default() {
         for month in entries(&year).unwrap_or_default() {
             for day in entries(&month).unwrap_or_default() {
@@ -201,6 +204,12 @@ fn codex_conversations(home: &Path, since_ms: u64) -> Vec<Conversation> {
                     let Some(id) = stem.get(stem.len().saturating_sub(36)..).filter(|s| s.len() == 36 && valid_id(s)) else { continue };
                     let header = read_first_line(&file);
                     let head = header.as_ref().map(|v| v.get("payload").filter(|p| p.is_object()).unwrap_or(v));
+                    let subagent = head.is_some_and(|h| {
+                        h.get("parent_thread_id").is_some_and(serde_json::Value::is_string) || h.get("source").and_then(|s| s.get("subagent")).is_some()
+                    });
+                    if subagent {
+                        continue;
+                    }
                     let cwd = head.and_then(|h| h.get("cwd")).and_then(serde_json::Value::as_str).map(str::to_string);
                     out.push(Conversation { id: id.to_string(), created_ms: created, cwd });
                 }
@@ -270,11 +279,11 @@ fn encode_claude_project_dir(cwd: &str) -> String {
 
 /// `~/.claude/sessions/*.json` (`sessionId`, `cwd`, `startedAt`), falling back per claimant cwd
 /// to `~/.claude/projects/<encoded-cwd>/*.jsonl` (birthtime only) when no session json matched.
-fn claude_conversations(home: &Path, claimants: &[Claimant], since_ms: u64) -> Vec<Conversation> {
+fn claude_conversations(dir: &Path, claimants: &[Claimant], since_ms: u64) -> Vec<Conversation> {
     let mut out = Vec::new();
     let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
     let mut reads = 0usize;
-    for p in entries(&home.join(".claude").join("sessions")).unwrap_or_default() {
+    for p in entries(&dir.join("sessions")).unwrap_or_default() {
         if p.extension().and_then(|e| e.to_str()) != Some("json") {
             continue;
         }
@@ -290,7 +299,7 @@ fn claude_conversations(home: &Path, claimants: &[Claimant], since_ms: u64) -> V
             out.push(Conversation { id: id.to_string(), created_ms, cwd: Some(cwd.to_string()) });
         }
     }
-    let projects = home.join(".claude").join("projects");
+    let projects = dir.join("projects");
     let mut checked_cwds = BTreeSet::new();
     for c in claimants.iter().filter(|c| c.agent == "claude") {
         if !checked_cwds.insert(c.cwd.as_str()) {
@@ -326,23 +335,33 @@ fn claude_conversations(home: &Path, claimants: &[Claimant], since_ms: u64) -> V
     out
 }
 
-/// Reads the agents' conversation stores under `home` and assigns ids to `claimants`.
+/// Reads the agents' conversation stores and assigns ids to `claimants`. Claimants are served
+/// per agent and configuration directory, so one profile's files never name another's pane.
 pub fn scrape(home: &Path, claimants: &[Claimant], taken: &BTreeSet<String>) -> Vec<(PaneId, String)> {
-    let since = |agent: &str| claimants.iter().filter(|c| c.agent == agent).map(|c| c.started_ms).min();
-    let mut found = BTreeMap::new();
-    if let Some(t) = since("claude") {
-        found.insert("claude".to_string(), claude_conversations(home, claimants, t));
+    let mut groups: BTreeMap<(&str, Option<&PathBuf>), Vec<Claimant>> = BTreeMap::new();
+    for c in claimants {
+        groups.entry((c.agent.as_str(), c.root.as_ref())).or_default().push(c.clone());
     }
-    if let Some(t) = since("agy") {
-        found.insert("agy".to_string(), agy_conversations(home, t));
+    let mut out = Vec::new();
+    for ((agent, root), group) in groups {
+        let Some(since) = group.iter().map(|c| c.started_ms).min() else { continue };
+        let dir = |default: &str| root.cloned().unwrap_or_else(|| home.join(default));
+        let found = match agent {
+            "claude" => claude_conversations(&dir(".claude"), &group, since),
+            "agy" => agy_conversations(home, since),
+            "codex" => codex_conversations(&dir(".codex"), since),
+            "cursor-agent" => cursor_conversations(home, since),
+            _ => continue,
+        };
+        out.extend(assign(&group, &BTreeMap::from([(agent.to_string(), found)]), taken));
     }
-    if let Some(t) = since("codex") {
-        found.insert("codex".to_string(), codex_conversations(home, t));
+    // Two directories that are one on disk must not name two panes.
+    let mut uses: BTreeMap<String, usize> = BTreeMap::new();
+    for (_, id) in &out {
+        *uses.entry(id.clone()).or_default() += 1;
     }
-    if let Some(t) = since("cursor-agent") {
-        found.insert("cursor-agent".to_string(), cursor_conversations(home, t));
-    }
-    assign(claimants, &found, taken)
+    out.retain(|(_, id)| uses.get(id) == Some(&1));
+    out
 }
 
 #[cfg(test)]

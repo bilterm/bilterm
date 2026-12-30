@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Restore keeps an agent's account: a pane run with its own configuration directory (`claude-pro`, `claude-ultra` and similar aliases) now records it, finds its conversation there, and resumes with it instead of a plain `claude` in the default account. `bilterm integration install grok` honours `GROK_HOME`.
+- Restore ignores a stale typed line when the pane runs a different agent (typed `claude`, running `grok`) and resumes the running one instead of parking the pane.
+- A codex subagent's rollout is no longer taken for the pane's conversation.
+
 ### Added
 - Session carousel: `Ctrl+F6` / `Ctrl+Shift+F6` and `:session next|prev [all]` walk the sessions in drawer order (running ones; `all` includes saved ones), also in the palette, completion, help, the menu bar, `wm.command` and MCP. `Shift+F6` is unchanged. Terminals that cannot send `Ctrl+F6` use the commands or a `[keys.bind]` entry.
 

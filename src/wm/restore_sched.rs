@@ -79,7 +79,9 @@ const WRAPPERS: &[&str] = &["env", "command", "exec", "nohup", "time", "sudo", "
 /// The program word of a typed command: skips `VAR=value` words and thin wrappers, strips the
 /// directory and a `.exe` suffix. Empty when nothing is left.
 pub fn program_of(cmd: &str) -> String {
-    for word in cmd.split_whitespace() {
+    // Quote-aware where the line is a plain command (`VAR='a b' claude`).
+    let words = crate::wm::agent_resume::split_words(cmd).unwrap_or_else(|| cmd.split_whitespace().map(str::to_string).collect());
+    for word in words.iter().map(String::as_str) {
         if word.contains('=') && !word.starts_with('-') && !word.starts_with('/') {
             continue;
         }

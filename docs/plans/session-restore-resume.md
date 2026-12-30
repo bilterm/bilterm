@@ -68,6 +68,7 @@ id_source:    hook | pidfile | argv | scrape | none
 resume_flags: Vec<String>         // user flags worth keeping (--mode accept-edits, --model X)
 fg_pid_start: Option<u64>         // guards pid reuse
 observed_at:  u64
+profile:      Option<{name, dir}> // non-default configuration directory (account)
 ```
 
 Id sources, best first (never trust a lower one when a higher one exists):
@@ -85,6 +86,23 @@ Id sources, best first (never trust a lower one when a higher one exists):
 
 `running_command` stays (it is the human-typed line); `resume` never derives from raw `/proc`
 argv, which is the existing deliberate rule in `scroll.rs:732`.
+
+**Profiles** (`src/wm/agent_profile.rs`). Aliases such as `claude-ultra` set a directory variable
+and run `claude`, so the account is only visible in the agent process's environment
+(`/proc/<pid>/environ`; macOS `KERN_PROCARGS2`). Only one allow-listed variable per agent is read
+out, stored or shown: `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GROK_HOME`, `OPENCODE_CONFIG_DIR`,
+`PI_CODING_AGENT_DIR` (`agy` has none). The value must be an absolute path without control
+characters, at most 512 bytes. Pidfile, registry and scrape lookups use the pane's own directory;
+a changed profile drops the old id. The resume line carries it
+(`CLAUDE_CONFIG_DIR=<dir> claude --resume <id>`), as does a parked command. The name is the
+directory's (`.claude-ultra` -> `claude-ultra`); a typed alias with that name is replaced by the
+agent's program. A typed line naming another agent than the detected one is ignored.
+Windows and remote panes cannot be read: they count as the default directory.
+
+**codex has no exact source for a pane.** One shared app-server process holds every rollout open
+(file descriptors name no pane) and runs the hooks (their pid does not descend from the pane).
+A rollout header gives only `cwd` and time, so codex stays with the scrape rule (exactly one
+fresh conversation for exactly one pane, subagent rollouts skipped) and is otherwise parked.
 
 ### 2. Resume adapters (`src/wm/agent_resume.rs`, pure, table-tested)
 

@@ -35,6 +35,19 @@ impl IdSource {
     }
 }
 
+/// The non-default configuration directory an agent process was started with
+/// (`CLAUDE_CONFIG_DIR` and its peers, `crate::wm::agent_profile`). Nothing else from its
+/// environment is ever read out or stored.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedProfile {
+    /// Display name (`claude-ultra`); `None` when the directory is the agent's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Absolute configuration directory.
+    #[serde(default)]
+    pub dir: String,
+}
+
 /// Identity of the conversation an agent pane was in, captured at checkpoint time so a restore
 /// can reopen that exact conversation (`docs/plans/session-restore-resume.md` section 1).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,6 +70,9 @@ pub struct SavedAgent {
     /// Unix seconds of the observation.
     #[serde(default)]
     pub observed_at: u64,
+    /// Which account / configuration the agent runs with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<SavedProfile>,
 }
 
 /// How often a pane's agent conversation id is re-read (it is a small file read per agent pane).

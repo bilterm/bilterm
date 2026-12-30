@@ -710,7 +710,14 @@ impl WindowManager {
             if let Some(cmd) = sp.effective_command().as_deref() {
                 pane.prompt_mut().running_command = Some(cmd.to_string());
                 if !sp.read_only && !Self::is_unsafe_auto_relaunch_command(cmd) {
-                    restore_entries.push(super::restore_run::RestoreEntry::plan(sp.id, cmd, sp.agent.as_ref()));
+                    let entry = super::restore_run::RestoreEntry::plan(sp.id, cmd, sp.agent.as_ref());
+                    // A rebuilt line replaces a typed one that names no agent (an alias) or
+                    // another one, so the pane's identity survives the next checkpoint.
+                    let program = |line: &str| crate::wm::agent_registry::by_program(&super::restore_sched::program_of(line)).map(|s| s.id);
+                    if program(cmd) != program(&entry.command) {
+                        pane.prompt_mut().running_command = Some(entry.command.clone());
+                    }
+                    restore_entries.push(entry);
                 }
             }
             if let Some(name) = &sp.custom_name

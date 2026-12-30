@@ -9,7 +9,8 @@ use std::collections::BTreeSet;
 use std::time::Instant;
 
 use super::agent_ident::valid_id;
-use super::agent_resume::resume_command;
+use super::agent_profile;
+use super::agent_resume::{quote, resume_command_in};
 use super::restore_guard::BootGuard;
 use super::restore_sched::{
     classify, fresh_text, looks_like_backpressure, program_of, Background, Inputs, JobSpec, JobState, Launch, LaunchClass,
@@ -50,28 +51,37 @@ impl RestoreEntry {
 
     /// Plans the restore of `typed` in `pane`. An agent with a conversation id restarts with its
     /// resume line instead of the typed one; an agent without one is parked (a fresh start, or a
-    /// `--continue`, could open the wrong conversation). Everything else is the typed line.
+    /// `--continue`, could open the wrong conversation). Both keep the agent's profile. A typed
+    /// line naming a different agent than the detected one is stale and ignored. Everything else
+    /// is the typed line.
     pub(super) fn plan(pane: PaneId, typed: &str, agent: Option<&SavedAgent>) -> Self {
         let mut e = Self::plain(pane, typed.to_string());
-        if classify(typed) != LaunchClass::Agent {
+        let detected = agent.map(|a| a.agent.as_str()).filter(|a| !a.is_empty());
+        let profile = agent.and_then(|a| agent_profile::usable(&a.agent, a.profile.as_ref()));
+        if classify(typed) != LaunchClass::Agent && !(detected.is_some() && agent_profile::is_alias(typed, profile)) {
             return e;
         }
-        let id = agent
-            .map(|a| a.agent.clone())
-            .filter(|a| !a.is_empty())
-            .or_else(|| crate::wm::agent_registry::by_program(&program_of(typed)).map(|s| s.id.to_string()))
-            .unwrap_or_default();
+        let typed_agent = crate::wm::agent_registry::by_program(&program_of(typed)).map(|s| s.id);
+        let id = detected.or(typed_agent).unwrap_or_default().to_string();
+        let stale = typed_agent.is_some_and(|t| t != id) && super::agent_resume::supports(&id);
+        let base = match agent.filter(|_| stale) {
+            Some(a) => std::iter::once(id.clone()).chain(a.resume_flags.iter().map(|w| quote(w))).collect::<Vec<_>>().join(" "),
+            None => agent_profile::unalias(typed, &id, profile),
+        };
+        let env = agent_profile::var_of(&id).zip(profile.map(|p| p.dir.as_str()));
+        let shown = agent_profile::shown_name(&id, profile).unwrap_or_else(|| id.clone());
         let sid = agent.and_then(|a| a.session_id.as_deref().map(|s| (s, a.id_source))).filter(|(s, _)| valid_id(s));
-        match sid.and_then(|(s, src)| resume_command(&id, typed, s).map(|c| (c, s, src))) {
+        match sid.and_then(|(s, src)| resume_command_in(&id, &base, s, env).map(|c| (c, s, src))) {
             Some((cmd, sid, src)) => {
-                e.note = Some(format!("resume {id} {}… ({})", sid.chars().take(8).collect::<String>(), src.as_str()));
+                e.note = Some(format!("resume {shown} {}… ({})", sid.chars().take(8).collect::<String>(), src.as_str()));
                 e.command = cmd;
             }
             None => {
                 e.park = true;
+                e.command = agent_profile::with_env(&id, &base, profile);
                 e.note = Some(match sid {
-                    Some(_) => format!("cannot rebuild a resume line for `{id}` from this command: parked"),
-                    None => format!("no session id known for {id}: parked (a fresh start could open the wrong conversation)"),
+                    Some(_) => format!("cannot rebuild a resume line for `{shown}` from this command: parked"),
+                    None => format!("no session id known for {shown}: parked (a fresh start could open the wrong conversation)"),
                 });
             }
         }
@@ -239,6 +249,12 @@ impl WindowManager {
         } else {
             self.window_manage.background_sessions.get_mut(session)?.panes.get_mut(&pane)
         }
+    }
+
+    /// Profile name of the agent in the pane behind a scheduler key.
+    fn restore_profile_name(&self, key: usize) -> Option<String> {
+        let saved = self.restore_pane(key)?.saved_agent()?;
+        agent_profile::shown_name(&saved.agent, saved.profile.as_ref())
     }
 
     /// Drops every restore job of `session` (it ended, or its windows are being replaced).
@@ -756,6 +772,7 @@ impl WindowManager {
                     ("class", JsonValue::String(j.class.as_str().into())),
                     ("state", JsonValue::String(j.state.as_str().into())),
                     ("command", JsonValue::String(j.command.clone())),
+                    ("profile", self.restore_profile_name(j.pane).map_or(JsonValue::Null, JsonValue::String)),
                     ("attempts", JsonValue::Number(i64::from(j.attempts))),
                     ("position", j.position.map_or(JsonValue::Null, |p| JsonValue::Number(p as i64))),
                     ("note", self.restore_run.notes.get(&j.pane).map_or(JsonValue::Null, |n| JsonValue::String(n.clone()))),

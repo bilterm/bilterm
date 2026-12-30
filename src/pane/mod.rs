@@ -39,7 +39,7 @@ pub use canvas_scene::{
 pub use exit_guard::{
     ExitGuardChoice, ExitGuardState, ExitProtectionPolicy, HeldExitedShellState, LinkBanner,
 };
-pub use activity::{IdSource, PaneActivity, SavedAgent};
+pub use activity::{IdSource, PaneActivity, SavedAgent, SavedProfile};
 pub use mail_name::PaneMailName;
 pub use modes::{CanvasSearchState, CopyModeState, CopyOrigin, CopySelectionKind, HintsMode, HintsModeState};
 pub use prompt_editor::{FloatingPromptState, PromptAnchor, PromptMode, PromptMouseDrag};
