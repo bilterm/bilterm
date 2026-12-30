@@ -947,9 +947,9 @@ pub fn compute_completions(
 
         if let Some(path_os) = std::env::var_os("PATH") {
             for dir in std::env::split_paths(&path_os) {
-                if let Ok(entries) = std::fs::read_dir(dir) {
-                    for entry in entries.flatten() {
-                        if let Some(name) = entry.file_name().to_str()
+                if let Some(entries) = crate::fs_guard::read_dir(&dir).ready() {
+                    for entry in entries {
+                        if let Some(name) = entry.name.to_str()
                             && name.starts_with(&token) && seen.insert(name.to_string()) {
                                 out.push(CompletionCandidate {
                                     display: name.to_string(),
@@ -1001,14 +1001,14 @@ fn complete_filesystem_path(token: &str, cwd: &Path) -> Vec<CompletionCandidate>
     };
 
     let show_hidden = file_prefix.starts_with('.');
-    let Ok(read_dir) = std::fs::read_dir(&search_dir) else {
+    // A directory that does not answer offers nothing.
+    let Some(read_dir) = crate::fs_guard::read_dir(&search_dir).ready() else {
         return Vec::new();
     };
 
     let mut candidates = Vec::new();
-    for entry in read_dir.flatten() {
-        let file_name_os = entry.file_name();
-        let Some(name) = file_name_os.to_str() else {
+    for entry in read_dir {
+        let Some(name) = entry.name.to_str() else {
             continue;
         };
         if !show_hidden && name.starts_with('.') {
@@ -1018,10 +1018,7 @@ fn complete_filesystem_path(token: &str, cwd: &Path) -> Vec<CompletionCandidate>
             continue;
         }
 
-        let is_dir = entry
-            .file_type()
-            .map(|ft| ft.is_dir())
-            .unwrap_or_else(|_| entry.path().is_dir());
+        let is_dir = entry.is_dir;
 
         let display = if is_dir {
             format!("{name}/")

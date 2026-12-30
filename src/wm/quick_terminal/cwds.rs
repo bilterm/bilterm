@@ -72,6 +72,11 @@ fn lsof_cached_cwd(pane_id: PaneId, pid: u32) -> Option<PathBuf> {
 
 /// Walks up at most [`GIT_ROOT_MAX_DEPTH`] ancestor directories looking for `.git` without spawning git.
 pub fn git_repo_root(start: &Path) -> Option<PathBuf> {
+    let asked = start.to_path_buf();
+    crate::fs_guard::run(start, move |_| Ok(walk_to_git_root(&asked))).ready().flatten()
+}
+
+fn walk_to_git_root(start: &Path) -> Option<PathBuf> {
     let mut cur = if start.is_file() { start.parent()? } else { start };
     for _ in 0..=GIT_ROOT_MAX_DEPTH {
         if cur.join(".git").exists() {
@@ -87,7 +92,7 @@ fn clean_display(raw: &str) -> String {
 }
 
 fn canonical_key(path: &Path) -> PathBuf {
-    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+    crate::fs_guard::canonical_or_same(path)
 }
 
 struct PaneSampleCtx<'a> {

@@ -36,12 +36,12 @@ fn file_names(program: &str) -> Vec<String> {
 #[cfg(unix)]
 fn runnable(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
-    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    crate::fs_guard::metadata(path).ready().is_some_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
 #[cfg(not(unix))]
 fn runnable(path: &Path) -> bool {
-    path.is_file()
+    crate::fs_guard::is_file(path)
 }
 
 #[cfg(all(test, unix))]

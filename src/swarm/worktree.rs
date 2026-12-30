@@ -78,6 +78,9 @@ impl WorktreeSpec {
     }
 
     fn git(&self, args: &[String]) -> Result<String, SwarmError> {
+        if crate::fs_guard::is_unresponsive(&self.repo_root) {
+            return Err(SwarmError::Git(crate::fs_guard::not_responding(&self.repo_root)));
+        }
         let out = Command::new("git")
             .arg("-C")
             .arg(&self.repo_root)

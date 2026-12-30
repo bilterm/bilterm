@@ -80,6 +80,16 @@ If you quit the classic in-process `bilterm` (or `bilterm --in-process`), its te
 
 Shells started by the old UI keep the `BILTERM_SOCKET` they were given; `main` answers on that path too, so `bilterm ctl` and agents inside those shells keep working. Shells started inside `main` receive the constant `<runtime dir>/stable/host-main.sock`, which survives host restarts. Starting an in-process `bilterm` while `main` is running gives you an independent classic workspace; it does not touch `main`'s terminals.
 
+## A network mount that stops answering
+
+When an NFS server or a FUSE filesystem hangs, any program that looks at a file on it waits until it returns. bilterm asks with a time limit (a quarter of a second without progress), so the rest of the UI keeps working.
+
+- A new or restored window whose directory does not answer opens in your home directory and says `<path> is not responding; opened in ~`. While that shell stays there, a saved session keeps the directory you wanted.
+- `:theme browse`, `:theme import`, `:open-path`, `:link-menu`, the editor and the quick terminal say that the path is not responding. `Tab` completion offers nothing from it, and paths on it are not shown as links.
+- bilterm remembers the mount and answers about it at once until it responds again or is unmounted.
+- Not covered: a shell or program that itself touches the mount still waits (the other windows do not); bilterm's own config, state and history directories are read without a time limit, so a home directory on a dead mount can still stall it; a mount that dies in the middle of an editor save or a `git` command can stall until it returns.
+- If something does stall the UI for 2 s, the log (`bilterm.log`, or the host log) gets one `main loop stalled` line naming the operation and one `main loop recovered` line.
+
 ## Agent instructions: `bilterm agents-md` and `:agent guide` (`AGUIDE-01`)
 
 Bilterm ships its own instructions for AI coding agents: how to inspect panes, run commands and wait for them, target a named daemon, prompt and message other agents, and which writes are refused. The text is one file, [`docs/agent-guide.md`](agent-guide.md), built into the binary, so every surface returns the same words.

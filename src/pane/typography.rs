@@ -520,7 +520,8 @@ pub fn default_custom_fonts_dir() -> Option<PathBuf> {
 
 /// Registers a `.ttf`, `.otf`, or `.ttc` font file in the runtime font registry and returns its resolved family name.
 pub fn register_custom_font_file(path: &Path) -> std::result::Result<String, String> {
-    let bytes = std::fs::read(path)
+    let bytes = crate::fs_guard::read(path)
+        .into_io(path)
         .map_err(|e| format!("Cannot read font file '{}': {e}", path.display()))?;
     let family = extract_ttf_family_name(&bytes).unwrap_or_else(|| {
         path.file_stem()
@@ -528,7 +529,7 @@ pub fn register_custom_font_file(path: &Path) -> std::result::Result<String, Str
             .unwrap_or("Custom Font")
             .replace(['_', '-'], " ")
     });
-    let canonical = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let canonical = crate::fs_guard::canonical_or_same(path);
     if let Ok(mut guard) = CUSTOM_FONT_FILES.lock()
         && !guard.iter().any(|(_, p)| p == &canonical)
     {
@@ -548,11 +549,11 @@ pub fn registered_custom_fonts() -> Vec<(String, PathBuf)> {
 /// Scans `dir` for `.ttf`, `.otf`, and `.ttc` files and registers them in `CUSTOM_FONT_FILES`.
 pub fn scan_and_register_fonts_dir(dir: &Path) -> Vec<(String, PathBuf)> {
     let mut added = Vec::new();
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Some(entries) = crate::fs_guard::read_dir(dir).ready() else {
         return added;
     };
-    for entry in entries.flatten() {
-        let p = entry.path();
+    for entry in entries {
+        let p = entry.path;
         if let Some(ext) = p.extension().and_then(|e| e.to_str())
             && matches!(ext.to_ascii_lowercase().as_str(), "ttf" | "otf" | "ttc")
             && let Ok(fam) = register_custom_font_file(&p)

@@ -597,7 +597,7 @@ impl WindowManager {
                 .to_string();
             let args = sp.shell_args.clone();
             let cwd_path = PathBuf::from(if sp.cwd.trim().is_empty() { "." } else { &sp.cwd });
-            let spawn_cwd = cwd_path.is_dir().then(|| cwd_path.clone());
+            let spawn_cwd = crate::fs_guard::may_be_dir(&cwd_path).then(|| cwd_path.clone());
             let mut spawned_requested = true;
             let mut pane = if self.model_only_panes() || sp.editor.is_some() || sp.browser.is_some() {
                 CompositePane::new_headless(sp.id, rows, cols)
