@@ -1954,7 +1954,7 @@
         {
           "file_count": 2,
           "kind": "dir",
-          "line_count": 472,
+          "line_count": 478,
           "name": "transfer"
         },
         {
@@ -1991,7 +1991,7 @@
       "file_count": 21,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 7117,
+      "line_count": 7123,
       "name": "daemon",
       "soft_warnings": []
     },
@@ -2969,12 +2969,12 @@
       "file_count": 1,
       "hard_violations": [],
       "kind": "file",
-      "line_count": 1086,
+      "line_count": 1088,
       "name": "main",
       "soft_warnings": [
         {
           "file": "src/main.rs",
-          "lines": 1086
+          "lines": 1088
         }
       ]
     },
@@ -5987,7 +5987,7 @@
     },
     {
       "file": "src/main.rs",
-      "lines": 1086
+      "lines": 1088
     },
     {
       "file": "src/pane/completion.rs",
@@ -6041,6 +6041,6 @@
     "hard_violation_count": 0,
     "module_count": 44,
     "soft_warning_count": 20,
-    "total_lines": 276976
+    "total_lines": 276984
   }
 }
