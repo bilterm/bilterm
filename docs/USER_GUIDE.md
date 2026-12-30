@@ -84,7 +84,7 @@ Shells started by the old UI keep the `BILTERM_SOCKET` they were given; `main` a
 
 When an NFS server or a FUSE filesystem hangs, any program that looks at a file on it waits until it returns. bilterm asks with a time limit (a quarter of a second without progress), so the rest of the UI keeps working.
 
-- A new or restored window whose directory does not answer opens in your home directory and says `<path> is not responding; opened in ~`. While that shell stays there, a saved session keeps the directory you wanted.
+- A new or restored window whose directory does not answer opens in your home directory and says `<path> is not responding; opened in ~`. While that shell stays there, a saved session keeps the directory you wanted, and the window's saved command is parked instead of run in the wrong place: `cd` to the directory once it answers, then `:restore now`.
 - `:theme browse`, `:theme import`, `:open-path`, `:link-menu`, the editor and the quick terminal say that the path is not responding. `Tab` completion offers nothing from it, and paths on it are not shown as links.
 - bilterm remembers the mount and answers about it at once until it responds again or is unmounted.
 - Not covered: a shell or program that itself touches the mount still waits (the other windows do not); bilterm's own config, state and history directories are read without a time limit, so a home directory on a dead mount can still stall it; a mount that dies in the middle of an editor save or a `git` command can stall until it returns.

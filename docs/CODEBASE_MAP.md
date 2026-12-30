@@ -117,8 +117,8 @@ Enforced invariants:
 | Metric | Value |
 | --- | ---: |
 | Top-level modules | 48 |
-| Rust source files (`src/**/*.rs`) | 971 |
-| Total lines of code | 279,563 |
+| Rust source files (`src/**/*.rs`) | 970 |
+| Total lines of code | 279,599 |
 | Cross-module dependency edges (`crate::`) | 326 |
 | Soft-limit warnings (`> 1000` LOC) | 21 |
 | Hard-limit violations (`> 1200` LOC) | 0 |
@@ -160,7 +160,7 @@ Enforced invariants:
 | `main` | file | `src/main.rs` | 1 | 1,086 | 0 | WARN (1) | 0 | 0 |
 | `mcp_console` | dir | `src/mcp_console/mod.rs` | 1 | 811 | 0 | OK | 3 | 3 |
 | `pane` | dir | `src/pane/mod.rs` | 48 | 17,181 | 33 | WARN (3) | 13 | 15 |
-| `pty` | dir | `src/pty/mod.rs` | 14 | 3,014 | 13 | OK | 5 | 12 |
+| `pty` | dir | `src/pty/mod.rs` | 13 | 2,953 | 12 | OK | 5 | 12 |
 | `remote` | dir | `src/remote/mod.rs` | 1 | 575 | 0 | OK | 2 | 9 |
 | `remote_cli` | file | `src/remote_cli.rs` | 1 | 513 | 0 | OK | 5 | 1 |
 | `secure_fs` | paired | `src/secure_fs.rs` | 2 | 1,046 | 1 | OK | 0 | 26 |
@@ -175,7 +175,7 @@ Enforced invariants:
 | `url_open` | file | `src/url_open.rs` | 1 | 329 | 0 | OK | 3 | 5 |
 | `version_info` | file | `src/version_info.rs` | 1 | 76 | 0 | OK | 0 | 6 |
 | `vt` | dir | `src/vt/mod.rs` | 23 | 9,946 | 22 | WARN (1) | 5 | 12 |
-| `wm` | dir | `src/wm/mod.rs` | 266 | 80,927 | 189 | WARN (4) | 30 | 19 |
+| `wm` | dir | `src/wm/mod.rs` | 266 | 81,024 | 189 | WARN (4) | 30 | 19 |
 
 ### Directory & Paired Submodule Breakdown
 
@@ -197,7 +197,7 @@ Enforced invariants:
 | `integration` | - | 4 | `tests` (144) |
 | `links` | - | 8 | `safety_tests` (422) |
 | `pane` | `browser_canvas` (13), `video_canvas` (3) | 31 | `browser_canvas` (4,251) |
-| `pty` | - | 13 | `writer` (325) |
+| `pty` | - | 12 | `writer` (325) |
 | `secure_fs` | - | 1 | `private_secret` (213) |
 | `speech` | - | 14 | `service` (330) |
 | `stt` | - | 5 | `provider` (513) |
@@ -215,7 +215,7 @@ Enforced invariants:
 | --- | ---: | --- |
 | `src/colon_command/execute_wm.rs` | 1,193 | WARN (> 1000) |
 | `src/wm/mod.rs` | 1,186 | WARN (> 1000) |
-| `src/wm/layout_profile.rs` | 1,178 | WARN (> 1000) |
+| `src/wm/layout_profile.rs` | 1,180 | WARN (> 1000) |
 | `src/pane/mod.rs` | 1,172 | WARN (> 1000) |
 | `src/api/mcp.rs` | 1,152 | WARN (> 1000) |
 | `src/tmux/mod.rs` | 1,112 | WARN (> 1000) |
@@ -232,7 +232,7 @@ Enforced invariants:
 | `src/ui/mod.rs` | 1,020 | WARN (> 1000) |
 | `src/editor/preview.rs` | 1,019 | WARN (> 1000) |
 | `src/input/mod.rs` | 1,012 | WARN (> 1000) |
-| `src/wm/session.rs` | 1,011 | WARN (> 1000) |
+| `src/wm/session.rs` | 1,012 | WARN (> 1000) |
 | `src/wm/v2_runtime.rs` | 1,002 | WARN (> 1000) |
 
 ### Cross-Module Dependency Summary

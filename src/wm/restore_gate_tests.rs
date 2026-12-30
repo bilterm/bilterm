@@ -190,3 +190,52 @@ fn the_quiet_rule_without_prompt_marks() {
     assert!(!quiet_ready(5, 1_000, 1_000 + QUIET_MS - 1));
     assert!(quiet_ready(5, 1_000, 1_000 + QUIET_MS));
 }
+
+/// The shell of `id` was opened in `/` because `/nas/project` did not answer.
+fn strand(wm: &mut WindowManager, id: PaneId) {
+    let p = pane(wm, id);
+    p.set_tracked_cwd(Some("/".into()));
+    p.held_cwd = std::sync::Mutex::new(Some(crate::pty::CwdFallback { wanted: "/nas/project".into(), used: "/".into(), is_home: false }));
+}
+
+#[test]
+fn a_shell_that_is_not_in_its_directory_is_parked_and_runs_once_it_is() {
+    let (mut wm, id) = queued();
+    strand(&mut wm, id);
+    wm.restore_tick_ms(0);
+    wm.restore_tick_ms(30_000);
+    assert!(wm.panes()[&id].last_pty_write().is_empty(), "nothing runs in the wrong directory");
+    assert_eq!(wm.restore_run.sched.state_of(id), Some(JobState::Parked));
+    let refused = wm.restore_now(Some(id), Instant::now());
+    assert!(refused.contains("not launched: its directory did not respond"), "{refused}");
+    assert!(wm.panes()[&id].last_pty_write().is_empty());
+
+    pane(&mut wm, id).set_tracked_cwd(Some("/nas/project".into()));
+    pane(&mut wm, id).held_cwd = Default::default();
+    wm.restore_now(Some(id), Instant::now());
+    assert!(typed(&wm, id));
+}
+
+#[test]
+fn a_launch_does_not_type_when_the_shell_ended_up_elsewhere() {
+    let (mut wm, id) = queued();
+    strand(&mut wm, id);
+    let command = String::from_utf8(line()).unwrap().trim_end().to_string();
+    wm.restore_exec(Launch { pane: id, command, class: LaunchClass::Agent, attempt: 1 });
+    assert!(wm.panes()[&id].last_pty_write().is_empty());
+    assert_eq!(wm.restore_run.sched.state_of(id), Some(JobState::Parked));
+}
+
+#[test]
+fn a_session_loaded_over_running_windows_keeps_their_pending_launches() {
+    let (mut wm, id) = queued();
+    let snap = wm.snapshot_session("loaded");
+    let previous = std::mem::replace(&mut wm.config_mut().history_session, "loaded".into());
+    wm.restore_follow_session(&previous);
+    let mut live = std::mem::take(wm.panes_mut());
+    wm.apply_saved_session_snapshot_with(&snap, &mut live);
+    let key = wm.restore_here(id);
+    assert_eq!(wm.restore_run.sched.state_of(key), Some(JobState::Queued));
+    wm.restore_tick_ms(0);
+    assert!(typed(&wm, id));
+}

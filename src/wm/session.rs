@@ -717,9 +717,10 @@ impl WindowManager {
             ));
         }
         let was_detached = saved.detached;
-        self.config.history_session = file_stem.clone();
+        let previous = std::mem::replace(&mut self.config.history_session, file_stem.clone());
         self.config.active_layout_profile = file_stem.clone();
         let pane_count = if keep_live {
+            self.restore_follow_session(&previous);
             self.apply_saved_session_snapshot_keeping_live(&saved)
         } else {
             self.apply_saved_session_snapshot(&saved)

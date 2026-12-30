@@ -3350,7 +3350,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 260,
+          "line_count": 255,
           "name": "handover"
         },
         {
@@ -3358,12 +3358,6 @@
           "kind": "file",
           "line_count": 303,
           "name": "line_discipline"
-        },
-        {
-          "file_count": 1,
-          "kind": "file",
-          "line_count": 49,
-          "name": "master_writer"
         },
         {
           "file_count": 1,
@@ -3418,10 +3412,10 @@
         "traffic"
       ],
       "entry": "src/pty/mod.rs",
-      "file_count": 14,
+      "file_count": 13,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 3014,
+      "line_count": 2953,
       "name": "pty",
       "soft_warnings": []
     },
@@ -5301,7 +5295,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 1178,
+          "line_count": 1180,
           "name": "layout_profile"
         },
         {
@@ -5553,13 +5547,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 182,
+          "line_count": 207,
           "name": "restore_gate"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 192,
+          "line_count": 241,
           "name": "restore_gate_tests"
         },
         {
@@ -5571,7 +5565,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 900,
+          "line_count": 920,
           "name": "restore_run"
         },
         {
@@ -5661,7 +5655,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 1011,
+          "line_count": 1012,
           "name": "session"
         },
         {
@@ -6052,12 +6046,12 @@
       "file_count": 266,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 80927,
+      "line_count": 81024,
       "name": "wm",
       "soft_warnings": [
         {
           "file": "src/wm/layout_profile.rs",
-          "lines": 1178
+          "lines": 1180
         },
         {
           "file": "src/wm/mod.rs",
@@ -6065,7 +6059,7 @@
         },
         {
           "file": "src/wm/session.rs",
-          "lines": 1011
+          "lines": 1012
         },
         {
           "file": "src/wm/v2_runtime.rs",
@@ -6146,7 +6140,7 @@
     },
     {
       "file": "src/wm/layout_profile.rs",
-      "lines": 1178
+      "lines": 1180
     },
     {
       "file": "src/wm/mod.rs",
@@ -6154,7 +6148,7 @@
     },
     {
       "file": "src/wm/session.rs",
-      "lines": 1011
+      "lines": 1012
     },
     {
       "file": "src/wm/v2_runtime.rs",
@@ -6164,10 +6158,10 @@
   "summary": {
     "cross_module_edge_count": 326,
     "dag_violation_count": 0,
-    "file_count": 971,
+    "file_count": 970,
     "hard_violation_count": 0,
     "module_count": 48,
     "soft_warning_count": 21,
-    "total_lines": 279563
+    "total_lines": 279599
   }
 }

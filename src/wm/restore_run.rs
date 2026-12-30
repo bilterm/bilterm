@@ -265,9 +265,13 @@ impl WindowManager {
 
     /// Drops every restore job of `session` (it ended, or its windows are being replaced).
     pub(super) fn restore_drop_session(&mut self, session: &str) {
+        self.restore_drop_session_except(session, &BTreeSet::new());
+    }
+
+    fn restore_drop_session_except(&mut self, session: &str, kept: &BTreeSet<PaneId>) {
         let Some(i) = self.restore_run.sessions.iter().position(|n| n == session) else { return };
         let r = &mut self.restore_run;
-        for key in r.sched.all_panes().into_iter().filter(|k| k >> SESSION_SHIFT == i) {
+        for key in r.sched.all_panes().into_iter().filter(|k| k >> SESSION_SHIFT == i && !kept.contains(&(k & PANE_MASK))) {
             r.sched.remove(key);
             r.seen_seq.remove(&key);
             r.pretyped.remove(&key);
@@ -321,6 +325,17 @@ impl WindowManager {
         }
     }
 
+    /// The active session's windows came along from `previous`: so do their pending relaunches.
+    pub(super) fn restore_follow_session(&mut self, previous: &str) {
+        let active = self.config.history_session.clone();
+        if previous == active {
+            return;
+        }
+        for id in self.panes.keys().copied().collect::<Vec<_>>() {
+            self.restore_move_pane((previous, id), (&active, id));
+        }
+    }
+
     pub(super) fn restore_rename_session(&mut self, old: &str, new: &str) {
         self.restore_drop_session(new);
         self.restore_run.sched.rename_session(old, new);
@@ -362,11 +377,12 @@ impl WindowManager {
     }
 
     /// Replaces the restore queue with `entries` (the panes a snapshot restore just rebuilt).
-    pub(super) fn restore_begin(&mut self, entries: Vec<RestoreEntry>) {
+    /// Panes in `kept` went on running through it, and so does a relaunch still pending there.
+    pub(super) fn restore_begin(&mut self, entries: Vec<RestoreEntry>, kept: &BTreeSet<PaneId>) {
         let cfg = self.restore_sched_config();
         self.restore_run.sched.set_config(cfg);
         let session = self.config.history_session.clone();
-        self.restore_drop_session(&session);
+        self.restore_drop_session_except(&session, kept);
         // Jobs of other sessions stay; the queue-wide state resets only when none are left.
         if self.restore_run.sched.all_panes().is_empty() {
             self.restore_run.sched.clear();
@@ -685,6 +701,10 @@ impl WindowManager {
         let Some(p) = self.restore_pane_mut(l.pane) else { return false };
         if (p.has_exited() || p.held_exited_shell().is_some()) && p.respawn_shell_in_place().is_err() {
             p.set_status_message(Some(format!("✖ restore: shell of #{id} could not be restarted")));
+            return true;
+        }
+        if gate::stranded(p) {
+            self.restore_park_stranded(l.pane, &l.command);
             return true;
         }
         if pretyped && p.prompt().text() == l.command {

@@ -577,6 +577,7 @@ impl WindowManager {
         let default_pty = PtyConfig::default();
         let mut new_panes = BTreeMap::new();
         let mut restore_entries = Vec::new();
+        let mut kept = std::collections::BTreeSet::new();
         let mut max_id = 1usize;
         for sp in &saved.panes {
             max_id = max_id.max(sp.id);
@@ -586,6 +587,7 @@ impl WindowManager {
                 }
                 live.set_alias(sp.alias.clone().filter(|a| crate::secure_fs::validate_safe_name(a).is_ok()));
                 new_panes.insert(sp.id, live);
+                kept.insert(sp.id);
                 continue;
             }
             let program = sp
@@ -790,7 +792,7 @@ impl WindowManager {
         let vp = ratatui::layout::Rect::new(0, 0, self.default_size.1, self.default_size.0);
         let _ = self.resize_all(vp);
         self.sync_pane_names();
-        self.restore_begin(restore_entries);
+        self.restore_begin(restore_entries, &kept);
         pane_count
     }
 

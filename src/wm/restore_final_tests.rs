@@ -210,7 +210,7 @@ fn safe_mode_queues_a_bare_shell_and_parks_other_commands() {
     wm.restore_begin(vec![
         crate::wm::restore_run::RestoreEntry::plain(shell, "bash".into()),
         crate::wm::restore_run::RestoreEntry::plain(other, "make deploy".into()),
-    ]);
+    ], &Default::default());
     assert_eq!(wm.restore_run.sched.state_of(shell), Some(JobState::Queued));
     assert_eq!(wm.restore_run.sched.state_of(other), Some(JobState::Parked));
 }
@@ -379,7 +379,7 @@ fn a_normal_wave_reports_no_safe_mode() {
     let mut wm = empty_wm(&dir);
     wm.begin_run(false);
     let shell = wm.active_pane_id();
-    wm.restore_begin(vec![crate::wm::restore_run::RestoreEntry::plain(shell, "bash".into())]);
+    wm.restore_begin(vec![crate::wm::restore_run::RestoreEntry::plain(shell, "bash".into())], &Default::default());
     let status = wm.restore_status(std::time::Instant::now());
     assert!(!status.contains("safe mode"), "{status}");
     let data = wm.take_command_data().unwrap();

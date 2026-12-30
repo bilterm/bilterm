@@ -6,6 +6,9 @@
 //! in front and at its prompt, no password prompt or echo-off is active, no full-screen program
 //! is up, nothing is being composed in the prompt editor, and the pane is not read-only.
 //!
+//! A shell that had to be opened somewhere else because its directory did not answer is never typed
+//! into: the command would run in the wrong place. Its job is parked at once.
+//!
 //! Input ends the job for good. Everything else defers it without using up an attempt, and after
 //! [`GIVE_UP_MS`] the job is parked for the person to launch.
 //!
@@ -27,6 +30,9 @@ pub(super) const QUIET_MS: u64 = 1_500;
 pub(super) const SILENT_MS: u64 = 25_000;
 /// A job that was never safe to type for this long is parked.
 const GIVE_UP_MS: u64 = 300_000;
+
+/// Why a pane whose shell is not where it should be is left alone.
+const STRANDED: &str = "its directory did not respond, so the shell is somewhere else";
 
 /// What one job's pane looked like when it was armed and last checked.
 #[derive(Debug)]
@@ -50,6 +56,17 @@ impl Watch {
     }
 }
 
+/// Whether the shell still sits in the stand-in for a directory that did not answer. Changing
+/// directory ends it.
+pub(super) fn stranded(pane: &CompositePane) -> bool {
+    let held = || pane.held_cwd.lock().is_ok_and(|h| h.is_some());
+    // `saved_cwd` forgets the stand-in once the shell has left it.
+    held() && {
+        pane.saved_cwd();
+        held()
+    }
+}
+
 /// The quiet rule for a shell that sends no prompt marks.
 pub(super) fn quiet_ready(output_seq: u64, quiet_since_ms: u64, now_ms: u64) -> bool {
     let quiet = now_ms.saturating_sub(quiet_since_ms);
@@ -67,6 +84,8 @@ fn unsafe_to_type(pane: &mut CompositePane, shell_front: Option<bool>, command: 
     let password = pane.canvas_cursor_line_looks_like_password_prompt() || (pane.has_pty() && pane.is_password_prompt());
     if pane.is_read_only() {
         Some("the pane is read-only")
+    } else if stranded(pane) {
+        Some(STRANDED)
     } else if password {
         Some("a password is being asked for")
     } else if pane.vt().is_alternate_screen() || shell_front == Some(false) {
@@ -134,7 +153,8 @@ impl WindowManager {
                 None => watch.waiting_since = None,
                 Some(why) => {
                     held.insert(key);
-                    if queued && now_ms.saturating_sub(*watch.waiting_since.get_or_insert(now_ms)) >= GIVE_UP_MS {
+                    let waited = now_ms.saturating_sub(*watch.waiting_since.get_or_insert(now_ms));
+                    if why == STRANDED || (queued && waited >= GIVE_UP_MS) {
                         self.restore_park(key, &command, why);
                         changed = true;
                     }
@@ -163,6 +183,11 @@ impl WindowManager {
         if let Some(watch) = self.restore_pane(key).map(Watch::arm) {
             self.restore_run.watch.insert(key, watch);
         }
+    }
+
+    /// Parks a job whose freshly restarted shell could not start in its directory.
+    pub(super) fn restore_park_stranded(&mut self, key: usize, command: &str) {
+        self.restore_park(key, command, STRANDED);
     }
 
     fn restore_park(&mut self, key: usize, command: &str, why: &str) {
