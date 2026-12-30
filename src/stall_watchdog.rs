@@ -39,7 +39,11 @@ pub struct Watch {
 impl Watch {
     pub const fn new() -> Self {
         Self {
-            work: Mutex::new(Work { since: None, label: String::new(), reported: false }),
+            work: Mutex::new(Work {
+                since: None,
+                label: String::new(),
+                reported: false,
+            }),
             seen: Mutex::new(None),
         }
     }
@@ -50,7 +54,8 @@ impl Watch {
 
     fn set_label(work: &mut Work, label: &str) {
         work.label.clear();
-        work.label.extend(label.chars().filter(|c| !c.is_control()).take(LABEL_CAP));
+        work.label
+            .extend(label.chars().filter(|c| !c.is_control()).take(LABEL_CAP));
     }
 
     pub fn begin(&self, label: &str, now: Instant) {
@@ -64,8 +69,10 @@ impl Watch {
     pub fn end(&self, now: Instant) -> Option<Report> {
         let mut work = self.work();
         let since = work.since.take()?;
-        std::mem::take(&mut work.reported)
-            .then(|| Report::Recovered { operation: work.label.clone(), busy: now.saturating_duration_since(since) })
+        std::mem::take(&mut work.reported).then(|| Report::Recovered {
+            operation: work.label.clone(),
+            busy: now.saturating_duration_since(since),
+        })
     }
 
     /// One look by the watchdog thread.
@@ -84,7 +91,10 @@ impl Watch {
             return None;
         }
         work.reported = true;
-        Some(Report::Stalled { operation: work.label.clone(), busy })
+        Some(Report::Stalled {
+            operation: work.label.clone(),
+            busy,
+        })
     }
 }
 
@@ -122,12 +132,16 @@ pub struct Busy(());
 pub fn busy(operation: &str) -> Busy {
     static THREAD: Once = Once::new();
     THREAD.call_once(|| {
-        let _ = std::thread::Builder::new().name("stall-watchdog".into()).spawn(|| loop {
-            std::thread::sleep(POLL);
-            if let Some(report) = WATCH.check(Instant::now()) {
-                log(&report);
-            }
-        });
+        let _ = std::thread::Builder::new()
+            .name("stall-watchdog".into())
+            .spawn(|| {
+                loop {
+                    std::thread::sleep(POLL);
+                    if let Some(report) = WATCH.check(Instant::now()) {
+                        log(&report);
+                    }
+                }
+            });
     });
     DEPTH.with(|d| {
         if d.get() == 0 {
@@ -168,7 +182,10 @@ mod tests {
 
     /// Looks every 500 ms from `from` to `to`.
     fn poll(w: &Watch, start: Instant, from: u64, to: u64) -> Vec<Report> {
-        (from..=to).step_by(500).filter_map(|ms| w.check(at(start, ms))).collect()
+        (from..=to)
+            .step_by(500)
+            .filter_map(|ms| w.check(at(start, ms)))
+            .collect()
     }
 
     #[test]
@@ -176,8 +193,20 @@ mod tests {
         let (w, t) = (Watch::new(), Instant::now());
         w.begin("pane.spawn", t);
         let seen = poll(&w, t, 0, 6000);
-        assert_eq!(seen, [Report::Stalled { operation: "pane.spawn".into(), busy: Duration::from_secs(2) }]);
-        assert_eq!(w.end(at(t, 6200)), Some(Report::Recovered { operation: "pane.spawn".into(), busy: Duration::from_millis(6200) }));
+        assert_eq!(
+            seen,
+            [Report::Stalled {
+                operation: "pane.spawn".into(),
+                busy: Duration::from_secs(2)
+            }]
+        );
+        assert_eq!(
+            w.end(at(t, 6200)),
+            Some(Report::Recovered {
+                operation: "pane.spawn".into(),
+                busy: Duration::from_millis(6200)
+            })
+        );
     }
 
     #[test]
@@ -201,7 +230,10 @@ mod tests {
 
     #[test]
     fn only_the_method_of_a_request_is_kept() {
-        assert_eq!(rpc_method(r#"{"id":1,"method": "pane.spawn","params":{"cwd":"/x"}}"#), "pane.spawn");
+        assert_eq!(
+            rpc_method(r#"{"id":1,"method": "pane.spawn","params":{"cwd":"/x"}}"#),
+            "pane.spawn"
+        );
         assert_eq!(rpc_method("junk"), "rpc request");
     }
 }

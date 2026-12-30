@@ -73,7 +73,7 @@ pub fn register_theme_source_dir(dir: &Path) {
     let Some(cfg_dir) = ensure_user_config_initialized() else {
         return;
     };
-    let canonical = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let canonical = crate::fs_guard::canonical_or_same(dir);
     let sources_file = cfg_dir.join("themes").join("sources.txt");
     let mut existing: Vec<String> = std::fs::read_to_string(&sources_file)
         .unwrap_or_default()
@@ -101,7 +101,7 @@ pub fn registered_theme_source_dirs() -> Vec<PathBuf> {
         .map(str::trim)
         .filter(|l| !l.is_empty())
         .map(PathBuf::from)
-        .filter(|p| p.is_dir())
+        .filter(|p| crate::fs_guard::is_dir(p))
         .collect()
 }
 
@@ -185,12 +185,13 @@ pub fn is_theme_file_path(path: &Path) -> bool {
 
 /// Lists theme files directly inside `dir` matching optional `filter_glob`, without parsing every file upfront.
 pub fn list_theme_paths_in_dir(dir: &Path, filter_glob: Option<&str>) -> Vec<PathBuf> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Some(entries) = crate::fs_guard::read_dir(dir).ready() else {
         return Vec::new();
     };
     let mut out: Vec<PathBuf> = entries
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.is_file() && is_theme_file_path(p))
+        .into_iter()
+        .filter(|e| is_theme_file_path(&e.path) && e.leads_to_file())
+        .map(|e| e.path)
         .filter(|p| {
             let Some(pat) = filter_glob else {
                 return true;
@@ -222,7 +223,7 @@ pub fn discover_theme_paths_smart(
     let mut collected = Vec::new();
     for &sub in PRIORITY_THEME_SUBDIRS {
         let candidate = dir.join(sub);
-        if candidate.is_dir() {
+        if crate::fs_guard::is_dir(&candidate) {
             let sub_files = list_theme_paths_in_dir(&candidate, filter_glob);
             if !sub_files.is_empty() {
                 if collected.is_empty() {
@@ -237,11 +238,9 @@ pub fn discover_theme_paths_smart(
     }
 
     // Fallback: scan any immediate child directory for `.itermcolors` files
-    if let Ok(entries) = std::fs::read_dir(dir) {
-        let mut subdirs: Vec<PathBuf> = entries
-            .filter_map(|e| e.ok().map(|e| e.path()))
-            .filter(|p| p.is_dir())
-            .collect();
+    if let Some(entries) = crate::fs_guard::read_dir(dir).ready() {
+        let mut subdirs: Vec<PathBuf> =
+            entries.into_iter().filter(|e| e.leads_to_dir()).map(|e| e.path).collect();
         subdirs.sort();
         for sub in subdirs {
             let sub_files = list_theme_paths_in_dir(&sub, filter_glob);
@@ -299,7 +298,7 @@ pub fn resolve_theme_import_target(raw_spec: &str) -> ThemeImportTarget {
             .and_then(|s| s.to_str())
             .unwrap_or("*")
             .to_string();
-        if parent.is_dir() {
+        if crate::fs_guard::is_dir(&parent) {
             let (effective_dir, files) = discover_theme_paths_smart(&parent, Some(&pat));
             return ThemeImportTarget::Directory {
                 effective_dir,
@@ -310,7 +309,7 @@ pub fn resolve_theme_import_target(raw_spec: &str) -> ThemeImportTarget {
     }
 
     // 2. Existing directory
-    if expanded.is_dir() {
+    if crate::fs_guard::is_dir(&expanded) {
         let (effective_dir, files) = discover_theme_paths_smart(&expanded, None);
         return ThemeImportTarget::Directory {
             effective_dir,
@@ -320,14 +319,14 @@ pub fn resolve_theme_import_target(raw_spec: &str) -> ThemeImportTarget {
     }
 
     // 3. Existing file
-    if expanded.is_file() {
+    if crate::fs_guard::is_file(&expanded) {
         return ThemeImportTarget::SingleFile(expanded);
     }
 
     // 4. If parent directory exists and final segment is a partial name/filter, open directory with filter
     if let Some(parent) = expanded.parent()
         && !parent.as_os_str().is_empty()
-        && parent.is_dir()
+        && crate::fs_guard::is_dir(parent)
         && let Some(fname) = expanded.file_name().and_then(|s| s.to_str())
     {
         let (effective_dir, files) = discover_theme_paths_smart(parent, Some(fname));
@@ -349,7 +348,7 @@ pub fn resolve_theme_import_target(raw_spec: &str) -> ThemeImportTarget {
 /// Chooses the best initial directory when opening the File/Theme Browser without a path argument.
 pub fn default_browser_start_dir() -> PathBuf {
     for dir in registered_theme_source_dirs() {
-        if dir.is_dir() {
+        if crate::fs_guard::is_dir(&dir) {
             return dir;
         }
     }
@@ -361,7 +360,7 @@ pub fn default_browser_start_dir() -> PathBuf {
             home.join(".config/bilterm/themes"),
             home.join(".config/bilterm"),
         ] {
-            if candidate.is_dir() {
+            if crate::fs_guard::is_dir(&candidate) {
                 return candidate;
             }
         }
@@ -380,10 +379,13 @@ pub struct FileBrowserState {
 impl FileBrowserState {
     /// Creates a new [`FileBrowserState`] rooted at `dir` with an optional initial `filter`.
     pub fn new(dir: PathBuf, filter: Option<String>) -> Self {
-        let resolved_dir = if dir.is_dir() {
-            std::fs::canonicalize(&dir).unwrap_or(dir)
-        } else if let Some(parent) = dir.parent().filter(|p| p.is_dir()) {
-            std::fs::canonicalize(parent).unwrap_or_else(|_| parent.to_path_buf())
+        // A directory that does not answer is kept: its view says so.
+        let resolved_dir = if crate::fs_guard::is_unresponsive(&dir) {
+            dir
+        } else if crate::fs_guard::is_dir(&dir) {
+            crate::fs_guard::canonical_or_same(&dir)
+        } else if let Some(parent) = dir.parent().filter(|p| crate::fs_guard::is_dir(p)) {
+            crate::fs_guard::canonical_or_same(parent)
         } else {
             default_browser_start_dir()
         };
@@ -396,8 +398,8 @@ impl FileBrowserState {
 
     /// Navigates into `dir` and clears any active file preview.
     pub fn navigate_to(&mut self, dir: PathBuf) {
-        if dir.is_dir() {
-            self.current_dir = std::fs::canonicalize(&dir).unwrap_or(dir);
+        if crate::fs_guard::may_be_dir(&dir) {
+            self.current_dir = crate::fs_guard::canonical_or_same(&dir);
             self.preview_file = None;
         }
     }
@@ -419,7 +421,8 @@ impl FileBrowserState {
 
     /// Loads a text file into the preview buffer (up to 200 lines).
     pub fn open_file_preview(&mut self, path: PathBuf) -> Result<(), String> {
-        let bytes = std::fs::read(&path)
+        let bytes = crate::fs_guard::read(&path)
+            .into_io(&path)
             .map_err(|e| format!("Failed to read {}: {e}", path.display()))?;
         let text = String::from_utf8_lossy(&bytes);
         let lines: Vec<String> = text.lines().take(200).map(str::to_string).collect();
@@ -476,16 +479,17 @@ impl FileBrowserState {
         }
 
     let (mut subdirs, mut theme_files, mut text_files) = (Vec::new(), Vec::new(), Vec::new());
-    if let Ok(entries) = std::fs::read_dir(&self.current_dir) {
-        for entry in entries.flatten() {
-            let p = entry.path();
-            let fname = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
-            if (fname.starts_with('.') && fname != ".config") || (!self.filter.is_empty() && !wildcard_match(&self.filter, fname)) {
-                continue;
-            }
-            if p.is_dir() { subdirs.push(p); } else if p.is_file() {
-                if is_theme_file_path(&p) { theme_files.push(p); } else { text_files.push(p); }
-            }
+    let listing = crate::fs_guard::read_dir(&self.current_dir);
+    let not_responding = listing.is_unresponsive();
+    for entry in listing.ready().unwrap_or_default() {
+        let fname = entry.name.to_str().unwrap_or("");
+        if (fname.starts_with('.') && fname != ".config") || (!self.filter.is_empty() && !wildcard_match(&self.filter, fname)) {
+            continue;
+        }
+        if entry.leads_to_dir() {
+            subdirs.push(entry.path);
+        } else if entry.leads_to_file() {
+            if is_theme_file_path(&entry.path) { theme_files.push(entry.path); } else { text_files.push(entry.path); }
         }
     }
 
@@ -516,12 +520,15 @@ impl FileBrowserState {
         }
         for f in text_files.iter().take(100) {
             let name = f.file_name().and_then(|s| s.to_str()).unwrap_or("file");
-            let sz = std::fs::metadata(f).map(|m| m.len()).unwrap_or(0);
+            let sz = crate::fs_guard::metadata(f).ready().map_or(0, |m| m.len());
             lines.push(format!("  📄 {name} ({sz} B) — Enter/Click to preview"));
             actions.push(McpRowAction::PreviewFile(f.clone()));
         }
         if subdirs.is_empty() && theme_files.is_empty() && text_files.is_empty() {
-            lines.push("  (No entries matching filter in this directory)".to_string());
+            lines.push(match not_responding {
+                true => format!("  ({})", crate::fs_guard::not_responding(&self.current_dir)),
+                false => "  (No entries matching filter in this directory)".to_string(),
+            });
             actions.push(McpRowAction::None);
         }
         (title, lines, actions)
@@ -537,7 +544,8 @@ pub fn persist_imported_theme_file(src: &Path) {
     if let Some(fname) = src.file_name() {
         let dst = themes_dir.join(fname);
         if src != dst {
-            let _ = std::fs::copy(src, dst);
+            let from = src.to_path_buf();
+            let _ = crate::fs_guard::run(src, move |_| std::fs::copy(from, dst));
         }
     }
 }
@@ -608,6 +616,22 @@ pub fn activate_browser_row_action(
     }
 }
 
+/// Says so and returns `true` when the path the user named is on something not answering.
+pub(crate) fn report_unresponsive(wm: &mut crate::wm::WindowManager, raw: &str) -> bool {
+    let raw = raw.trim().trim_matches('"').trim_matches('\'');
+    if raw.is_empty() {
+        return false;
+    }
+    let path = expand_user_path(raw);
+    if !crate::fs_guard::is_unresponsive(&path) {
+        return false;
+    }
+    let message = crate::fs_guard::not_responding(&path);
+    wm.record_automation_error_msg(message.clone());
+    wm.active_pane_mut().set_status_message(Some(message));
+    true
+}
+
 /// Executes `:theme <subcmd>` and `:browse [path]` commands (`THM-01`, `THM-02`).
 pub fn execute_theme_or_browser_command(wm: &mut crate::wm::WindowManager, subcmd: &str) {
     use crate::ui::theme::ThemePreset;
@@ -618,6 +642,15 @@ pub fn execute_theme_or_browser_command(wm: &mut crate::wm::WindowManager, subcm
 
     let _ = ensure_user_config_initialized();
     let parts: Vec<&str> = subcmd.split_whitespace().collect();
+    // The path or theme name the command is about, checked before anything looks it up.
+    let named = match parts.first().copied() {
+        Some("browse" | "files" | "dir" | "open" | "explorer" | "import" | "load") => parts[1..].join(" "),
+        Some("list" | "config" | "where" | "export" | "save") | None => String::new(),
+        Some(_) => subcmd.trim().to_string(),
+    };
+    if report_unresponsive(wm, &named) {
+        return;
+    }
     match parts.first().copied() {
         Some("cursor") => crate::ui::cursor_cmd::execute_cursor_command(wm, subcmd),
         Some("global" | "all") => {
@@ -659,7 +692,7 @@ pub fn execute_theme_or_browser_command(wm: &mut crate::wm::WindowManager, subcm
         Some("browse" | "files" | "dir" | "open" | "explorer") => {
             let raw_arg = parts[1..].join(" ");
             let expanded = expand_user_path(&raw_arg);
-            if !raw_arg.trim().is_empty() && expanded.is_dir() {
+            if !raw_arg.trim().is_empty() && crate::fs_guard::is_dir(&expanded) {
                 wm.mcp_console_mut().open_file_browser(expanded.clone(), None);
                 wm.active_pane_mut().set_status_message(Some(format!(
                     "Browsing {} (↑/↓/Enter, type to filter, Backspace=up)",
@@ -677,9 +710,9 @@ pub fn execute_theme_or_browser_command(wm: &mut crate::wm::WindowManager, subcm
                     )));
                 }
                 ThemeImportTarget::SingleFile(path) => {
-                    if path.is_file() && is_theme_file_path(&path) {
+                    if crate::fs_guard::is_file(&path) && is_theme_file_path(&path) {
                         execute_theme_or_browser_command(wm, &format!("import {}", path.display()));
-                    } else if path.is_file() {
+                    } else if crate::fs_guard::is_file(&path) {
                         let _ = activate_browser_row_action(wm, McpRowAction::PreviewFile(path));
                     } else {
                         wm.mcp_console_mut().open_file_browser(default_browser_start_dir(), Some(raw_arg));
@@ -786,7 +819,7 @@ pub fn execute_theme_or_browser_command(wm: &mut crate::wm::WindowManager, subcm
                 wm.apply_theme_preset(preset);
             } else if let Some((_, scheme)) = resolve_theme_file_or_name(subcmd.trim()) {
                 wm.apply_open_color_scheme(&scheme);
-            } else if expand_user_path(subcmd.trim()).is_dir() || subcmd.contains('*') || subcmd.contains('/') {
+            } else if crate::fs_guard::is_dir(&expand_user_path(subcmd.trim())) || subcmd.contains('*') || subcmd.contains('/') {
                 execute_theme_or_browser_command(wm, &format!("import {}", subcmd.trim()));
             } else {
                 wm.active_pane_mut().set_status_message(Some(format!(

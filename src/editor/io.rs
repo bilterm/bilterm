@@ -68,6 +68,11 @@ fn is_device_component(name: &str) -> bool {
 pub fn confine_to_root(path: &Path, root: &Path) -> Result<PathBuf, String> {
     use std::path::Component;
     let deny = |why: &str| format!("{}: {why}; API callers may only use files under {}", path.display(), root.display());
+    for asked in [root, path] {
+        if crate::fs_guard::is_unresponsive(asked) {
+            return Err(deny(&crate::fs_guard::not_responding(asked)));
+        }
+    }
     let root = fs::canonicalize(root).map_err(|e| format!("{}: workspace root unavailable: {e}", root.display()))?;
     let mut tail: Vec<std::ffi::OsString> = Vec::new();
     let mut base = path.to_path_buf();
@@ -107,13 +112,13 @@ fn stamp_of(md: &fs::Metadata) -> Option<DiskStamp> {
 
 /// Fast `stat`-only stamp for detecting external file updates on disk.
 pub fn stat_stamp(path: &Path) -> Option<DiskStamp> {
-    let md = fs::metadata(path).ok()?;
+    let md = crate::fs_guard::metadata(path).ready()?;
     md.is_file().then(|| stamp_of(&md)).flatten()
 }
 
 /// `true` when `path` does not exist yet (a new file); errors for anything that is not a regular file.
 pub fn check_regular(path: &Path) -> Result<Option<fs::Metadata>, String> {
-    match fs::metadata(path) {
+    match crate::fs_guard::metadata(path).into_io(path) {
         Ok(md) if md.is_file() => Ok(Some(md)),
         Ok(_) => Err(format!("{}: not a regular file", path.display())),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -127,7 +132,7 @@ pub fn load(path: &Path) -> Result<Option<Loaded>, String> {
     if md.len() > MAX_FILE_BYTES {
         return Err(format!("{}: file is larger than {} MiB", path.display(), MAX_FILE_BYTES >> 20));
     }
-    let bytes = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let bytes = crate::fs_guard::read(path).into_io(path).map_err(|e| format!("{}: {e}", path.display()))?;
     if bytes.contains(&0) {
         return Err(format!("{}: binary file (contains NUL); the editor opens text and markdown only", path.display()));
     }

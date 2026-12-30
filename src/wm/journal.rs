@@ -351,7 +351,7 @@ impl super::WindowManager {
                     } else {
                         format!("{sh} {args}")
                     };
-                    let cwd = p.resolve_cwd().to_string_lossy().into_owned();
+                    let cwd = p.saved_cwd().to_string_lossy().into_owned();
                     let cmd = p
                         .resolve_running_command()
                         .unwrap_or_else(|| "(idle)".to_string());

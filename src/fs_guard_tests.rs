@@ -1,6 +1,6 @@
 use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{channel, Sender};
+use std::sync::mpsc::{Sender, channel};
 
 const SHORT: Duration = Duration::from_millis(60);
 
@@ -26,7 +26,12 @@ fn fake(mount: &Path) -> Fake {
     let mounts = Arc::new(Mutex::new(vec![PathBuf::from("/"), mount.to_path_buf()]));
     let table = mounts.clone();
     let guard = Guard::new(touch, Arc::new(move || lock(&table).clone()), SHORT);
-    Fake { guard, release: Some(release), touched, mounts }
+    Fake {
+        guard,
+        release: Some(release),
+        touched,
+        mounts,
+    }
 }
 
 fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
@@ -42,8 +47,15 @@ fn healthy_paths_answer_ready_and_missing_ones_failed() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("f"), "x").unwrap();
     assert!(is_dir(dir.path()) && is_file(&dir.path().join("f")));
-    assert!(matches!(metadata(&dir.path().join("none")), Answer::Failed(e) if e.kind() == io::ErrorKind::NotFound));
-    let names: Vec<_> = read_dir(dir.path()).ready().unwrap().into_iter().map(|e| e.name).collect();
+    assert!(
+        matches!(metadata(&dir.path().join("none")), Answer::Failed(e) if e.kind() == io::ErrorKind::NotFound)
+    );
+    let names: Vec<_> = read_dir(dir.path())
+        .ready()
+        .unwrap()
+        .into_iter()
+        .map(|e| e.name)
+        .collect();
     assert_eq!(names, ["f"]);
 }
 
@@ -63,9 +75,17 @@ fn a_remembered_mount_answers_at_once_and_no_threads_pile_up() {
     assert!(f.guard.metadata(dir.path()).is_unresponsive());
     let start = Instant::now();
     for i in 0..200 {
-        assert!(f.guard.metadata(&dir.path().join(format!("x{i}"))).is_unresponsive());
+        assert!(
+            f.guard
+                .metadata(&dir.path().join(format!("x{i}")))
+                .is_unresponsive()
+        );
     }
-    assert!(start.elapsed() < Duration::from_secs(1), "200 asks took {:?}", start.elapsed());
+    assert!(
+        start.elapsed() < Duration::from_secs(1),
+        "200 asks took {:?}",
+        start.elapsed()
+    );
     assert_eq!(f.guard.in_flight(), 1);
     assert_eq!(f.touched.load(Ordering::SeqCst), 1);
 }
@@ -81,9 +101,16 @@ fn a_symlink_into_a_hung_mount_does_not_condemn_its_own_directory() {
     let f = fake(&real);
     assert!(f.guard.metadata(&home.path().join("nas")).is_unresponsive());
     // Another link into the same mount is refused without a second stuck thread.
-    assert!(f.guard.metadata(&home.path().join("nas2")).is_unresponsive());
+    assert!(
+        f.guard
+            .metadata(&home.path().join("nas2"))
+            .is_unresponsive()
+    );
     assert_eq!(f.touched.load(Ordering::SeqCst), 1);
-    assert!(f.guard.metadata(home.path()).ready().is_some(), "home itself still answers");
+    assert!(
+        f.guard.metadata(home.path()).ready().is_some(),
+        "home itself still answers"
+    );
 }
 
 #[test]
@@ -92,7 +119,9 @@ fn a_returning_mount_is_forgotten() {
     let mut f = fake(dir.path());
     assert!(f.guard.metadata(dir.path()).is_unresponsive());
     f.release = None; // the stuck thread returns
-    wait_until("the mount to be forgotten", || f.guard.metadata(dir.path()).ready().is_some());
+    wait_until("the mount to be forgotten", || {
+        f.guard.metadata(dir.path()).ready().is_some()
+    });
     assert_eq!(f.guard.in_flight(), 0);
 }
 
@@ -125,5 +154,8 @@ fn a_slow_listing_that_makes_progress_is_not_given_up() {
 fn mountinfo_mount_points_are_unescaped() {
     let table = "36 35 98:0 /mnt1 /mnt/parent rw - ext3 /dev/root rw\n\
                  37 35 0:5 / /mnt/my\\040nas rw shared:1 - nfs server:/x rw\n";
-    assert_eq!(parse_mountinfo(table), [PathBuf::from("/mnt/parent"), PathBuf::from("/mnt/my nas")]);
+    assert_eq!(
+        parse_mountinfo(table),
+        [PathBuf::from("/mnt/parent"), PathBuf::from("/mnt/my nas")]
+    );
 }

@@ -284,7 +284,15 @@ pub fn check_plan_safety(plan: &LaunchPlan) -> Result<(), String> {
     Ok(())
 }
 
+fn responding(path: &Path) -> Result<(), RunError> {
+    match crate::fs_guard::is_unresponsive(path) {
+        true => Err(RunError::Refused(crate::fs_guard::not_responding(path))),
+        false => Ok(()),
+    }
+}
+
 fn validate_host_folder(dir: &Path) -> Result<PathBuf, RunError> {
+    responding(dir)?;
     let canon = std::fs::canonicalize(dir)
         .map_err(|e| RunError::Refused(format!("--drive-c {}: {e}", dir.display())))?;
     if !std::fs::metadata(&canon).is_ok_and(|m| m.is_dir()) {
@@ -298,6 +306,7 @@ fn validate_host_folder(dir: &Path) -> Result<PathBuf, RunError> {
 }
 
 fn validate_image_file(p: &Path) -> Result<PathBuf, RunError> {
+    responding(p)?;
     let canon = std::fs::canonicalize(p)
         .map_err(|e| RunError::Refused(format!("--image {}: {e}", p.display())))?;
     let md = std::fs::metadata(&canon).map_err(|e| RunError::Refused(format!("--image: {e}")))?;

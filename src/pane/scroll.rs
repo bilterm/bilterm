@@ -733,6 +733,11 @@ impl CompositePane {
 
     /// Sets the explicitly tracked working directory for this pane.
     pub fn set_tracked_cwd(&mut self, cwd: Option<PathBuf>) {
+        if let Ok(held) = self.held_cwd.get_mut()
+            && held.as_ref().is_some_and(|h| cwd.as_ref() != Some(&h.wanted))
+        {
+            *held = None;
+        }
         self.tracked_cwd = cwd;
     }
 
@@ -778,6 +783,37 @@ impl CompositePane {
         match self.resolve_pane_cwd_with_source() {
             (_, CwdSource::Spawn) => None,
             (path, _) => path.is_absolute().then_some(path),
+        }
+    }
+
+    /// After a spawn: says that the wanted directory did not answer, and remembers it.
+    pub(crate) fn note_cwd_fallback(&mut self) {
+        let Some(fallback) = self.transport.local_pty().and_then(|p| p.cwd_fallback()).cloned() else { return };
+        let message = format!(
+            "{}; opened in {}",
+            crate::fs_guard::not_responding(&fallback.wanted),
+            if fallback.is_home { "~".to_string() } else { fallback.used.display().to_string() },
+        );
+        self.tracked_cwd = Some(fallback.used.clone());
+        self.process_pty_output(format!("bilterm: {message}\r\n").as_bytes());
+        self.status_message = Some(message);
+        if let Ok(held) = self.held_cwd.get_mut() {
+            *held = Some(fallback);
+        }
+    }
+
+    /// The directory to save and respawn in: the live one, except that while the shell stays
+    /// where it was put because the wanted directory did not answer, it is the wanted one.
+    pub fn saved_cwd(&self) -> PathBuf {
+        let live = self.resolve_cwd();
+        let Ok(mut held) = self.held_cwd.lock() else { return live };
+        match held.as_ref() {
+            Some(h) if live == h.used => h.wanted.clone(),
+            Some(_) => {
+                *held = None;
+                live
+            }
+            None => live,
         }
     }
 

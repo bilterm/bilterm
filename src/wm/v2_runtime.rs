@@ -322,7 +322,7 @@ impl WindowManager {
             .map(|p| PaneJournalRecord {
                 pane_id: p.id(),
                 title: p.title().to_string(),
-                cwd: Some(p.resolve_cwd().to_string_lossy().into_owned()),
+                cwd: Some(p.saved_cwd().to_string_lossy().into_owned()),
                 shell: Some(p.shell_program().to_string()),
                 shell_args: p.shell_args().to_vec(),
                 running_command: p.resolve_running_command(),

@@ -16,6 +16,10 @@ pub struct GitOut {
 }
 
 pub fn git(repo: &Path, args: &[String]) -> Result<GitOut, SwarmError> {
+    // `git` would wait for it, and this thread would wait for `git`.
+    if crate::fs_guard::is_unresponsive(repo) {
+        return Err(SwarmError::Git(crate::fs_guard::not_responding(repo)));
+    }
     let o = Command::new("git")
         .arg("-C")
         .arg(repo)

@@ -237,6 +237,7 @@ impl PtySession {
             current_size: Mutex::new((rows, cols)),
             sigwinch_count: Arc::new(AtomicUsize::new(0)),
             child_pid: Some(meta.pid),
+            cwd_fallback: None,
             traffic,
             master_fd: Some(raw),
             reader: Some(ReaderCtl { poll, tx }),

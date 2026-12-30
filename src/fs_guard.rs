@@ -14,7 +14,7 @@
 use std::fs::Metadata;
 use std::io;
 use std::path::{Component, Path, PathBuf};
-use std::sync::mpsc::{sync_channel, RecvTimeoutError};
+use std::sync::mpsc::{RecvTimeoutError, sync_channel};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -55,7 +55,10 @@ impl<T> Answer<T> {
         match self {
             Self::Ready(v) => Ok(v),
             Self::Failed(e) => Err(e),
-            Self::Unresponsive => Err(io::Error::new(io::ErrorKind::TimedOut, not_responding(path))),
+            Self::Unresponsive => Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                not_responding(path),
+            )),
         }
     }
 }
@@ -100,6 +103,8 @@ struct Progress {
     at: PathBuf,
     via: Option<PathBuf>,
     last: Instant,
+    /// The helper has its answer; it will not look at `abandoned` again.
+    done: bool,
     /// Set by the caller when it stops waiting.
     abandoned: Option<PathBuf>,
 }
@@ -144,8 +149,11 @@ impl Probe {
     /// on is known and a mount already known to be dead is not touched. Errors other than
     /// "not responding" are left for the real call to report.
     pub fn enter(&self, path: &Path) -> io::Result<()> {
-        let mut todo: Vec<PathBuf> =
-            absolute(path).components().rev().map(|c| PathBuf::from(c.as_os_str())).collect();
+        let mut todo: Vec<PathBuf> = absolute(path)
+            .components()
+            .rev()
+            .map(|c| PathBuf::from(c.as_os_str()))
+            .collect();
         let mut done = PathBuf::new();
         let mut via: Option<PathBuf> = None;
         let mut links = 0;
@@ -163,16 +171,25 @@ impl Probe {
                 Some(Component::Normal(_)) => done.push(&part),
             }
             self.at(&done, via.as_deref())?;
-            let Ok(meta) = std::fs::symlink_metadata(&done) else { return Ok(()) };
+            let Ok(meta) = std::fs::symlink_metadata(&done) else {
+                return Ok(());
+            };
             if meta.file_type().is_symlink() {
                 links += 1;
-                let Ok(target) = std::fs::read_link(&done) else { return Ok(()) };
+                let Ok(target) = std::fs::read_link(&done) else {
+                    return Ok(());
+                };
                 if links > MAX_SYMLINKS {
                     return Ok(());
                 }
                 via = Some(done.clone());
                 done.pop();
-                todo.extend(target.components().rev().map(|c| PathBuf::from(c.as_os_str())));
+                todo.extend(
+                    target
+                        .components()
+                        .rev()
+                        .map(|c| PathBuf::from(c.as_os_str())),
+                );
             }
         }
         self.at(&done, via.as_deref())
@@ -188,7 +205,11 @@ fn absolute(path: &Path) -> PathBuf {
 
 /// The mount points in a `mountinfo` table (field 5, with its octal escapes).
 pub fn parse_mountinfo(table: &str) -> Vec<PathBuf> {
-    table.lines().filter_map(|l| l.split(' ').nth(4)).map(unescape).collect()
+    table
+        .lines()
+        .filter_map(|l| l.split(' ').nth(4))
+        .map(unescape)
+        .collect()
 }
 
 fn unescape(field: &str) -> PathBuf {
@@ -197,7 +218,11 @@ fn unescape(field: &str) -> PathBuf {
     let mut i = 0;
     while i < bytes.len() {
         let octal = (bytes[i] == b'\\')
-            .then(|| field.get(i + 1..i + 4).and_then(|o| u8::from_str_radix(o, 8).ok()))
+            .then(|| {
+                field
+                    .get(i + 1..i + 4)
+                    .and_then(|o| u8::from_str_radix(o, 8).ok())
+            })
             .flatten();
         match octal {
             Some(b) => {
@@ -222,7 +247,9 @@ fn unescape(field: &str) -> PathBuf {
 }
 
 fn system_mounts() -> Vec<PathBuf> {
-    std::fs::read_to_string("/proc/self/mountinfo").map(|t| parse_mountinfo(&t)).unwrap_or_default()
+    std::fs::read_to_string("/proc/self/mountinfo")
+        .map(|t| parse_mountinfo(&t))
+        .unwrap_or_default()
 }
 
 /// The deepest mount point holding `path`, other than the root.
@@ -236,40 +263,53 @@ fn mount_of(path: &Path, mounts: &[PathBuf]) -> Option<PathBuf> {
 
 impl Inner {
     fn find(dead: &[Dead], path: &Path) -> Option<usize> {
-        dead.iter().position(|d| path.starts_with(&d.key) || d.aliases.iter().any(|a| path.starts_with(a)))
+        dead.iter()
+            .position(|d| path.starts_with(&d.key) || d.aliases.iter().any(|a| path.starts_with(a)))
     }
 
     /// Whether `path` is inside something remembered as not responding.
     fn is_dead(self: &Arc<Self>, path: &Path) -> bool {
         let mut state = lock(&self.state);
-        let Some(i) = Self::find(&state.dead, path) else { return false };
+        let Some(i) = Self::find(&state.dead, path) else {
+            return false;
+        };
         if state.dead[i].is_mount && !(self.mounts)().contains(&state.dead[i].key) {
             state.dead.remove(i);
             return false;
         }
         let now = Instant::now();
-        if state.dead[i].in_flight == 0 && now >= state.dead[i].next_recheck && state.in_flight < MAX_IN_FLIGHT {
+        let idle = state.dead[i].in_flight == 0 && state.in_flight < MAX_IN_FLIGHT;
+        if idle && now >= state.dead[i].next_recheck {
             let entry = &mut state.dead[i];
             entry.in_flight = 1;
             entry.backoff = (entry.backoff * 2).min(MAX_BACKOFF);
             entry.next_recheck = now + entry.backoff;
+            let key = entry.key.clone();
             state.in_flight += 1;
-            self.recheck(state.dead[i].key.clone());
+            drop(state);
+            self.recheck(key);
         }
         true
     }
 
+    /// One background probe of a remembered key; an answer forgets it.
     fn recheck(self: &Arc<Self>, key: PathBuf) {
-        let inner = self.clone();
-        let spawned = std::thread::Builder::new().name("fs-recheck".into()).spawn(move || {
-            (inner.touch)(&key);
-            let _ = std::fs::symlink_metadata(&key);
-            let mut state = lock(&inner.state);
-            state.in_flight = state.in_flight.saturating_sub(1);
-            state.dead.retain(|d| d.key != key);
-        });
+        let (inner, probed) = (self.clone(), key.clone());
+        let spawned = std::thread::Builder::new()
+            .name("fs-recheck".into())
+            .spawn(move || {
+                (inner.touch)(&probed);
+                let _ = std::fs::symlink_metadata(&probed);
+                let mut state = lock(&inner.state);
+                state.in_flight = state.in_flight.saturating_sub(1);
+                state.dead.retain(|d| d.key != probed);
+            });
         if spawned.is_err() {
-            lock(&self.state).in_flight = 0;
+            let mut state = lock(&self.state);
+            state.in_flight = state.in_flight.saturating_sub(1);
+            if let Some(d) = state.dead.iter_mut().find(|d| d.key == key) {
+                d.in_flight = 0;
+            }
         }
     }
 
@@ -277,7 +317,13 @@ impl Inner {
     fn mark(&self, asked: &Path, at: &Path, via: Option<PathBuf>) -> PathBuf {
         let mount = mount_of(at, &(self.mounts)());
         let is_mount = mount.is_some();
-        let key = mount.unwrap_or_else(|| if at.as_os_str().is_empty() { asked.to_path_buf() } else { at.to_path_buf() });
+        let key = mount.unwrap_or_else(|| {
+            if at.as_os_str().is_empty() {
+                asked.to_path_buf()
+            } else {
+                at.to_path_buf()
+            }
+        });
         let mut state = lock(&self.state);
         let i = match state.dead.iter().position(|d| d.key == key) {
             Some(i) => i,
@@ -308,7 +354,14 @@ pub struct Guard {
 
 impl Guard {
     pub fn new(touch: Touch, mounts: Mounts, deadline: Duration) -> Self {
-        Self { inner: Arc::new(Inner { state: Mutex::default(), touch, mounts, deadline }) }
+        Self {
+            inner: Arc::new(Inner {
+                state: Mutex::default(),
+                touch,
+                mounts,
+                deadline,
+            }),
+        }
     }
 
     /// Runs `question` about `path` on a helper thread.
@@ -328,22 +381,37 @@ impl Guard {
             }
             state.in_flight += 1;
         }
-        let progress = Arc::new(Mutex::new(Progress { at: PathBuf::new(), via: None, last: Instant::now(), abandoned: None }));
-        let probe = Probe { inner: self.inner.clone(), progress: progress.clone() };
+        let progress = Arc::new(Mutex::new(Progress {
+            at: PathBuf::new(),
+            via: None,
+            last: Instant::now(),
+            done: false,
+            abandoned: None,
+        }));
+        let probe = Probe {
+            inner: self.inner.clone(),
+            progress: progress.clone(),
+        };
         let (tx, rx) = sync_channel(1);
         let target = asked.clone();
-        let spawned = std::thread::Builder::new().name("fs-guard".into()).spawn(move || {
-            let answer = probe.enter(&target).and_then(|()| question(&probe));
-            let abandoned = lock(&probe.progress).abandoned.take();
-            let mut state = lock(&probe.inner.state);
-            state.in_flight = state.in_flight.saturating_sub(1);
-            // It came back after all: the mount answers again.
-            if let Some(key) = abandoned {
-                state.dead.retain(|d| d.key != key);
-            }
-            drop(state);
-            let _ = tx.send(answer);
-        });
+        let spawned = std::thread::Builder::new()
+            .name("fs-guard".into())
+            .spawn(move || {
+                let answer = probe.enter(&target).and_then(|()| question(&probe));
+                let abandoned = {
+                    let mut p = lock(&probe.progress);
+                    p.done = true;
+                    p.abandoned.take()
+                };
+                let mut state = lock(&probe.inner.state);
+                state.in_flight = state.in_flight.saturating_sub(1);
+                // It came back after all: the mount answers again.
+                if let Some(key) = abandoned {
+                    state.dead.retain(|d| d.key != key);
+                }
+                drop(state);
+                let _ = tx.send(answer);
+            });
         if let Err(e) = spawned {
             lock(&self.inner.state).in_flight -= 1;
             return Answer::Failed(e);
@@ -356,10 +424,17 @@ impl Guard {
                 // Refused by the dead memory, not an answer from the filesystem.
                 Ok(Err(e)) if e.kind() == io::ErrorKind::TimedOut => return Answer::Unresponsive,
                 Ok(Err(e)) => return Answer::Failed(e),
-                Err(RecvTimeoutError::Disconnected) => return Answer::Failed(io::Error::other("probe failed")),
+                Err(RecvTimeoutError::Disconnected) => {
+                    return Answer::Failed(io::Error::other("probe failed"));
+                }
                 Err(RecvTimeoutError::Timeout) => {}
             }
             let mut p = lock(&progress);
+            if p.done {
+                // Finished just now: take the answer rather than remember a mount that answered.
+                wait = self.inner.deadline;
+                continue;
+            }
             let idle = p.last.elapsed();
             if idle < self.inner.deadline && started.elapsed() < HARD_CAP {
                 wait = self.inner.deadline - idle;
@@ -367,7 +442,11 @@ impl Guard {
             }
             // Held across `mark` so the helper cannot finish unnoticed in between.
             let key = self.inner.mark(&asked, &p.at, p.via.clone());
-            if let Some(d) = lock(&self.inner.state).dead.iter_mut().find(|d| d.key == key) {
+            if let Some(d) = lock(&self.inner.state)
+                .dead
+                .iter_mut()
+                .find(|d| d.key == key)
+            {
                 d.in_flight += 1;
             }
             p.abandoned = Some(key);
@@ -420,6 +499,21 @@ pub fn is_file(path: &Path) -> bool {
     metadata(path).ready().is_some_and(|m| m.is_file())
 }
 
+/// Whether `path` is a directory, or cannot be told because it does not answer: for callers that
+/// hand it on to [`crate::pty::PtySession::spawn`], which copes with that itself.
+pub fn may_be_dir(path: &Path) -> bool {
+    match metadata(path) {
+        Answer::Ready(m) => m.is_dir(),
+        Answer::Unresponsive => true,
+        Answer::Failed(_) => false,
+    }
+}
+
+/// Whether `path` exists, or cannot be told because it does not answer.
+pub fn may_exist(path: &Path) -> bool {
+    !matches!(metadata(path), Answer::Failed(_))
+}
+
 /// Whether `path` is on something that is not answering.
 pub fn is_unresponsive(path: &Path) -> bool {
     metadata(path).is_unresponsive()
@@ -432,7 +526,9 @@ pub fn canonicalize(path: &Path) -> Answer<PathBuf> {
 
 /// `canonicalize`, keeping `path` as given when that fails or does not answer.
 pub fn canonical_or_same(path: &Path) -> PathBuf {
-    canonicalize(path).ready().unwrap_or_else(|| path.to_path_buf())
+    canonicalize(path)
+        .ready()
+        .unwrap_or_else(|| path.to_path_buf())
 }
 
 pub fn read(path: &Path) -> Answer<Vec<u8>> {
@@ -452,6 +548,8 @@ pub struct Entry {
     pub path: PathBuf,
     /// The entry itself is a directory (symlinks are not followed).
     pub is_dir: bool,
+    /// The entry itself is a regular file.
+    pub is_file: bool,
     pub is_symlink: bool,
 }
 
@@ -463,7 +561,7 @@ impl Entry {
 
     /// Like `Path::is_file` on the entry.
     pub fn leads_to_file(&self) -> bool {
-        !self.is_dir && if self.is_symlink { is_file(&self.path) } else { true }
+        self.is_file || (self.is_symlink && is_file(&self.path))
     }
 }
 
@@ -479,6 +577,7 @@ pub fn read_dir(path: &Path) -> Answer<Vec<Entry>> {
                 name: entry.file_name(),
                 path: entry.path(),
                 is_dir: kind.is_some_and(|k| k.is_dir()),
+                is_file: kind.is_some_and(|k| k.is_file()),
                 is_symlink: kind.is_some_and(|k| k.is_symlink()),
             });
         }
@@ -506,13 +605,17 @@ pub(crate) mod testing {
     pub(crate) struct Hang(PathBuf);
 
     pub(crate) fn hang(path: &Path) -> Hang {
-        HUNG.lock().unwrap_or_else(PoisonError::into_inner).push(path.to_path_buf());
+        HUNG.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(path.to_path_buf());
         Hang(path.to_path_buf())
     }
 
     impl Drop for Hang {
         fn drop(&mut self) {
-            HUNG.lock().unwrap_or_else(PoisonError::into_inner).retain(|h| h != &self.0);
+            HUNG.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .retain(|h| h != &self.0);
             RELEASED.notify_all();
         }
     }
@@ -521,3 +624,7 @@ pub(crate) mod testing {
 #[cfg(test)]
 #[path = "fs_guard_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "fs_guard_sites_tests.rs"]
+mod sites_tests;
