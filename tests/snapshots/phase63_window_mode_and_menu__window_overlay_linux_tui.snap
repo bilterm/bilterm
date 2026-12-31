@@ -25,10 +25,10 @@ expression: "overlay(linux_tui(), KeyProfileName::Auto, true)"
 │   ║k/Up        Focus up          t           Tile              :           Palette           ║   ║
 │   ║l/Right     Focus right       b           Tabs              W           Browser           ║   ║
 │   ║1           Pane 1            Space       Layout            O           window float      ║   ║
-│   ║2           Pane 2            -/"         SplitH            <           Resize left       ║   ║
-│   ║3           Pane 3            |/%         SplitV            >           Resize right      ║   ║
-│   ║4           Pane 4            x           Close             J           Move down         ║   ║
-│   ║5           Pane 5            d           Drawer            K           Move up           ║   ║
-│   ║6           Pane 6            D           Drawer focus                                    ║   ║
+│   ║2           Pane 2            -/"         SplitH            F           window popout     ║   ║
+│   ║3           Pane 3            |/%         SplitV            <           Resize left       ║   ║
+│   ║4           Pane 4            x           Close             >           Resize right      ║   ║
+│   ║5           Pane 5            d           Drawer            J           Move down         ║   ║
+│   ║6           Pane 6            D           Drawer focus      K           Move up           ║   ║
 │327║7           Pane 7            c/[         Copy                                            ║INP║
 └───╚══════════════════════════════════════════════════════════════════════════════════════════◢═══◢

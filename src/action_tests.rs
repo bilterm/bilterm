@@ -709,6 +709,8 @@ fn every_action_is_reachable_from_keymap_colon_or_rpc() {
         }),
         Action::WindowManage(crate::wm::window_manage::WindowManageOp::Float { window_id: None, on: None }),
         Action::WindowManage(crate::wm::window_manage::WindowManageOp::Float { window_id: Some(2), on: Some(true) }),
+        Action::WindowManage(crate::wm::window_manage::WindowManageOp::PopOut { window_id: None, on: None }),
+        Action::WindowManage(crate::wm::window_manage::WindowManageOp::PopOut { window_id: Some(2), on: Some(true) }),
         Action::WindowManage(crate::wm::window_manage::WindowManageOp::Unfloat { window_id: None }),
         Action::WindowManage(crate::wm::window_manage::WindowManageOp::Undo),
         Action::SessionManage(crate::wm::window_manage::SessionManageOp::Undo),

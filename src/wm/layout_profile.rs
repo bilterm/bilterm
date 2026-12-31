@@ -779,6 +779,7 @@ impl WindowManager {
             let _ = self.tray_minimize_quiet(id);
         }
         self.apply_saved_float_layer(&saved.float_layer);
+        self.window_manage.float_layer.focus = saved.focus_window;
         self.clear_agents_demo();
         let vp = ratatui::layout::Rect::new(0, 0, self.default_size.1, self.default_size.0);
         let _ = self.resize_all(vp);

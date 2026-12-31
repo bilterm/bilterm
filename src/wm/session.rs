@@ -166,6 +166,9 @@ pub struct SavedWorkspaceSession {
     /// Per-window float layer (`BW2`); `split_tree` holds the full view with them in place.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub float_layer: Vec<PaneId>,
+    /// The popped-out focus window and where it goes back to (`:window popout`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus_window: Option<crate::wm::focus_window::FocusWindow>,
     /// `"clean-quit"` on the final snapshot of a deliberate end (R5); absent on checkpoints.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quit_reason: Option<String>,
@@ -575,6 +578,7 @@ impl WindowManager {
             quick_terminal: self.quick_terminal_saved(),
             tray: self.window_manage.tray.saved_items(),
             float_layer: if empty { Vec::new() } else { self.float_order().to_vec() },
+            focus_window: self.window_manage.float_layer.focus,
             quit_reason: None,
             mid_wave: self.restore_mid_wave(),
             held_pids: Vec::new(),

@@ -179,6 +179,12 @@ The target is fixed when the popup opens. If that pane has closed, nothing is se
 
 Commands: `:compose [open|hide|send|submit|history|recall <n>|forget <n>|clear-history]`; also **View > Prompt Editor** in the menu bar, and the footer chips are clickable. Over RPC/MCP, sending and history need `[api] allow_config_write = true`. To change the hotkey, add `"Ctrl+Alt+I" = ":compose"` under `[keys.bind]` (and list `"Ctrl+Alt+Space"` in `[keys] unbind` to free the default). `Ctrl+Alt+Space` is not available on the `portable` key profile; use `Ctrl+X End` there.
 
+## Focus window
+
+Press `Ctrl+F5` to pop the window you are working in out of the layout. It opens centred at about 70% of the workspace, over the other windows, which keep running behind it. Drag it by its title bar, resize it by its border or with `Ctrl+Alt+arrows`, and press `Ctrl+F5` again to put it back exactly where it was, even if another window has the keyboard.
+
+It works in the tiled, stacked and tabbed layouts and from a zoomed window. The key also reaches bilterm while a full-screen program or an AI agent is running. In a terminal that does not send `Ctrl+F5`, use `Ctrl+X w F`, or `:window popout`.
+
 ## Focus dimming
 
 The window you are working in keeps full brightness and its accent border (`● ACTIVE` chip, heavy outline); every other pane, tiled or floating, is dimmed. While a side window or the quick terminal holds the keyboard, the panes are dimmed and that window is the bright one. With a single pane nothing is dimmed. In the drawer, the active session keeps its highlight and the rows of other sessions are dimmed slightly (the selected and hovered rows stay bright). Only colours change: text stays readable and nothing sent to a PTY or stored in scrollback is affected.

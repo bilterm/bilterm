@@ -392,6 +392,7 @@ impl WindowManager {
                         quick_terminal: None,
                         tray: bg.tray.saved_items(),
                         float_layer: if bg_empty { Vec::new() } else { bg.float_layer.order.clone() },
+                        focus_window: bg.float_layer.focus,
                         quit_reason: None,
                         mid_wave: false,
                         held_pids: Vec::new(),

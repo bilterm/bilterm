@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Focus window: `Ctrl+F5` pops the window you are working in out of the layout, centred at about 70% of the workspace, over the others. Drag it by its title or resize it by its border; the same key puts it back exactly where it was, in every layout, also after a restore. Also Window mode `F`, `:window popout [<id>] [on|off]`, the Window menu and the palette.
 - Session carousel: `Ctrl+F6` / `Ctrl+Shift+F6` and `:session next|prev [all]` walk the sessions in drawer order (running ones; `all` includes saved ones), also in the palette, completion, help, the menu bar, `wm.command` and MCP. `Shift+F6` is unchanged. Terminals that cannot send `Ctrl+F6` use the commands or a `[keys.bind]` entry.
 
 ### Changed

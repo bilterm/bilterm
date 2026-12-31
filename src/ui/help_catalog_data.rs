@@ -173,6 +173,7 @@ pub const HELP_LINES: &[(&str, &str)] = &[
     (":window place [id] <swap|left|right|up|down> <target> | float", "Place a window by swap or split edge (the drop of a title-bar grip drag), or float it; RPC window.place"),
     (":window move [--switch] [--from <session>] [id] <target>", "Move a window (live, browser, or minimized tray) from active or parked session to target; RPC window.move"),
     (":window float [<id>] [on|off] / :window unfloat [<id>]", "Float or unfloat a single window over a tiled session (Window mode O); RPC window.float"),
+    (":window popout [<id>] [on|off]", "Focus window (Ctrl+F5): pop a window out centred at about 70%, drag or resize it; the same key puts it back"),
     (":drag zones on|off", "Outline every drop zone (swap, split edge, drawer, float) while a window is dragged by its grip; Esc cancels"),
     (":window reorder [id] <up|down|top|bottom|N>", "Reorder a window within its session (drawer: Alt+Up/Down, J/K); RPC window.reorder, session.move"),
     (":session next|prev [all]", "Walk running sessions (Ctrl+F6 / Ctrl+Shift+F6); all includes saved ones"),

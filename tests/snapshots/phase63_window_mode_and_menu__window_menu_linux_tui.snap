@@ -22,9 +22,9 @@ expression: "menu_overlay(linux_tui(), \"Window\")"
 │         ║  Copy Coordinate                     ║│                       │║                       ║
 │         ║  Rename Window...                    ║│                       │║                       ║
 │         ║  Float / Unfloat Window    Ctrl+X w O║│                       │║                       ║
+│         ║  Focus Window              Ctrl+X w F║│                       │║                       ║
 │         ║  Director Console         Ctrl+X Home║│                       │║                       ║
 │         ╚══════════════════════════════════════◢│                       │║                       ║
-│                                                ││                       │║                       ║
 │                                                ││                       │║                       ║
 │                                                ││                       │║                       ║
 │                                                ││                       │║                       ║
