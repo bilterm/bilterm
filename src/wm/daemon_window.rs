@@ -37,7 +37,7 @@ pub struct DaemonMenuEntry {
 impl DaemonMenuEntry {
     /// A daemon that is not running but still has a recorded PID died without cleaning up.
     pub fn is_crashed(&self) -> bool {
-        !self.running && self.pid.is_some()
+        !self.running && self.pid.is_some() && self.supervisor_state.is_none()
     }
 }
 
@@ -259,21 +259,25 @@ impl WindowManager {
     }
 
     pub fn refresh_daemon_window_from(&mut self, runtime_dir: &Path) {
+        let now = crate::daemon::supervisor::now_ms();
         let mut entries: Vec<DaemonMenuEntry> =
             crate::daemon::registry::DaemonRegistry::list_active(runtime_dir)
                 .into_iter()
-                .map(|d| DaemonMenuEntry {
-                    current: d.is_current(),
-                    name: d.name,
-                    running: true,
-                    pid: Some(d.pid),
-                    sessions: d.sessions_count,
-                    panes: d.panes_count,
-                    socket_path: d.socket_path.to_string_lossy().into_owned(),
-                    rss_bytes: d.rss_bytes,
-                    restarts: d.restart_count,
-                    host_ptys: d.host_ptys,
-                    ..Default::default()
+                .map(|d| {
+                    let status = crate::daemon::heartbeat::live_entry_status(d.last_heartbeat_ms, d.abandoned, now);
+                    DaemonMenuEntry {
+                        current: d.is_current(),
+                        name: d.name,
+                        running: status == "running",
+                        pid: Some(d.pid),
+                        sessions: d.sessions_count,
+                        panes: d.panes_count,
+                        socket_path: d.socket_path.to_string_lossy().into_owned(),
+                        rss_bytes: d.rss_bytes,
+                        restarts: d.restart_count,
+                        supervisor_state: (status != "running").then_some(status),
+                        host_ptys: d.host_ptys,
+                    }
                 })
                 .collect();
         for rec in crate::daemon::registry::DaemonRegistry::list_supervised_down(runtime_dir) {

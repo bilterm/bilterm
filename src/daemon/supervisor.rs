@@ -813,6 +813,61 @@ fn stop_unlocked(runtime_dir: &Path, name: &str, force: bool, crashed_pid: Optio
     Err(io::Error::other(format!("daemon '{name}' (PID {}) still answers on {}", pid.as_raw(), sock.display())))
 }
 
+/// Outcome of [`kill_or_abandon_daemon`] (I2 of `docs/plans/session-isolation.md`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AbandonResult {
+    /// No live daemon was found (crashed leftovers cleared).
+    NotRunning,
+    /// The daemon exited and its lock record was cleared.
+    Killed { pid: u32 },
+    /// Process survived SIGKILL (e.g. kernel D-state on a dead mount); marked abandoned in registry.
+    Abandoned { pid: u32 },
+}
+
+/// Stops/kills daemon `name`, waiting up to `wait` for it to exit. If a lock-verified process
+/// survives `SIGKILL` (kernel D-state), marks it abandoned in the registry instead of blocking.
+pub fn kill_or_abandon_daemon(
+    runtime_dir: &Path,
+    name: &str,
+    force: bool,
+    wait: Duration,
+) -> io::Result<AbandonResult> {
+    validate_safe_name(name)
+        .map_err(|e| io::Error::new(ErrorKind::InvalidInput, format!("invalid daemon name: {e}")))?;
+    let lock_path = daemon_lock_path_in(runtime_dir, name)?;
+    let _ = crate::daemon::supervise::request_stop(runtime_dir, name);
+    match lock_liveness(&lock_path) {
+        DaemonLiveness::Running(rec) => {
+            if rec.pid == std::process::id() {
+                return Err(is_this_process(name, rec.pid));
+            }
+            if let Ok(sig_pid) = SignalablePid::try_from(i64::from(rec.pid)) {
+                kill_daemon_process(sig_pid, force)?;
+            }
+            if clear_stale_record(&lock_path, wait) {
+                let _ = crate::daemon::process::probe_or_cleanup_stale_socket(&rec.socket_path);
+                let _ = crate::daemon::registry::DaemonRegistry::unregister(runtime_dir, name);
+                if let Ok(p) = crate::daemon::host::host_state_path_in(runtime_dir, name) {
+                    crate::daemon::host::remove_host_state(&p);
+                }
+                Ok(AbandonResult::Killed { pid: rec.pid })
+            } else {
+                // Still holding the lock after SIGKILL (e.g. uninterruptible kernel sleep on a dead mount).
+                let _ = crate::daemon::registry::DaemonRegistry::mark_abandoned(runtime_dir, name);
+                if let Ok(p) = crate::daemon::host::host_state_path_in(runtime_dir, name) {
+                    crate::daemon::host::remove_host_state(&p);
+                }
+                Ok(AbandonResult::Abandoned { pid: rec.pid })
+            }
+        }
+        _ => match stop_daemon(runtime_dir, name, force) {
+            Ok(true) => Ok(AbandonResult::Killed { pid: 0 }),
+            Ok(false) => Ok(AbandonResult::NotRunning),
+            Err(e) => Err(e),
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -881,5 +936,23 @@ mod tests {
         // Held by this process: recognized as live, never self-signaled, and left intact.
         assert!(stop_daemon(runtime_dir, "live", false).is_err());
         assert!(matches!(daemon_liveness(runtime_dir, "live"), DaemonLiveness::Running(_)));
+    }
+
+    #[test]
+    fn kill_or_abandon_reports_not_running_and_refuses_self() {
+        let tmp = crate::secure_fs::short_tempdir();
+        let runtime_dir = tmp.path();
+        assert_eq!(
+            kill_or_abandon_daemon(runtime_dir, "missing", true, Duration::from_millis(50)).unwrap(),
+            AbandonResult::NotRunning
+        );
+        #[cfg(unix)]
+        {
+            let sock = runtime_dir.join("self.sock");
+            let DaemonLockResult::Acquired(_lock) = acquire_lock(runtime_dir, "self", sock).unwrap() else {
+                panic!("expected to acquire lock");
+            };
+            assert!(kill_or_abandon_daemon(runtime_dir, "self", true, Duration::from_millis(50)).is_err());
+        }
     }
 }

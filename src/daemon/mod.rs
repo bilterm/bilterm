@@ -32,6 +32,7 @@ pub mod auto_reattach;
 #[cfg(unix)]
 pub mod host_adopt;
 
+pub mod heartbeat;
 pub mod liveness;
 
 pub mod process;

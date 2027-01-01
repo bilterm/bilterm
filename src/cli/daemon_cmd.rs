@@ -221,6 +221,15 @@ pub fn run(cmd: &DaemonCmd, runtime_dir: &Path) -> (String, i32) {
                     };
                     format!("daemon '{name}': running (PID {pid}, v{}, socket {}, ptys: {}){note}", row.version, row.socket, row.pty_text())
                 }
+                ("not-responding", Some(pid)) => {
+                    let age = row.heartbeat_age_ms.map_or_else(|| "unknown".into(), |ms| format!("{:.1}s", ms as f64 / 1000.0));
+                    format!(
+                        "daemon '{name}': not responding (PID {pid}, last main-loop heartbeat {age} ago) — `bilterm daemon restart --live {name}` or `bilterm daemon stop {name} --force`"
+                    )
+                }
+                ("abandoned", Some(pid)) => format!(
+                    "daemon '{name}': abandoned (PID {pid} did not exit after SIGKILL) — start a replacement with `bilterm daemon start {name}`"
+                ),
                 ("crashed", Some(pid)) => format!(
                     "daemon '{name}': crashed (PID {pid} exited without cleanup) — `bilterm daemon start {name}` restarts it"
                 ),

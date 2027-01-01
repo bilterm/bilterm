@@ -7,17 +7,19 @@
 use std::path::Path;
 
 use crate::api::json::JsonValue;
+use crate::daemon::heartbeat::{heartbeat_age_ms, live_entry_status};
 use crate::daemon::liveness::DaemonLiveness;
 use crate::daemon::registry::DaemonRegistry;
 use crate::daemon::restart_policy::LastExit;
 use crate::daemon::rss::format_bytes;
 use crate::daemon::supervise::{last_exit_to_json, SupState};
+use crate::daemon::supervisor::now_ms;
 
 /// One row of `daemon list`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DaemonRow {
     pub name: String,
-    /// `running`, `crashed`, `restarting` (supervisor backoff) or `failed` (breaker tripped).
+    /// `running`, `not-responding`, `abandoned`, `crashed`, `restarting` (supervisor backoff) or `failed` (breaker tripped).
     pub status: &'static str,
     pub pid: Option<u32>,
     pub version: String,
@@ -39,6 +41,12 @@ pub struct DaemonRow {
     pub next_restart_at_ms: Option<u64>,
     /// Whether the daemon owns real PTYs; `Some(false)` means panes cannot run commands.
     pub host_ptys: Option<bool>,
+    /// Epoch ms of the last main-loop heartbeat (`None` when never recorded / not running).
+    pub last_heartbeat_ms: Option<u64>,
+    /// Milliseconds since the last main-loop heartbeat (`None` when unknown).
+    pub heartbeat_age_ms: Option<u64>,
+    /// True when the registry abandoned a process that did not exit after SIGKILL.
+    pub abandoned: bool,
 }
 
 impl DaemonRow {
@@ -64,6 +72,9 @@ impl DaemonRow {
             ("last_exit_cause", self.last_exit_cause.map_or(JsonValue::Null, |s| JsonValue::String(s.to_string()))),
             ("next_restart_at_ms", opt(self.next_restart_at_ms)),
             ("host_ptys", self.host_ptys.map_or(JsonValue::Null, JsonValue::Bool)),
+            ("last_heartbeat_ms", opt(self.last_heartbeat_ms)),
+            ("heartbeat_age_ms", opt(self.heartbeat_age_ms)),
+            ("abandoned", JsonValue::Bool(self.abandoned)),
         ])
     }
 
@@ -104,27 +115,34 @@ pub fn rows_json(rows: &[DaemonRow]) -> JsonValue {
 /// Running daemons, plus hosts their supervisor reports `restarting` / `failed`, plus (when
 /// `include_crashed`) lock records of daemons that died without cleanup. Sorted by name.
 pub fn collect_rows(runtime_dir: &Path, include_crashed: bool) -> Vec<DaemonRow> {
+    let now = now_ms();
     let mut out: Vec<DaemonRow> = DaemonRegistry::list_active(runtime_dir)
         .into_iter()
-        .map(|d| DaemonRow {
-            is_current: d.is_current(),
-            name: d.name,
-            status: "running",
-            pid: Some(d.pid).filter(|p| *p != 0),
-            version: d.version,
-            socket: d.socket_path.display().to_string(),
-            sessions: d.sessions_count,
-            panes: d.panes_count,
-            agents: d.agents_count,
-            rss_bytes: d.rss_bytes,
-            restart_count: d.restart_count,
-            last_exit: d.last_exit,
-            limit_max_bytes: d.limit_max_bytes,
-            limit_high_bytes: d.limit_high_bytes,
-            limit_backend: None,
-            last_exit_cause: None,
-            next_restart_at_ms: None,
-            host_ptys: d.host_ptys,
+        .map(|d| {
+            let status = live_entry_status(d.last_heartbeat_ms, d.abandoned, now);
+            DaemonRow {
+                is_current: d.is_current(),
+                name: d.name,
+                status,
+                pid: Some(d.pid).filter(|p| *p != 0),
+                version: d.version,
+                socket: d.socket_path.display().to_string(),
+                sessions: d.sessions_count,
+                panes: d.panes_count,
+                agents: d.agents_count,
+                rss_bytes: d.rss_bytes,
+                restart_count: d.restart_count,
+                last_exit: d.last_exit,
+                limit_max_bytes: d.limit_max_bytes,
+                limit_high_bytes: d.limit_high_bytes,
+                limit_backend: None,
+                last_exit_cause: None,
+                next_restart_at_ms: None,
+                host_ptys: d.host_ptys,
+                last_heartbeat_ms: (d.last_heartbeat_ms != 0).then_some(d.last_heartbeat_ms),
+                heartbeat_age_ms: heartbeat_age_ms(d.last_heartbeat_ms, now),
+                abandoned: d.abandoned,
+            }
         })
         .collect();
     // Enforcement facts live in the supervisor's record, not the heartbeat.
@@ -204,15 +222,15 @@ pub fn table(rows: &[DaemonRow]) -> String {
     }
     let w = rows.iter().map(|r| r.name.len()).max().unwrap_or(4).max(4);
     let mut out = format!(
-        "{:<w$}  {:<10}  {:>8}  {:<9}  {:>7}  {:>8}  {:>7}  {:<16}  {:<10}  SOCKET",
+        "{:<w$}  {:<14}  {:>8}  {:<9}  {:>7}  {:>8}  {:>7}  {:<16}  {:<10}  SOCKET",
         "NAME", "STATUS", "PID", "VERSION", "RSS", "RESTARTS", "LIMIT", "LAST-EXIT", "PTY"
     );
     for r in rows {
         // A running daemon whose PID cannot be proven is marked, not left looking like a stopped one.
-        let unknown = if r.status == "running" { "unknown" } else { "-" };
+        let unknown = if matches!(r.status, "running" | "not-responding" | "abandoned") { "unknown" } else { "-" };
         let pid = r.pid.map_or_else(|| unknown.to_string(), |p| p.to_string());
         out.push_str(&format!(
-            "\n{:<w$}  {:<10}  {:>8}  {:<9}  {:>7}  {:>8}  {:>7}  {:<16}  {:<10}  {}",
+            "\n{:<w$}  {:<14}  {:>8}  {:<9}  {:>7}  {:>8}  {:>7}  {:<16}  {:<10}  {}",
             r.name,
             r.status,
             pid,
@@ -270,10 +288,41 @@ mod tests {
         assert_eq!(j.get("restart_count").and_then(JsonValue::as_i64), Some(2));
         assert_eq!(j.get("last_exit").and_then(|e| e.get("signal")).and_then(JsonValue::as_i64), Some(9));
         let blank = DaemonRow { name: "x".into(), status: "stopped", ..Default::default() }.to_json();
-        for k in ["rss_bytes", "last_exit", "limit_max_bytes", "limit_high_bytes", "limit_backend", "last_exit_cause", "pid"] {
+        for k in ["rss_bytes", "last_exit", "limit_max_bytes", "limit_high_bytes", "limit_backend", "last_exit_cause", "pid", "last_heartbeat_ms", "heartbeat_age_ms"] {
             assert!(matches!(blank.get(k), Some(JsonValue::Null)), "{k} must be present as null");
         }
         assert_eq!(blank.get("restart_count").and_then(JsonValue::as_i64), Some(0));
+        assert_eq!(blank.get("abandoned").and_then(JsonValue::as_bool), Some(false));
+    }
+
+    #[test]
+    fn collect_rows_marks_stale_heartbeat_and_abandoned() {
+        use crate::daemon::heartbeat::NOT_RESPONDING_AFTER_MS;
+        use crate::daemon::registry::DaemonRegistryEntry;
+        let t = crate::secure_fs::short_tempdir();
+        let sock = t.path().join("h.sock");
+        let now = now_ms();
+        let base = DaemonRegistryEntry {
+            id: "id-1".into(),
+            name: "stale".into(),
+            pid: std::process::id(),
+            version: "1.0".into(),
+            started_at_ms: now.saturating_sub(10_000),
+            socket_path: sock.clone(),
+            last_heartbeat_ms: now.saturating_sub(NOT_RESPONDING_AFTER_MS + 500),
+            ..Default::default()
+        };
+        DaemonRegistry::register(t.path(), &base).unwrap();
+        let r = row_for(t.path(), "stale");
+        assert_eq!(r.status, "not-responding");
+        assert!(r.heartbeat_age_ms.is_some_and(|a| a >= NOT_RESPONDING_AFTER_MS));
+        assert!(summary(std::slice::from_ref(&r)).contains("NOT-RESPONDING"));
+
+        DaemonRegistry::mark_abandoned(t.path(), "stale").unwrap();
+        let r = row_for(t.path(), "stale");
+        assert_eq!(r.status, "abandoned");
+        assert!(r.abandoned);
+        assert!(summary(&[r]).contains("ABANDONED"));
     }
 
     #[test]

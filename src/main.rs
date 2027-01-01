@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use bilterm::api::{
-    default_socket_path, load_token_file, run_headless_server_with_http, run_mcp_stdio_server_with_plane,
+    default_socket_path, load_token_file, run_headless_server_with_http_and_heartbeat, run_mcp_stdio_server_with_plane,
     send_rpc_request_with_token, validate_listen_config, AutomationControlPlane,
     generate_http_token, validate_http_bind, write_http_token_file, HttpListen, ListenEndpoint, Playbook, DEFAULT_TCP_LISTEN,
 };
@@ -696,13 +696,15 @@ async fn real_main() -> color_eyre::Result<()> {
             plane.wm.panes().len(),
             plane.wm.is_host(),
         )?;
-        // Heartbeat: refresh this daemon's registry record with its resident size for `daemon list`.
+        // Main-loop heartbeat: the event loop bumps `heartbeat` lock-free; this thread flushes that
+        // exact timestamp (plus RSS) without synthesizing beats when the main loop is stalled.
+        let heartbeat = bilterm::daemon::heartbeat::LoopHeartbeat::new();
         {
-            let (dir, name) = (runtime_dir.clone(), daemon_name.to_string());
+            let (dir, name, hb) = (runtime_dir.clone(), daemon_name.to_string(), heartbeat.clone());
             let _ = std::thread::Builder::new().name("daemon-heartbeat".into()).spawn(move || loop {
                 let rss = bilterm::daemon::rss::current_rss_bytes();
-                let _ = bilterm::daemon::registry::DaemonRegistry::update_runtime_stats(&dir, &name, rss);
-                std::thread::sleep(std::time::Duration::from_secs(2));
+                let _ = bilterm::daemon::registry::DaemonRegistry::update_runtime_stats_at(&dir, &name, rss, hb.last_beat_ms());
+                std::thread::sleep(bilterm::daemon::heartbeat::HEARTBEAT_FLUSH_INTERVAL);
             });
         }
         let attach = if has_switch(&args, &["--attach"]) {
@@ -713,7 +715,7 @@ async fn real_main() -> color_eyre::Result<()> {
         if let Some(a) = &attach {
             eprintln!("bilterm: attach listening on unix:{}", a.socket_path.display());
         }
-        run_headless_server_with_http(cfg, plane, http).await?;
+        run_headless_server_with_http_and_heartbeat(cfg, plane, http, Some(heartbeat)).await?;
         if let Some(a) = attach {
             a.stop().await;
         }

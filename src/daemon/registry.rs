@@ -59,6 +59,10 @@ pub struct DaemonRegistryEntry {
     /// build); `Some(false)` = model-only: panes have no shell and cannot run commands.
     #[serde(default)]
     pub host_ptys: Option<bool>,
+    /// True when a kill failed to reap the process (e.g. kernel D-state on a dead mount) and the
+    /// registry abandoned it so a replacement can start without waiting.
+    #[serde(default)]
+    pub abandoned: bool,
 }
 
 impl DaemonRegistryEntry {
@@ -111,6 +115,7 @@ impl DaemonRegistryEntry {
         map.insert("limit_max_bytes".to_string(), opt(self.limit_max_bytes));
         map.insert("limit_high_bytes".to_string(), opt(self.limit_high_bytes));
         map.insert("host_ptys".to_string(), self.host_ptys.map_or(JsonValue::Null, JsonValue::Bool));
+        map.insert("abandoned".to_string(), JsonValue::Bool(self.abandoned));
         JsonValue::Object(map).to_json_string()
     }
 
@@ -181,6 +186,7 @@ impl DaemonRegistryEntry {
             limit_max_bytes: opt_u64("limit_max_bytes"),
             limit_high_bytes: opt_u64("limit_high_bytes"),
             host_ptys: val.get("host_ptys").and_then(JsonValue::as_bool),
+            abandoned: val.get("abandoned").and_then(JsonValue::as_bool).unwrap_or(false),
         })
     }
 }
@@ -230,12 +236,33 @@ impl DaemonRegistry {
     /// Heartbeat that also records the daemon's resident size (`daemon list` RSS column).
     /// A missing entry is not recreated (the daemon already unregistered).
     pub fn update_runtime_stats(base_dir: &Path, name: &str, rss_bytes: Option<u64>) -> io::Result<()> {
+        Self::update_runtime_stats_at(base_dir, name, rss_bytes, now_ms())
+    }
+
+    /// Flushes `rss_bytes` and an explicit main-loop heartbeat timestamp (never synthesizing
+    /// wall-clock time when the main loop is stalled). A missing entry is not recreated.
+    pub fn update_runtime_stats_at(
+        base_dir: &Path,
+        name: &str,
+        rss_bytes: Option<u64>,
+        heartbeat_ms: u64,
+    ) -> io::Result<()> {
         let path = Self::entry_path_in(base_dir, name)?;
         let content = fs::read_to_string(&path)?;
         let mut entry = DaemonRegistryEntry::from_json(&content)
             .map_err(|e| io::Error::new(ErrorKind::InvalidData, e))?;
         entry.rss_bytes = rss_bytes;
-        entry.last_heartbeat_ms = now_ms();
+        entry.last_heartbeat_ms = heartbeat_ms;
+        write_private_file(&path, entry.to_json().as_bytes())
+    }
+
+    /// Marks an existing daemon entry as abandoned (e.g. stuck in kernel D-state after SIGKILL).
+    pub fn mark_abandoned(base_dir: &Path, name: &str) -> io::Result<()> {
+        let path = Self::entry_path_in(base_dir, name)?;
+        let content = fs::read_to_string(&path)?;
+        let mut entry = DaemonRegistryEntry::from_json(&content)
+            .map_err(|e| io::Error::new(ErrorKind::InvalidData, e))?;
+        entry.abandoned = true;
         write_private_file(&path, entry.to_json().as_bytes())
     }
 
@@ -466,5 +493,45 @@ impl DaemonRegistry {
             }
         }
         count
+    }
+}
+
+#[cfg(test)]
+mod heartbeat_tests {
+    use super::*;
+
+    #[test]
+    fn update_runtime_stats_at_preserves_explicit_heartbeat_and_mark_abandoned() {
+        let t = crate::secure_fs::short_tempdir();
+        let entry = DaemonRegistryEntry {
+            id: "d1".into(),
+            name: "h1".into(),
+            pid: std::process::id(),
+            version: "1.0".into(),
+            started_at_ms: 1000,
+            socket_path: t.path().join("h1.sock"),
+            last_heartbeat_ms: 1000,
+            ..Default::default()
+        };
+        DaemonRegistry::register(t.path(), &entry).unwrap();
+        DaemonRegistry::update_runtime_stats_at(t.path(), "h1", Some(4096), 2500).unwrap();
+        let raw = fs::read_to_string(DaemonRegistry::entry_path_in(t.path(), "h1").unwrap()).unwrap();
+        let got = DaemonRegistryEntry::from_json(&raw).unwrap();
+        assert_eq!(got.last_heartbeat_ms, 2500);
+        assert_eq!(got.rss_bytes, Some(4096));
+        assert!(!got.abandoned);
+
+        DaemonRegistry::mark_abandoned(t.path(), "h1").unwrap();
+        let raw = fs::read_to_string(DaemonRegistry::entry_path_in(t.path(), "h1").unwrap()).unwrap();
+        let got = DaemonRegistryEntry::from_json(&raw).unwrap();
+        assert!(got.abandoned);
+    }
+
+    #[test]
+    fn legacy_entry_without_abandoned_field_defaults_false() {
+        let legacy = r#"{"id":"d","name":"old","pid":42,"version":"1.0","socket_path":"/tmp/x.sock","last_heartbeat_ms":1234}"#;
+        let got = DaemonRegistryEntry::from_json(legacy).unwrap();
+        assert!(!got.abandoned);
+        assert_eq!(got.last_heartbeat_ms, 1234);
     }
 }

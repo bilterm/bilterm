@@ -189,7 +189,10 @@ pub fn rpc_call(sock: &Path, method: &str, params: &str, wait: Duration) -> Resu
 pub fn restart_live(wm: Option<&mut WindowManager>, runtime_dir: &Path, name: &str) -> Result<RestartReport, String> {
     crate::secure_fs::validate_safe_name(name)?;
     let row = super::list_view::row_for(runtime_dir, name);
-    let (old_pid, true) = (row.pid.filter(|_| row.status == "running").ok_or_else(|| format!("daemon '{name}' is not running"))?, row.host_ptys == Some(true)) else {
+    if row.status == "abandoned" {
+        return Err(format!("daemon '{name}' is abandoned (stuck in kernel after SIGKILL); start a replacement instead"));
+    }
+    let (old_pid, true) = (row.pid.filter(|_| matches!(row.status, "running" | "not-responding")).ok_or_else(|| format!("daemon '{name}' is not running"))?, row.host_ptys == Some(true)) else {
         return Err(format!("daemon '{name}' is not a session host (--host-ptys); there are no PTYs to carry over"));
     };
     let in_process = wm.as_ref().is_some_and(|w| w.host_name() == Some(name));

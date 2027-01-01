@@ -34,6 +34,9 @@ pub fn handle_daemon_status(params: &JsonValue) -> Result<JsonValue, String> {
 
     if let Some(d) = active.into_iter().find(|item| item.name == name) {
         let is_cur = d.is_current();
+        let now = crate::daemon::supervisor::now_ms();
+        let status = crate::daemon::heartbeat::live_entry_status(d.last_heartbeat_ms, d.abandoned, now);
+        let age_ms = crate::daemon::heartbeat::heartbeat_age_ms(d.last_heartbeat_ms, now);
         let backend = crate::daemon::list_view::row_for(&runtime_dir, &d.name).limit_backend.map_or(JsonValue::Null, |b| JsonValue::String(b.to_string()));
         return Ok(JsonValue::obj([
             ("name", JsonValue::String(d.name)),
@@ -47,7 +50,7 @@ pub fn handle_daemon_status(params: &JsonValue) -> Result<JsonValue, String> {
             ("sessions_count", JsonValue::Number(d.sessions_count as i64)),
             ("panes_count", JsonValue::Number(d.panes_count as i64)),
             ("agents_count", JsonValue::Number(d.agents_count as i64)),
-            ("status", JsonValue::String("running".to_string())),
+            ("status", JsonValue::String(status.to_string())),
             ("is_current", JsonValue::Bool(is_cur)),
             ("rss_bytes", d.rss_bytes.map_or(JsonValue::Null, |n| JsonValue::Number(n as i64))),
             ("restart_count", JsonValue::Number(i64::from(d.restart_count))),
@@ -56,6 +59,9 @@ pub fn handle_daemon_status(params: &JsonValue) -> Result<JsonValue, String> {
             ("limit_high_bytes", d.limit_high_bytes.map_or(JsonValue::Null, |n| JsonValue::Number(n as i64))),
             ("limit_backend", backend),
             ("host_ptys", d.host_ptys.map_or(JsonValue::Null, JsonValue::Bool)),
+            ("last_heartbeat_ms", (d.last_heartbeat_ms != 0).then_some(d.last_heartbeat_ms).map_or(JsonValue::Null, |n| JsonValue::Number(n as i64))),
+            ("heartbeat_age_ms", age_ms.map_or(JsonValue::Null, |n| JsonValue::Number(n as i64))),
+            ("abandoned", JsonValue::Bool(d.abandoned)),
         ]));
     }
 

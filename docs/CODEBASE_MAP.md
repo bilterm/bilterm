@@ -117,8 +117,8 @@ Enforced invariants:
 | Metric | Value |
 | --- | ---: |
 | Top-level modules | 48 |
-| Rust source files (`src/**/*.rs`) | 998 |
-| Total lines of code | 286,929 |
+| Rust source files (`src/**/*.rs`) | 999 |
+| Total lines of code | 287,312 |
 | Cross-module dependency edges (`crate::`) | 328 |
 | Soft-limit warnings (`> 1000` LOC) | 21 |
 | Hard-limit violations (`> 1200` LOC) | 0 |
@@ -132,17 +132,17 @@ Enforced invariants:
 | `action_keys` | file | `src/action_keys.rs` | 1 | 79 | 0 | OK | 0 | 1 |
 | `action_tests` | file | `src/action_tests.rs` | 1 | 1,056 | 0 | WARN (1) | 12 | 0 |
 | `agent_guide` | file | `src/agent_guide.rs` | 1 | 185 | 0 | OK | 1 | 2 |
-| `api` | dir | `src/api/mod.rs` | 75 | 18,892 | 74 | WARN (1) | 24 | 13 |
+| `api` | dir | `src/api/mod.rs` | 75 | 18,925 | 74 | WARN (1) | 24 | 13 |
 | `app` | paired | `src/app.rs` | 2 | 647 | 1 | OK | 10 | 4 |
 | `attach` | dir | `src/attach/mod.rs` | 52 | 13,691 | 45 | OK | 17 | 8 |
 | `bridge` | dir | `src/bridge/mod.rs` | 11 | 2,811 | 10 | OK | 5 | 0 |
-| `cli` | dir | `src/cli/mod.rs` | 15 | 3,347 | 14 | OK | 9 | 1 |
+| `cli` | dir | `src/cli/mod.rs` | 15 | 3,356 | 14 | OK | 9 | 1 |
 | `clipboard` | file | `src/clipboard.rs` | 1 | 756 | 0 | OK | 1 | 8 |
 | `clipboard_image` | dir | `src/clipboard_image/mod.rs` | 4 | 1,221 | 3 | OK | 2 | 6 |
-| `colon_command` | dir | `src/colon_command/mod.rs` | 70 | 12,425 | 69 | WARN (2) | 27 | 9 |
+| `colon_command` | dir | `src/colon_command/mod.rs` | 70 | 12,432 | 69 | WARN (2) | 27 | 9 |
 | `command_registry` | file | `src/command_registry.rs` | 1 | 731 | 0 | OK | 4 | 1 |
 | `config` | dir | `src/config/mod.rs` | 21 | 3,265 | 20 | OK | 14 | 13 |
-| `daemon` | dir | `src/daemon/mod.rs` | 21 | 7,152 | 19 | OK | 8 | 11 |
+| `daemon` | dir | `src/daemon/mod.rs` | 22 | 7,480 | 20 | OK | 8 | 11 |
 | `dos` | dir | `src/dos/mod.rs` | 40 | 10,437 | 11 | OK | 4 | 2 |
 | `editor` | dir | `src/editor/mod.rs` | 13 | 5,279 | 12 | WARN (1) | 6 | 9 |
 | `error` | file | `src/error.rs` | 1 | 236 | 0 | OK | 4 | 16 |
@@ -157,7 +157,7 @@ Enforced invariants:
 | `launcher_terminal` | file | `src/launcher_terminal.rs` | 1 | 331 | 0 | OK | 0 | 1 |
 | `lib` | file | `src/lib.rs` | 1 | 45 | 0 | OK | 0 | 0 |
 | `links` | dir | `src/links/mod.rs` | 11 | 2,362 | 10 | OK | 3 | 13 |
-| `main` | file | `src/main.rs` | 1 | 1,095 | 0 | WARN (1) | 0 | 0 |
+| `main` | file | `src/main.rs` | 1 | 1,097 | 0 | WARN (1) | 0 | 0 |
 | `mcp_console` | dir | `src/mcp_console/mod.rs` | 1 | 811 | 0 | OK | 3 | 3 |
 | `pane` | dir | `src/pane/mod.rs` | 50 | 17,639 | 35 | WARN (3) | 14 | 15 |
 | `pty` | dir | `src/pty/mod.rs` | 13 | 2,953 | 12 | OK | 5 | 12 |
@@ -175,7 +175,7 @@ Enforced invariants:
 | `url_open` | file | `src/url_open.rs` | 1 | 329 | 0 | OK | 3 | 5 |
 | `version_info` | file | `src/version_info.rs` | 1 | 76 | 0 | OK | 0 | 6 |
 | `vt` | dir | `src/vt/mod.rs` | 23 | 9,960 | 22 | WARN (1) | 5 | 12 |
-| `wm` | dir | `src/wm/mod.rs` | 281 | 85,507 | 195 | WARN (4) | 30 | 19 |
+| `wm` | dir | `src/wm/mod.rs` | 281 | 85,511 | 195 | WARN (4) | 30 | 19 |
 
 ### Directory & Paired Submodule Breakdown
 
@@ -189,7 +189,7 @@ Enforced invariants:
 | `clipboard_image` | - | 3 | `source` (387) |
 | `colon_command` | - | 69 | `execute_wm` (1,153) |
 | `config` | - | 20 | `dotted` (384) |
-| `daemon` | `transfer` (2) | 18 | `supervise` (984) |
+| `daemon` | `transfer` (2) | 19 | `supervise` (984) |
 | `dos` | `backend` (11), `image` (17), `launch` (3) | 8 | `image` (3,793) |
 | `editor` | - | 12 | `preview` (1,019) |
 | `hosts` | - | 7 | `link` (448) |
@@ -220,7 +220,7 @@ Enforced invariants:
 | `src/colon_command/execute_wm.rs` | 1,153 | WARN (> 1000) |
 | `src/ui/help_catalog.rs` | 1,119 | WARN (> 1000) |
 | `src/tmux/mod.rs` | 1,112 | WARN (> 1000) |
-| `src/main.rs` | 1,095 | WARN (> 1000) |
+| `src/main.rs` | 1,097 | WARN (> 1000) |
 | `src/pane/completion.rs` | 1,095 | WARN (> 1000) |
 | `src/colon_command/parse_visual.rs` | 1,094 | WARN (> 1000) |
 | `src/vt/mod.rs` | 1,083 | WARN (> 1000) |

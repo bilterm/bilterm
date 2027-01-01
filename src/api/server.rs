@@ -398,12 +398,22 @@ pub async fn run_headless_server_with_http(
     plane: AutomationControlPlane,
     http: Option<HttpListen>,
 ) -> Result<()> {
+    run_headless_server_with_http_and_heartbeat(config, plane, http, None).await
+}
+
+/// Like [`run_headless_server_with_http`], bumping `heartbeat` from the main loop (I2).
+pub async fn run_headless_server_with_http_and_heartbeat(
+    config: ListenConfig,
+    plane: AutomationControlPlane,
+    http: Option<HttpListen>,
+    heartbeat: Option<crate::daemon::heartbeat::LoopHeartbeat>,
+) -> Result<()> {
     let token = config.token.map(std::sync::Arc::from);
     match config.endpoint {
         ListenEndpoint::Tcp(addr) => {
             let listener = tokio::net::TcpListener::bind(addr).await?;
             tracing::info!(endpoint = %addr, "JSON-RPC daemon listening on TCP");
-            serve_loop(listener, plane, token, http).await
+            serve_loop(listener, plane, token, http, heartbeat).await
         }
         #[cfg(unix)]
         ListenEndpoint::Unix(path) => {
@@ -448,7 +458,7 @@ pub async fn run_headless_server_with_http(
             let listener = crate::attach::listener::bind_unix_socket_atomic(&path)?;
             let _guard = SocketFileGuard(path.clone());
             tracing::info!(endpoint = %path.display(), "JSON-RPC daemon listening on Unix socket");
-            serve_loop(listener, plane, token, http).await
+            serve_loop(listener, plane, token, http, heartbeat).await
         }
         #[cfg(not(unix))]
         ListenEndpoint::Unix(_) => Err(BiltermError::Config(
@@ -475,7 +485,7 @@ pub async fn serve_jsonrpc_tcp(
     plane: AutomationControlPlane,
     token: Option<std::sync::Arc<str>>,
 ) -> Result<()> {
-    serve_loop(listener, plane, token, None).await
+    serve_loop(listener, plane, token, None, None).await
 }
 
 /// Serves JSON-RPC over `listener` without requiring authentication (legacy wrapper).
@@ -493,7 +503,7 @@ pub async fn serve_jsonrpc_unix(
     plane: AutomationControlPlane,
     token: Option<std::sync::Arc<str>>,
 ) -> Result<()> {
-    serve_loop(listener, plane, token, None).await
+    serve_loop(listener, plane, token, None, None).await
 }
 
 async fn serve_loop<A: RpcAcceptor>(
@@ -501,6 +511,7 @@ async fn serve_loop<A: RpcAcceptor>(
     mut plane: AutomationControlPlane,
     token: Option<std::sync::Arc<str>>,
     http: Option<HttpListen>,
+    heartbeat: Option<crate::daemon::heartbeat::LoopHeartbeat>,
 ) -> Result<()> {
     let (req_tx, mut req_rx) = tokio::sync::mpsc::channel::<RpcRequest>(64);
     let meter = plane.wm.traffic_meter();
@@ -521,6 +532,11 @@ async fn serve_loop<A: RpcAcceptor>(
     wait_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut host_tick = tokio::time::interval(super::host_tick::HOST_TICK);
     host_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut beat_tick = tokio::time::interval(crate::daemon::heartbeat::MAIN_LOOP_BEAT_INTERVAL);
+    beat_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    if let Some(hb) = &heartbeat {
+        hb.beat();
+    }
 
     // Session hosts shut down cleanly on SIGINT/SIGTERM/SIGHUP so their state file is removed.
     let mut shutdown = Box::pin(crate::app::host_shutdown_signal());
@@ -555,15 +571,26 @@ async fn serve_loop<A: RpcAcceptor>(
                 }
             }
             Some(req) = req_rx.recv() => {
+                if let Some(hb) = &heartbeat {
+                    hb.beat();
+                }
                 let RpcRequest { line, reply, peer_pid } = req;
                 let _busy = crate::stall_watchdog::busy(crate::stall_watchdog::rpc_method(&line));
                 waiters.handle(&mut plane, &line, reply, peer_pid);
+            }
+            _ = beat_tick.tick(), if heartbeat.is_some() => {
+                if let Some(hb) = &heartbeat {
+                    hb.beat();
+                }
             }
             _ = wait_tick.tick(), if !waiters.is_empty() => {
                 let _busy = crate::stall_watchdog::busy("agent wait poll");
                 waiters.poll(&mut plane);
             }
             _ = host_tick.tick(), if plane.is_host() => {
+                if let Some(hb) = &heartbeat {
+                    hb.beat();
+                }
                 let _busy = crate::stall_watchdog::busy("host tick");
                 plane.host_tick();
                 if plane.retire_due() {
