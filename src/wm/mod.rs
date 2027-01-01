@@ -74,6 +74,7 @@ pub mod agent_watchdog;
 pub mod clipboard_registry;
 pub mod clipboard_image_ops;
 pub mod clipboard_window;
+pub mod wall;
 pub mod prompt_popup;
 pub mod coordinates;
 pub mod semantic;
@@ -369,6 +370,8 @@ pub struct WindowManager {
     pub(crate) clipboard_registry: clipboard_registry::ClipboardRegistry,
     /// Floating, pinnable, dockable `CLIPBOARD` viewer window (`CLIP-03`, Phase 57).
     pub(crate) clipboard_window: clipboard_window::ClipboardWindowState,
+    /// Wall messages, their deliveries and history (`docs/plans/wall.md`).
+    wall: wall::WallState,
     pub(crate) prompt_popup: prompt_popup::PromptPopup,
     /// Shared Artifact Studio loopback server & pane id (`:board`, `EDIT-07`).
     pub(crate) artifact_studio_server: Option<crate::editor::preview::PreviewServer>,
@@ -545,6 +548,7 @@ impl WindowManager {
             command_window: command_window::CommandWindowState::default(),
             clipboard_registry: clipboard_registry::ClipboardRegistry::new(),
             clipboard_window: clipboard_window::ClipboardWindowState::default(),
+            wall: wall::WallState::default(),
             prompt_popup: prompt_popup::PromptPopup::default(),
             artifact_studio_server: None,
             artifact_studio_pane: None,
