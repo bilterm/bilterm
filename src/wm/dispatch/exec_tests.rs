@@ -595,3 +595,31 @@ fn cross_session_rollback_restores_layout_mode_per_session() {
         "existing target session layout_mode must be restored on rollback"
     );
 }
+
+#[test]
+fn moving_a_job_window_rekeys_the_job_and_its_queue() {
+    let mut wm = WindowManager::new_headless(24, 80);
+    let job = DispatchJobSpec {
+        kind: DispatchKind::Agent,
+        agent: Some("claude".into()),
+        prompt: Some("fix failing tests".into()),
+        focus: false,
+        ..DispatchJobSpec::default_build("mv-1")
+    };
+    wm.dispatch_apply(DispatchOp::Spawn(Box::new(job))).unwrap();
+    let old = wm.dispatch_job("mv-1").unwrap().pane_id;
+    let home = wm.config().history_session.clone();
+    // The other session has a window under every number up to the job's, forcing a renumber.
+    wm.create_new_session(Some("other"), false).unwrap();
+    while wm.pane_count() < old {
+        wm.split_focused(crate::wm::SplitDirection::Vertical).unwrap();
+    }
+    wm.switch_to_session_preserving_panes(&home).unwrap();
+
+    wm.move_window_to_session(Some(old), "other", true).unwrap();
+    let job = wm.dispatch_job("mv-1").unwrap().clone();
+    assert_eq!(job.session, "other");
+    assert_ne!(job.pane_id, old);
+    assert_eq!(job.pane_key, wm.pane_key(job.pane_id).unwrap());
+    assert_eq!(wm.prompt_queue().items(job.pane_id), vec!["fix failing tests"]);
+}

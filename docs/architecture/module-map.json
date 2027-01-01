@@ -5238,7 +5238,7 @@
         {
           "file_count": 5,
           "kind": "dir",
-          "line_count": 2962,
+          "line_count": 2990,
           "name": "dispatch"
         },
         {
@@ -6187,7 +6187,7 @@
       "file_count": 281,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 85609,
+      "line_count": 85637,
       "name": "wm",
       "soft_warnings": [
         {
@@ -6307,6 +6307,6 @@
     "hard_violation_count": 0,
     "module_count": 48,
     "soft_warning_count": 22,
-    "total_lines": 288356
+    "total_lines": 288384
   }
 }
