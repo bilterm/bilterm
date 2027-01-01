@@ -41,6 +41,11 @@ pub use process::*;
 pub mod registry;
 pub use registry::*;
 
+pub mod lock;
+pub mod lifecycle;
+pub mod session_registry;
+pub mod launch_slots;
+
 pub mod supervisor;
 pub use supervisor::*;
 

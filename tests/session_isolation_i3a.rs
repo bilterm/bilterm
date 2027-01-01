@@ -1,0 +1,379 @@
+//! Unit/integration tests for Session Isolation PR I3a:
+//! - Generation-suffixed session host naming & socket path budget
+//! - `SessionRegistry` CRUD, private permissions, reconciliation with `DaemonRegistry`,
+//!   and monotonic `next_generation` past `abandoned` hosts
+//! - `DaemonRegistryEntry` backward-compatible `session_name` / `generation` fields
+//! - `LocalLaunchPacer` single-slot (`concurrency = 1`) pacing
+
+mod common;
+
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use bilterm::daemon::launch_slots::{LaunchPacer, LocalLaunchPacer};
+use bilterm::daemon::registry::{DaemonRegistry, DaemonRegistryEntry};
+use bilterm::daemon::session_registry::{
+    parse_session_host_name, session_host_name, SessionHostRecord, SessionRegistry,
+    MAX_HOST_NAME_LEN,
+};
+use bilterm::daemon::supervisor::now_ms;
+use bilterm::secure_fs::validate_safe_name;
+
+const MAX_SOCKET_PATH_BYTES: usize = 103;
+
+#[test]
+fn session_host_name_round_trips_simple_names_and_respects_budget() {
+    for (session, gen) in [("main", 1), ("work-1", 2), ("alpha_2", 42), ("a-b-c", 999)] {
+        let host = session_host_name(session, gen).expect("valid host name");
+        assert_eq!(host, format!("s-{session}-{gen}"));
+        assert!(host.len() <= MAX_HOST_NAME_LEN);
+        assert!(host.len() <= 64);
+        assert!(validate_safe_name(&host).is_ok());
+        assert_eq!(parse_session_host_name(&host), Some((session.to_string(), gen)));
+    }
+
+    // Realistic runtime dir budget: <runtime>/host-<host>.takeover.sock < 103 bytes.
+    let realistic_rt = "/run/user/1000/bilterm";
+    let long_a = format!("{}_alpha", "x".repeat(80));
+    let long_b = format!("{}_bravo", "x".repeat(80));
+    let host_a = session_host_name(&long_a, u64::MAX).expect("long host A");
+    let host_b = session_host_name(&long_b, u64::MAX).expect("long host B");
+    assert_ne!(host_a, host_b, "distinct long names must not collide");
+    for h in [&host_a, &host_b] {
+        assert!(h.len() <= MAX_HOST_NAME_LEN, "{h} len={}", h.len());
+        assert!(validate_safe_name(h).is_ok(), "{h}");
+        let takeover_sock = format!("{realistic_rt}/host-{h}.takeover.sock");
+        assert!(
+            takeover_sock.len() < MAX_SOCKET_PATH_BYTES,
+            "{takeover_sock} len={}",
+            takeover_sock.len()
+        );
+        // Hashed forms are intentionally non-invertible.
+        assert_eq!(parse_session_host_name(h), None);
+    }
+
+    // Special-character names stay collision-free against clean names and each other.
+    let names = ["a/b", "a_b", "a:b", "a b", "proj/api:1", "proj/api:2", "日本語"];
+    let mut seen = HashSet::new();
+    for name in names {
+        let host = session_host_name(name, 1).expect("special host name");
+        assert!(host.len() <= MAX_HOST_NAME_LEN, "{host}");
+        assert!(validate_safe_name(&host).is_ok(), "{host}");
+        assert!(seen.insert(host), "collision for {name}");
+    }
+
+    // Reject invalid inputs.
+    assert!(session_host_name("", 1).is_err());
+    assert!(session_host_name("main", 0).is_err());
+    assert!(session_host_name("bad\0name", 1).is_err());
+    assert!(session_host_name("bad\nname", 1).is_err());
+    assert!(session_host_name("bad\tname", 1).is_err());
+
+    // parse_session_host_name rejects malformed strings and leading zeros.
+    for bad in ["main-1", "s-main-0", "s-main-01", "s--1", "s-main-abc", "s-main"] {
+        assert_eq!(parse_session_host_name(bad), None, "{bad}");
+    }
+    // Literal hash-like session name gets hashed so it stays unambiguous.
+    let spoof = "foo-h0123456789abcdef";
+    let spoof_host = session_host_name(spoof, 1).expect("spoof host");
+    assert_eq!(parse_session_host_name(&spoof_host), None);
+}
+
+#[test]
+fn registry_entry_session_fields_are_backward_compatible() {
+    let legacy = r#"{"id":"d1","name":"old","pid":42,"version":"1.0","socket_path":"/tmp/x.sock","last_heartbeat_ms":10}"#;
+    let parsed = DaemonRegistryEntry::from_json(legacy).unwrap();
+    assert_eq!(parsed.session_name, None);
+    assert_eq!(parsed.generation, None);
+    let parsed_serde: DaemonRegistryEntry = serde_json::from_str(legacy).unwrap();
+    assert_eq!(parsed_serde.session_name, None);
+    assert_eq!(parsed_serde.generation, None);
+
+    // None fields are omitted on serialization.
+    let emitted = parsed.to_json();
+    assert!(!emitted.contains("session_name"), "{emitted}");
+    assert!(!emitted.contains("generation"), "{emitted}");
+    let emitted_serde = serde_json::to_string(&parsed).unwrap();
+    assert!(!emitted_serde.contains("session_name"), "{emitted_serde}");
+    assert!(!emitted_serde.contains("generation"), "{emitted_serde}");
+
+    // Some fields round-trip identically via both custom JSON and serde.
+    let tagged = DaemonRegistryEntry {
+        id: "d2".into(),
+        name: "s-dev-3".into(),
+        pid: 99,
+        version: "1.0".into(),
+        socket_path: PathBuf::from("/tmp/s-dev-3.sock"),
+        session_name: Some("dev".into()),
+        generation: Some(3),
+        ..Default::default()
+    };
+    let rt = DaemonRegistryEntry::from_json(&tagged.to_json()).unwrap();
+    assert_eq!(rt.session_name.as_deref(), Some("dev"));
+    assert_eq!(rt.generation, Some(3));
+    let rt_serde: DaemonRegistryEntry =
+        serde_json::from_str(&serde_json::to_string(&tagged).unwrap()).unwrap();
+    assert_eq!(rt_serde.session_name.as_deref(), Some("dev"));
+    assert_eq!(rt_serde.generation, Some(3));
+}
+
+#[test]
+fn session_registry_crud_permissions_and_reconciliation() {
+    let tmp = common::short_tempdir();
+    let rt = tmp.path();
+
+    assert_eq!(SessionRegistry::get(rt, "live").unwrap(), None);
+    assert!(SessionRegistry::list_views(rt).unwrap().is_empty());
+
+    let now = now_ms();
+    let live_host = session_host_name("live", 1).unwrap();
+    let ab_host = session_host_name("stuck", 2).unwrap();
+    let missing_host = session_host_name("gone", 1).unwrap();
+
+    for (session, host, gen) in [
+        ("live", &live_host, 1),
+        ("stuck", &ab_host, 2),
+        ("gone", &missing_host, 1),
+    ] {
+        SessionRegistry::upsert(
+            rt,
+            &SessionHostRecord {
+                session: session.to_string(),
+                host: host.clone(),
+                generation: gen,
+                updated_at_ms: now,
+            },
+        )
+        .unwrap();
+    }
+
+    #[cfg(unix)]
+    {
+        use std::fs;
+        use std::os::unix::fs::PermissionsExt;
+        let dir_mode = fs::symlink_metadata(rt.join("sessions"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(dir_mode, 0o700);
+        let file_path = SessionRegistry::record_path_in(rt, "live").unwrap();
+        let file_mode = fs::symlink_metadata(&file_path)
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(file_mode, 0o600);
+    }
+
+    let got = SessionRegistry::get(rt, "live").unwrap().expect("live record");
+    assert_eq!(got.host, live_host);
+    assert_eq!(got.generation, 1);
+
+    // Register a live daemon entry (current process PID) and an abandoned entry.
+    DaemonRegistry::register(
+        rt,
+        &DaemonRegistryEntry {
+            id: "d-live".into(),
+            name: live_host.clone(),
+            pid: std::process::id(),
+            version: env!("CARGO_PKG_VERSION").into(),
+            started_at_ms: now,
+            socket_path: rt.join("live.sock"),
+            last_heartbeat_ms: now,
+            session_name: Some("live".into()),
+            generation: Some(1),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    DaemonRegistry::register(
+        rt,
+        &DaemonRegistryEntry {
+            id: "d-stuck".into(),
+            name: ab_host.clone(),
+            pid: std::process::id(),
+            version: env!("CARGO_PKG_VERSION").into(),
+            started_at_ms: now,
+            socket_path: rt.join("stuck.sock"),
+            last_heartbeat_ms: now,
+            abandoned: true,
+            session_name: Some("stuck".into()),
+            generation: Some(2),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+
+    let views = SessionRegistry::list_views(rt).unwrap();
+    assert_eq!(views.len(), 3);
+
+    let gone_v = views.iter().find(|v| v.session == "gone").unwrap();
+    assert_eq!(gone_v.pid, None);
+    assert_eq!(gone_v.state, "stopped");
+    assert_eq!(gone_v.last_heartbeat_ms, None);
+
+    let live_v = views.iter().find(|v| v.session == "live").unwrap();
+    assert_eq!(live_v.pid, Some(std::process::id()));
+    assert_eq!(live_v.state, "running");
+    assert_eq!(live_v.last_heartbeat_ms, Some(now));
+
+    let ab_v = views.iter().find(|v| v.session == "stuck").unwrap();
+    assert_eq!(ab_v.pid, Some(std::process::id()));
+    assert_eq!(ab_v.state, "abandoned");
+
+    assert!(SessionRegistry::remove(rt, "gone").unwrap());
+    assert!(!SessionRegistry::remove(rt, "gone").unwrap());
+    assert_eq!(SessionRegistry::get(rt, "gone").unwrap(), None);
+}
+
+#[test]
+fn next_generation_increments_past_abandoned_daemon_entries() {
+    let tmp = common::short_tempdir();
+    let rt = tmp.path();
+
+    assert_eq!(SessionRegistry::next_generation(rt, "work").unwrap(), 1);
+
+    // Record generation 1 in SessionRegistry.
+    SessionRegistry::upsert(
+        rt,
+        &SessionHostRecord {
+            session: "work".into(),
+            host: session_host_name("work", 1).unwrap(),
+            generation: 1,
+            updated_at_ms: now_ms(),
+        },
+    )
+    .unwrap();
+    assert_eq!(SessionRegistry::next_generation(rt, "work").unwrap(), 2);
+
+    // Simulate an abandoned generation-4 host whose daemons/*.json entry remains (tagged).
+    let ab_host_4 = session_host_name("work", 4).unwrap();
+    DaemonRegistry::register(
+        rt,
+        &DaemonRegistryEntry {
+            id: "d-ab-4".into(),
+            name: ab_host_4,
+            pid: 999_991,
+            version: env!("CARGO_PKG_VERSION").into(),
+            started_at_ms: 100,
+            socket_path: rt.join("ab4.sock"),
+            abandoned: true,
+            session_name: Some("work".into()),
+            generation: Some(4),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(SessionRegistry::next_generation(rt, "work").unwrap(), 5);
+
+    // Also increment past an untagged abandoned lock-synthesized entry parsed from host name.
+    let ab_host_7 = session_host_name("work", 7).unwrap();
+    DaemonRegistry::register(
+        rt,
+        &DaemonRegistryEntry {
+            id: "d-ab-7".into(),
+            name: ab_host_7,
+            pid: 999_992,
+            version: env!("CARGO_PKG_VERSION").into(),
+            started_at_ms: 200,
+            socket_path: rt.join("ab7.sock"),
+            abandoned: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(SessionRegistry::next_generation(rt, "work").unwrap(), 8);
+
+    // And for special-char session names matched via deterministic hashed host name.
+    let special = "team/build:1";
+    let special_host_3 = session_host_name(special, 3).unwrap();
+    DaemonRegistry::register(
+        rt,
+        &DaemonRegistryEntry {
+            id: "d-sp-3".into(),
+            name: special_host_3,
+            pid: 999_993,
+            version: env!("CARGO_PKG_VERSION").into(),
+            started_at_ms: 300,
+            socket_path: rt.join("sp3.sock"),
+            abandoned: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(SessionRegistry::next_generation(rt, special).unwrap(), 4);
+}
+
+#[cfg(unix)]
+#[test]
+fn next_generation_handles_abandoned_host_holding_kernel_flock() {
+    use bilterm::daemon::supervisor::{acquire_lock, DaemonLockResult};
+
+    let tmp = common::short_tempdir();
+    let rt = tmp.path();
+    let host = session_host_name("dstate", 3).unwrap();
+    let sock = rt.join("dstate3.sock");
+    let DaemonLockResult::Acquired(lock) = acquire_lock(rt, &host, sock).unwrap() else {
+        panic!("expected lock");
+    };
+    DaemonRegistry::mark_abandoned_entry(rt, lock.record()).unwrap();
+    assert_eq!(SessionRegistry::next_generation(rt, "dstate").unwrap(), 4);
+    drop(lock);
+}
+
+#[test]
+fn local_launch_pacer_enforces_single_slot_and_spacing() {
+    let pacer = LocalLaunchPacer::new(Duration::from_millis(40));
+    let lease1 = pacer.try_acquire().expect("first lease");
+    assert!(pacer.is_busy());
+    assert!(pacer.try_acquire().is_none(), "concurrency must be 1");
+    assert!(
+        pacer.acquire_timeout(Duration::from_millis(15)).is_none(),
+        "timeout must fire while held"
+    );
+
+    let released_at = Instant::now();
+    drop(lease1);
+    assert!(!pacer.is_busy());
+    assert!(
+        pacer.try_acquire().is_none(),
+        "spacing window must reject immediate re-acquire"
+    );
+
+    let lease2 = pacer
+        .acquire_timeout(Duration::from_millis(200))
+        .expect("second lease after spacing");
+    assert!(released_at.elapsed() >= Duration::from_millis(35));
+    assert!(lease2.slot_id() > 1);
+    drop(lease2);
+
+    // Concurrent threads must never observe >1 active lease simultaneously.
+    let shared = LocalLaunchPacer::new(Duration::ZERO);
+    let in_flight = Arc::new(AtomicUsize::new(0));
+    let max_seen = Arc::new(AtomicUsize::new(0));
+    let mut handles = Vec::new();
+    for _ in 0..4 {
+        let p = shared.clone();
+        let inf = Arc::clone(&in_flight);
+        let mx = Arc::clone(&max_seen);
+        handles.push(std::thread::spawn(move || {
+            for _ in 0..5 {
+                let _lease = p
+                    .acquire_timeout(Duration::from_secs(2))
+                    .expect("acquire slot");
+                let cur = inf.fetch_add(1, Ordering::SeqCst) + 1;
+                mx.fetch_max(cur, Ordering::SeqCst);
+                std::thread::sleep(Duration::from_millis(2));
+                inf.fetch_sub(1, Ordering::SeqCst);
+            }
+        }));
+    }
+    for h in handles {
+        h.join().unwrap();
+    }
+    assert_eq!(max_seen.load(Ordering::SeqCst), 1);
+}
