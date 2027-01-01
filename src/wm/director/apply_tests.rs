@@ -622,3 +622,36 @@ fn queue_and_inspect_redact_advice_and_echo_lock_and_secret_input_warning_matche
         serde_json::from_str(&wm.director_apply(DirectorOp::Inspect { key }).unwrap()).unwrap();
     assert!(locked_insp["advice_bundle"].is_null(), "{locked_insp}");
 }
+
+#[test]
+fn director_on_pane_removed_preserves_empty_session_binding_while_borrowed_active() {
+    let mut wm = WindowManager::new_headless(24, 80);
+    let id = wm.active_pane_id();
+    let borrowed_session = "parked-borrowed".to_string();
+    wm.config_mut().history_session = borrowed_session.clone();
+    wm.director_mut()
+        .tools
+        .bind_pinned_in(&borrowed_session, id, "pi", "test".into(), BTreeMap::new())
+        .unwrap();
+    wm.director_mut()
+        .tools
+        .bind_pinned(id, "claude", "test".into(), BTreeMap::new())
+        .unwrap();
+
+    wm.window_manage.borrowed_active = true;
+    wm.director_on_pane_removed(id);
+    assert!(wm.director().tools().binding_in(&borrowed_session, id).is_none());
+    assert_eq!(
+        wm.director().tools().binding(id).map(|b| b.tool_id()),
+        Some("claude")
+    );
+
+    wm.director_mut()
+        .tools
+        .bind_pinned_in(&borrowed_session, id, "pi", "test".into(), BTreeMap::new())
+        .unwrap();
+    wm.window_manage.borrowed_active = false;
+    wm.director_on_pane_removed(id);
+    assert!(wm.director().tools().binding_in(&borrowed_session, id).is_none());
+    assert!(wm.director().tools().binding(id).is_none());
+}

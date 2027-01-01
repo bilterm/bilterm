@@ -118,7 +118,7 @@ Enforced invariants:
 | --- | ---: |
 | Top-level modules | 48 |
 | Rust source files (`src/**/*.rs`) | 1001 |
-| Total lines of code | 288,384 |
+| Total lines of code | 288,421 |
 | Cross-module dependency edges (`crate::`) | 328 |
 | Soft-limit warnings (`> 1000` LOC) | 22 |
 | Hard-limit violations (`> 1200` LOC) | 0 |
@@ -175,7 +175,7 @@ Enforced invariants:
 | `url_open` | file | `src/url_open.rs` | 1 | 329 | 0 | OK | 3 | 5 |
 | `version_info` | file | `src/version_info.rs` | 1 | 76 | 0 | OK | 0 | 6 |
 | `vt` | dir | `src/vt/mod.rs` | 25 | 10,636 | 24 | WARN (1) | 5 | 12 |
-| `wm` | dir | `src/wm/mod.rs` | 281 | 85,637 | 195 | WARN (4) | 30 | 19 |
+| `wm` | dir | `src/wm/mod.rs` | 281 | 85,674 | 195 | WARN (4) | 30 | 19 |
 
 ### Directory & Paired Submodule Breakdown
 
@@ -207,7 +207,7 @@ Enforced invariants:
 | `traffic` | - | 7 | `meter` (746) |
 | `ui` | `design` (6), `drawer` (6), `gui_font` (11), `gui_macos` (4), `tui_media_gfx` (2) | 86 | `gui_font` (4,388) |
 | `vt` | - | 24 | `backend` (788) |
-| `wm` | `director` (14), `dispatch` (5), `drawer` (13), `group_view` (5), `quick_terminal` (5), `registry` (9), `semantic` (18), `session_find` (5), `tool_registry` (6), `traffic_monitor` (2), `tray` (5), `wall` (10) | 183 | `director` (5,749) |
+| `wm` | `director` (14), `dispatch` (5), `drawer` (13), `group_view` (5), `quick_terminal` (5), `registry` (9), `semantic` (18), `session_find` (5), `tool_registry` (6), `traffic_monitor` (2), `tray` (5), `wall` (10) | 183 | `director` (5,786) |
 
 ### Line-Budget Watchlist (`> 1000` / `> 1200` LOC)
 
