@@ -191,7 +191,7 @@ fn ssh_origin_menu_offers_remote_editor_and_pager_with_not_checked_note() {
     p.wm.focus_and_raise(ssh_id);
     assert_eq!(p.wm.pane_origin(ssh_id).kind, OriginKind::Ssh);
 
-    p.wm.active_pane_mut().process_pty_output(b"\r\n/etc/hosts:12:3\r\n");
+    p.wm.active_pane_mut().process_pty_output(b"\r\n\r\n\r\n/etc/hosts:12:3\r\n");
     right_click(&mut p.wm, "/etc/hosts:12:3");
     let menu = p.wm.link_menu().expect("menu open");
     assert_eq!(
@@ -348,7 +348,7 @@ fn tmux_link_origin_routes_editor_and_pager_through_new_window() {
     p.wm.tick_tmux_link(20);
     let sent = remote.cmds();
     assert!(
-        sent.iter().any(|c| c == &data_argv[1]),
+        sent.iter().any(|c| c.trim_end_matches('\n') == data_argv[1]),
         "expected {:?} in {:?}",
         data_argv[1],
         sent

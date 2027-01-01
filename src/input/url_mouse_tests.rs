@@ -376,14 +376,14 @@ fn directory_rows() {
 }
 
 #[test]
-fn remote_pane_path_menu_is_copy_and_insert_only() {
+fn remote_pane_path_menu_offers_remote_editor_and_pager() {
     let (mut wm, _d) = wm_in_tree("see /no/such/remote/file.rs:3 here");
     wm.active_pane_mut().set_remote_target(Some("u@box".into()));
     right_click(&mut wm, "file.rs");
-    assert_eq!(items(&wm), [Copy, Verb(OpenHow::Insert)]);
+    assert_eq!(items(&wm), [Verb(OpenHow::Editor), Verb(OpenHow::Pager), Copy, Verb(OpenHow::Insert)]);
     // Even once the pane is local again the menu never looks the path up here.
     wm.active_pane_mut().set_remote_target(None);
-    wm.apply(Action::LinkMenu(LinkMenuOp::Pick(Some(1)))).unwrap();
+    wm.apply(Action::LinkMenu(LinkMenuOp::Pick(Some(3)))).unwrap();
     assert_eq!(wm.active_pane().prompt().text(), "/no/such/remote/file.rs");
 }
 
