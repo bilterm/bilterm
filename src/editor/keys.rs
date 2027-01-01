@@ -32,7 +32,10 @@ impl EditorState {
                 let r = self.save(force);
                 self.report_save(r, Some(&p));
             }
-            None => self.mode = Mode::SaveAs(String::new()),
+            None => {
+                self.save_as_api_typed = false;
+                self.mode = Mode::SaveAs(String::new());
+            }
         }
     }
 
@@ -118,14 +121,23 @@ impl EditorState {
 
     pub(crate) fn copy(&mut self) {
         if let Some(t) = self.buf.selected_text() {
-            crate::clipboard::set_system_clipboard(&t);
+            let was_api = self.buf.api_typed || self.is_api_caller();
+            crate::clipboard::set_system_clipboard_with_author(&t, was_api);
             self.message = Some(format!("copied {} chars", t.chars().count()));
         }
     }
 
     /// Pastes `text` (bracketed paste or `Ctrl+V`); CRLF is normalised.
     pub fn paste(&mut self, text: &str) {
+        self.paste_with_author(text, false);
+    }
+
+    /// Pastes `text`, preserving an API author mark when the clipboard or caller is API-origin.
+    pub fn paste_with_author(&mut self, text: &str, api_typed: bool) {
+        let prev = self.buf.typing_api();
+        self.buf.set_typing_api(prev || api_typed || self.is_api_caller());
         self.buf.insert(&text.replace("\r\n", "\n").replace('\r', "\n"));
+        self.buf.set_typing_api(prev);
     }
 
     fn handle_prompt_key(&mut self, key: KeyEvent) {
@@ -138,10 +150,14 @@ impl EditorState {
             } else {
                 self.message = Some("save cancelled".into());
             }
+            self.save_as_api_typed = false;
             return;
         }
         match key.code {
-            KeyCode::Esc => return,
+            KeyCode::Esc => {
+                self.save_as_api_typed = false;
+                return;
+            }
             KeyCode::Enter => {
                 match mode {
                     Mode::Find(q) => {
@@ -150,7 +166,12 @@ impl EditorState {
                         }
                         self.mode = Mode::Find(q);
                     }
-                    Mode::SaveAs(p) => self.save_as_input(&p, false),
+                    Mode::SaveAs(p) => {
+                        self.save_as_input(&p, false);
+                        if !matches!(self.mode, Mode::ConfirmOverwrite(_)) {
+                            self.save_as_api_typed = false;
+                        }
+                    }
                     Mode::Goto(n) => {
                         if let Ok(n) = n.trim().parse() {
                             self.goto_line(n);
@@ -161,16 +182,24 @@ impl EditorState {
                 return;
             }
             KeyCode::Backspace => {
+                let is_save_as = matches!(mode, Mode::SaveAs(_));
                 if let Some(s) = mode.input_mut() {
                     s.pop();
+                    if is_save_as && s.is_empty() {
+                        self.save_as_api_typed = false;
+                    }
                 }
             }
             KeyCode::Char(c) if !ctrl => {
                 let digits_only = matches!(mode, Mode::Goto(_));
+                let is_save_as = matches!(mode, Mode::SaveAs(_));
                 if let Some(s) = mode.input_mut()
                     && (!digits_only || c.is_ascii_digit())
                 {
                     s.push(c);
+                    if is_save_as && self.is_api_caller() {
+                        self.save_as_api_typed = true;
+                    }
                 }
             }
             _ => {}
@@ -187,16 +216,20 @@ impl EditorState {
         if m.contains(KeyModifiers::ALT) || matches!(key.code, KeyCode::F(_)) {
             return false;
         }
+        self.buf.set_typing_api(self.is_api_caller());
         self.close_armed = false;
         if !matches!(self.mode, Mode::Edit) {
             self.handle_prompt_key(key);
+            self.buf.set_typing_api(false);
             return true;
         }
         self.message = None;
         let (ctrl, shift) = (m.contains(KeyModifiers::CONTROL), m.contains(KeyModifiers::SHIFT));
         let c = self.buf.cursor;
         if self.render_mode {
-            return self.handle_rendered_key(key, ctrl);
+            let out = self.handle_rendered_key(key, ctrl);
+            self.buf.set_typing_api(false);
+            return out;
         }
         match key.code {
             KeyCode::Char(' ') if ctrl => {
@@ -206,7 +239,10 @@ impl EditorState {
             }
             KeyCode::Char(ch) if ctrl => match ch.to_ascii_lowercase() {
                 's' => self.save_or_prompt(false),
-                'o' => self.mode = Mode::SaveAs(String::new()),
+                'o' => {
+                    self.save_as_api_typed = false;
+                    self.mode = Mode::SaveAs(String::new());
+                }
                 'f' => self.mode = Mode::Find(self.search.clone()),
                 'n' => self.find_report(true),
                 'p' => self.find_report(false),
@@ -227,11 +263,12 @@ impl EditorState {
                 }
                 'c' => self.copy(),
                 'k' => {
+                    let was_api = self.buf.api_typed || self.is_api_caller();
                     let t = self.buf.cut();
-                    crate::clipboard::set_system_clipboard(&t);
+                    crate::clipboard::set_system_clipboard_with_author(&t, was_api);
                 }
-                'v' => match crate::clipboard::get_system_clipboard() {
-                    Some(t) => self.paste(&t),
+                'v' => match crate::clipboard::get_system_clipboard_with_author() {
+                    Some((t, api)) => self.paste_with_author(&t, api),
                     None => self.message = Some("clipboard is empty".into()),
                 },
                 'a' => self.buf.select_all(),
@@ -258,8 +295,12 @@ impl EditorState {
             KeyCode::Tab => self.buf.insert("    "),
             KeyCode::Esc => self.buf.anchor = None,
             KeyCode::Char(ch) => self.buf.insert(&ch.to_string()),
-            _ => return false,
+            _ => {
+                self.buf.set_typing_api(false);
+                return false;
+            }
         }
+        self.buf.set_typing_api(false);
         true
     }
 

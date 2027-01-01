@@ -496,7 +496,20 @@ impl WindowManager {
         if let Some(r) = self.editor_menu_key(id, key) {
             return Some(r);
         }
-        let caller = self.editor_caller();
+        let submitting_api_save = !self.api_is_typing()
+            && self.panes.get(&id).and_then(|p| p.editor()).is_some_and(|e| {
+                e.save_as_api_typed
+                    && match e.mode {
+                        crate::editor::Mode::SaveAs(_) => key.code == crossterm::event::KeyCode::Enter,
+                        crate::editor::Mode::ConfirmOverwrite(_) => true,
+                        _ => false,
+                    }
+            });
+        let caller = if submitting_api_save || self.api_is_typing() {
+            crate::editor::Caller::Api { files: self.config.api.allow_config_write }
+        } else {
+            self.editor_caller()
+        };
         let ed = self.panes.get_mut(&id)?.editor_mut()?;
         ed.caller = caller;
         let consumed = ed.handle_key(key);
@@ -508,8 +521,14 @@ impl WindowManager {
 
     /// Bracketed paste into the focused editor window.
     pub fn editor_paste(&mut self, text: &str) -> bool {
+        let caller = if self.api_is_typing() {
+            crate::editor::Caller::Api { files: self.config.api.allow_config_write }
+        } else {
+            self.editor_caller()
+        };
         let Some(pane) = self.z_stack.top().and_then(|id| self.panes.get_mut(&id)) else { return false };
         let Some(ed) = pane.editor_mut().filter(|e| e.focused) else { return false };
+        ed.caller = caller;
         ed.paste(text);
         self.after_editor_change();
         true

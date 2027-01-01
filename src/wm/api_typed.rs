@@ -23,8 +23,10 @@ struct Held {
 
 #[derive(Default)]
 pub(crate) struct ApiTyped {
-    palette: bool,
-    commands: bool,
+    palette_query: bool,
+    palette_sel: bool,
+    pub(crate) commands_query: bool,
+    pub(crate) commands_sel: bool,
     draft: bool,
     reply: bool,
     /// What the holders had when the API caller's turn began.
@@ -45,12 +47,16 @@ impl WindowManager {
             self.api_typed.before = Some(self.held_text());
         } else if !typing && let Some(before) = self.api_typed.before.take() {
             let now = self.held_text();
-            self.api_typed.palette |= now.palette != before.palette;
-            self.api_typed.commands |= now.commands != before.commands;
+            self.api_typed.palette_query |= now.palette.0 != before.palette.0;
+            self.api_typed.palette_sel |= now.palette.1 != before.palette.1;
+            self.api_typed.commands_query |= now.commands.0 != before.commands.0;
+            self.api_typed.commands_sel |= now.commands.1 != before.commands.1;
             self.api_typed.reply |= now.reply != before.reply;
-            if now.draft != before.draft && !self.api_typed.draft {
-                self.api_typed.draft = true;
-                self.save_draft_mark(true);
+            if now.draft != before.draft
+                && let Some(ed) = self.prompt_popup_editor_mut()
+                && !ed.buf.is_empty()
+            {
+                ed.buf.api_typed = true;
             }
             self.settle_api_typed();
         }
@@ -66,17 +72,30 @@ impl WindowManager {
         }
     }
 
-    /// Forgets the mark of a holder that is empty now. Asked before each key and paste, so what is
-    /// typed into an emptied holder is the person's own.
+    /// Forgets the mark of a holder that is empty now, and syncs the `:compose` draft mark with its
+    /// buffer (including undo/cut/paste transitions).
     pub(crate) fn settle_api_typed(&mut self) {
+        if let Some(ed_marked) = self.prompt_popup_editor().map(|e| e.borrow().buf.api_typed)
+            && ed_marked != self.api_typed.draft
+        {
+            self.api_typed.draft = ed_marked;
+            self.save_draft_mark(ed_marked);
+        }
         let marks = &self.api_typed;
-        if !(marks.palette || marks.commands || marks.reply || marks.draft) {
+        if !(marks.palette_query
+            || marks.palette_sel
+            || marks.commands_query
+            || marks.commands_sel
+            || marks.reply
+            || marks.draft)
+        {
             return;
         }
         let now = self.held_text();
-        let unused = (String::new(), 0);
-        self.api_typed.palette &= now.palette != unused;
-        self.api_typed.commands &= now.commands != unused;
+        self.api_typed.palette_query &= !now.palette.0.is_empty();
+        self.api_typed.palette_sel &= now.palette.1 != 0;
+        self.api_typed.commands_query &= !now.commands.0.is_empty();
+        self.api_typed.commands_sel &= now.commands.1 != 0;
         self.api_typed.reply &= !now.reply.is_empty();
         if self.api_typed.draft && now.draft.is_some() && self.prompt_popup_text().is_empty() {
             self.api_typed.draft = false;
@@ -86,7 +105,10 @@ impl WindowManager {
 
     /// The draft was (re)loaded from disk: that is no edit, and its mark is the saved one.
     pub(crate) fn draft_loaded(&mut self, marked: bool) {
-        self.api_typed.draft = marked;
+        if let Some(ed) = self.prompt_popup_editor_mut() {
+            ed.buf.api_typed = marked && !ed.buf.is_empty();
+        }
+        self.api_typed.draft = marked && !self.prompt_popup_text().is_empty();
         let version = self.prompt_draft_version();
         if let Some(before) = self.api_typed.before.as_mut() {
             before.draft = version;
@@ -94,16 +116,24 @@ impl WindowManager {
     }
 
     pub(crate) fn draft_is_api_typed(&self) -> bool {
-        self.api_typed.draft
+        self.prompt_popup_editor()
+            .map(|e| e.borrow().buf.api_typed)
+            .unwrap_or(self.api_typed.draft)
     }
 
     pub(crate) fn commands_query_is_api_typed(&self) -> bool {
-        self.api_typed.commands
+        self.api_typed.commands_query || self.api_typed.commands_sel
+    }
+
+    pub(crate) fn clear_commands_api_mark(&mut self) {
+        self.api_typed.commands_query = false;
+        self.api_typed.commands_sel = false;
     }
 
     /// Whether `Enter` in the open modal would run text of an API caller.
     pub(crate) fn modal_text_is_api_typed(&self) -> bool {
-        matches!(self.modal, Modal::Palette { .. }) && self.api_typed.palette
+        matches!(self.modal, Modal::Palette { .. })
+            && (self.api_typed.palette_query || self.api_typed.palette_sel)
     }
 
     pub(crate) fn reply_is_api_typed(&self) -> bool {
@@ -113,11 +143,16 @@ impl WindowManager {
     /// Turns the palette into the pinned `:commands` window, with its query and the query's mark.
     pub(crate) fn pin_palette(&mut self) {
         let query = self.palette_state().map(|(q, _)| q.to_string()).unwrap_or_default();
+        let query_api = self.api_typed.palette_query;
         self.close_modal();
+        self.api_typed.palette_query = false;
+        self.api_typed.palette_sel = false;
         self.command_window.pinned = true;
         if !query.is_empty() {
             self.command_window.query = query;
-            self.api_typed.commands = self.api_typed.palette;
+            self.command_window.selected = 0;
+            self.api_typed.commands_query = query_api;
+            self.api_typed.commands_sel = false;
         }
         self.open_command_window();
     }

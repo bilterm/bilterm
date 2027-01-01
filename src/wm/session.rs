@@ -73,6 +73,9 @@ pub struct SavedPaneState {
     /// Per-session cut-and-paste yank buffer history ring when `clipboard_history_persist` is enabled.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub yank_history: Vec<String>,
+    /// The entries of `yank_history` that an API caller typed or cut.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub api_yank_history: Vec<String>,
     /// Custom window name (`SES-02`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom_name: Option<String>,
@@ -523,6 +526,11 @@ impl WindowManager {
             api_history: crate::wm::session_checkpoint::bounded_history(&p.prompt().api_history(), self.config.session_history_limit),
             yank_history: if self.config.clipboard_history_persist {
                 p.prompt().yank_history.clone()
+            } else {
+                Vec::new()
+            },
+            api_yank_history: if self.config.clipboard_history_persist {
+                p.prompt().api_yank_history()
             } else {
                 Vec::new()
             },

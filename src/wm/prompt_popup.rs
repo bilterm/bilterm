@@ -358,6 +358,7 @@ impl WindowManager {
 
     fn hide_prompt_popup(&mut self) {
         self.flush_prompt_draft();
+        self.settle_api_typed();
         self.prompt_popup.history = None;
         if self.is_prompt_popup_visible() {
             self.close_modal();

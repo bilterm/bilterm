@@ -368,6 +368,7 @@ impl WindowManager {
                                 history: crate::wm::session_checkpoint::bounded_history(&p.prompt().history, self.config.session_history_limit),
                                 api_history: crate::wm::session_checkpoint::bounded_history(&p.prompt().api_history(), self.config.session_history_limit),
                                 yank_history: Vec::new(),
+                                api_yank_history: Vec::new(),
                                 custom_name: Some(p.title().to_string()),
                                 theme: chrome.theme_name,
                                 outline: chrome.outline,

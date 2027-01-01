@@ -708,15 +708,23 @@ impl WindowManager {
                     self.paste_clipboard_entry(&entry);
                 } else {
                     // Fallback to session history store if not in filtered items
-                    let mut ring = self.active_pane().prompt().yank_history.clone();
-                    if ring.is_empty() {
-                        ring = self.active_pane().history_store().load_recent_clipboard(50);
-                    }
-                    if let Some(text) = ring.get(idx0).cloned() {
+                    let ring: Vec<(String, bool)> = {
+                        let p = self.active_pane();
+                        if !p.prompt().yank_history.is_empty() {
+                            p.prompt()
+                                .yank_history
+                                .iter()
+                                .map(|t| (t.clone(), p.prompt().is_yank_api(t)))
+                                .collect()
+                        } else {
+                            p.history_store().load_recent_clipboard_with_authors(50)
+                        }
+                    };
+                    if let Some((text, api_typed)) = ring.get(idx0).cloned() {
                         let pane = self.active_pane_mut();
-                        pane.prompt_mut().yank_buffer = text.clone();
-                        crate::clipboard::set_system_clipboard(&text);
-                        let _ = crate::input::handle_paste_event(pane, &text);
+                        pane.prompt_mut().push_yank_entry_with_author(&text, api_typed);
+                        crate::clipboard::set_system_clipboard_with_author(&text, api_typed);
+                        let _ = crate::input::handle_paste_event_with_author(pane, &text, api_typed);
                         pane.set_status_message(Some(format!(
                             "Pasted clipboard history #{} ({} chars)",
                             idx0 + 1,
@@ -838,12 +846,15 @@ impl WindowManager {
                 self.config_mut().clipboard_history_persist = next;
                 self.sync_history_config();
                 if next {
-                    let ring = self.active_pane().prompt().yank_history.clone();
-                    for entry in ring.iter().rev() {
+                    let ring: Vec<(String, bool)> = {
+                        let p = self.active_pane().prompt();
+                        p.yank_history.iter().map(|e| (e.clone(), p.is_yank_api(e))).collect()
+                    };
+                    for (entry, api_typed) in ring.iter().rev() {
                         let _ = self
                             .active_pane_mut()
                             .history_store_mut()
-                            .record_clipboard_entry(entry);
+                            .record_clipboard_entry_with_author(entry, *api_typed);
                     }
                 }
                 let sess = self.config().history_session.clone();

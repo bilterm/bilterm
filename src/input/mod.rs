@@ -698,17 +698,17 @@ pub fn handle_wm_paste_event(wm: &mut WindowManager, pasted_text: &str) -> Resul
 /// Reads the OS clipboard via [`crate::clipboard::get_system_clipboard`] (falling back to the
 /// pane's internal `yank_buffer`) and routes it through [`handle_paste_event`] (`PTY-04`, `DECSET 2004`).
 pub fn paste_clipboard_into_pane(pane: &mut CompositePane) -> Result<AppAction> {
-    let sys_clip = crate::clipboard::get_system_clipboard().filter(|s| !s.is_empty());
+    let sys_clip = crate::clipboard::get_system_clipboard_with_author().filter(|(s, _)| !s.is_empty());
     let used_fallback = sys_clip.is_none();
-    let clip = sys_clip.unwrap_or_else(|| {
+    let (clip, from_api) = sys_clip.unwrap_or_else(|| {
         if !pane.prompt().yank_buffer.is_empty() {
-            pane.prompt().yank_buffer.clone()
+            let t = pane.prompt().yank_buffer.clone();
+            let api = pane.prompt().is_yank_api(&t);
+            (t, api)
         } else {
-            pane.prompt()
-                .yank_history
-                .first()
-                .cloned()
-                .unwrap_or_default()
+            let t = pane.prompt().yank_history.first().cloned().unwrap_or_default();
+            let api = pane.prompt().is_yank_api(&t);
+            (t, api)
         }
     });
     if clip.is_empty() {
@@ -716,13 +716,13 @@ pub fn paste_clipboard_into_pane(pane: &mut CompositePane) -> Result<AppAction> 
         return Ok(AppAction::Handled);
     }
     if used_fallback {
-        crate::clipboard::set_system_clipboard(&clip);
+        crate::clipboard::set_system_clipboard_with_author(&clip, from_api);
     }
     pane.record_clipboard_event(
         crate::wm::clipboard_registry::ClipboardSource::SystemPaste,
         clip.clone(),
     );
-    handle_paste_event(pane, &clip)
+    handle_paste_event_with_author(pane, &clip, from_api)
 }
 
 /// Routes a `crossterm::event::Event::Paste` payload (`PTY-04`, `DECSET 2004`, `FND-01`).
@@ -735,11 +735,20 @@ pub fn paste_clipboard_into_pane(pane: &mut CompositePane) -> Result<AppAction> 
 ///   `\x1b[200~...\x1b[201~`. When unbracketed (`!bracketed`) and multi-line, stages
 ///   `pending_unsafe_paste` for user confirmation.
 pub fn handle_paste_event(pane: &mut CompositePane, pasted_text: &str) -> Result<AppAction> {
+    handle_paste_event_with_author(pane, pasted_text, false)
+}
+
+/// Like [`handle_paste_event`], preserving an explicit `api_typed` author mark for prompt pastes.
+pub fn handle_paste_event_with_author(
+    pane: &mut CompositePane,
+    pasted_text: &str,
+    api_typed: bool,
+) -> Result<AppAction> {
     pane.refresh_line_discipline();
     let sanitized = sanitize_paste_bytes(pasted_text);
     match pane.effective_routing_mode() {
         InputRoutingMode::CommandPrompt => {
-            pane.prompt_mut().insert_str(&sanitized);
+            pane.prompt_mut().insert_str_with_author(&sanitized, api_typed);
             Ok(AppAction::Handled)
         }
         InputRoutingMode::RawPtyPassthrough => {
@@ -761,6 +770,16 @@ pub fn handle_paste_event(pane: &mut CompositePane, pasted_text: &str) -> Result
                 return Ok(AppAction::Handled);
             }
             if is_unsafe_paste(pasted_text, false) {
+                if let Err(why) = pane.api_write_gate() {
+                    pane.set_status_message(Some(why));
+                    return Ok(AppAction::Handled);
+                }
+                if pane.is_injection_password_locked() {
+                    pane.set_status_message(Some(
+                        "Refused multi-line paste at password prompt (!ECHO LOCK)".to_string(),
+                    ));
+                    return Ok(AppAction::Handled);
+                }
                 pane.set_pending_unsafe_paste(Some(pasted_text.to_string()));
                 pane.set_status_message(Some(
                     "UNSAFE MULTI-LINE PASTE DETECTED: Press [y/Enter] to confirm or [n/Esc] to cancel"
@@ -778,6 +797,14 @@ pub fn handle_paste_event(pane: &mut CompositePane, pasted_text: &str) -> Result
 pub fn handle_wm_key_event(wm: &mut WindowManager, raw_key: KeyEvent) -> Result<AppAction> {
     wm.reset_cursor_blink();
     wm.settle_api_typed();
+    let out = handle_wm_key_event_inner(wm, raw_key);
+    if !wm.api_is_typing() {
+        wm.settle_api_typed();
+    }
+    out
+}
+
+fn handle_wm_key_event_inner(wm: &mut WindowManager, raw_key: KeyEvent) -> Result<AppAction> {
     let key = normalize_macos_option_key(raw_key, wm.config().macos_option_as_alt, &wm.key_env());
     if let Some(action) = overlay_capture::before_routing(wm, key) {
         return Ok(action);

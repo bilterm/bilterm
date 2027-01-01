@@ -185,9 +185,7 @@ pub fn execute_colon_command(pane: &mut CompositePane, cmd: ColonCommand) -> boo
             false
         }
         ColonCommand::Clear => {
-            pane.process_pty_output(b"\x1b[2J\x1b[H");
-            pane.vt_mut().reset_scrollback();
-            pane.reset_page_anchor();
+            pane.clear_canvas();
             pane.set_status_message(Some("Canvas cleared".to_string()));
             false
         }

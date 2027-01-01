@@ -277,6 +277,7 @@ fn full_meta() -> HistoryMeta {
         host: Some("me@box".to_string()),
         transport: Some("ssh".to_string()),
         cwd: Some("/srv/app".to_string()),
+        api_typed: false,
     }
 }
 
@@ -334,6 +335,7 @@ fn awkward_values_round_trip() {
         host: Some("h\u{f6}st\u{20ac}".to_string()),
         transport: None,
         cwd: Some("/tmp/a b | c] d%".to_string()),
+        api_typed: false,
     };
     s.record_command_meta("echo hi", &meta).unwrap();
     let raw = fs::read_to_string(&s.session_file_path).unwrap();

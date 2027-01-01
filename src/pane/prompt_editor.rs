@@ -86,8 +86,12 @@ pub struct FloatingPromptState {
     pub yank_ring_index: usize,
     /// An API caller typed some of the text: see [`Self::is_api_typed`].
     pub(super) api_typed: bool,
-    /// Texts of an API caller that `history` or the yank ring may bring back.
+    /// Texts of an API caller that `history` may bring back.
     pub(super) api_texts: std::collections::HashSet<String>,
+    /// Whether the active `yank_buffer` was authored by an API caller.
+    pub(super) yank_buffer_api: bool,
+    /// Texts of an API caller that the yank ring may bring back.
+    pub(super) api_yank_texts: std::collections::HashSet<String>,
     undo_stack: Vec<EditorSnapshot>,
     redo_stack: Vec<EditorSnapshot>,
     /// Interactive `Ctrl+R` fuzzy history search state (`nucleo-matcher`).
@@ -127,6 +131,8 @@ impl Default for FloatingPromptState {
             yank_ring_index: 0,
             api_typed: false,
             api_texts: std::collections::HashSet::new(),
+            yank_buffer_api: false,
+            api_yank_texts: std::collections::HashSet::new(),
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             fuzzy_search: FuzzyHistorySearchState::default(),
@@ -246,6 +252,11 @@ impl FloatingPromptState {
 
     /// Inserts a multi-character string (such as a bracketed paste payload) at the cursor.
     pub fn insert_str(&mut self, text: &str) {
+        self.insert_str_with_author(text, false);
+    }
+
+    /// Inserts a multi-character string, carrying an explicit API author flag when pasting/yanking.
+    pub fn insert_str_with_author(&mut self, text: &str, api_typed: bool) {
         if text.is_empty() {
             return;
         }
@@ -266,7 +277,7 @@ impl FloatingPromptState {
             }
         }
         self.sync_from_lines();
-        self.mark_inserted(&normalized);
+        self.mark_inserted_with_author(api_typed);
     }
 
     /// Inserts a newline (`Shift+Enter` or `Alt+Enter`) splitting the current line at `cursor_col`.
@@ -423,10 +434,11 @@ impl FloatingPromptState {
 
     /// `Ctrl+K`: kills active selection (or from cursor to end of current line) and stores in `yank_buffer` + OS clipboard.
     pub fn kill_to_end_of_line(&mut self) {
+        let was_api = self.api_typed || super::api_write::is_typing();
         if let Some(killed) = self.delete_selection() {
             if !killed.is_empty() {
-                self.push_yank_entry(&killed);
-                crate::clipboard::set_system_clipboard(&killed);
+                self.push_yank_entry_with_author(&killed, was_api);
+                crate::clipboard::set_system_clipboard_with_author(&killed, was_api);
             }
             return;
         }
@@ -434,18 +446,19 @@ impl FloatingPromptState {
         let byte_idx = Self::char_to_byte(&self.lines[self.cursor_row], self.cursor_col);
         let killed = self.lines[self.cursor_row].split_off(byte_idx);
         if !killed.is_empty() {
-            self.push_yank_entry(&killed);
-            crate::clipboard::set_system_clipboard(&killed);
+            self.push_yank_entry_with_author(&killed, was_api);
+            crate::clipboard::set_system_clipboard_with_author(&killed, was_api);
         }
         self.sync_from_lines();
     }
 
     /// `Ctrl+W`: deletes active selection (or the word preceding the cursor) and stores it in `yank_buffer` + OS clipboard.
     pub fn kill_prev_word(&mut self) {
+        let was_api = self.api_typed || super::api_write::is_typing();
         if let Some(killed) = self.delete_selection() {
             if !killed.is_empty() {
-                self.push_yank_entry(&killed);
-                crate::clipboard::set_system_clipboard(&killed);
+                self.push_yank_entry_with_author(&killed, was_api);
+                crate::clipboard::set_system_clipboard_with_author(&killed, was_api);
             }
             return;
         }
@@ -465,8 +478,8 @@ impl FloatingPromptState {
         let start_byte = Self::char_to_byte(&self.lines[self.cursor_row], start_col);
         let end_byte = Self::char_to_byte(&self.lines[self.cursor_row], orig_col);
         let killed = self.lines[self.cursor_row][start_byte..end_byte].to_string();
-        self.push_yank_entry(&killed);
-        crate::clipboard::set_system_clipboard(&self.yank_buffer);
+        self.push_yank_entry_with_author(&killed, was_api);
+        crate::clipboard::set_system_clipboard_with_author(&self.yank_buffer, was_api);
         self.lines[self.cursor_row].replace_range(start_byte..end_byte, "");
         self.cursor_col = start_col;
         self.sync_from_lines();
@@ -474,6 +487,7 @@ impl FloatingPromptState {
 
     /// `Alt+D` / `Alt+Delete`: deletes the word following the cursor and stores it in `yank_buffer`.
     pub fn kill_next_word(&mut self) {
+        let was_api = self.api_typed || super::api_write::is_typing();
         let chars: Vec<char> = self.lines[self.cursor_row].chars().collect();
         let n = chars.len();
         let orig_col = self.cursor_col.min(n);
@@ -491,20 +505,21 @@ impl FloatingPromptState {
         let start_byte = Self::char_to_byte(&self.lines[self.cursor_row], orig_col);
         let end_byte = Self::char_to_byte(&self.lines[self.cursor_row], end_col);
         let killed = self.lines[self.cursor_row][start_byte..end_byte].to_string();
-        self.push_yank_entry(&killed);
-        crate::clipboard::set_system_clipboard(&self.yank_buffer);
+        self.push_yank_entry_with_author(&killed, was_api);
+        crate::clipboard::set_system_clipboard_with_author(&self.yank_buffer, was_api);
         self.lines[self.cursor_row].replace_range(start_byte..end_byte, "");
         self.sync_from_lines();
     }
 
     /// `Ctrl+Y`: yanks the last killed/copied text at the cursor.
     pub fn yank(&mut self) {
-        let text = if !self.yank_buffer.is_empty() {
-            self.yank_buffer.clone()
+        let (text, from_api) = if !self.yank_buffer.is_empty() {
+            let api = self.yank_buffer_api || self.api_yank_texts.contains(&self.yank_buffer);
+            (self.yank_buffer.clone(), api)
         } else {
-            crate::clipboard::get_system_clipboard().unwrap_or_default()
+            crate::clipboard::get_system_clipboard_with_author().unwrap_or_default()
         };
-        self.insert_str(&text);
+        self.insert_str_with_author(&text, from_api);
     }
 
     pub fn undo(&mut self) -> bool {
@@ -518,7 +533,7 @@ impl FloatingPromptState {
         self.cursor_row = prev.cursor_row;
         self.cursor_col = prev.cursor_col;
         self.sync_from_lines();
-        self.api_typed |= prev.api_typed && !self.input.is_empty();
+        self.api_typed = !self.input.is_empty() && (super::api_write::is_typing() || prev.api_typed);
         true
     }
 
@@ -533,7 +548,7 @@ impl FloatingPromptState {
         self.cursor_row = next.cursor_row;
         self.cursor_col = next.cursor_col;
         self.sync_from_lines();
-        self.api_typed |= next.api_typed && !self.input.is_empty();
+        self.api_typed = !self.input.is_empty() && (super::api_write::is_typing() || next.api_typed);
         true
     }
 
@@ -541,10 +556,11 @@ impl FloatingPromptState {
         self.completion.clear();
         self.selection_anchor = None;
         if !self.input.is_empty() {
+            let was_api = self.api_typed || super::api_write::is_typing();
             self.record_undo();
             let killed = self.input.clone();
-            self.push_yank_entry(&killed);
-            crate::clipboard::set_system_clipboard(&self.yank_buffer);
+            self.push_yank_entry_with_author(&killed, was_api);
+            crate::clipboard::set_system_clipboard_with_author(&self.yank_buffer, was_api);
         }
         self.lines = vec![String::new()];
         self.cursor_row = 0;

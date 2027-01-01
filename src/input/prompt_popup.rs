@@ -45,17 +45,28 @@ fn apply(wm: &mut WindowManager, op: PromptPopupOp) -> Result<AppAction> {
 
 /// Pastes `text` into the draft (bracketed paste, `Ctrl+Shift+V`, leader paste).
 pub(crate) fn paste(wm: &mut WindowManager, text: &str) {
+    paste_with_author(wm, text, false);
+}
+
+fn paste_with_author(wm: &mut WindowManager, text: &str, api_typed: bool) {
     *wm.prompt_popup_history_mut() = None;
+    let caller = if wm.api_is_typing() {
+        crate::editor::Caller::Api { files: wm.config().api.allow_config_write }
+    } else {
+        wm.editor_caller()
+    };
     if let Some(ed) = wm.prompt_popup_editor_mut() {
+        ed.caller = caller;
         // A control byte (NUL above all) would make the saved draft unreadable as text.
         let clean: String = text.chars().filter(|c| matches!(c, '\n' | '\r' | '\t') || !c.is_control()).collect();
-        ed.paste(&clean);
+        ed.paste_with_author(&clean, api_typed);
     }
+    wm.settle_api_typed();
 }
 
 pub(crate) fn paste_clipboard(wm: &mut WindowManager) {
-    match crate::clipboard::get_system_clipboard().filter(|s| !s.is_empty()) {
-        Some(text) => paste(wm, &text),
+    match crate::clipboard::get_system_clipboard_with_author().filter(|(s, _)| !s.is_empty()) {
+        Some((text, api_typed)) => paste_with_author(wm, &text, api_typed),
         None => {
             if let Some(ed) = wm.prompt_popup_editor_mut() {
                 ed.message = Some("clipboard is empty".into());
@@ -117,7 +128,11 @@ fn editor_key(wm: &mut WindowManager, key: KeyEvent) -> Result<AppAction> {
     if alt && !ctrl && key.code == KeyCode::Enter {
         return apply(wm, PromptPopupOp::Submit);
     }
-    let caller = wm.editor_caller();
+    let caller = if wm.api_is_typing() {
+        crate::editor::Caller::Api { files: wm.config().api.allow_config_write }
+    } else {
+        wm.editor_caller()
+    };
     let Some(ed) = wm.prompt_popup_editor_mut() else {
         return apply(wm, PromptPopupOp::Hide);
     };

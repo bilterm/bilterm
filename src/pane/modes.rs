@@ -286,20 +286,12 @@ impl CompositePane {
     /// Replaces the prompt's in-memory history with the newest persisted commands of the
     /// pane's history session and restores persisted cut-and-paste yank history when enabled.
     pub fn restore_persisted_history(&mut self) {
-        self.prompt.history = self.history_store.load_recent_commands();
-        self.prompt.history_index = None;
-        self.prompt.history_popup_selected = 0;
+        let entries = self.history_store.load_recent_commands_with_authors();
+        self.prompt.restore_persisted_commands(entries);
         let clips = self
             .history_store
-            .load_recent_clipboard(crate::pane::prompt_selection::MAX_YANK_HISTORY);
-        if !clips.is_empty() {
-            if self.prompt.yank_buffer.is_empty() {
-                self.prompt.yank_buffer = clips[0].clone();
-            }
-            for item in clips.into_iter().rev() {
-                self.prompt.push_yank_entry(&item);
-            }
-        }
+            .load_recent_clipboard_with_authors(crate::pane::prompt_selection::MAX_YANK_HISTORY);
+        self.prompt.restore_persisted_yanks(clips);
     }
 
     /// Executes a case-insensitive search on the visible `OutputCanvas` grid (`VAL-02`).
@@ -692,9 +684,18 @@ impl CompositePane {
         if text.is_empty() {
             return;
         }
-        self.prompt.push_yank_entry(text);
-        let _ = self.history_store.record_clipboard_entry(text);
-        crate::clipboard::set_system_clipboard(text);
+        let api_authored = match source {
+            crate::clipboard::ClipboardSource::PromptCut
+            | crate::clipboard::ClipboardSource::PromptCopy => {
+                self.prompt.is_yank_api(text)
+                    || self.prompt.is_api_typed()
+                    || crate::pane::api_write::is_typing()
+            }
+            _ => crate::pane::api_write::is_typing(),
+        };
+        self.prompt.push_yank_entry_with_author(text, api_authored);
+        let _ = self.history_store.record_clipboard_entry_with_author(text, api_authored);
+        crate::clipboard::set_system_clipboard_with_author(text, api_authored);
         self.last_osc52_sequence = Some(encode_osc52_clipboard(text));
         self.record_clipboard_event(source, text.to_string());
     }

@@ -125,6 +125,8 @@ pub struct EditorState {
     pub(crate) embedded: bool,
     /// Who sent the current input; the window manager sets it before each one.
     pub(crate) caller: Caller,
+    /// `true` while the active `Mode::SaveAs` / `Mode::ConfirmOverwrite` path was typed over the API.
+    pub(crate) save_as_api_typed: bool,
 }
 
 pub(crate) type RowsCache = ((u64, u64), usize, Vec<artifact::RenderedRow>);
@@ -174,7 +176,12 @@ impl EditorState {
             close_armed: false,
             embedded: false,
             caller: Caller::Person,
+            save_as_api_typed: false,
         }
+    }
+
+    pub(crate) fn is_api_caller(&self) -> bool {
+        matches!(self.caller, Caller::Api { .. })
     }
 
     /// An empty unnamed file buffer (`:edit` with no path).

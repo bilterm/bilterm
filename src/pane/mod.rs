@@ -156,6 +156,8 @@ pub struct CompositePane {
     pub(crate) tracked_cwd: Option<PathBuf>,
     /// Pending multi-line or escape-containing raw PTY paste awaiting user confirmation (`FND-01`).
     pending_unsafe_paste: Option<String>,
+    /// Keeps a visible canvas password-prompt lock across `:clear` until real PTY output arrives.
+    pub(super) cleared_canvas_password_lock: bool,
     /// Optional status feedback message displayed in the OIA bar (e.g. `:command` result or yank feedback).
     status_message: Option<String>,
     /// Last outbound `OSC 52` clipboard escape sequence emitted by `:yank` or child PTY passthrough.
@@ -255,6 +257,7 @@ impl CompositePane {
             shell_args: Vec::new(),
             tracked_cwd: None,
             pending_unsafe_paste: None,
+            cleared_canvas_password_lock: false,
             status_message: None,
             last_osc52_sequence: None,
             last_pty_write: Vec::new(),
@@ -360,9 +363,11 @@ impl CompositePane {
             let payload = self.build_submission_payload(&cmd_str);
             return self.write_to_pty(&payload);
         }
+        let api_authored = crate::pane::api_write::is_typing()
+            || self.prompt.is_api_typed()
+            || self.prompt.is_known_api_history(&cmd_str);
         if !cmd_str.trim().is_empty() {
-            // Not only typed text: a command sent with `pane.send` is an API caller's too.
-            self.prompt.note_api_text(&cmd_str);
+            if api_authored { self.prompt.note_api_history_text(&cmd_str); }
             if self.prompt.history.last() != Some(&cmd_str) {
                 self.prompt.history.push(cmd_str.clone());
             }
@@ -387,10 +392,10 @@ impl CompositePane {
         self.reset_page_anchor();
         self.vt.record_command_submission(cmd_str.clone());
         match decision {
-            capture::Decision::Capture => self.record_captured(&cmd_str),
+            capture::Decision::Capture => self.record_captured(&cmd_str, api_authored),
             capture::Decision::Secret => self.note_masked(),
             _ => {
-                let _ = self.history_store.record_command(&cmd_str);
+                let _ = self.history_store.record_command_with_author(&cmd_str, api_authored);
             }
         }
         let payload = self.build_submission_payload(&cmd_str);
@@ -858,6 +863,7 @@ impl CompositePane {
 
     /// Feeds raw PTY output bytes into the pane's `VtParser` and updates line-discipline state.
     pub fn process_pty_output(&mut self, bytes: &[u8]) {
+        self.cleared_canvas_password_lock = false;
         self.output_seq = self.output_seq.wrapping_add(1);
         self.observe_ingest(bytes);
         self.mirror_output_tap(bytes);

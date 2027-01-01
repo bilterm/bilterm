@@ -87,6 +87,7 @@ impl HostJournal {
             p.api_history.drain(..skip);
             p.api_history.iter_mut().for_each(|l| clip(l, MAX_LINE_BYTES));
             p.yank_history.clear();
+            p.api_yank_history.clear();
             clip(&mut p.prompt_input, MAX_LINE_BYTES * 4);
             clip(&mut p.title, MAX_LINE_BYTES);
             clip(&mut p.cwd, 4096);

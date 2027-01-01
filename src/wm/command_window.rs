@@ -398,10 +398,41 @@ impl WindowManager {
                 }
                 None
             }
-            CommandWindowOp::QueryChar(c) => { self.command_window.query.push(*c); self.reset_sel(); None }
-            CommandWindowOp::QueryBackspace => { self.command_window.query.pop(); self.reset_sel(); None }
-            CommandWindowOp::QueryClear => { self.command_window.query.clear(); self.reset_sel(); None }
-            CommandWindowOp::SetQuery(q) => { self.command_window.query = q.clone(); self.reset_sel(); None }
+            CommandWindowOp::QueryChar(c) => {
+                self.command_window.query.push(*c);
+                self.reset_sel();
+                if !self.api_is_typing() {
+                    self.api_typed.commands_sel = false;
+                }
+                None
+            }
+            CommandWindowOp::QueryBackspace => {
+                self.command_window.query.pop();
+                self.reset_sel();
+                if !self.api_is_typing() {
+                    self.api_typed.commands_sel = false;
+                    if self.command_window.query.is_empty() {
+                        self.api_typed.commands_query = false;
+                    }
+                }
+                None
+            }
+            CommandWindowOp::QueryClear => {
+                self.command_window.query.clear();
+                self.reset_sel();
+                if !self.api_is_typing() {
+                    self.clear_commands_api_mark();
+                }
+                None
+            }
+            CommandWindowOp::SetQuery(q) => {
+                self.command_window.query = q.clone();
+                self.reset_sel();
+                if !self.api_is_typing() {
+                    self.clear_commands_api_mark();
+                }
+                None
+            }
             CommandWindowOp::ExecuteSelected => {
                 let raw = if self.command_window.query.trim().starts_with(':') {
                     self.command_window.query.trim().to_string()
