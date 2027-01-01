@@ -28,6 +28,8 @@ fn window_handler(overlay: Overlay) -> Option<MouseHandler> {
         Overlay::Daemon => super::daemon_window::handle_daemon_window_mouse,
         Overlay::CommandWindow => super::command_window::handle_command_window_mouse,
         Overlay::Clipboard => super::clipboard_window::handle_clipboard_window_mouse,
+        Overlay::Wall => super::wall::handle_wall_window_mouse,
+        Overlay::WallNotice => super::wall::handle_wall_notice_mouse,
         Overlay::TrafficMonitor => super::traffic_monitor::handle_traffic_monitor_mouse,
         Overlay::GroupView => super::group_view_mouse::handle_group_view_mouse,
         Overlay::ScriptStudio => super::script_studio::handle_script_studio_mouse,
@@ -100,6 +102,10 @@ pub(super) fn capture_paste(wm: &mut WindowManager, text: &str) -> Option<crate:
     let held = !matches!(wm.modal(), crate::wm::Modal::None)
         || wm.menubar_state().is_some()
         || wm.keyboard_owner() != KeyboardOwner::Pane;
+    if matches!(wm.modal(), crate::wm::Modal::None) && wm.menubar_state().is_none() && wm.keyboard_owner() == KeyboardOwner::Wall {
+        super::wall_keys::paste(wm, text.to_string());
+        return Some(Ok(AppAction::Handled));
+    }
     if held {
         return Some(Ok(AppAction::Handled));
     }

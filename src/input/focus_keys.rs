@@ -50,6 +50,7 @@ pub(super) fn dispatch_side_window_key(wm: &mut WindowManager, key: KeyEvent) ->
         KeyboardOwner::AgentsHud => super::agents_hud::handle_agents_hud_key(wm, key),
         KeyboardOwner::CommandWindow => super::command_window_keys::handle_command_window_key(wm, key),
         KeyboardOwner::Clipboard => super::clipboard_window_keys::handle_clipboard_window_key(wm, key),
+        KeyboardOwner::Wall => super::wall_keys::handle_wall_window_key(wm, key),
         KeyboardOwner::TrafficMonitor => super::traffic_monitor_keys::handle_traffic_monitor_key(wm, key),
         KeyboardOwner::GroupView => super::group_view_keys::handle_group_view_key(wm, key),
         KeyboardOwner::Fonts => super::fonts_window_keys::handle_fonts_window_key(wm, key),

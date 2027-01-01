@@ -974,6 +974,16 @@ Renames an existing session, updating active configuration and session hierarchy
   }
   ```
 
+#### `wall.send`, `wall.history`, `wall.cancel`
+
+One message to every AI agent and terminal (see the user guide, Wall).
+
+- `wall.send`: `text` (required, at most 4096 bytes; control characters and escape sequences are removed), `scope` (`everyone` default, `agents`, `terminals`, `session`), `from` (name shown as `api:<name>`), `from_pane`. Or `resend` (message number) instead of `text`. Returns `{"id", "message"}` with one delivery per pane and its `state` (`submitted`, `waiting`, `noticed`, `skipped`, `failed`, `cancelled`).
+- `wall.history`: `query`, `limit` (default 50, max 500). Returns `{"messages": [...]}`, newest first.
+- `wall.cancel`: `id`. Cancels what still waits.
+- `wall.send` and `wall.cancel` need `[api] allow_config_write = true`, as do the same `:wall` commands over `wm.command`. `wall.send` is refused by a daemon without `--host-ptys` and is rate-limited.
+- MCP tool `bilterm_wall` (`action`: `send`, `history`, `cancel`). CLI `bilterm wall <text>`.
+
 #### `session.end`
 Ends a session: its windows close and its programs stop. The saved layout stays. Same as `:session kill <name>`.
 - **Parameters**:

@@ -15,6 +15,7 @@ use crate::wm::tmux_manage_cmd::{RemoteRef, RemoteTmuxOp};
 use crate::wm::session_map::SessionMapOp;
 use crate::wm::clipboard_window::ClipboardWindowOp;
 use crate::wm::traffic_monitor::TrafficMonitorOp;
+use crate::wm::wall::{WallOp, WindowOp};
 use crate::wm::prompt_popup::PromptPopupOp;
 
 /// Declarative leader-chord table (`<Leader> + key` -> [`Action`], `ARCH-R01.2`).
@@ -289,6 +290,8 @@ pub const DEFAULT_GLOBAL_BINDINGS: &[(KeyModifiers, KeyCode, Action)] = &[
     // TRAFFIC MONITOR toggle: Ctrl+Alt+T (Phase 64, TMON-04)
     (KeyModifiers::CONTROL.union(KeyModifiers::ALT), KeyCode::Char('t'), Action::TrafficMonitor(TrafficMonitorOp::Toggle)),
     (KeyModifiers::CONTROL.union(KeyModifiers::ALT), KeyCode::Char('T'), Action::TrafficMonitor(TrafficMonitorOp::Toggle)),
+    // WALL window toggle: Ctrl+F11 (every Ctrl+Alt letter and leader key is taken)
+    (KeyModifiers::CONTROL, KeyCode::F(11), Action::Wall(WallOp::Window(WindowOp::Toggle))),
     // Keyboard focus cycle: Ctrl+Alt+O, pane -> open side windows -> pane (FOCUS-01; answered early in input::focus_keys, also over raw passthrough while a side window is open)
     (KeyModifiers::CONTROL.union(KeyModifiers::ALT), KeyCode::Char('o'), Action::KeyboardFocus(FocusOp::Next)),
     (KeyModifiers::CONTROL.union(KeyModifiers::ALT), KeyCode::Char('O'), Action::KeyboardFocus(FocusOp::Next)),

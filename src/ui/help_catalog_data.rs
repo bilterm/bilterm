@@ -209,6 +209,7 @@ pub const HELP_LINES: &[(&str, &str)] = &[
     (":history max-files <N>", "Set maximum retained session history files"),
     (":block prev | :block next", "Jump between prior commands in scrollback (OSC 133)"),
     (":yank / :paste / :clear", "Yank via OSC 52, paste OS clipboard into PTY, or clear OutputCanvas"),
+    ("Ctrl+F11 / :wall [--agents|--terminals|--session] <text>", "WALL: one message to every AI agent (typed when idle with an empty prompt) and a notice to every other terminal; history window"),
     (":clipboard [open|close|toggle|all|session|window|pinned|media]", "Open/filter the Pinnable & Dockable CLIPBOARD Viewer window (Ctrl+Alt+V / Ctrl+X ;)"),
     (":groupview [open|close|toggle|select|expand|collapse|activate|dock|show|...]", "GROUPS window: the session -> window tree with per-session status rollups (Ctrl+X w G; read as groupview.tree / MCP bilterm_agents_list view tree)"),
     (":traffic [open|close|toggle|group|sort|filter|locality|pause|drill|show|reset|...]", "TRAFFIC MONITOR window: bytes per connection/session/window/pane. Agent Traffic (`:agents traffic`) shows who messaged whom; Traffic Monitor shows bytes"),

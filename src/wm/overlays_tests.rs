@@ -19,6 +19,8 @@ const fn renderers(overlay: Overlay) -> &'static [&'static str] {
         Overlay::Daemon => &["render_daemon_window"],
         Overlay::CommandWindow => &["render_command_window"],
         Overlay::Clipboard => &["render_clipboard_window"],
+        Overlay::Wall => &["render_wall_window"],
+        Overlay::WallNotice => &["render_wall_notice"],
         Overlay::TrafficMonitor => &["render_traffic_monitor"],
         Overlay::GroupView => &["render_group_view"],
         Overlay::ScriptStudio => &["render_script_studio"],
@@ -227,6 +229,13 @@ fn a_scaled_panel_stays_under_the_windows_above_it() {
         Overlay::AgentsList => wm.open_agents_list(),
         Overlay::SessionMap => wm.open_session_map(),
         Overlay::Clipboard => run(wm, ":clipboard window"),
+        Overlay::Wall => run(wm, ":wall open"),
+        Overlay::WallNotice => {
+            wm.config_mut().api.allow_config_write = true;
+            wm.set_api_origin(true);
+            run(wm, ":wall hello");
+            wm.set_api_origin(false);
+        }
         Overlay::TrafficMonitor => run(wm, ":traffic"),
         _ => run(wm, ":mcp"),
     };

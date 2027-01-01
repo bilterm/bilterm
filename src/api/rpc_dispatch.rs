@@ -17,7 +17,7 @@ use crate::wm::traffic::{TrafficEndpoint, TrafficKind};
 
 /// Methods that deliver bytes to a pane's shell/PTY: refused on a daemon without `--host-ptys`.
 const PTY_REQUIRED_METHODS: &[&str] =
-    &["pane.exec", "pane.spawn", "pane.send_keys", "pane.send", "find.send", "agent.prompt", "agent.approve", "agent.interrupt", "swarm.run", "swarm.spawn", "quick.cd", "dispatch.batch", "director.unblock", "director.batch_unblock", "director.auto.eval", "voice.inject_wav"];
+    &["pane.exec", "pane.spawn", "pane.send_keys", "pane.send", "find.send", "agent.prompt", "agent.approve", "agent.interrupt", "swarm.run", "swarm.spawn", "quick.cd", "dispatch.batch", "director.unblock", "director.batch_unblock", "director.auto.eval", "voice.inject_wav", "wall.send"];
 
 impl AutomationControlPlane {
     /// Dispatches a JSON-RPC 2.0 control plane method against the workspace.
@@ -674,6 +674,9 @@ impl AutomationControlPlane {
             "video.open" => self.rpc_video_open(params),
             "video.control" => self.rpc_video_control(params),
             "video.state" => self.rpc_video_state(params),
+            "wall.send" => self.rpc_wall_send(params),
+            "wall.history" => self.rpc_wall_history(params),
+            "wall.cancel" => self.rpc_wall_cancel(params),
             "tool.register" | "tool.unregister" | "tool.list" | "tool.bind" | "tool.unbind" | "tool.status" | "director.queue" | "director.inspect" | "director.unblock" | "director.batch_unblock" | "director.snooze" => self.rpc_tool_or_director(method, params),
             "director.advice.set" => self.rpc_director_advice_set(params),
             "director.advice.clear" => self.rpc_director_advice_clear(params),

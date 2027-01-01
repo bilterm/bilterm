@@ -48,6 +48,7 @@ mod parse_script;
 mod parse_focus;
 mod parse_traffic;
 mod parse_tray;
+mod parse_wall;
 mod parse_group_view;
 mod execute_group_view;
 mod parse_coords;

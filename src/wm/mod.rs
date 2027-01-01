@@ -76,6 +76,7 @@ pub mod agent_watchdog;
 pub mod clipboard_registry;
 pub mod clipboard_image_ops;
 pub mod clipboard_window;
+pub mod wall;
 pub mod prompt_popup;
 pub mod coordinates;
 pub mod semantic;
@@ -376,6 +377,8 @@ pub struct WindowManager {
     pub(crate) clipboard_registry: clipboard_registry::ClipboardRegistry,
     /// Floating, pinnable, dockable `CLIPBOARD` viewer window (`CLIP-03`, Phase 57).
     pub(crate) clipboard_window: clipboard_window::ClipboardWindowState,
+    /// Wall messages, their deliveries and history (`docs/plans/wall.md`).
+    wall: wall::WallState,
     pub(crate) prompt_popup: prompt_popup::PromptPopup,
     /// Shared Artifact Studio loopback server & pane id (`:board`, `EDIT-07`).
     pub(crate) artifact_studio_server: Option<crate::editor::preview::PreviewServer>,
@@ -554,6 +557,7 @@ impl WindowManager {
             command_window: command_window::CommandWindowState::default(),
             clipboard_registry: clipboard_registry::ClipboardRegistry::new(),
             clipboard_window: clipboard_window::ClipboardWindowState::default(),
+            wall: wall::WallState::default(),
             prompt_popup: prompt_popup::PromptPopup::default(),
             artifact_studio_server: None,
             artifact_studio_pane: None,
@@ -1009,6 +1013,7 @@ impl WindowManager {
         self.maybe_rebalance_scrollback(Instant::now());
         self.poll_recording_caps();
         changed |= self.resilience_tick(Instant::now());
+        changed |= self.wall_tick(Instant::now());
         changed |= self.restore_tick(Instant::now());
         changed
     }
@@ -1075,32 +1080,6 @@ impl WindowManager {
             self.reflow_default_viewport();
         }
         top
-    }
-
-    /// Toggles zoom/maximize on the currently focused workspace pane (`F5` / `Alt+Z` / `:zoom`, `WM-03`).
-    pub fn toggle_zoom(&mut self) {
-        let Some(top_id) = self.z_stack.top() else {
-            return;
-        };
-        self.zoomed_pane = if self.zoomed_pane.is_some() {
-            None
-        } else {
-            Some(top_id)
-        };
-        self.reflow_default_viewport();
-        self.maybe_autosave_layout();
-    }
-
-    /// Cycles `Tiled` -> `Stacked` -> `Tabbed` -> `Tiled` (`:layout cycle`).
-    pub fn toggle_layout_mode(&mut self) {
-        self.layout_mode = self.layout_mode.next();
-        self.reflow_default_viewport();
-        self.maybe_autosave_layout();
-    }
-
-    /// Toggles the persistent Guake/Quake-style drop-down quick terminal (`Alt+\`` / `Ctrl+Space` / `:quake`, `WM-05`).
-    pub fn toggle_quick_terminal(&mut self) {
-        self.apply_quick_op(quick_terminal::QuickOp::Toggle);
     }
 
     /// Computes `(PaneId, Rect)` pairs in ascending render order (painter's algorithm:

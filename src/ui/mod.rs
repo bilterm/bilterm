@@ -14,6 +14,7 @@ pub mod clipboard_window_gui;
 pub mod frame_sample;
 pub mod coord_badge;
 pub mod clipboard_window_ui;
+pub mod wall_ui;
 pub mod chrome_gui;
 pub mod group_view_gui;
 pub mod group_view_ui;
@@ -848,6 +849,8 @@ impl Widget for WorkspaceWidget<'_> {
             clipboard_window_ui::render_clipboard_window(self.wm, workspace_area, cfg, &palette, &glyphs, buf);
             focus_dim::dim_side_window(self.wm, self.wm.clipboard_window_rect(workspace_area), crate::wm::keyboard_focus::KeyboardOwner::Clipboard, buf);
         }
+        wall_ui::render_wall_window(self.wm, workspace_area, cfg, &palette, &glyphs, buf);
+        focus_dim::dim_side_window(self.wm, self.wm.wall_window_rect(workspace_area), crate::wm::keyboard_focus::KeyboardOwner::Wall, buf);
         if self.wm.scale_pct(crate::ui::typography::PanelTarget::Traffic) == 100 {
             traffic_monitor_ui::render_traffic_monitor(self.wm, workspace_area, cfg, &palette, &glyphs, buf);
             focus_dim::dim_side_window(self.wm, self.wm.traffic_monitor_rect(workspace_area), crate::wm::keyboard_focus::KeyboardOwner::TrafficMonitor, buf);
@@ -907,6 +910,8 @@ impl Widget for WorkspaceWidget<'_> {
         if self.wm.scale_pct(crate::ui::typography::PanelTarget::Mcp) == 100 {
             mcp_ui::render_mcp_console_overlay(self.wm, workspace_area, cfg, &palette, buf);
         }
+
+        wall_ui::render_wall_notice(self.wm, workspace_area, cfg, &palette, &glyphs, buf);
 
         if self.wm.drawer().navigator_menu_open() || self.wm.context_menu_anchor().is_some() {
             crate::ui::drawer::navigator::render_standalone_context_menu(self.wm, area, buf);

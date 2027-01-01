@@ -113,6 +113,10 @@ impl WindowManager {
             return (op.is_sensitive() && !self.config.api.allow_config_write)
                 .then(|| "prompt send and history over the API are disabled; set [api] allow_config_write = true in config.toml".to_string());
         }
+        // A wall message types into other panes; cancelling or deleting one changes what is sent.
+        if let Action::Wall(op) = action {
+            return (op.mutates() && !self.config.api.allow_config_write).then(|| crate::wm::wall::op::API_WALL_DISABLED.to_string());
+        }
         // Opening, dropping or driving a host link reaches another machine; only `list` and polling a ticket are reads.
         if let Action::Hosts(op) = action {
             return (!matches!(op, crate::hosts::HostsOp::List | crate::hosts::HostsOp::Result(_)) && !self.config.api.allow_config_write)

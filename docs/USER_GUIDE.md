@@ -195,6 +195,58 @@ Press `Ctrl+F5` to pop the window you are working in out of the layout. It opens
 
 It works in the tiled, stacked and tabbed layouts and from a zoomed window. The key also reaches bilterm while a full-screen program or an AI agent is running. In a terminal that does not send `Ctrl+F5`, use `Ctrl+X w F`, or `:window popout`.
 
+## Wall: one message to everyone (`Ctrl+F11`, `:wall`)
+
+Tell every AI agent and terminal the same thing at once, in every session: "the machine reboots tonight, checkpoint now".
+
+Press `Ctrl+F11`, type, press `Enter`. `Alt+Enter` starts a new line. From a command line:
+
+```
+:wall save your work, rebooting at 22:00
+:wall --agents stop pushing to main
+bilterm wall "rebooting at 22:00"
+echo "rebooting at 22:00" | bilterm wall --session
+```
+
+Scopes: everyone (default), `--agents`, `--terminals` (panes with no agent), `--session` (the active session). The window shows how many panes the chosen scope reaches.
+
+**What each pane gets.** There is one record per pane:
+
+| Pane | Result |
+|------|--------|
+| Agent, idle, empty prompt | `submitted`: the message is typed in and sent, once, prefixed `[wall]` (or `[wall from <name>]` for automation) |
+| Agent working | `waiting(working)` |
+| Agent with something in its prompt, or a prompt bilterm cannot read | `waiting(draft)` |
+| Agent asking for approval | `waiting(question)`; bilterm never answers it |
+| Shell, any other program, read-only or password prompt | `noticed`: a status line and an unread envelope; nothing is typed |
+| Editor, browser or exited window | `skipped` |
+
+A waiting delivery is sent when the agent is idle with an empty prompt. It expires after `[wall] expire_minutes` (default 60), can be cancelled, and is never resumed after bilterm restarts.
+
+**How an empty prompt is recognised.** bilterm reads the agent's screen: its input box must be visible with nothing in it but grey placeholder text. The layouts of claude and codex are modelled on those programs; grok, agy, opencode and pi are assumed and not verified. Other agents, and any screen bilterm does not recognise (vim-style normal mode, a scrolled-back pane), count as a draft and wait. An agent is recognised from the program in the foreground of the pane, never from its title.
+
+**The window.** It is not modal: it moves, resizes, pins (`Alt+P`) and docks (`Alt+D`). The input box is at the top, the history below, newest first. `Tab` moves between input, history and search; `Alt+S` changes the scope.
+
+| Key (history) | What happens |
+|---------------|--------------|
+| `j` `k`, arrows, `PgUp` `PgDn`, `g` `G` | Select (the wheel also) |
+| `Enter`, or a second click | Show the full text and the state in each pane |
+| `y` | Copy the text |
+| `e` | Put it back in the input box |
+| `r` | Send it again (asks first) |
+| `c` / `R` | Cancel what waits / retry cancelled and failed deliveries |
+| `x` | Delete it (what still waits is not sent) |
+| `/` | Search |
+| `Esc` | Close (a pinned or docked window only gives the keyboard back) |
+
+A message sent by automation raises a pop-up notice that stays until you press `[Dismiss]` (or `:wall dismiss`). It never takes the keyboard.
+
+Commands: `:wall [open|close|toggle|pin|unpin|dock|float|dismiss|history|clear]`, `:wall search <text>`, `:wall cancel|retry|resend|delete <n>`. A verb counts only when the line has exactly that shape; `:wall cancel the deploy` is a message. `:wall send <text>` sends any text.
+
+**Automation.** RPC `wall.send` (`text`, `scope`, `from`, or `resend`), `wall.history` (`query`, `limit`), `wall.cancel` (`id`), MCP `bilterm_wall`, and `bilterm wall --history [text] | --cancel <n> | --resend <n>`. Everything that sends, cancels or deletes needs `[api] allow_config_write = true`, is rate-limited like agent mail, and records the sender as `api`, `api:<name>` or `pane #N`.
+
+The last 500 messages are kept privately (`0600`) in `wall/` next to the sessions directory. Treat them as sensitive.
+
 ## Focus dimming
 
 The window you are working in keeps full brightness and its accent border (`● ACTIVE` chip, heavy outline); every other pane, tiled or floating, is dimmed. While a side window or the quick terminal holds the keyboard, the panes are dimmed and that window is the bright one. With a single pane nothing is dimmed. In the drawer, the active session keeps its highlight and the rows of other sessions are dimmed slightly (the selected and hovered rows stay bright). Only colours change: text stays readable and nothing sent to a PTY or stored in scrollback is affected.

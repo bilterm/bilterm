@@ -21,6 +21,7 @@ expression: "menu_overlay(KeyEnv::new(HostOs::Windows, Surface::Gui), \"View\")"
 │                         ║  Fonts Window                        ║        │║                       ║
 │                         ║  Command Palette Window              ║        │║                       ║
 │                         ║  Clipboard Viewer            Ctrl+X ;║        │║                       ║
+│                         ║  Wall: Message Everyone [9]  Ctrl+F11║        │║                       ║
 │                         ║  Paste Clipboard Image [3]   Ctrl+X (║        │║                       ║
 │                         ║  Traffic Monitor             Ctrl+X $║        │║                       ║
 │                         ║  Next Coordinate Badge Style         ║        │║                       ║
@@ -29,6 +30,5 @@ expression: "menu_overlay(KeyEnv::new(HostOs::Windows, Surface::Gui), \"View\")"
 │                         ║  Mission Control Squad HUD [Z]       ║        │║                       ║
 │                         ║  Swarm Status [7]                    ║        │║                       ║
 │                         ║  Agent Turn Replay [8]               ║        │║                       ║
-│                         ║  Script Studio                       ║        │║                       ║
-│3270-OIA│ ● READY │ INPUT║  Drawer Peek Preview         Ctrl+X P║DY │ INP│║3270-OIA│ ● READY │ INP║
+│3270-OIA│ ● READY │ INPUT║  Script Studio                       ║DY │ INP│║3270-OIA│ ● READY │ INP║
 └─────────────────────────╚══════════════════════════════════════◢────────◢╚═══════════════════════◢

@@ -772,6 +772,7 @@ const COLON_COMMANDS: &[(&str, &[&str])] = &[
     (":more", &[]),
     (":trigger", &["add ", "clear"]),
     (":notifications", &["clear"]),
+    (":wall", &["open", "close", "toggle", "dismiss", "pin", "unpin", "dock", "float", "history", "search ", "cancel ", "retry ", "resend ", "delete ", "clear", "send ", "--agents ", "--terminals ", "--session "]),
     (":web", &["status", "open", "external ", "port ", "stop"]),
     (":open-url", &[]),
     (":open-path", &[]),

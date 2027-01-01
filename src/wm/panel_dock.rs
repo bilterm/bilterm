@@ -27,6 +27,8 @@ pub enum DockPanel {
     Traffic,
     /// The GROUPS window (milestone AV).
     Groups,
+    /// The Wall window (`:wall`); it has no font scale of its own.
+    Wall,
 }
 
 /// Workspace width from which the strip sits on the right (narrower: at the bottom).
@@ -93,18 +95,22 @@ impl WindowManager {
         if self.group_view.visible && self.group_view.docked {
             v.push(DockPanel::Groups);
         }
+        if self.wall_window().active && self.wall_window().docked {
+            v.push(DockPanel::Wall);
+        }
         v
     }
 
-    fn panel_scale_target(panel: DockPanel) -> PanelTarget {
-        match panel {
+    fn panel_scale_target(panel: DockPanel) -> Option<PanelTarget> {
+        Some(match panel {
+            DockPanel::Wall => return None,
             DockPanel::AgentsList => PanelTarget::AgentsList,
             DockPanel::AgentsTraffic => PanelTarget::Agents,
             DockPanel::SessionMap => PanelTarget::SessionMap,
             DockPanel::Clipboard => PanelTarget::Clipboard,
             DockPanel::Traffic => PanelTarget::Traffic,
             DockPanel::Groups => PanelTarget::GroupView,
-        }
+        })
     }
 
     /// The workspace as the renderer and the mouse handler see it (menu and key bars removed).
@@ -181,7 +187,7 @@ impl WindowManager {
         let layout = self.dock_layout(self.pre_dock_area(base))?;
         let real = layout.slots.iter().find(|(p, _)| *p == panel)?.1;
         let target = Self::panel_scale_target(panel);
-        Some(to_virtual(base, real, self.scale_pct(target)))
+        Some(to_virtual(base, real, target.map_or(100, |t| self.scale_pct(t))))
     }
 
     /// Area `auto_arrange_windows` lays panes out in (menu/key bars removed, drawer and MCP removed,
@@ -255,6 +261,10 @@ impl WindowManager {
             DockPanel::Clipboard => (self.clipboard_window.active, &mut self.clipboard_window.docked),
             DockPanel::Traffic => (self.traffic_monitor.visible, &mut self.traffic_monitor.docked),
             DockPanel::Groups => (self.group_view.visible, &mut self.group_view.docked),
+            DockPanel::Wall => {
+                let w = self.wall_window_mut();
+                (w.active, &mut w.docked)
+            }
         };
         let want = on && active;
         if *flag == want {
@@ -272,6 +282,7 @@ impl WindowManager {
                 DockPanel::Clipboard => self.clipboard_window.docked = false,
                 DockPanel::Traffic => self.traffic_monitor.docked = false,
                 DockPanel::Groups => self.group_view.docked = false,
+                DockPanel::Wall => self.wall_window_mut().docked = false,
             }
             self.dock_status(NO_ROOM);
             return false;
