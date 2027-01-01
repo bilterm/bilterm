@@ -156,6 +156,7 @@ fn assert_action_reachable(action: &Action) {
         Action::FontsWindow(_) => Some(":fonts toggle"),
         Action::CommandWindow(_) => Some(":commands toggle"),
         Action::ClipboardWindow(_) => Some(":clipboard toggle"),
+        Action::Wall(_) => Some(":wall history"),
         Action::QuickTerminal(crate::wm::quick_terminal::QuickOp::Minimize) => Some(":quake min"),
         Action::QuickTerminal(crate::wm::quick_terminal::QuickOp::Restore) => Some(":quake restore"),
         Action::QuickTerminal(crate::wm::quick_terminal::QuickOp::Size(
@@ -555,6 +556,7 @@ fn every_action_is_reachable_from_keymap_colon_or_rpc() {
         Action::FontsWindow(crate::wm::fonts_window::FontsWindowOp::Toggle),
         Action::CommandWindow(crate::wm::command_window::CommandWindowOp::Toggle),
         Action::ClipboardWindow(crate::wm::clipboard_window::ClipboardWindowOp::Toggle),
+        Action::Wall(crate::wm::wall::WallOp::History),
         Action::QuickTerminal(crate::wm::quick_terminal::QuickOp::Size(crate::wm::quick_terminal::QuickPreset::Full)),
         Action::QuickTerminal(crate::wm::quick_terminal::QuickOp::Minimize),
         Action::QuickTerminal(crate::wm::quick_terminal::QuickOp::Restore),

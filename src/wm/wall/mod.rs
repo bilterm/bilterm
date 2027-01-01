@@ -14,11 +14,13 @@ use crate::wm::fg_probe::Foreground;
 
 mod deliver;
 mod history;
+pub mod op;
 pub mod prompt;
 
 pub use deliver::{QUIET, WallSender};
 
 pub use history::history_file_in;
+pub use op::{WallOp, WallSend};
 
 /// Largest message, after sanitising.
 pub const MAX_TEXT_BYTES: usize = 4096;
