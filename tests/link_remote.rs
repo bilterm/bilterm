@@ -185,6 +185,7 @@ fn ssh_origin_menu_offers_remote_editor_and_pager_with_not_checked_note() {
     let (mut p, log) = plane(true);
     let mut prof = RemoteHostProfile::new("prod", "ops@prod.example");
     prof.port = Some(2222);
+    prof.identity_file = Some("/home/ops/.ssh/id_secret".into());
     p.wm.config_mut().remotes.insert("prod".into(), prof);
     let ssh_id = p.wm.spawn_ssh_pane("prod", None, vec![]).unwrap();
     p.wm.focus_and_raise(ssh_id);
@@ -212,6 +213,8 @@ fn ssh_origin_menu_offers_remote_editor_and_pager_with_not_checked_note() {
     let got = command_argv(&mut p.wm);
     assert_eq!(got[0], "ssh");
     assert!(got.windows(2).any(|w| w == ["-p", "2222"]), "{got:?}");
+    assert!(got.windows(2).any(|w| w == ["-i", "<key>"]), "{got:?}");
+    assert!(!got.iter().any(|a| a.contains("id_secret")), "{got:?}");
     let sep = got.iter().position(|a| a == "--").expect("-- before dest");
     assert_eq!(got[sep + 1], "ops@prod.example");
     assert_eq!(got[sep + 2], "'vim' '+12' '/etc/hosts'");
@@ -250,7 +253,21 @@ fn ssh_origin_pager_and_colon_parity_and_hostile_quoting() {
         remote_editor_command(&["vim".into()], path, Some(4), Some(1)).unwrap(),
         "'vim' '+4' '/tmp/it'\\''s $(id);ls'"
     );
+    assert_eq!(
+        remote_editor_command(&["vim".into()], "+!id", Some(4), None).unwrap(),
+        "'vim' '+4' '--' '+!id'"
+    );
     assert_eq!(posix_shell_quote("a'b").unwrap(), "'a'\\''b'");
+    assert!(posix_shell_quote("/tmp/a\\b").is_err());
+    let prof = RemoteHostProfile::new("box", "alice@box");
+    assert!(prof.build_ssh_command_args(None, "'vim' '/tmp/a\u{202e}b'").is_err());
+    let mut secret_prof = RemoteHostProfile::new("box", "alice@box");
+    secret_prof.identity_file = Some("/secret/id_ed25519".into());
+    let raw = secret_prof.build_ssh_command_args(Some(std::path::Path::new("/tmp/bt-ctl")), "'vim' '/etc/hosts'").unwrap();
+    let redacted = bilterm::remote::redact_ssh_args(&raw);
+    assert!(redacted.windows(2).any(|w| w == ["-i", "<key>"]), "{redacted:?}");
+    assert!(redacted.iter().any(|a| a == "ControlPath=<private>"), "{redacted:?}");
+    assert!(!redacted.iter().any(|a| a.contains("id_ed25519") || a.contains("/tmp/bt-ctl")), "{redacted:?}");
 }
 
 #[test]
@@ -258,7 +275,7 @@ fn ssh_origin_refuses_control_hidden_chars_and_missing_target() {
     let (mut p, log) = plane(true);
     p.wm.active_pane_mut().set_remote_target(Some("alice@box".into()));
     let before = p.wm.pane_count();
-    for bad in ["/tmp/a\nrm -rf /", "/tmp/a\x1bb", "/tmp/a\u{202e}b"] {
+    for bad in ["/tmp/a\nrm -rf /", "/tmp/a\x1bb", "/tmp/a\u{202e}b", "/tmp/a\\b"] {
         let e = p
             .wm
             .apply_automation(
@@ -266,7 +283,10 @@ fn ssh_origin_refuses_control_hidden_chars_and_missing_target() {
                 None,
             )
             .unwrap_err();
-        assert!(e.contains("control") || e.contains("invisible"), "{bad:?}: {e}");
+        assert!(
+            e.contains("control") || e.contains("invisible") || e.contains("'\\'"),
+            "{bad:?}: {e}"
+        );
     }
     assert_eq!(p.wm.pane_count(), before);
 
@@ -333,6 +353,19 @@ fn tmux_link_origin_routes_editor_and_pager_through_new_window() {
         data_argv[1],
         sent
     );
+
+    // Oversized remote tmux command is refused without queuing onto the control channel.
+    let huge = format!("/var/log/{}.log", "a".repeat(1100));
+    let e = p
+        .wm
+        .apply_automation(
+            Action::OpenPath { path: huge, line: None, col: None, how: OpenHow::Editor },
+            None,
+        )
+        .unwrap_err();
+    assert!(e.contains("exceeds") && e.contains("1000"), "{e}");
+    p.wm.tick_tmux_link(30);
+    assert!(remote.cmds().iter().all(|c| !c.starts_with("new-window ")));
 
     // Local opener is never called; App/Reveal are still refused.
     let e = rpc(&mut p, ":open-path /etc/hosts app").unwrap_err();

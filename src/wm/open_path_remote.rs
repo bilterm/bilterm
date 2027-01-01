@@ -12,12 +12,17 @@ use crate::links::editor::{
 };
 use crate::pane::{CompositePane, PaneId, PromptMode};
 use crate::pty::PtyConfig;
-use crate::remote::{FleetNodeKind, RemoteHostProfile, ssh_destination_from_args, validate_destination};
+use crate::remote::{
+    FleetNodeKind, RemoteHostProfile, redact_ssh_args, ssh_destination_from_args, validate_destination,
+};
 use crate::tmux::inventory as inv;
 use crate::tmux::link::LinkState;
 use crate::wm::WindowManager;
 use crate::wm::pane_origin::OriginKind;
 use crate::wm::split_tree::SplitDirection;
+
+/// Cap for `new-window ...` sent over a remote `tmux -CC` PTY (`MAX_CANON` safety).
+const MAX_REMOTE_TMUX_CMD_BYTES: usize = 1000;
 
 impl WindowManager {
     /// Recovers the validated [`RemoteHostProfile`] for an SSH-origin pane, or an error if the
@@ -230,7 +235,7 @@ impl WindowManager {
             .map_err(|e| e.to_string())?;
         let mut full_argv = Vec::with_capacity(args.len() + 1);
         full_argv.push("ssh".to_string());
-        full_argv.extend(args.iter().cloned());
+        full_argv.extend(redact_ssh_args(&args));
 
         let new_id = self
             .split_ssh_command_pane(pane_id, profile, args)
@@ -305,6 +310,12 @@ impl WindowManager {
         path: &str,
     ) -> Result<Opened, String> {
         let cmd = inv::new_window_with_command(None, None, remote_cmd)?;
+        if cmd.len() > MAX_REMOTE_TMUX_CMD_BYTES {
+            return Err(format!(
+                "remote tmux command exceeds {MAX_REMOTE_TMUX_CMD_BYTES} bytes ({}); use copy instead",
+                cmd.len()
+            ));
+        }
         let dest = self
             .link_views()
             .into_iter()

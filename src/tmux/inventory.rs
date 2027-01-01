@@ -166,6 +166,25 @@ pub fn new_window_cmd(session: Option<&str>, name: Option<&str>) -> String {
     c
 }
 
+/// Single-quotes `cmd` for tmux's own `cmd-parse.y` lexer (where `\` inside `'...'` is literal,
+/// so inner POSIX-escaped single quotes `'\''` can be wrapped without being rejected).
+fn tmux_single_quote(cmd: &str) -> Result<String, String> {
+    if cmd.chars().any(|c| c.is_control() || crate::links::is_hidden_char(c)) {
+        return Err("remote tmux command contains control or invisible characters".to_string());
+    }
+    let mut out = String::with_capacity(cmd.len() + 2);
+    out.push('\'');
+    for ch in cmd.chars() {
+        if ch == '\'' {
+            out.push_str("'\\''");
+        } else {
+            out.push(ch);
+        }
+    }
+    out.push('\'');
+    Ok(out)
+}
+
 /// `new-window` running a pre-validated POSIX shell command string. Wraps `shell_cmd` in a single
 /// tmux single-quoted token so both tmux 2.x and 3.x pass it verbatim to the remote shell.
 pub fn new_window_with_command(
@@ -182,7 +201,7 @@ pub fn new_window_with_command(
     if let Some(n) = name {
         validate_window_name(n)?;
     }
-    let quoted = crate::links::editor::posix_shell_quote(shell_cmd)?;
+    let quoted = tmux_single_quote(shell_cmd)?;
     let mut c = new_window_cmd(session, name);
     c.push(' ');
     c.push_str(&quoted);

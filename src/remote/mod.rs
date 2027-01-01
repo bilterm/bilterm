@@ -172,9 +172,13 @@ impl RemoteHostProfile {
         control_dir: Option<&Path>,
         remote_cmd: &str,
     ) -> Result<Vec<String>> {
-        if remote_cmd.is_empty() || remote_cmd.chars().any(char::is_control) {
+        if remote_cmd.is_empty()
+            || remote_cmd
+                .chars()
+                .any(|c| c.is_control() || crate::links::is_hidden_char(c))
+        {
             return Err(BiltermError::Config(
-                "invalid remote SSH command: empty or contains control characters".to_string(),
+                "invalid remote SSH command: empty or contains control or hidden characters".to_string(),
             ));
         }
         let mut args = self.build_ssh_args(control_dir)?;
@@ -228,10 +232,8 @@ fn push_keepalive_args(args: &mut Vec<String>, is_link: bool) {
     args.push("ConnectTimeout=15".to_string());
 }
 
-/// Redacts sensitive parameters (identity files, ControlPath sockets) from an SSH argv for safe logging.
-///
-/// This is the only sanctioned way to log an SSH argv in `bilterm` (see Phase 51.1 CONTRACT section 11).
-pub fn redact_ssh_argv(args: &[String]) -> String {
+/// Redacts sensitive parameters (identity files, ControlPath sockets) from an SSH argv vector.
+pub fn redact_ssh_args(args: &[String]) -> Vec<String> {
     let mut redacted = Vec::with_capacity(args.len());
     let mut mask_next_as_key = false;
     for arg in args {
@@ -249,7 +251,14 @@ pub fn redact_ssh_argv(args: &[String]) -> String {
             redacted.push(arg.clone());
         }
     }
-    redacted.join(" ")
+    redacted
+}
+
+/// Redacts sensitive parameters (identity files, ControlPath sockets) from an SSH argv for safe logging.
+///
+/// This is the only sanctioned way to log an SSH argv in `bilterm` (see Phase 51.1 CONTRACT section 11).
+pub fn redact_ssh_argv(args: &[String]) -> String {
+    redact_ssh_args(args).join(" ")
 }
 
 /// Returns a one-line POSIX shell snippet that configures `OSC 133` prompt/command-exit markers
@@ -601,6 +610,8 @@ mod tests {
         assert_eq!(args[len - 1], "'vim' '+3' '/etc/hosts'");
         assert!(prof.build_ssh_command_args(None, "").is_err());
         assert!(prof.build_ssh_command_args(None, "vim\nid").is_err());
+        assert!(prof.build_ssh_command_args(None, "'vim' '/tmp/a\u{202e}b'").is_err());
+        assert!(prof.build_ssh_command_args(None, "'vim' '/tmp/a\u{200b}b'").is_err());
         let evil = RemoteHostProfile::new("evil", "-oProxyCommand=evil");
         assert!(evil.build_ssh_command_args(None, "'vim' '/etc/hosts'").is_err());
     }

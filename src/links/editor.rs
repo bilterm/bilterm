@@ -123,9 +123,13 @@ fn refuse_unsafe_chars(s: &str, what: &str) -> Result<(), String> {
 }
 
 /// POSIX single-quote escaping: wraps `word` in `'...'` with internal `'` escaped as `'\''`.
-/// Refuses control or hidden characters.
+/// Refuses control, hidden, and backslash (`\`) characters because shells like `fish` still
+/// interpret `\` inside single quotes (matching `Shell::Remote` in `open_path_insert.rs`).
 pub fn posix_shell_quote(word: &str) -> Result<String, String> {
     refuse_unsafe_chars(word, "argument")?;
+    if word.contains('\\') {
+        return Err("argument contains '\\', which is unsafe across remote shells like fish".to_string());
+    }
     let mut out = String::with_capacity(word.len() + 2);
     out.push('\'');
     for ch in word.chars() {
@@ -186,7 +190,8 @@ fn format_remote_command(full: &[String], file: &str) -> Result<String, String> 
     let mut parts = Vec::with_capacity(full.len() + 1);
     for (i, arg) in full.iter().enumerate() {
         if i == last_idx {
-            if file.starts_with('-') {
+            // Guard both `-` (option flags) and `+` (vim/less ex-commands like `+!id`).
+            if file.starts_with(['-', '+']) {
                 parts.push("'--'".to_string());
             }
             parts.push(quote_remote_path(arg)?);
