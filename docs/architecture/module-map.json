@@ -1088,7 +1088,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 235,
+          "line_count": 280,
           "name": "dispatch_cmd"
         },
         {
@@ -1152,7 +1152,7 @@
       "file_count": 14,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 3188,
+      "line_count": 3233,
       "name": "cli",
       "soft_warnings": []
     },
@@ -6198,6 +6198,6 @@
     "hard_violation_count": 0,
     "module_count": 48,
     "soft_warning_count": 21,
-    "total_lines": 280913
+    "total_lines": 280958
   }
 }

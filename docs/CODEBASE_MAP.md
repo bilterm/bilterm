@@ -118,7 +118,7 @@ Enforced invariants:
 | --- | ---: |
 | Top-level modules | 48 |
 | Rust source files (`src/**/*.rs`) | 976 |
-| Total lines of code | 280,913 |
+| Total lines of code | 280,958 |
 | Cross-module dependency edges (`crate::`) | 326 |
 | Soft-limit warnings (`> 1000` LOC) | 21 |
 | Hard-limit violations (`> 1200` LOC) | 0 |
@@ -136,7 +136,7 @@ Enforced invariants:
 | `app` | paired | `src/app.rs` | 2 | 647 | 1 | OK | 10 | 4 |
 | `attach` | dir | `src/attach/mod.rs` | 52 | 13,691 | 45 | OK | 17 | 8 |
 | `bridge` | dir | `src/bridge/mod.rs` | 11 | 2,811 | 10 | OK | 5 | 0 |
-| `cli` | dir | `src/cli/mod.rs` | 14 | 3,188 | 13 | OK | 9 | 1 |
+| `cli` | dir | `src/cli/mod.rs` | 14 | 3,233 | 13 | OK | 9 | 1 |
 | `clipboard` | file | `src/clipboard.rs` | 1 | 740 | 0 | OK | 1 | 8 |
 | `clipboard_image` | dir | `src/clipboard_image/mod.rs` | 4 | 1,221 | 3 | OK | 2 | 6 |
 | `colon_command` | dir | `src/colon_command/mod.rs` | 68 | 12,167 | 67 | WARN (2) | 27 | 9 |
