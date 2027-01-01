@@ -189,6 +189,7 @@ fn dragging_a_background_sessions_window_never_moves_the_active_one() {
     let hint = wm.drawer_drop_hint(gamma).unwrap();
     assert!(hint.ok && hint.text == "Drop to move into gamma", "{hint:?}");
     assert!(wm.drawer_drag_drop());
+    wm.commit_rename_dialog().expect("confirm the move");
     assert_eq!(wm.ordered_pane_ids(), before, "a window of the active session was moved");
     wm.switch_to_session_preserving_panes("gamma").unwrap();
     assert_eq!(wm.pane_count(), 2, "beta's window moved into gamma");

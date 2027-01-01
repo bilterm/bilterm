@@ -117,8 +117,8 @@ Enforced invariants:
 | Metric | Value |
 | --- | ---: |
 | Top-level modules | 48 |
-| Rust source files (`src/**/*.rs`) | 975 |
-| Total lines of code | 280,677 |
+| Rust source files (`src/**/*.rs`) | 976 |
+| Total lines of code | 280,913 |
 | Cross-module dependency edges (`crate::`) | 326 |
 | Soft-limit warnings (`> 1000` LOC) | 21 |
 | Hard-limit violations (`> 1200` LOC) | 0 |
@@ -151,7 +151,7 @@ Enforced invariants:
 | `fs_guard_sites_tests` | file | `src/fs_guard_sites_tests.rs` | 1 | 120 | 0 | OK | 7 | 0 |
 | `fs_guard_tests` | file | `src/fs_guard_tests.rs` | 1 | 161 | 0 | OK | 0 | 0 |
 | `hosts` | dir | `src/hosts/mod.rs` | 8 | 1,690 | 7 | OK | 10 | 7 |
-| `input` | dir | `src/input/mod.rs` | 72 | 17,970 | 71 | WARN (3) | 19 | 11 |
+| `input` | dir | `src/input/mod.rs` | 72 | 17,983 | 71 | WARN (3) | 19 | 11 |
 | `integration` | dir | `src/integration/mod.rs` | 5 | 804 | 4 | OK | 3 | 0 |
 | `launcher` | file | `src/launcher.rs` | 1 | 384 | 0 | OK | 4 | 3 |
 | `launcher_terminal` | file | `src/launcher_terminal.rs` | 1 | 331 | 0 | OK | 0 | 1 |
@@ -171,11 +171,11 @@ Enforced invariants:
 | `thin` | dir | `src/thin/mod.rs` | 25 | 6,876 | 18 | OK | 19 | 8 |
 | `tmux` | dir | `src/tmux/mod.rs` | 10 | 3,435 | 9 | WARN (1) | 7 | 6 |
 | `traffic` | dir | `src/traffic/mod.rs` | 8 | 2,271 | 7 | OK | 0 | 13 |
-| `ui` | dir | `src/ui/mod.rs` | 115 | 39,337 | 90 | WARN (3) | 22 | 13 |
+| `ui` | dir | `src/ui/mod.rs` | 115 | 39,346 | 90 | WARN (3) | 22 | 13 |
 | `url_open` | file | `src/url_open.rs` | 1 | 329 | 0 | OK | 3 | 5 |
 | `version_info` | file | `src/version_info.rs` | 1 | 76 | 0 | OK | 0 | 6 |
 | `vt` | dir | `src/vt/mod.rs` | 23 | 9,946 | 22 | WARN (1) | 5 | 12 |
-| `wm` | dir | `src/wm/mod.rs` | 269 | 81,640 | 192 | WARN (4) | 30 | 19 |
+| `wm` | dir | `src/wm/mod.rs` | 270 | 81,854 | 193 | WARN (4) | 30 | 19 |
 
 ### Directory & Paired Submodule Breakdown
 
@@ -207,14 +207,14 @@ Enforced invariants:
 | `traffic` | - | 7 | `meter` (746) |
 | `ui` | `design` (6), `drawer` (6), `gui_font` (11), `gui_macos` (4), `tui_media_gfx` (2) | 85 | `gui_font` (4,388) |
 | `vt` | - | 22 | `worker` (783) |
-| `wm` | `director` (14), `dispatch` (5), `drawer` (13), `group_view` (5), `quick_terminal` (5), `registry` (9), `semantic` (18), `session_find` (5), `tool_registry` (6), `traffic_monitor` (2), `tray` (5) | 181 | `director` (5,739) |
+| `wm` | `director` (14), `dispatch` (5), `drawer` (13), `group_view` (5), `quick_terminal` (5), `registry` (9), `semantic` (18), `session_find` (5), `tool_registry` (6), `traffic_monitor` (2), `tray` (5) | 182 | `director` (5,739) |
 
 ### Line-Budget Watchlist (`> 1000` / `> 1200` LOC)
 
 | File | LOC | Status |
 | --- | ---: | --- |
 | `src/colon_command/execute_wm.rs` | 1,193 | WARN (> 1000) |
-| `src/wm/mod.rs` | 1,187 | WARN (> 1000) |
+| `src/wm/mod.rs` | 1,188 | WARN (> 1000) |
 | `src/wm/layout_profile.rs` | 1,181 | WARN (> 1000) |
 | `src/pane/mod.rs` | 1,172 | WARN (> 1000) |
 | `src/api/mcp.rs` | 1,152 | WARN (> 1000) |

@@ -2480,7 +2480,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 48,
+          "line_count": 61,
           "name": "drawer_drag"
         },
         {
@@ -2840,7 +2840,7 @@
       "file_count": 72,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 17970,
+      "line_count": 17983,
       "name": "input",
       "soft_warnings": [
         {
@@ -4470,7 +4470,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 452,
+          "line_count": 461,
           "name": "rename_dialog_ui"
         },
         {
@@ -4637,7 +4637,7 @@
       "file_count": 115,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 39337,
+      "line_count": 39346,
       "name": "ui",
       "soft_warnings": [
         {
@@ -5157,7 +5157,7 @@
         {
           "file_count": 13,
           "kind": "paired",
-          "line_count": 4150,
+          "line_count": 4197,
           "name": "drawer"
         },
         {
@@ -5349,13 +5349,19 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 88,
+          "line_count": 66,
+          "name": "move_confirm"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 92,
           "name": "move_new_session"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 378,
+          "line_count": 415,
           "name": "move_picker_tests"
         },
         {
@@ -5547,7 +5553,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 719,
+          "line_count": 772,
           "name": "rename_dialog"
         },
         {
@@ -5961,7 +5967,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 234,
+          "line_count": 240,
           "name": "window_drag"
         },
         {
@@ -6073,10 +6079,10 @@
         "vt"
       ],
       "entry": "src/wm/mod.rs",
-      "file_count": 269,
+      "file_count": 270,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 81640,
+      "line_count": 81854,
       "name": "wm",
       "soft_warnings": [
         {
@@ -6085,7 +6091,7 @@
         },
         {
           "file": "src/wm/mod.rs",
-          "lines": 1187
+          "lines": 1188
         },
         {
           "file": "src/wm/session.rs",
@@ -6174,7 +6180,7 @@
     },
     {
       "file": "src/wm/mod.rs",
-      "lines": 1187
+      "lines": 1188
     },
     {
       "file": "src/wm/session.rs",
@@ -6188,10 +6194,10 @@
   "summary": {
     "cross_module_edge_count": 326,
     "dag_violation_count": 0,
-    "file_count": 975,
+    "file_count": 976,
     "hard_violation_count": 0,
     "module_count": 48,
     "soft_warning_count": 21,
-    "total_lines": 280677
+    "total_lines": 280913
   }
 }

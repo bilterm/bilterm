@@ -219,7 +219,13 @@ impl WindowManager {
             Some(DropZoneKind::Float) => {
                 Action::WindowManage(WindowManageOp::Place { window_id: Some(d.source), target: None, how: PlaceHow::Float })
             }
-            Some(DropZoneKind::Drawer(row)) => self.drawer_drop_action(&DrawerRowKind::Pane(d.source), row)?,
+            Some(DropZoneKind::Drawer(row)) => {
+                let action = self.drawer_drop_action(&DrawerRowKind::Pane(d.source), row)?;
+                if self.confirm_cross_session_move(&action) {
+                    return Some(format!("Confirm the move of window #{}", d.source));
+                }
+                action
+            }
             None => return Some("No drop here: window left where it was".to_string()),
         };
         Some(match self.apply(action) {
