@@ -23,7 +23,12 @@ pub fn parse_window_manage_command(parts: &[&str]) -> Option<Result<ColonCommand
         "rename" | "renname" | "name" => Some(parse_window_rename(&parts[1..])),
         "reorder" | "order" => Some(parse_window_reorder(&parts[1..])),
         "place" => Some(parse_window_place(&parts[1..])),
-        "float" => Some(parse_window_float(&parts[1..])),
+        "float" => Some(parse_window_toggle(&parts[1..], "float").map(|(window_id, on)| {
+            ColonCommand::WindowManage(WindowManageOp::Float { window_id, on })
+        })),
+        "popout" => Some(parse_window_toggle(&parts[1..], "popout").map(|(window_id, on)| {
+            ColonCommand::WindowManage(WindowManageOp::PopOut { window_id, on })
+        })),
         "unfloat" => Some(parse_window_unfloat(&parts[1..])),
         "select" => Some(parse_window_select(&parts[1..])),
         "bulk" => Some(parse_window_bulk(&parts[1..])),
@@ -64,7 +69,9 @@ pub fn parse_window_manage_command(parts: &[&str]) -> Option<Result<ColonCommand
     }
 }
 
-fn parse_window_float(parts: &[&str]) -> Result<ColonCommand, String> {
+/// `[<id>] [on|off|toggle]` of `:window float` and `:window popout`.
+fn parse_window_toggle(parts: &[&str], verb: &str) -> Result<(Option<PaneId>, Option<bool>), String> {
+    let usage = || Err(format!("Usage: :window {verb} [<id>] [on|off]"));
     let mut window_id: Option<PaneId> = None;
     let mut on: Option<bool> = None;
     for raw in parts {
@@ -72,34 +79,34 @@ fn parse_window_float(parts: &[&str]) -> Result<ColonCommand, String> {
         match lower.as_str() {
             "on" | "true" | "1" if on.is_none() && window_id.is_some() || lower != "1" => {
                 if on.is_some() {
-                    return Err("Usage: :window float [<id>] [on|off]".to_string());
+                    return usage();
                 }
                 on = Some(true);
             }
             "off" | "false" => {
                 if on.is_some() {
-                    return Err("Usage: :window float [<id>] [on|off]".to_string());
+                    return usage();
                 }
                 on = Some(false);
             }
             "toggle" => {
                 if on.is_some() {
-                    return Err("Usage: :window float [<id>] [on|off]".to_string());
+                    return usage();
                 }
                 on = None;
             }
             _ => {
                 let Ok(id) = raw.trim_start_matches('#').parse::<PaneId>() else {
-                    return Err("Usage: :window float [<id>] [on|off]".to_string());
+                    return usage();
                 };
                 if window_id.is_some() {
-                    return Err("Usage: :window float [<id>] [on|off]".to_string());
+                    return usage();
                 }
                 window_id = Some(id);
             }
         }
     }
-    Ok(ColonCommand::WindowManage(WindowManageOp::Float { window_id, on }))
+    Ok((window_id, on))
 }
 
 fn parse_window_unfloat(parts: &[&str]) -> Result<ColonCommand, String> {

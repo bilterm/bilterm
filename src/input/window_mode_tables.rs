@@ -129,6 +129,8 @@ pub static WINDOW_MODE_BINDINGS: &[(WinScope, KeyModifiers, KeyCode, Action)] = 
             on: None,
         }),
     ),
+    // Focus window: pop out centred / put back (`Ctrl+F5`).
+    (WinScope::Focus, N, KeyCode::Char('F'), Action::WindowManage(crate::wm::window_manage::WindowManageOp::PopOut { window_id: None, on: None })),
     // Focus: one-key resize / move steps (leader `<` `>` `J` `K` parity).
     (WinScope::Focus, N, KeyCode::Char('<'), RESIZE_LEFT),
     (WinScope::Focus, N, KeyCode::Char('>'), RESIZE_RIGHT),

@@ -235,6 +235,8 @@ pub const DEFAULT_GLOBAL_BINDINGS: &[(KeyModifiers, KeyCode, Action)] = &[
     (KeyModifiers::NONE, KeyCode::F(2), Action::SplitHorizontal),
     (KeyModifiers::NONE, KeyCode::F(5), Action::ZoomToggle),
     (KeyModifiers::NONE, KeyCode::F(6), Action::DeckNext),
+    // Focus window, `F5` zoom's sibling: pop the window out centred, the same key puts it back.
+    (KeyModifiers::CONTROL, KeyCode::F(5), Action::WindowManage(crate::wm::window_manage::WindowManageOp::PopOut { window_id: None, on: None })),
     // Session carousel, `F6` one level up: next / previous running session (`:session next|prev`).
     // `Shift+F6` is not free: Shift+Fn sends the plain Fn to the program.
     (KeyModifiers::CONTROL, KeyCode::F(6), Action::SessionCycle { forward: true, all: false }),

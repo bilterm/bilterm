@@ -664,6 +664,16 @@ impl Action {
                 }
                 out
             }
+            Self::WindowManage(crate::wm::window_manage::WindowManageOp::PopOut { window_id, on }) => {
+                let mut out = ":window popout".to_string();
+                if let Some(id) = window_id {
+                    out.push_str(&format!(" {id}"));
+                }
+                if let Some(v) = on {
+                    out.push_str(if *v { " on" } else { " off" });
+                }
+                out
+            }
             Self::WindowManage(crate::wm::window_manage::WindowManageOp::Unfloat { window_id }) => match window_id {
                 Some(id) => format!(":window unfloat {id}"),
                 None => ":window unfloat".to_string(),

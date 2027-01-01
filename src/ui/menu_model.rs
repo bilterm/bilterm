@@ -74,6 +74,7 @@ pub const MENUBAR_CATEGORIES: &[MenuCategory] = &[
             mi("Copy Coordinate", ":coords copy", 'O'),
             mi("Rename Window...", ":window rename", 'E'),
             mi("Float / Unfloat Window", ":window float", 'F'),
+            mi("Focus Window", ":window popout", 'W'),
             mi("Director Console", ":director", 'I'),
         ],
     },

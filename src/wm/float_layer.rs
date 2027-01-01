@@ -21,6 +21,9 @@ pub struct FloatLayer {
     pub order: Vec<PaneId>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub slots: BTreeMap<PaneId, Option<LeafSlot>>,
+    /// The window popped out by `:window popout`, and where it goes back to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<super::focus_window::FocusWindow>,
 }
 
 impl FloatLayer {
@@ -59,6 +62,7 @@ impl FloatLayer {
     pub fn clear(&mut self) {
         self.order.clear();
         self.slots.clear();
+        self.focus = None;
     }
 }
 
@@ -197,6 +201,7 @@ impl WindowManager {
     /// Unfloats `id` back into its remembered tiled split slot, focuses/raises it, reflows, and autosaves.
     pub fn unfloat_window(&mut self, id: PaneId) -> Result<String, String> {
         let changed = self.unfloat_window_quiet(id)?;
+        self.focus_window_forget(id);
         self.focus_and_raise(id);
         self.reflow_default_viewport();
         self.maybe_autosave_layout();
@@ -227,6 +232,7 @@ impl WindowManager {
     /// `remove_pane` / `move_window_to_session` cleanup hook.
     pub(crate) fn float_layer_forget(&mut self, id: PaneId) {
         self.window_manage.float_layer.remove(id);
+        self.focus_window_forget(id);
     }
 
     /// Raises `id` inside `float_layer` if it is floated.

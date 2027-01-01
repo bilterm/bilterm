@@ -175,6 +175,7 @@ bilterm run starter-packs/01-multi-agent-swarm/playbook.toml
 | **Appearance & Display Modes** | `F11` / `F4` (`<L> e`) | `:appearance [obsidian \| legacy \| ...]` / `:mode [standard \| zen]` | 9 visual profiles (incl. TRON: `--tron` / `:tron`) & distraction-free Zen mode |
 | **Detach & Re-Attach Workspace** | `Ctrl+X D` / Exit Guard `[d]` | `:detach [name]` / `:attach [name]` | Saves the layout; shells and commands are restarted on attach (not kept running) |
 | **Split Horizontal / Split Vertical / Zoom** | `F2` (`<L> -`) / `Alt+V` (`<L> \|`) / `F5` (`<L> z`) | `:split h` / `:split v` / `:zoom` | Binary space partitioning tiling |
+| **Focus Window (pop out / put back)** | `Ctrl+F5` (`<L> w F`) | `:window popout [<id>] [on\|off]` | Lifts the active window out, centred at about 70% of the workspace; drag or resize it, and the same key puts it back in place |
 | **Tiled Splits vs. Z-Stack / Shuffle Deck** | `Cmd+L` / `Ctrl+Shift+L` (`<L> M`, Window mode `s`) / `F6` (`<L> o`) / `Alt+1..9` | `:layout tile\|stack` / `:deck next\|prev` | Overlapping Borland window cascade & switching |
 | **Next / Previous Session** | `Ctrl+F6` / `Ctrl+Shift+F6` | `:session next\|prev [all]` | Carousel over running sessions; `all` includes saved ones |
 | **Utility Windows (Fonts / Studio)** | `*` (pin) / `[` / `]` (scale) | `:fonts` / `:commands` / `:studio` | Workbench windows, live recorder & step debugger |

@@ -125,6 +125,7 @@ pub mod session_pack_layout;
 pub mod session_tree;
 pub mod split_tree;
 pub mod float_layer;
+pub mod focus_window;
 pub mod window_drag;
 pub mod window_drag_place;
 pub mod speech_ops;

@@ -5,6 +5,7 @@ use crate::colon_command::parse_colon_command;
 use crate::error::Result;
 use crate::input::AppAction;
 use crate::pty::line_discipline::InputRoutingMode;
+use crate::wm::window_manage::WindowManageOp;
 use crate::wm::WindowManager;
 use crate::input::chord::KeyChord;
 use crate::input::keyenv::{HostOs, KeyEnv, Surface};
@@ -395,7 +396,7 @@ pub(super) fn is_wm_toggle_chord(wm: &mut WindowManager, key: KeyEvent) -> bool 
         }
         return km
             .global_action(key, wm.active_pane().prompt().fuzzy_search.active)
-            .is_some_and(|a| matches!(a, Action::PaletteToggle));
+            .is_some_and(|a| matches!(a, Action::PaletteToggle | Action::WindowManage(WindowManageOp::PopOut { .. })));
     }
     km.global_action(key, wm.active_pane().prompt().fuzzy_search.active).is_some_and(|a| toggle(&a))
 }
@@ -528,6 +529,7 @@ pub(super) fn handle_wm_user_binding_or_leader_entry(
                 | Action::DeckNext
                 | Action::DeckPrev
                 | Action::SessionCycle { .. }
+                | Action::WindowManage(WindowManageOp::PopOut { .. })
         )
     {
         return Ok(Some(wm.apply(tab_digit_action(wm, key, action))?));
