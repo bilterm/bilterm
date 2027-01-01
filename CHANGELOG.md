@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Wall: one message to every AI agent and terminal. `Ctrl+F11`, `:wall`, `:wall [--agents|--terminals|--session] <text>`, `bilterm wall <text>` (or from stdin), RPC `wall.send|history|cancel` and MCP `bilterm_wall`. Agents (claude, codex, grok, agy, opencode, pi) get it typed into their prompt once they are idle with an empty prompt; every other pane only gets a notice. The WALL window keeps a searchable, private history with the state of every pane, and can copy, reuse, re-send, cancel, retry or delete a message. Sending over the API needs `[api] allow_config_write`. Setting: `[wall] expire_minutes` (default 60).
 - Session carousel: `Ctrl+F6` / `Ctrl+Shift+F6` and `:session next|prev [all]` walk the sessions in drawer order (running ones; `all` includes saved ones), also in the palette, completion, help, the menu bar, `wm.command` and MCP. `Shift+F6` is unchanged. Terminals that cannot send `Ctrl+F6` use the commands or a `[keys.bind]` entry.
 
 ### Changed

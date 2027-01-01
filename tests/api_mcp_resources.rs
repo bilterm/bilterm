@@ -144,6 +144,7 @@ fn tools_list_only_gains_find() {
             "bilterm_drawer_preview",
             "bilterm_clipboard",
             "bilterm_traffic",
+            "bilterm_wall",
             "bilterm_voice",
             "bilterm_speech",
             "bilterm_browser",

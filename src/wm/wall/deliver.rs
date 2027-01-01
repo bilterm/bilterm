@@ -211,6 +211,10 @@ impl WindowManager {
                 spawn_gen: Some(t.spawn_gen),
             });
         }
+        if sender.from_api {
+            // A message that arrived on its own is announced.
+            self.wall.notice = Some(id);
+        }
         let ts_ms = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
         let msg = WallMessage { id, ts_ms, sender: sender.label, text, scope, from_api: sender.from_api, deliveries };
         if msg.waiting() > 0 {
@@ -218,6 +222,7 @@ impl WindowManager {
         }
         self.wall_push(msg);
         self.wall_flush();
+        self.wall.counted = None;
         Ok(id)
     }
 
@@ -270,12 +275,13 @@ impl WindowManager {
     /// Advances the waiting deliveries: expiry, closed panes, and submission to agents that became
     /// idle with an empty prompt. `true` when anything changed.
     pub fn wall_tick(&mut self, now: Instant) -> bool {
+        let recounted = self.wall_recount(now);
         if self.wall.deadlines.is_empty() {
             self.wall.watch.clear();
-            return false;
+            return recounted;
         }
         if self.wall.last_eval.is_some_and(|t| now.saturating_duration_since(t) < EVAL_EVERY) {
-            return false;
+            return recounted;
         }
         self.wall.last_eval = Some(now);
         let waiting: Vec<(u64, usize)> = self
@@ -295,7 +301,19 @@ impl WindowManager {
         if changed {
             self.wall_flush();
         }
-        changed
+        changed || recounted
+    }
+
+    /// The open window's recipient count follows programs starting and ending.
+    fn wall_recount(&mut self, now: Instant) -> bool {
+        let every = Duration::from_secs(1);
+        if !self.wall.window.active || self.wall.counted.is_some_and(|t| now.saturating_duration_since(t) < every) {
+            return false;
+        }
+        self.wall.counted = Some(now);
+        let before = self.wall.window.recipients;
+        self.wall_refresh_recipients();
+        before != self.wall.window.recipients
     }
 
     fn wall_advance(&mut self, id: u64, index: usize, busy: &mut std::collections::BTreeSet<u64>, now: Instant) -> bool {

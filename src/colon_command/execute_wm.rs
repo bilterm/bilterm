@@ -1051,7 +1051,7 @@ pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bo
         }
         ColonCommand::CommandWindow(op) => super::execute_command_window::execute_command_window(wm, op),
         ColonCommand::Wall(op) => {
-            wm.wall_apply(op);
+            let _ = wm.wall_apply(op);
             false
         }
         ColonCommand::ClipboardWindow(op) => {

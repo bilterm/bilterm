@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use serde_json::json;
 
-use super::{WallMessage, WallScope, WallSender, clean_text};
+use super::{WallFocus, WallMessage, WallScope, WallSender, WindowOp, clean_text};
 use crate::pane::PaneId;
 use crate::wm::WindowManager;
 
@@ -43,12 +43,17 @@ pub enum WallOp {
     Resend(u64),
     Delete(u64),
     Clear,
+    Window(WindowOp),
 }
 
 impl WallOp {
     /// Needs the write gate when an API caller asks.
     pub fn mutates(&self) -> bool {
-        !matches!(self, Self::History | Self::Search(_))
+        match self {
+            Self::History | Self::Search(_) => false,
+            Self::Window(w) => w.mutates(),
+            _ => true,
+        }
     }
 
     pub fn colon_form(&self) -> String {
@@ -66,6 +71,7 @@ impl WallOp {
             Self::Resend(n) => format!(":wall resend {n}"),
             Self::Delete(n) => format!(":wall delete {n}"),
             Self::Clear => ":wall clear".into(),
+            Self::Window(w) => w.colon_form(),
         }
     }
 }
@@ -98,9 +104,6 @@ impl WindowManager {
 
     /// Runs one operation: the status line to show and the data an API caller gets back.
     fn wall_run(&mut self, op: WallOp, now: Instant) -> Result<(String, serde_json::Value), String> {
-        if op.mutates() && self.is_api_origin() && !self.config.api.allow_config_write {
-            return Err(API_WALL_DISABLED.to_string());
-        }
         let sent = |wm: &mut Self, id: u64| {
             let msg = wm.wall_history().iter().find(|m| m.id == id);
             let line = msg.map_or_else(String::new, |m| format!("Wall #{id} to {}: {}", m.scope.label(), m.summary()));
@@ -127,7 +130,14 @@ impl WindowManager {
                     Some(m) => format!("Wall: {} message(s), newest #{}: {}", list.len(), m.id, m.summary()),
                     None => "Wall: no messages".to_string(),
                 };
-                (line, json!({ "messages": list }))
+                let data = json!({ "messages": list });
+                // A person asking sees the list; a caller only gets the data.
+                if !self.is_api_origin() {
+                    self.wall_window_apply(WindowOp::Open);
+                    let w = self.wall_window_mut();
+                    (w.search, w.focus, w.selected, w.scroll) = (query, WallFocus::List, 0, 0);
+                }
+                (line, data)
             }
             WallOp::Cancel(id) => {
                 let n = self.wall_cancel(id)?;
@@ -141,6 +151,7 @@ impl WindowManager {
                 self.wall_delete(id)?;
                 (format!("Wall #{id} deleted"), json!({ "id": id, "deleted": true }))
             }
+            WallOp::Window(_) => return Err("wall: not a message operation".into()),
             WallOp::Clear => {
                 let n = self.wall_clear();
                 (format!("Wall history cleared ({n})"), json!({ "cleared": n }))
@@ -149,18 +160,31 @@ impl WindowManager {
     }
 
     /// Executes `Action::Wall`; the outcome goes to the status line.
-    pub fn wall_apply(&mut self, op: WallOp) {
-        let line = match self.wall_run(op, Instant::now()) {
+    pub fn wall_apply(&mut self, op: WallOp) -> Result<(), String> {
+        if op.mutates() && self.is_api_origin() && !self.config.api.allow_config_write {
+            return self.wall_report(Err(API_WALL_DISABLED.to_string()));
+        }
+        if let WallOp::Window(w) = op {
+            self.wall_window_apply(w);
+            return Ok(());
+        }
+        let outcome = self.wall_run(op, Instant::now());
+        self.wall_report(outcome)
+    }
+
+    fn wall_report(&mut self, outcome: Result<(String, serde_json::Value), String>) -> Result<(), String> {
+        let (line, result) = match outcome {
             Ok((line, data)) => {
                 self.set_command_data(data.to_string());
-                line
+                (line, Ok(()))
             }
             Err(e) => {
                 self.record_automation_error(e.clone());
-                e
+                (e.clone(), Err(e))
             }
         };
         self.active_pane_mut().set_status_message(Some(line));
+        result
     }
 }
 

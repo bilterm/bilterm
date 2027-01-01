@@ -107,6 +107,7 @@ impl AutomationControlPlane {
                     "bilterm_drawer_preview" => Some("drawer.preview"),
                     "bilterm_clipboard" => Some(Self::clipboard_method(&args).unwrap_or("")),
                     "bilterm_traffic" => Some(Self::traffic_method(&args).unwrap_or("")),
+                    "bilterm_wall" => Some(Self::wall_method(&args).unwrap_or("")),
                     "bilterm_voice" => Some(Self::voice_method(&args).unwrap_or("")),
                     "bilterm_speech" => Some(Self::speech_method(&args).unwrap_or("")),
                     "bilterm_browser" => Some(Self::browser_method(&args).unwrap_or("")),
@@ -154,6 +155,8 @@ impl AutomationControlPlane {
                             Err("invalid 'view' parameter: tree".to_string())
                         } else if tool_name == "bilterm_traffic" {
                             Err("missing or invalid 'action' parameter: snapshot, history, window, reset, or config".to_string())
+                        } else if tool_name == "bilterm_wall" {
+                            Err("invalid 'action' parameter: send, history or cancel".to_string())
                         } else if tool_name == "bilterm_session_find" {
                             Err("invalid 'action' parameter: locate, focus, send, beep, flash or select".to_string())
                         } else if tool_name == "bilterm_restore" {
@@ -497,6 +500,20 @@ impl AutomationControlPlane {
                     ("n", "integer", "Seconds of history (max 60)"),
                     ("op", "string", "Window operation for action='window': open | close | toggle | pin | dock | float | group | sort | filter | pause | resume | drill | up"),
                     ("set", "object", "For action='config': {enabled|classify|oia_indicator: boolean} (write-gated)"),
+                ],
+            ),
+            Self::mcp_tool_schema(
+                "bilterm_wall",
+                "One message to every AI agent and terminal. Agents get it typed into their prompt once they are idle with an empty prompt; other terminals only get a notice. send and cancel need [api] allow_config_write.",
+                &[
+                    ("action", "string", "Operation: send | history | cancel (default 'history')"),
+                    ("text", "string", "Message for send (max 4096 bytes)"),
+                    ("scope", "string", "everyone | agents | terminals | session (default 'everyone')"),
+                    ("from", "string", "Name shown as the sender (after 'api:')"),
+                    ("resend", "integer", "For send: repeat the message with this number"),
+                    ("query", "string", "For history: text to search for"),
+                    ("limit", "integer", "For history: at most this many (default 50, max 500)"),
+                    ("id", "integer", "For cancel: message number"),
                 ],
             ),
             Self::mcp_tool_schema(
@@ -890,6 +907,16 @@ impl AutomationControlPlane {
             "window" => Some("traffic.window"),
             "reset" => Some("traffic.reset"),
             "config" => Some("traffic.config"),
+            _ => None,
+        }
+    }
+
+    /// `bilterm_wall` `action` argument -> the `wall.*` RPC method; `None` when unknown.
+    fn wall_method(args: &JsonValue) -> Option<&'static str> {
+        match args.get("action").and_then(JsonValue::as_str).unwrap_or("history") {
+            "send" => Some("wall.send"),
+            "history" => Some("wall.history"),
+            "cancel" => Some("wall.cancel"),
             _ => None,
         }
     }

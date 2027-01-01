@@ -51,7 +51,7 @@ pub fn default_global_action(key: KeyEvent, fuzzy_search_active: bool) -> Option
 /// while an agent or a remote ssh prompt owns the pane.
 pub(super) fn reserved_global_action(km: &EffectiveKeymap, key: KeyEvent) -> Option<Action> {
     match km.global_action(key, false) {
-        Some(a @ (Action::Agents(AgentsOp::Toggle(_)) | Action::AgentsList(AgentsListOp::Toggle) | Action::SessionMap(SessionMapOp::Toggle) | Action::ClipboardWindow(ClipboardWindowOp::Toggle) | Action::TrafficMonitor(TrafficMonitorOp::Toggle) | Action::Find(FindOp::Open { .. }) | Action::SessionFind(SessionFindOp::Prefill) | Action::RemoteLink(RemoteLinkOp::Reconnect) | Action::RemoteTmux(RemoteTmuxOp::Toggle) | Action::AgentGuide(_) | Action::PromptPopup(_))) => Some(a),
+        Some(a @ (Action::Agents(AgentsOp::Toggle(_)) | Action::AgentsList(AgentsListOp::Toggle) | Action::SessionMap(SessionMapOp::Toggle) | Action::ClipboardWindow(ClipboardWindowOp::Toggle) | Action::TrafficMonitor(TrafficMonitorOp::Toggle) | Action::Find(FindOp::Open { .. }) | Action::SessionFind(SessionFindOp::Prefill) | Action::RemoteLink(RemoteLinkOp::Reconnect) | Action::RemoteTmux(RemoteTmuxOp::Toggle) | Action::AgentGuide(_) | Action::PromptPopup(_) | Action::Wall(crate::wm::wall::WallOp::Window(crate::wm::wall::WindowOp::Toggle)))) => Some(a),
         _ => None,
     }
 }

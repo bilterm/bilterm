@@ -16,6 +16,7 @@ mod editor_cmd;
 mod find_cmd;
 mod sem_cmd;
 mod tmux_cmd;
+pub mod wall_cmd;
 pub mod daemon_cmd;
 pub mod leading_opts;
 pub mod on_flag;
@@ -26,7 +27,7 @@ use std::path::Path;
 use crate::api::JsonValue;
 
 /// Subcommand words owned by this module.
-pub const CLI_COMMANDS: &[&str] = &["agent", "pane", "window", "workspace", "coords", "dispatch", "editor", "find", "sem", "repaint", "tmux", "tool", "director"];
+pub const CLI_COMMANDS: &[&str] = &["agent", "pane", "window", "workspace", "coords", "dispatch", "editor", "find", "sem", "repaint", "tmux", "tool", "director", "wall"];
 
 /// True when `first` is one of [`CLI_COMMANDS`].
 pub fn is_cli_command(first: Option<&str>) -> bool {
@@ -138,6 +139,8 @@ fn call(method: &str, params: JsonValue) -> RpcCall {
 pub fn usage() -> String {
     "\
 Usage:
+  bilterm wall [--agents|--terminals|--session] <TEXT...|->   (one message to every agent and terminal; no TEXT reads stdin; needs [api] allow_config_write)
+  bilterm wall --history [QUERY] | --cancel N | --resend N
   bilterm tmux list|refresh|manager|new-window|split [h|v]|new-session NAME|attach REMOTE [SESSION]|detach|kill-session|kill-window W|rename-session NEW|rename-window W NEW|select-window W  [--remote R] [--session S] [--name N] [--detach]
   bilterm agent list
   bilterm agent prompt <SELECTOR> <TEXT...>
@@ -193,6 +196,10 @@ Environment: BILTERM_DAEMON (named daemon), BILTERM_SOCKET (endpoint), BILTERM_P
 /// for the user (usage or the specific mistake).
 pub fn parse(args: &[String], env: &CliEnv) -> Result<RpcCall, String> {
     let (cmd, rest) = args.split_first().ok_or_else(usage)?;
+    // The message is free text: `bilterm wall` reads its own arguments.
+    if cmd == "wall" {
+        return wall_cmd::parse_wall(rest, env);
+    }
     let sem_rest;
     let rest = if cmd == "sem" {
         sem_rest = sem_cmd::strip_json(rest);

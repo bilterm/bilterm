@@ -310,6 +310,10 @@ async fn real_main() -> color_eyre::Result<()> {
         std::process::exit(code);
     }
     if bilterm::cli::is_cli_command(args.first().map(String::as_str)) {
+        if let Err(msg) = bilterm::cli::wall_cmd::with_stdin(&mut args, &mut std::io::stdin().lock()) {
+            eprintln!("{msg}");
+            std::process::exit(2);
+        }
         let cli_env = bilterm::cli::CliEnv::from_process();
         if bilterm::cli::is_dispatch_watch(&args) {
             let runtime = bilterm::secure_fs::private_runtime_dir().ok();

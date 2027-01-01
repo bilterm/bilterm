@@ -108,6 +108,7 @@ pub const MENUBAR_CATEGORIES: &[MenuCategory] = &[
             mi("Fonts Window", ":fonts toggle", 'N'),
             mi("Command Palette Window", ":commands toggle", 'W'),
             mi("Clipboard Viewer", ":clipboard toggle", 'B'),
+            mi("Wall: Message Everyone [9]", ":wall toggle", '9'),
             mi("Paste Clipboard Image [3]", ":paste image", '3'),
             mi("Traffic Monitor", ":traffic toggle", 'T'),
             mi("Next Coordinate Badge Style", ":coords cycle", 'X'),

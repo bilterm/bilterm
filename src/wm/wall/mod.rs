@@ -14,13 +14,16 @@ use crate::wm::fg_probe::Foreground;
 
 mod deliver;
 mod history;
+pub mod layout;
 pub mod op;
 pub mod prompt;
+pub mod window;
 
 pub use deliver::{QUIET, WallSender};
 
 pub use history::history_file_in;
 pub use op::{WallOp, WallSend};
+pub use window::{CursorMove, WallFocus, WindowOp};
 
 /// Largest message, after sanitising.
 pub const MAX_TEXT_BYTES: usize = 4096;
@@ -246,6 +249,10 @@ pub struct WallState {
     pub(crate) last_eval: Option<Instant>,
     /// Test seam: the foreground program of a pane, by spawn generation.
     pub(crate) foreground: BTreeMap<u64, Foreground>,
+    pub(crate) window: window::WallWindowState,
+    /// Message the pop-up notice shows until it is dismissed.
+    pub(crate) notice: Option<u64>,
+    pub(crate) counted: Option<Instant>,
     /// Why the history could not be read or written.
     pub(crate) warning: Option<String>,
 }
