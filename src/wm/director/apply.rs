@@ -127,7 +127,11 @@ impl WindowManager {
     pub fn director_on_pane_removed(&mut self, id: PaneId) {
         let session = self.config.history_session.clone();
         self.director.tools.remove_pane_in(&session, id);
-        self.director.tools.remove_pane(id);
+        // Preserve empty-session ("", id) binding belonging to the real active session
+        // when a parked session is temporarily activated.
+        if !self.window_manage.borrowed_active {
+            self.director.tools.remove_pane(id);
+        }
         let key = ("local".to_string(), session, id);
         self.director.snapshots.remove(&key);
         self.director.emitted_blockers.remove(&key);
