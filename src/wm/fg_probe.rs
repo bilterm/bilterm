@@ -277,6 +277,13 @@ pub(crate) fn comm_and_args(pid: u32) -> Option<(String, Vec<String>)> {
 /// argv of `pid` through `sysctl(KERN_PROCARGS2)`.
 #[cfg(target_os = "macos")]
 fn procargs(pid: libc::c_int) -> Option<Vec<String>> {
+    parse_procargs2(&procargs_raw(pid)?)
+}
+
+/// The capped `KERN_PROCARGS2` buffer of `pid`. It holds the process environment: callers
+/// (`agent_profile`) take one named directory variable out of it and nothing else.
+#[cfg(target_os = "macos")]
+pub(crate) fn procargs_raw(pid: libc::c_int) -> Option<Vec<u8>> {
     let mut mib = [libc::CTL_KERN, libc::KERN_PROCARGS2, pid];
     let mut size: libc::size_t = 0;
     // SAFETY: size query with a null buffer; `mib` and `size` are valid for the call.
@@ -292,7 +299,7 @@ fn procargs(pid: libc::c_int) -> Option<Vec<String>> {
         return None;
     }
     buf.truncate(len.min(buf.len()));
-    parse_procargs2(&buf)
+    Some(buf)
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]

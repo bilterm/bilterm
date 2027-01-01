@@ -92,7 +92,12 @@ pub fn scripts_dir() -> PathBuf {
 pub fn ensure_private_dir_all(path: &Path) -> std::io::Result<()> {
     let mut stack = Vec::new();
     let mut cur = path;
-    while !cur.exists() {
+    loop {
+        match crate::fs_guard::metadata(cur) {
+            crate::fs_guard::Answer::Ready(_) => break,
+            crate::fs_guard::Answer::Failed(_) => {}
+            unresponsive => return unresponsive.into_io(cur).map(|_| ()),
+        }
         stack.push(cur);
         if let Some(p) = cur.parent() {
             cur = p;
@@ -417,7 +422,7 @@ impl WindowManager {
                 }
                 let dir = scripts_dir();
                 let file_path = dir.join(format!("{clean_name}.bt"));
-                match std::fs::read_to_string(&file_path) {
+                match crate::fs_guard::read_to_string(&file_path).into_io(&file_path) {
                     Ok(text) => {
                         self.script_studio.lines = text.lines().map(String::from).collect();
                         self.script_studio.script_name = format!("{clean_name}.bt");
@@ -431,11 +436,11 @@ impl WindowManager {
             }
             ScriptStudioOp::ListSaved => {
                 let dir = scripts_dir();
-                match std::fs::read_dir(&dir) {
+                match crate::fs_guard::read_dir(&dir).into_io(&dir) {
                     Ok(entries) => {
                         let mut names = Vec::new();
-                        for entry in entries.flatten() {
-                            if let Some(s) = entry.file_name().to_str().filter(|s| s.ends_with(".bt")) {
+                        for entry in entries {
+                            if let Some(s) = entry.name.to_str().filter(|s| s.ends_with(".bt")) {
                                 names.push(s.to_string());
                             }
                         }

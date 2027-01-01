@@ -114,7 +114,7 @@ impl WindowManager {
             return None;
         }
         let cwd = if qt.spawned {
-            qt.pane.resolve_cwd().to_string_lossy().into_owned()
+            qt.pane.saved_cwd().to_string_lossy().into_owned()
         } else {
             qt.spawn_cwd.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()
         };

@@ -17,6 +17,8 @@ pub mod daemon;
 pub mod dos;
 pub mod editor;
 pub mod error;
+pub mod fs_guard;
+pub mod stall_watchdog;
 pub mod ext_browser;
 pub mod url_open;
 pub mod input;

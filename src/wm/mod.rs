@@ -14,6 +14,7 @@ pub mod pane_origin;
 pub mod pane_names;
 pub mod agent_ancestry;
 pub mod agent_ident;
+pub mod agent_profile;
 pub mod agent_registry;
 pub mod tool_registry;
 pub mod director;

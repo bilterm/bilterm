@@ -497,7 +497,7 @@ impl WindowManager {
         let mut saved = SavedPaneState {
             id: p.id(),
             title: p.title().to_string(),
-            cwd: p.resolve_cwd().to_string_lossy().into_owned(),
+            cwd: p.saved_cwd().to_string_lossy().into_owned(),
             shell: Some(p.shell_program().to_string()),
             shell_args: p.shell_args().to_vec(),
             running_command: p.resolve_running_command(),
@@ -717,9 +717,10 @@ impl WindowManager {
             ));
         }
         let was_detached = saved.detached;
-        self.config.history_session = file_stem.clone();
+        let previous = std::mem::replace(&mut self.config.history_session, file_stem.clone());
         self.config.active_layout_profile = file_stem.clone();
         let pane_count = if keep_live {
+            self.restore_follow_session(&previous);
             self.apply_saved_session_snapshot_keeping_live(&saved)
         } else {
             self.apply_saved_session_snapshot(&saved)

@@ -39,13 +39,12 @@ pub fn validate_local_dir(raw: &str) -> Result<PathBuf, String> {
         return Err("path contains control characters or newlines".to_string());
     }
     let path = PathBuf::from(trimmed);
-    if !path.exists() {
-        return Err(format!("directory does not exist: {trimmed}"));
+    match crate::fs_guard::metadata(&path) {
+        crate::fs_guard::Answer::Ready(m) if m.is_dir() => Ok(path),
+        crate::fs_guard::Answer::Ready(_) => Err(format!("not a directory: {trimmed}")),
+        crate::fs_guard::Answer::Failed(_) => Err(format!("directory does not exist: {trimmed}")),
+        crate::fs_guard::Answer::Unresponsive => Err(crate::fs_guard::not_responding(&path)),
     }
-    if !path.is_dir() {
-        return Err(format!("not a directory: {trimmed}"));
-    }
-    Ok(path)
 }
 
 /// Quotes a `cd` command line for `shell_program` (`QT2` 3.4).
@@ -111,7 +110,7 @@ impl WindowManager {
         if let Some((host, _)) = raw_path.split_once(':')
             && !host.is_empty()
             && cfg!(not(windows))
-            && !Path::new(raw_path).exists()
+            && !crate::fs_guard::may_exist(Path::new(raw_path))
         {
             return Err("remote directory cannot be targeted by quick terminal".to_string());
         }

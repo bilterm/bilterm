@@ -63,3 +63,23 @@ async fn pty_spawns_shell_executes_command_and_deduplicates_sigwinch() {
         vt.contents()
     );
 }
+
+/// A close must not press Enter for the person: a drafted command or prompt would be submitted.
+#[tokio::test]
+#[cfg(unix)]
+async fn closing_a_session_sends_no_input_to_its_program() {
+    let dir = tempfile::tempdir().unwrap();
+    let seen = dir.path().join("seen");
+    let read = || std::fs::read_to_string(&seen).unwrap_or_default();
+    // Ignores the hang-up, so anything typed at close is still read.
+    let script = format!("trap '' HUP; echo ready >>'{0}'; while read -r l; do echo \"typed [$l]\" >>'{0}'; done; echo ended >>'{0}'", seen.display());
+    let cfg = PtyConfig { program: "/bin/sh".into(), args: vec!["-c".into(), script], ..PtyConfig::default() };
+    let session = PtySession::spawn(cfg).expect("spawn pty");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while read().is_empty() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    drop(session);
+    std::thread::sleep(Duration::from_millis(1_200));
+    assert_eq!(read(), "ready\n");
+}

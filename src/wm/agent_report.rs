@@ -35,6 +35,7 @@ impl WindowManager {
         if state.is_some_and(|s| !STATES.contains(&s)) {
             return Err("'state' must be ready, idle, working or blocked".to_string());
         }
+        let home = self.restore_run.agent_home();
         let p = self.panes.get_mut(&pane).ok_or_else(|| format!("pane #{pane} not found"))?;
         if let Some(running) = p.activity().agent.as_deref()
             && running != agent
@@ -48,6 +49,11 @@ impl WindowManager {
         super::agent_ancestry::from_foreground(reporter, shell, job, super::agent_ancestry::read_proc)?;
         let typed = p.resolve_running_command();
         let prev = p.saved_agent().filter(|a| a.agent == agent);
+        let profile = home
+            .as_deref()
+            .zip(super::agent_profile::agent_pid(agent, &fg).filter(|_| !fg.shell))
+            .and_then(|(h, pid)| super::agent_profile::profile_of(agent, pid, h, &super::agent_profile::read_config_dir))
+            .unwrap_or_else(|| prev.and_then(|a| a.profile.clone()));
         let saved = SavedAgent {
             agent: agent.to_string(),
             session_id: Some(id.to_string()),
@@ -58,6 +64,7 @@ impl WindowManager {
                 .unwrap_or_default(),
             fg_pid_start: if fg.shell { None } else { fg.start },
             observed_at: SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()),
+            profile,
         };
         p.set_saved_agent(Some(saved), Instant::now());
         if matches!(state, Some("ready" | "idle")) {

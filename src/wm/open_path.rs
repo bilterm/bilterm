@@ -197,6 +197,7 @@ impl WindowManager {
         let full = crate::links::path::resolve(path, cwd.as_deref(), home_dir().as_deref()).map_err(|e| match e {
             ResolveError::NoCwd => format!("the pane's working directory is unknown, give an absolute path: {}", shown(path)),
             ResolveError::NotFound => format!("no such file or directory: {}", shown(path)),
+            ResolveError::NotResponding => crate::fs_guard::not_responding(Path::new(&shown(path))),
         })?;
         let (full, meta) = crate::links::safety::inspect(&full).map_err(|e| format!("cannot inspect {}: {e}", shown(path)))?;
         let class = classify_with(&full, &meta, OpenerPlatform::current(), &current_pathext());

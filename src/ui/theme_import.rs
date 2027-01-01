@@ -646,7 +646,8 @@ pub fn export_open_theme_toml(scheme: &OpenColorScheme) -> String {
 
 /// Loads an [`OpenColorScheme`] from a file on disk (`.itermcolors`, `.toml`, `.yaml`, `.yml`).
 pub fn load_open_theme_file(path: &Path) -> Result<OpenColorScheme, String> {
-    let content = std::fs::read_to_string(path)
+    let content = crate::fs_guard::read_to_string(path)
+        .into_io(path)
         .map_err(|e| format!("Failed to read theme file {}: {e}", path.display()))?;
     let stem = path
         .file_stem()
@@ -718,7 +719,7 @@ pub fn resolve_theme_file_or_name(query: &str) -> Option<(std::path::PathBuf, Op
         return None;
     }
     let expanded = crate::ui::file_browser::expand_user_path(q);
-    if expanded.is_file()
+    if crate::fs_guard::is_file(&expanded)
         && let Ok(scheme) = load_open_theme_file(&expanded)
     {
         return Some((expanded, scheme));

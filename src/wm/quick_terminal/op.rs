@@ -255,8 +255,8 @@ impl WindowManager {
             .quick_terminal
             .spawn_cwd
             .clone()
-            .filter(|p| p.is_dir())
-            .or_else(|| Some(self.active_pane().resolve_cwd()).filter(|p| p.is_dir()));
+            .filter(|p| crate::fs_guard::may_be_dir(p))
+            .or_else(|| Some(self.active_pane().resolve_cwd()).filter(|p| crate::fs_guard::may_be_dir(p)));
         let (rows, cols) = self.default_size;
         let cfg = PtyConfig { rows: rows + 1, cols, cwd, ..Default::default() };
         let Ok(mut qt) = QuickTerminal::spawn(cfg) else { return };

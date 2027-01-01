@@ -106,11 +106,12 @@ pub struct KindSignals<'a> {
 /// The agent running in the pane, if any: foreground names first, then the running command's
 /// program, then a title word. Pure; shared by automatic names and the activity badge.
 pub fn detect_agent(s: &KindSignals<'_>, profiles: &[String]) -> Option<String> {
-    let cmd_head = s.running_command.map(head_word).unwrap_or("");
+    // The program, past `VAR=value` words and wrappers (`CLAUDE_CONFIG_DIR=... claude`).
+    let cmd_head = s.running_command.map(crate::wm::restore_sched::program_of).unwrap_or_default();
     s.foreground
         .iter()
         .find_map(|w| agent_kind(w, profiles))
-        .or_else(|| agent_kind(cmd_head, profiles))
+        .or_else(|| agent_kind(&cmd_head, profiles))
         .or_else(|| agent_in_title(s.title, profiles))
 }
 

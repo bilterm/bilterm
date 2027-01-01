@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- A network mount that stops answering (a dead NFS server, a stuck FUSE daemon) no longer freezes bilterm. Opening or restoring a pane there gives a shell in the home directory with `<path> is not responding; opened in ~`, and the saved session keeps the wanted directory. `:theme browse`, `:theme import`, completion, the quick terminal, link opening, the editor, font loading and `:swarm` say `not responding` or offer nothing instead of waiting. The main loop logs `main loop stalled` with the operation when one takes over 2 s, and `main loop recovered` afterwards.
+- Restore keeps an agent's account: a pane run with its own configuration directory (`claude-pro`, `claude-ultra` and similar aliases) now records it, finds its conversation there, and resumes with it instead of a plain `claude` in the default account. `bilterm integration install grok` honours `GROK_HOME`.
+- Restore ignores a stale typed line when the pane runs a different agent (typed `claude`, running `grok`) and resumes the running one instead of parking the pane.
+- A codex subagent's rollout is no longer taken for the pane's conversation.
+- Closing a pane or stopping bilterm no longer presses Enter in it. Every close sent a newline and end-of-file to the program in front, which could submit a half-typed command or prompt; the program is now only hung up.
+- Loading a session over running windows (`:session restore`, `session.restore`) keeps the relaunches still queued for them instead of dropping the rest of the queue.
+- Restore no longer types into a pane that is in use. A queued command waits for the shell to be at its prompt (no program in front, no password prompt, not read-only), is dropped if a person or API caller wrote to the pane first, and an agent you quit yourself is not restarted. `:restore now` refuses a busy pane. A window that opened elsewhere because its directory did not respond is parked, so its command never runs in the wrong directory.
+
 ### Added
 - Session carousel: `Ctrl+F6` / `Ctrl+Shift+F6` and `:session next|prev [all]` walk the sessions in drawer order (running ones; `all` includes saved ones), also in the palette, completion, help, the menu bar, `wm.command` and MCP. `Shift+F6` is unchanged. Terminals that cannot send `Ctrl+F6` use the commands or a `[keys.bind]` entry.
 

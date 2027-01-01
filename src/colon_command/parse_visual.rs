@@ -166,7 +166,7 @@ pub(super) fn parse_visual_colon_command(
                         || arg.contains('/')
                         || arg.contains('*')
                         || arg.contains('~')
-                        || crate::ui::file_browser::expand_user_path(&arg).exists()
+                        || crate::fs_guard::may_exist(&crate::ui::file_browser::expand_user_path(&arg))
                     {
                         Some(Ok(ColonCommand::ThemeCommand(format!("import {arg}"))))
                     } else {

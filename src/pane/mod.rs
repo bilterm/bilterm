@@ -39,7 +39,7 @@ pub use canvas_scene::{
 pub use exit_guard::{
     ExitGuardChoice, ExitGuardState, ExitProtectionPolicy, HeldExitedShellState, LinkBanner,
 };
-pub use activity::{IdSource, PaneActivity, SavedAgent};
+pub use activity::{IdSource, PaneActivity, SavedAgent, SavedProfile};
 pub use mail_name::PaneMailName;
 pub use modes::{CanvasSearchState, CopyModeState, CopyOrigin, CopySelectionKind, HintsMode, HintsModeState};
 pub use prompt_editor::{FloatingPromptState, PromptAnchor, PromptMode, PromptMouseDrag};
@@ -152,12 +152,16 @@ pub struct CompositePane {
     pub(crate) shell_args: Vec<String>,
     /// Tracked working directory (`cwd`) updated on spawn, session restore, `:session cwd`, and `cd` commands.
     pub(crate) tracked_cwd: Option<PathBuf>,
+    /// The directory this pane was meant to be in while it did not answer (see [`Self::saved_cwd`]).
+    pub(crate) held_cwd: std::sync::Mutex<Option<crate::pty::CwdFallback>>,
     /// Pending multi-line or escape-containing raw PTY paste awaiting user confirmation (`FND-01`).
     pending_unsafe_paste: Option<String>,
     /// Optional status feedback message displayed in the OIA bar (e.g. `:command` result or yank feedback).
     status_message: Option<String>,
     /// Last outbound `OSC 52` clipboard escape sequence emitted by `:yank` or child PTY passthrough.
     last_osc52_sequence: Option<String>,
+    /// Writes by a person or an API caller (`write_to_pty`); the restore never types over them.
+    input_seq: u64,
     /// Last raw byte payload written to the underlying PTY (`write_to_pty`).
     last_pty_write: Vec<u8>,
     /// Count of PTY output batches fed to the VT (restore readiness probe).
@@ -250,9 +254,11 @@ impl CompositePane {
             shell_program: PtyConfig::default().program,
             shell_args: Vec::new(),
             tracked_cwd: None,
+            held_cwd: Default::default(),
             pending_unsafe_paste: None,
             status_message: None,
             last_osc52_sequence: None,
+            input_seq: 0,
             last_pty_write: Vec::new(),
             output_seq: 0,
             last_canvas_size: (canvas_rows, canvas_cols),
@@ -325,6 +331,7 @@ impl CompositePane {
         pane.shell_args = shell_args;
         pane.tracked_cwd = tracked_cwd;
         pane.restore_persisted_history();
+        pane.note_cwd_fallback();
         Ok(pane)
     }
 
@@ -1001,13 +1008,14 @@ impl CompositePane {
                 cols: cols.max(1),
                 program: self.shell_program.clone(),
                 args: self.shell_args.clone(),
-                cwd: Some(self.resolve_cwd()),
+                cwd: Some(self.saved_cwd()),
                 ..PtyConfig::default()
             };
             crate::pty::inject_live_env(&mut pty_cfg.env, self.id);
             self.transport = PaneTransport::Local(Box::new(PtySession::spawn(pty_cfg)?));
         }
         self.status_message = Some("Shell respawned cleanly".to_string());
+        self.note_cwd_fallback();
         Ok(())
     }
 

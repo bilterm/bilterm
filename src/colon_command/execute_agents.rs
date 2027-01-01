@@ -245,7 +245,7 @@ fn list(wm: &mut WindowManager) {
     // One visible line per pane for the status bar; the full structure goes over RPC below.
     let per_pane: Vec<String> = statuses
         .iter()
-        .map(|s| format!("#{} {} {}", s.pane_id, s.name, s.state.as_str()))
+        .map(|s| format!("#{} {} {}", s.pane_id, wm.agent_row_name(s.pane_id, &s.name), s.state.as_str()))
         .collect();
     let agents: Vec<JsonValue> = statuses
         .into_iter()
@@ -260,7 +260,9 @@ fn list(wm: &mut WindowManager) {
                     ])
                 })
                 .collect();
+            let agent_profile = wm.agent_profile_name(s.pane_id).map_or(JsonValue::Null, JsonValue::String);
             JsonValue::obj([
+                ("agent_profile", agent_profile),
                 ("pane_id", JsonValue::Number(s.pane_id as i64)),
                 ("name", JsonValue::String(s.name)),
                 ("state", JsonValue::String(s.state.as_str().to_string())),

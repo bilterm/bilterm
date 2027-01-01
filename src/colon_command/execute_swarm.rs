@@ -24,13 +24,14 @@ fn state_name(s: Option<NodeState>) -> &'static str {
 }
 
 fn load_plan(path: &str) -> Result<SwarmPlan, String> {
-    let meta = std::fs::metadata(path).map_err(|e| format!("swarm load: {e}"))?;
+    let file = std::path::Path::new(path);
+    let meta = crate::fs_guard::metadata(file).into_io(file).map_err(|e| format!("swarm load: {e}"))?;
     if !meta.is_file() || meta.len() > MAX_PLAN_BYTES {
         return Err(format!(
             "swarm load: '{path}' is not a regular file under {MAX_PLAN_BYTES} bytes"
         ));
     }
-    let src = std::fs::read_to_string(path).map_err(|e| format!("swarm load: {e}"))?;
+    let src = crate::fs_guard::read_to_string(file).into_io(file).map_err(|e| format!("swarm load: {e}"))?;
     SwarmPlan::parse(&src).map_err(|e| format!("swarm load: {e}"))
 }
 

@@ -343,7 +343,7 @@ impl WindowManager {
                             crate::wm::SavedPaneState {
                                 id: p.id(),
                                 title: p.title().to_string(),
-                                cwd: p.resolve_cwd().to_string_lossy().into_owned(),
+                                cwd: p.saved_cwd().to_string_lossy().into_owned(),
                                 shell: Some(p.shell_program().to_string()),
                                 shell_args: p.shell_args().to_vec(),
                                 running_command: p.resolve_running_command(),

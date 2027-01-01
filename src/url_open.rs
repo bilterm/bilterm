@@ -128,7 +128,9 @@ impl BrowserProbe for SystemProbe {
         std::env::var(key).ok().filter(|v| !v.is_empty())
     }
     fn is_file(&self, path: &Path) -> bool {
-        path.is_file() || (path.is_dir() && path.extension().is_some_and(|e| e == "app"))
+        crate::fs_guard::metadata(path)
+            .ready()
+            .is_some_and(|m| m.is_file() || (m.is_dir() && path.extension().is_some_and(|e| e == "app")))
     }
 }
 

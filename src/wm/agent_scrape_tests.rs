@@ -1,7 +1,7 @@
 use super::*;
 
 fn claim(pane: PaneId, agent: &str, cwd: &str, started_ms: u64) -> Claimant {
-    Claimant { pane, agent: agent.into(), cwd: cwd.into(), started_ms }
+    Claimant { pane, agent: agent.into(), cwd: cwd.into(), started_ms, root: None }
 }
 
 fn conv(id: &str, created_ms: u64, cwd: Option<&str>) -> Conversation {
