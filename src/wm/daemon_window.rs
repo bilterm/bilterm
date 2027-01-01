@@ -37,7 +37,7 @@ pub struct DaemonMenuEntry {
 impl DaemonMenuEntry {
     /// A daemon that is not running but still has a recorded PID died without cleaning up.
     pub fn is_crashed(&self) -> bool {
-        !self.running && self.pid.is_some()
+        !self.running && self.pid.is_some() && self.supervisor_state.is_none()
     }
 }
 
@@ -259,21 +259,25 @@ impl WindowManager {
     }
 
     pub fn refresh_daemon_window_from(&mut self, runtime_dir: &Path) {
+        let now = crate::daemon::supervisor::now_ms();
         let mut entries: Vec<DaemonMenuEntry> =
             crate::daemon::registry::DaemonRegistry::list_active(runtime_dir)
                 .into_iter()
-                .map(|d| DaemonMenuEntry {
-                    current: d.is_current(),
-                    name: d.name,
-                    running: true,
-                    pid: Some(d.pid),
-                    sessions: d.sessions_count,
-                    panes: d.panes_count,
-                    socket_path: d.socket_path.to_string_lossy().into_owned(),
-                    rss_bytes: d.rss_bytes,
-                    restarts: d.restart_count,
-                    host_ptys: d.host_ptys,
-                    ..Default::default()
+                .map(|d| {
+                    let status = crate::daemon::heartbeat::live_entry_status(d.last_heartbeat_ms, d.abandoned, now);
+                    DaemonMenuEntry {
+                        current: d.is_current(),
+                        name: d.name,
+                        running: status == "running",
+                        pid: Some(d.pid),
+                        sessions: d.sessions_count,
+                        panes: d.panes_count,
+                        socket_path: d.socket_path.to_string_lossy().into_owned(),
+                        rss_bytes: d.rss_bytes,
+                        restarts: d.restart_count,
+                        supervisor_state: (status != "running").then_some(status),
+                        host_ptys: d.host_ptys,
+                    }
                 })
                 .collect();
         for rec in crate::daemon::registry::DaemonRegistry::list_supervised_down(runtime_dir) {
@@ -298,13 +302,17 @@ impl WindowManager {
             (a.name != "default", a.name.as_str()).cmp(&(b.name != "default", b.name.as_str()))
         });
         let running = entries.iter().filter(|e| e.running).count();
+        let stuck = entries.iter().filter(|e| e.supervisor_state == Some("not-responding")).count();
+        let abandoned = entries.iter().filter(|e| e.supervisor_state == Some("abandoned")).count();
         let crashed = entries.iter().filter(|e| e.is_crashed()).count();
         let w = &mut self.daemon_window;
         w.status_line = format!(
-            "{} daemon{}, {} running{}",
+            "{} daemon{}, {} running{}{}{}",
             entries.len(),
             if entries.len() == 1 { "" } else { "s" },
             running,
+            if stuck > 0 { format!(", {stuck} not responding") } else { String::new() },
+            if abandoned > 0 { format!(", {abandoned} abandoned") } else { String::new() },
             if crashed > 0 { format!(", {crashed} crashed") } else { String::new() }
         );
         w.entries = entries;
@@ -343,13 +351,14 @@ impl WindowManager {
             return;
         }
         self.daemon_window.new_prompt = None;
+        let sel_stuck = self.daemon_window.selected_entry().is_some_and(|e| e.supervisor_state == Some("not-responding"));
         let name = self.daemon_window.selected_entry().map(|e| e.name.clone());
         let op = match (button, name) {
             (DaemonWindowButton::Start, Some(name)) => {
                 Some(DaemonSupervisorOp::Start { name: Some(name), restart: None, limits: None, host_ptys: false })
             }
             (DaemonWindowButton::Stop, Some(name)) => {
-                Some(DaemonSupervisorOp::Stop { name: Some(name), force: false })
+                Some(DaemonSupervisorOp::Stop { name: Some(name), force: sel_stuck })
             }
             (DaemonWindowButton::Switch, Some(name)) => Some(DaemonSupervisorOp::Switch { name }),
             (DaemonWindowButton::Prune, _) => Some(DaemonSupervisorOp::Prune),
@@ -577,5 +586,36 @@ mod tests {
         assert!(!wm.daemon_window().focused);
         wm.daemon_window_click(ws, lay.close_x, outer.y);
         assert!(!wm.daemon_window().active);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn refresh_status_line_counts_not_responding_and_abandoned() {
+        use crate::daemon::heartbeat::NOT_RESPONDING_AFTER_MS;
+        use crate::daemon::registry::{DaemonRegistry, DaemonRegistryEntry};
+        let (mut wm, dir) = wm_with_dir();
+        let now = crate::daemon::supervisor::now_ms();
+        DaemonRegistry::register(
+            dir.path(),
+            &DaemonRegistryEntry {
+                id: "s1".into(),
+                name: "stuck".into(),
+                pid: std::process::id(),
+                version: "1.0".into(),
+                started_at_ms: now.saturating_sub(10_000),
+                socket_path: dir.path().join("stuck.sock"),
+                last_heartbeat_ms: now.saturating_sub(NOT_RESPONDING_AFTER_MS + 1_000),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        wm.refresh_daemon_window_from(dir.path());
+        assert!(wm.daemon_window().status_line.contains("1 not responding"), "{}", wm.daemon_window().status_line);
+        let e = wm.daemon_window().entries.iter().find(|e| e.name == "stuck").unwrap();
+        assert!(!e.running && !e.is_crashed() && e.supervisor_state == Some("not-responding"));
+
+        DaemonRegistry::mark_abandoned(dir.path(), "stuck").unwrap();
+        wm.refresh_daemon_window_from(dir.path());
+        assert!(wm.daemon_window().status_line.contains("1 abandoned"), "{}", wm.daemon_window().status_line);
     }
 }

@@ -7,7 +7,8 @@ use crate::daemon::limits::MemoryLimits;
 use crate::daemon::restart_policy::RestartMode;
 use crate::daemon::supervise::last_exit_to_json;
 use crate::daemon::supervisor::{
-    daemon_lock_path_in, ensure_started_opts, resolve_runtime_dir, stop_daemon, DaemonLockRecord, DaemonStartResult,
+    daemon_lock_path_in, ensure_started_opts, kill_or_abandon_daemon, resolve_runtime_dir,
+    stop_daemon, AbandonResult, DaemonLockRecord, DaemonStartResult, FORCE_STOP_WAIT,
 };
 
 /// Handles `daemon.list`. Rows come from the same view model as the CLI, `:daemon list` and the
@@ -34,6 +35,9 @@ pub fn handle_daemon_status(params: &JsonValue) -> Result<JsonValue, String> {
 
     if let Some(d) = active.into_iter().find(|item| item.name == name) {
         let is_cur = d.is_current();
+        let now = crate::daemon::supervisor::now_ms();
+        let status = crate::daemon::heartbeat::live_entry_status(d.last_heartbeat_ms, d.abandoned, now);
+        let age_ms = crate::daemon::heartbeat::heartbeat_age_ms(d.last_heartbeat_ms, now);
         let backend = crate::daemon::list_view::row_for(&runtime_dir, &d.name).limit_backend.map_or(JsonValue::Null, |b| JsonValue::String(b.to_string()));
         return Ok(JsonValue::obj([
             ("name", JsonValue::String(d.name)),
@@ -47,7 +51,7 @@ pub fn handle_daemon_status(params: &JsonValue) -> Result<JsonValue, String> {
             ("sessions_count", JsonValue::Number(d.sessions_count as i64)),
             ("panes_count", JsonValue::Number(d.panes_count as i64)),
             ("agents_count", JsonValue::Number(d.agents_count as i64)),
-            ("status", JsonValue::String("running".to_string())),
+            ("status", JsonValue::String(status.to_string())),
             ("is_current", JsonValue::Bool(is_cur)),
             ("rss_bytes", d.rss_bytes.map_or(JsonValue::Null, |n| JsonValue::Number(n as i64))),
             ("restart_count", JsonValue::Number(i64::from(d.restart_count))),
@@ -56,6 +60,9 @@ pub fn handle_daemon_status(params: &JsonValue) -> Result<JsonValue, String> {
             ("limit_high_bytes", d.limit_high_bytes.map_or(JsonValue::Null, |n| JsonValue::Number(n as i64))),
             ("limit_backend", backend),
             ("host_ptys", d.host_ptys.map_or(JsonValue::Null, JsonValue::Bool)),
+            ("last_heartbeat_ms", (d.last_heartbeat_ms != 0).then_some(d.last_heartbeat_ms).map_or(JsonValue::Null, |n| JsonValue::Number(n as i64))),
+            ("heartbeat_age_ms", age_ms.map_or(JsonValue::Null, |n| JsonValue::Number(n as i64))),
+            ("abandoned", JsonValue::Bool(d.abandoned)),
         ]));
     }
 
@@ -128,14 +135,28 @@ pub fn handle_daemon_stop(params: &JsonValue) -> Result<JsonValue, String> {
         .and_then(JsonValue::as_bool)
         .unwrap_or(false);
 
-    match stop_daemon(&runtime_dir, name, force) {
-        Ok(stopped) => {
-            let status = if stopped { "stopped" } else { "not_running" };
-            Ok(JsonValue::obj([
-                ("status", JsonValue::String(status.to_string())),
-                ("name", JsonValue::String(name.to_string())),
-            ]))
-        }
+    let outcome = if force {
+        kill_or_abandon_daemon(&runtime_dir, name, true, FORCE_STOP_WAIT)
+    } else {
+        stop_daemon(&runtime_dir, name, false).map(|stopped| {
+            if stopped { AbandonResult::Killed { pid: 0 } } else { AbandonResult::NotRunning }
+        })
+    };
+    match outcome {
+        Ok(AbandonResult::Abandoned { pid }) => Ok(JsonValue::obj([
+            ("status", JsonValue::String("abandoned".to_string())),
+            ("name", JsonValue::String(name.to_string())),
+            ("pid", JsonValue::Number(i64::from(pid))),
+            ("abandoned", JsonValue::Bool(true)),
+        ])),
+        Ok(AbandonResult::Killed { .. }) => Ok(JsonValue::obj([
+            ("status", JsonValue::String("stopped".to_string())),
+            ("name", JsonValue::String(name.to_string())),
+        ])),
+        Ok(AbandonResult::NotRunning) => Ok(JsonValue::obj([
+            ("status", JsonValue::String("not_running".to_string())),
+            ("name", JsonValue::String(name.to_string())),
+        ])),
         Err(e) => Err(format!("failed to stop daemon '{name}': {e}")),
     }
 }

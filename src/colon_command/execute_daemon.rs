@@ -6,7 +6,8 @@ use crate::daemon::list_view::{collect_rows, rows_json, summary};
 use crate::daemon::registry::DaemonRegistry;
 use crate::daemon::supervise::last_exit_to_json;
 use crate::daemon::supervisor::{
-    daemon_lock_path_in, ensure_started_opts, resolve_runtime_dir, stop_daemon, DaemonLockRecord, DaemonStartResult,
+    daemon_lock_path_in, ensure_started_opts, kill_or_abandon_daemon, resolve_runtime_dir,
+    stop_daemon, AbandonResult, DaemonLockRecord, DaemonStartResult, FORCE_STOP_WAIT,
 };
 use crate::wm::resilience::DaemonJob;
 use crate::wm::WindowManager;
@@ -77,6 +78,9 @@ pub fn execute_daemon_command(wm: &mut WindowManager, op: &DaemonSupervisorOp) -
                 .and_then(|s| DaemonLockRecord::from_json(&s).ok());
 
             if let Some(d) = found {
+                let now = crate::daemon::supervisor::now_ms();
+                let status = crate::daemon::heartbeat::live_entry_status(d.last_heartbeat_ms, d.abandoned, now);
+                let age_ms = crate::daemon::heartbeat::heartbeat_age_ms(d.last_heartbeat_ms, now);
                 let backend = crate::daemon::list_view::row_for(&runtime_dir, &d.name).limit_backend.map_or(JsonValue::Null, |b| JsonValue::String(b.to_string()));
                 let res = JsonValue::obj([
                     ("name", JsonValue::String(d.name.clone())),
@@ -92,19 +96,23 @@ pub fn execute_daemon_command(wm: &mut WindowManager, op: &DaemonSupervisorOp) -
                     ),
                     ("panes_count", JsonValue::Number(d.panes_count as i64)),
                     ("agents_count", JsonValue::Number(d.agents_count as i64)),
-                    ("status", JsonValue::String("running".to_string())),
+                    ("status", JsonValue::String(status.to_string())),
                     ("rss_bytes", d.rss_bytes.map_or(JsonValue::Null, |n| JsonValue::Number(n as i64))),
                     ("restart_count", JsonValue::Number(i64::from(d.restart_count))),
                     ("last_exit", d.last_exit.as_ref().map_or(JsonValue::Null, last_exit_to_json)),
                     ("limit_max_bytes", d.limit_max_bytes.map_or(JsonValue::Null, |n| JsonValue::Number(n as i64))),
                     ("limit_high_bytes", d.limit_high_bytes.map_or(JsonValue::Null, |n| JsonValue::Number(n as i64))),
-            ("limit_backend", backend),
+                    ("limit_backend", backend),
                     ("host_ptys", d.host_ptys.map_or(JsonValue::Null, JsonValue::Bool)),
+                    ("last_heartbeat_ms", (d.last_heartbeat_ms != 0).then_some(d.last_heartbeat_ms).map_or(JsonValue::Null, |n| JsonValue::Number(n as i64))),
+                    ("heartbeat_age_ms", age_ms.map_or(JsonValue::Null, |n| JsonValue::Number(n as i64))),
+                    ("abandoned", JsonValue::Bool(d.abandoned)),
                 ]);
                 wm.set_command_data(res.to_json_string());
                 wm.active_pane_mut().set_status_message(Some(format!(
-                    "Daemon '{}': running (PID {}, {} sessions, {} panes{})",
+                    "Daemon '{}': {} (PID {}, {} sessions, {} panes{})",
                     d.name,
+                    status,
                     d.pid,
                     d.sessions_count,
                     d.panes_count,
@@ -193,15 +201,34 @@ pub fn execute_daemon_command(wm: &mut WindowManager, op: &DaemonSupervisorOp) -
         }
         DaemonSupervisorOp::Stop { name, force } => {
             let target = name.as_deref().unwrap_or("default");
-            match stop_daemon(&runtime_dir, target, *force) {
-                Ok(stopped) => {
-                    let status = if stopped { "stopped" } else { "not_running" };
+            let outcome = if *force {
+                kill_or_abandon_daemon(&runtime_dir, target, true, FORCE_STOP_WAIT)
+            } else {
+                stop_daemon(&runtime_dir, target, false).map(|stopped| {
+                    if stopped { AbandonResult::Killed { pid: 0 } } else { AbandonResult::NotRunning }
+                })
+            };
+            match outcome {
+                Ok(AbandonResult::Abandoned { pid }) => {
+                    let res = JsonValue::obj([
+                        ("name", JsonValue::String(target.to_string())),
+                        ("status", JsonValue::String("abandoned".to_string())),
+                        ("pid", JsonValue::Number(i64::from(pid))),
+                        ("abandoned", JsonValue::Bool(true)),
+                    ]);
+                    wm.set_command_data(res.to_json_string());
+                    wm.active_pane_mut().set_status_message(Some(format!(
+                        "Daemon '{target}' abandoned (PID {pid} did not exit after SIGKILL)"
+                    )));
+                }
+                Ok(res_kind) => {
+                    let status = if matches!(res_kind, AbandonResult::Killed { .. }) { "stopped" } else { "not_running" };
                     let res = JsonValue::obj([
                         ("name", JsonValue::String(target.to_string())),
                         ("status", JsonValue::String(status.to_string())),
                     ]);
                     wm.set_command_data(res.to_json_string());
-                    let msg = if stopped {
+                    let msg = if status == "stopped" {
                         format!("Daemon '{target}' stopped")
                     } else {
                         format!("Daemon '{target}' was not running")
