@@ -27,13 +27,13 @@ const MAX_SOCKET_PATH_BYTES: usize = 103;
 
 #[test]
 fn session_host_name_round_trips_simple_names_and_respects_budget() {
-    for (session, gen) in [("main", 1), ("work-1", 2), ("alpha_2", 42), ("a-b-c", 999)] {
-        let host = session_host_name(session, gen).expect("valid host name");
-        assert_eq!(host, format!("s-{session}-{gen}"));
+    for (session, generation) in [("main", 1), ("work-1", 2), ("alpha_2", 42), ("a-b-c", 999)] {
+        let host = session_host_name(session, generation).expect("valid host name");
+        assert_eq!(host, format!("s-{session}-{generation}"));
         assert!(host.len() <= MAX_HOST_NAME_LEN);
         assert!(host.len() <= 64);
         assert!(validate_safe_name(&host).is_ok());
-        assert_eq!(parse_session_host_name(&host), Some((session.to_string(), gen)));
+        assert_eq!(parse_session_host_name(&host), Some((session.to_string(), generation)));
     }
 
     // Realistic runtime dir budget: <runtime>/host-<host>.takeover.sock < 103 bytes.
@@ -92,7 +92,7 @@ fn session_host_name_round_trips_simple_names_and_respects_budget() {
 
 #[test]
 fn registry_entry_session_fields_are_backward_compatible() {
-    let legacy = r#"{"id":"d1","name":"old","pid":42,"version":"1.0","socket_path":"/tmp/x.sock","last_heartbeat_ms":10}"#;
+    let legacy = r#"{"id":"d1","name":"old","pid":42,"version":"1.0","started_at_ms":0,"socket_path":"/tmp/x.sock","sessions_count":1,"panes_count":2,"agents_count":0,"last_heartbeat_ms":10}"#;
     let parsed = DaemonRegistryEntry::from_json(legacy).unwrap();
     assert_eq!(parsed.session_name, None);
     assert_eq!(parsed.generation, None);
@@ -246,7 +246,7 @@ fn session_registry_crud_permissions_and_reconciliation() {
     let ab_host = session_host_name("stuck", 2).unwrap();
     let missing_host = session_host_name("gone", 1).unwrap();
 
-    for (session, host, gen) in [
+    for (session, host, generation) in [
         ("live", &live_host, 1),
         ("stuck", &ab_host, 2),
         ("gone", &missing_host, 1),
@@ -256,7 +256,7 @@ fn session_registry_crud_permissions_and_reconciliation() {
             &SessionHostRecord {
                 session: session.to_string(),
                 host: host.clone(),
-                generation: gen,
+                generation,
                 updated_at_ms: now,
             },
         )
