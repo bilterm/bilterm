@@ -63,6 +63,12 @@ pub struct DaemonRegistryEntry {
     /// registry abandoned it so a replacement can start without waiting.
     #[serde(default)]
     pub abandoned: bool,
+    /// Logical session name served by this host (when assigned via session isolation naming).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_name: Option<String>,
+    /// Monotonic host generation for `session_name` (starts at 1; increments past abandoned hosts).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub generation: Option<u64>,
 }
 
 impl DaemonRegistryEntry {
@@ -116,6 +122,12 @@ impl DaemonRegistryEntry {
         map.insert("limit_high_bytes".to_string(), opt(self.limit_high_bytes));
         map.insert("host_ptys".to_string(), self.host_ptys.map_or(JsonValue::Null, JsonValue::Bool));
         map.insert("abandoned".to_string(), JsonValue::Bool(self.abandoned));
+        if let Some(ref session_name) = self.session_name {
+            map.insert("session_name".to_string(), JsonValue::String(session_name.clone()));
+        }
+        if let Some(generation) = self.generation.filter(|&g| g > 0 && g <= i64::MAX as u64) {
+            map.insert("generation".to_string(), JsonValue::Number(generation as i64));
+        }
         JsonValue::Object(map).to_json_string()
     }
 
@@ -187,6 +199,8 @@ impl DaemonRegistryEntry {
             limit_high_bytes: opt_u64("limit_high_bytes"),
             host_ptys: val.get("host_ptys").and_then(JsonValue::as_bool),
             abandoned: val.get("abandoned").and_then(JsonValue::as_bool).unwrap_or(false),
+            session_name: val.get("session_name").and_then(JsonValue::as_str).map(str::to_string),
+            generation: opt_u64("generation").filter(|&g| g > 0 && g <= i64::MAX as u64),
         })
     }
 }
@@ -207,6 +221,14 @@ impl DaemonRegistry {
 
     /// Registers or updates metadata for a daemon in `<base_dir>/daemons/<name>.json` atomically (0600).
     pub fn register(base_dir: &Path, entry: &DaemonRegistryEntry) -> io::Result<()> {
+        if let Some(generation) = entry.generation
+            && (generation == 0 || generation > i64::MAX as u64)
+        {
+            return Err(io::Error::new(
+                ErrorKind::InvalidInput,
+                format!("invalid daemon generation {generation}; expected 1..={}", i64::MAX),
+            ));
+        }
         let path = Self::entry_path_in(base_dir, &entry.name)?;
         let json = entry.to_json();
         write_private_file(&path, json.as_bytes())
