@@ -73,6 +73,16 @@ pub struct PaneMailTracker {
 }
 
 impl PaneMailTracker {
+    /// One more unread message for window `id`.
+    pub(crate) fn note(&mut self, id: PaneId, sender: &str, now: Instant) {
+        let label: String = sender.chars().filter(|c| !c.is_control()).take(SENDER_CAP).collect();
+        let e = self.map.entry(id).or_insert(PaneMail { unread: 0, sender: String::new(), last_at: now, read_at: None });
+        e.unread = e.unread.saturating_add(1);
+        e.sender = label;
+        e.last_at = now;
+        e.read_at = None;
+    }
+
     pub(crate) fn remove(&mut self, id: PaneId) {
         self.map.remove(&id);
     }
@@ -101,12 +111,7 @@ impl WindowManager {
         if !self.panes.contains_key(&id) {
             return;
         }
-        let label: String = sender.chars().filter(|c| !c.is_control()).take(SENDER_CAP).collect();
-        let e = self.pane_mail.map.entry(id).or_insert(PaneMail { unread: 0, sender: String::new(), last_at: now, read_at: None });
-        e.unread = e.unread.saturating_add(1);
-        e.sender = label;
-        e.last_at = now;
-        e.read_at = None;
+        self.pane_mail.note(id, sender, now);
     }
 
     /// Marks mail read: `Some(id)` one pane, `None` every pane. Returns how many panes had unread mail.

@@ -1000,6 +1000,7 @@ impl WindowManager {
         self.maybe_rebalance_scrollback(Instant::now());
         self.poll_recording_caps();
         changed |= self.resilience_tick(Instant::now());
+        changed |= self.wall_tick(Instant::now());
         changed |= self.restore_tick(Instant::now());
         changed
     }

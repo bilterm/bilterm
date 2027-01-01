@@ -12,7 +12,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::wm::fg_probe::Foreground;
 
+mod deliver;
 mod history;
+pub mod prompt;
+
+pub use deliver::{QUIET, WallSender};
 
 pub use history::history_file_in;
 
