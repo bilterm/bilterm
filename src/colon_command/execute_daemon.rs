@@ -6,7 +6,8 @@ use crate::daemon::list_view::{collect_rows, rows_json, summary};
 use crate::daemon::registry::DaemonRegistry;
 use crate::daemon::supervise::last_exit_to_json;
 use crate::daemon::supervisor::{
-    daemon_lock_path_in, ensure_started_opts, resolve_runtime_dir, stop_daemon, DaemonLockRecord, DaemonStartResult,
+    daemon_lock_path_in, ensure_started_opts, kill_or_abandon_daemon, resolve_runtime_dir,
+    stop_daemon, AbandonResult, DaemonLockRecord, DaemonStartResult, FORCE_STOP_WAIT,
 };
 use crate::wm::resilience::DaemonJob;
 use crate::wm::WindowManager;
@@ -200,15 +201,34 @@ pub fn execute_daemon_command(wm: &mut WindowManager, op: &DaemonSupervisorOp) -
         }
         DaemonSupervisorOp::Stop { name, force } => {
             let target = name.as_deref().unwrap_or("default");
-            match stop_daemon(&runtime_dir, target, *force) {
-                Ok(stopped) => {
-                    let status = if stopped { "stopped" } else { "not_running" };
+            let outcome = if *force {
+                kill_or_abandon_daemon(&runtime_dir, target, true, FORCE_STOP_WAIT)
+            } else {
+                stop_daemon(&runtime_dir, target, false).map(|stopped| {
+                    if stopped { AbandonResult::Killed { pid: 0 } } else { AbandonResult::NotRunning }
+                })
+            };
+            match outcome {
+                Ok(AbandonResult::Abandoned { pid }) => {
+                    let res = JsonValue::obj([
+                        ("name", JsonValue::String(target.to_string())),
+                        ("status", JsonValue::String("abandoned".to_string())),
+                        ("pid", JsonValue::Number(i64::from(pid))),
+                        ("abandoned", JsonValue::Bool(true)),
+                    ]);
+                    wm.set_command_data(res.to_json_string());
+                    wm.active_pane_mut().set_status_message(Some(format!(
+                        "Daemon '{target}' abandoned (PID {pid} did not exit after SIGKILL)"
+                    )));
+                }
+                Ok(res_kind) => {
+                    let status = if matches!(res_kind, AbandonResult::Killed { .. }) { "stopped" } else { "not_running" };
                     let res = JsonValue::obj([
                         ("name", JsonValue::String(target.to_string())),
                         ("status", JsonValue::String(status.to_string())),
                     ]);
                     wm.set_command_data(res.to_json_string());
-                    let msg = if stopped {
+                    let msg = if status == "stopped" {
                         format!("Daemon '{target}' stopped")
                     } else {
                         format!("Daemon '{target}' was not running")

@@ -700,10 +700,10 @@ async fn real_main() -> color_eyre::Result<()> {
         // exact timestamp (plus RSS) without synthesizing beats when the main loop is stalled.
         let heartbeat = bilterm::daemon::heartbeat::LoopHeartbeat::new();
         {
-            let (dir, name, hb) = (runtime_dir.clone(), daemon_name.to_string(), heartbeat.clone());
+            let (dir, name, hb, my_pid) = (runtime_dir.clone(), daemon_name.to_string(), heartbeat.clone(), std::process::id());
             let _ = std::thread::Builder::new().name("daemon-heartbeat".into()).spawn(move || loop {
                 let rss = bilterm::daemon::rss::current_rss_bytes();
-                let _ = bilterm::daemon::registry::DaemonRegistry::update_runtime_stats_at(&dir, &name, rss, hb.last_beat_ms());
+                let _ = bilterm::daemon::registry::DaemonRegistry::update_runtime_stats_for_pid(&dir, &name, my_pid, rss, hb.last_beat_ms());
                 std::thread::sleep(bilterm::daemon::heartbeat::HEARTBEAT_FLUSH_INTERVAL);
             });
         }

@@ -7,7 +7,8 @@ use crate::daemon::limits::MemoryLimits;
 use crate::daemon::restart_policy::RestartMode;
 use crate::daemon::supervise::last_exit_to_json;
 use crate::daemon::supervisor::{
-    daemon_lock_path_in, ensure_started_opts, resolve_runtime_dir, stop_daemon, DaemonLockRecord, DaemonStartResult,
+    daemon_lock_path_in, ensure_started_opts, kill_or_abandon_daemon, resolve_runtime_dir,
+    stop_daemon, AbandonResult, DaemonLockRecord, DaemonStartResult, FORCE_STOP_WAIT,
 };
 
 /// Handles `daemon.list`. Rows come from the same view model as the CLI, `:daemon list` and the
@@ -134,14 +135,28 @@ pub fn handle_daemon_stop(params: &JsonValue) -> Result<JsonValue, String> {
         .and_then(JsonValue::as_bool)
         .unwrap_or(false);
 
-    match stop_daemon(&runtime_dir, name, force) {
-        Ok(stopped) => {
-            let status = if stopped { "stopped" } else { "not_running" };
-            Ok(JsonValue::obj([
-                ("status", JsonValue::String(status.to_string())),
-                ("name", JsonValue::String(name.to_string())),
-            ]))
-        }
+    let outcome = if force {
+        kill_or_abandon_daemon(&runtime_dir, name, true, FORCE_STOP_WAIT)
+    } else {
+        stop_daemon(&runtime_dir, name, false).map(|stopped| {
+            if stopped { AbandonResult::Killed { pid: 0 } } else { AbandonResult::NotRunning }
+        })
+    };
+    match outcome {
+        Ok(AbandonResult::Abandoned { pid }) => Ok(JsonValue::obj([
+            ("status", JsonValue::String("abandoned".to_string())),
+            ("name", JsonValue::String(name.to_string())),
+            ("pid", JsonValue::Number(i64::from(pid))),
+            ("abandoned", JsonValue::Bool(true)),
+        ])),
+        Ok(AbandonResult::Killed { .. }) => Ok(JsonValue::obj([
+            ("status", JsonValue::String("stopped".to_string())),
+            ("name", JsonValue::String(name.to_string())),
+        ])),
+        Ok(AbandonResult::NotRunning) => Ok(JsonValue::obj([
+            ("status", JsonValue::String("not_running".to_string())),
+            ("name", JsonValue::String(name.to_string())),
+        ])),
         Err(e) => Err(format!("failed to stop daemon '{name}': {e}")),
     }
 }

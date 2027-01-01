@@ -168,10 +168,14 @@ fn wait_takeover_socket_pid(pid: u32, path: &Path) -> Result<(), String> {
     Err("the new daemon did not open its takeover socket in time".into())
 }
 
+/// Short RPC timeout when attempting a live transfer from a `not-responding` host.
+pub const NOT_RESPONDING_RPC_TIMEOUT: Duration = Duration::from_secs(5);
+
 /// One JSON-RPC call over a unix socket (`session.transfer` to the old host).
 pub fn rpc_call(sock: &Path, method: &str, params: &str, wait: Duration) -> Result<crate::api::json::JsonValue, String> {
     let mut s = UnixStream::connect(sock).map_err(|e| format!("cannot reach {}: {e}", sock.display()))?;
     s.set_read_timeout(Some(wait)).map_err(|e| e.to_string())?;
+    s.set_write_timeout(Some(wait)).map_err(|e| e.to_string())?;
     let line = format!("{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"{method}\",\"params\":{params}}}\n");
     s.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
     let mut reply = String::new();
@@ -229,7 +233,9 @@ pub fn restart_live(wm: Option<&mut WindowManager>, runtime_dir: &Path, name: &s
     } else {
         let old_sock = super::process::running_daemon_socket_in(runtime_dir, name).ok_or_else(|| format!("daemon '{name}' has no control socket"))?;
         let params = format!("{{\"all\":true,\"to\":\"{name}\",\"takeover\":true,\"retire\":true}}");
-        match rpc_call(&old_sock, "session.transfer", &params, Duration::from_secs(60)) {
+        let not_responding = row.status == "not-responding";
+        let wait = if not_responding { NOT_RESPONDING_RPC_TIMEOUT } else { Duration::from_secs(60) };
+        match rpc_call(&old_sock, "session.transfer", &params, wait) {
             Ok(v) => {
                 let list = |k: &str| v.get(k).and_then(|a| a.as_array().map(<[_]>::to_vec)).unwrap_or_default();
                 (
@@ -239,7 +245,14 @@ pub fn restart_live(wm: Option<&mut WindowManager>, runtime_dir: &Path, name: &s
                     v.get("director_paused").and_then(crate::api::json::JsonValue::as_bool),
                 )
             }
-            Err(e) => return abort(take, e),
+            Err(e) => {
+                let msg = if not_responding {
+                    format!("{e} (host '{name}' is not responding; force-stop or abandon it with `bilterm daemon stop {name} --force`)")
+                } else {
+                    e
+                };
+                return abort(take, msg);
+            }
         }
     };
     // Reap the new daemon if it ends while we live; it is detached otherwise.

@@ -157,7 +157,12 @@ pub fn render_daemon_window(
         let selected = i == state.selected;
         let name = if e.current { format!("*{}", e.name) } else { format!(" {}", e.name) };
         let (badge_txt, badge_fg) = if let Some(st) = e.supervisor_state {
-            if st == "failed" { ("✖ FAILED", tokens.danger) } else { ("↻ RESTART", tokens.danger) }
+            match st {
+                "failed" => ("✖ FAILED", tokens.danger),
+                "abandoned" => ("✖ ABANDON", tokens.danger),
+                "not-responding" => ("! NO BEAT", tokens.warning),
+                _ => ("↻ RESTART", tokens.danger),
+            }
         } else if e.running {
             ("● RUNNING", tokens.success)
         } else if e.is_crashed() {
@@ -298,5 +303,28 @@ mod tests {
         let lay = DaemonWindowLayout::new(r);
         assert!(row_text(&buf, lay.rows.y).contains("No daemons found"));
         let _ = render(40, 10, two());
+    }
+
+    #[test]
+    fn renders_distinct_badges_for_not_responding_and_abandoned() {
+        let (buf, r) = render(
+            100,
+            30,
+            vec![
+                DaemonMenuEntry { name: "stuck".into(), pid: Some(11), supervisor_state: Some("not-responding"), ..Default::default() },
+                DaemonMenuEntry { name: "gone".into(), pid: Some(22), supervisor_state: Some("abandoned"), ..Default::default() },
+                DaemonMenuEntry { name: "back".into(), supervisor_state: Some("restarting"), ..Default::default() },
+                DaemonMenuEntry { name: "dead".into(), supervisor_state: Some("failed"), ..Default::default() },
+            ],
+        );
+        let lay = DaemonWindowLayout::new(r);
+        let r0 = row_text(&buf, lay.rows.y);
+        let r1 = row_text(&buf, lay.rows.y + 1);
+        let r2 = row_text(&buf, lay.rows.y + 2);
+        let r3 = row_text(&buf, lay.rows.y + 3);
+        assert!(r0.contains("! NO BEAT") && !r0.contains("RESTART"), "{r0}");
+        assert!(r1.contains("✖ ABANDON") && !r1.contains("RESTART"), "{r1}");
+        assert!(r2.contains("↻ RESTART"), "{r2}");
+        assert!(r3.contains("✖ FAILED"), "{r3}");
     }
 }

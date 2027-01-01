@@ -9,7 +9,7 @@ use std::path::Path;
 use crate::daemon::list_view::{collect_rows, row_for, rows_json, table};
 use crate::daemon::restart_policy::RestartMode;
 use crate::daemon::limits::MemoryLimits;
-use crate::daemon::supervisor::{ensure_started_opts, stop_daemon, DaemonStartResult};
+use crate::daemon::supervisor::{ensure_started_opts, kill_or_abandon_daemon, stop_daemon, AbandonResult, DaemonStartResult, FORCE_STOP_WAIT};
 use crate::secure_fs::validate_safe_name;
 
 /// Switch that selects which named daemon a client command talks to.
@@ -284,7 +284,16 @@ pub fn run(cmd: &DaemonCmd, runtime_dir: &Path) -> (String, i32) {
         DaemonCmd::Transfer { from, sessions, all, to } => run_transfer(runtime_dir, from, sessions, *all, to),
         DaemonCmd::Restart { name } => run_restart(runtime_dir, name),
         DaemonCmd::Logs { name, lines, follow } => run_logs(runtime_dir, name, *lines, *follow),
-        DaemonCmd::Stop { name, force } => match stop_daemon(runtime_dir, name, *force) {
+        DaemonCmd::Stop { name, force: true } => match kill_or_abandon_daemon(runtime_dir, name, true, FORCE_STOP_WAIT) {
+            Ok(AbandonResult::Killed { .. }) => (format!("daemon '{name}' stopped"), 0),
+            Ok(AbandonResult::NotRunning) => (format!("daemon '{name}' was not running"), 0),
+            Ok(AbandonResult::Abandoned { pid }) => (
+                format!("daemon '{name}' abandoned (PID {pid} did not exit after SIGKILL; start a replacement with `bilterm daemon new --host-ptys`)"),
+                0,
+            ),
+            Err(e) => (format!("bilterm: failed to stop daemon '{name}': {e}"), 1),
+        },
+        DaemonCmd::Stop { name, force: false } => match stop_daemon(runtime_dir, name, false) {
             Ok(true) => (format!("daemon '{name}' stopped"), 0),
             Ok(false) => (format!("daemon '{name}' was not running"), 0),
             Err(e) => (format!("bilterm: failed to stop daemon '{name}': {e}"), 1),

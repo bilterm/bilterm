@@ -314,7 +314,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 242,
+          "line_count": 257,
           "name": "rpc_daemon"
         },
         {
@@ -627,7 +627,7 @@
       "file_count": 75,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 18925,
+      "line_count": 18940,
       "name": "api",
       "soft_warnings": [
         {
@@ -1077,7 +1077,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 508,
+          "line_count": 517,
           "name": "daemon_cmd"
         },
         {
@@ -1165,7 +1165,7 @@
       "file_count": 15,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 3356,
+      "line_count": 3365,
       "name": "cli",
       "soft_warnings": []
     },
@@ -1298,7 +1298,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 299,
+          "line_count": 319,
           "name": "execute_daemon"
         },
         {
@@ -1694,7 +1694,7 @@
       "file_count": 70,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 12432,
+      "line_count": 12452,
       "name": "colon_command",
       "soft_warnings": [
         {
@@ -1965,13 +1965,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 537,
+          "line_count": 643,
           "name": "registry"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 266,
+          "line_count": 279,
           "name": "restart_live"
         },
         {
@@ -1995,7 +1995,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 958,
+          "line_count": 1007,
           "name": "supervisor"
         },
         {
@@ -2038,9 +2038,14 @@
       "file_count": 22,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 7480,
+      "line_count": 7648,
       "name": "daemon",
-      "soft_warnings": []
+      "soft_warnings": [
+        {
+          "file": "src/daemon/supervisor.rs",
+          "lines": 1007
+        }
+      ]
     },
     {
       "child_modules": [
@@ -4252,7 +4257,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 302,
+          "line_count": 330,
           "name": "daemon_window_ui"
         },
         {
@@ -4713,7 +4718,7 @@
       "file_count": 116,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 39674,
+      "line_count": 39702,
       "name": "ui",
       "soft_warnings": [
         {
@@ -5209,7 +5214,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 585,
+          "line_count": 621,
           "name": "daemon_window"
         },
         {
@@ -5641,7 +5646,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 501,
+          "line_count": 514,
           "name": "resilience"
         },
         {
@@ -6170,7 +6175,7 @@
       "file_count": 281,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 85511,
+      "line_count": 85560,
       "name": "wm",
       "soft_warnings": [
         {
@@ -6209,6 +6214,10 @@
     {
       "file": "src/colon_command/parse_visual.rs",
       "lines": 1094
+    },
+    {
+      "file": "src/daemon/supervisor.rs",
+      "lines": 1007
     },
     {
       "file": "src/editor/preview.rs",
@@ -6285,7 +6294,7 @@
     "file_count": 999,
     "hard_violation_count": 0,
     "module_count": 48,
-    "soft_warning_count": 21,
-    "total_lines": 287312
+    "soft_warning_count": 22,
+    "total_lines": 287601
   }
 }

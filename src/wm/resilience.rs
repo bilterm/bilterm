@@ -485,11 +485,24 @@ pub fn run_daemon_job(runtime_dir: &Path, job: &DaemonJob) -> String {
             }
             Err(e) => format!("Failed to start daemon '{name}': {e}"),
         },
-        DaemonJob::Stop { name, force } => match stop_daemon(runtime_dir, name, *force) {
-            Ok(true) => format!("Daemon '{name}' stopped"),
-            Ok(false) => format!("Daemon '{name}' was not running"),
-            Err(e) => format!("Failed to stop daemon '{name}': {e}"),
-        },
+        DaemonJob::Stop { name, force } => {
+            use crate::daemon::supervisor::{kill_or_abandon_daemon, AbandonResult, FORCE_STOP_WAIT};
+            let outcome = if *force {
+                kill_or_abandon_daemon(runtime_dir, name, true, FORCE_STOP_WAIT)
+            } else {
+                stop_daemon(runtime_dir, name, false).map(|stopped| {
+                    if stopped { AbandonResult::Killed { pid: 0 } } else { AbandonResult::NotRunning }
+                })
+            };
+            match outcome {
+                Ok(AbandonResult::Abandoned { pid }) => {
+                    format!("Daemon '{name}' abandoned (PID {pid} did not exit after SIGKILL)")
+                }
+                Ok(AbandonResult::Killed { .. }) => format!("Daemon '{name}' stopped"),
+                Ok(AbandonResult::NotRunning) => format!("Daemon '{name}' was not running"),
+                Err(e) => format!("Failed to stop daemon '{name}': {e}"),
+            }
+        }
     }
 }
 

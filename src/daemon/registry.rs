@@ -256,12 +256,61 @@ impl DaemonRegistry {
         write_private_file(&path, entry.to_json().as_bytes())
     }
 
+    /// Like [`Self::update_runtime_stats_at`], but refuses to overwrite an entry owned by a
+    /// different PID (prevents a stale/exiting flusher from clobbering a replacement daemon).
+    pub fn update_runtime_stats_for_pid(
+        base_dir: &Path,
+        name: &str,
+        pid: u32,
+        rss_bytes: Option<u64>,
+        heartbeat_ms: u64,
+    ) -> io::Result<()> {
+        let path = Self::entry_path_in(base_dir, name)?;
+        let content = fs::read_to_string(&path)?;
+        let mut entry = DaemonRegistryEntry::from_json(&content)
+            .map_err(|e| io::Error::new(ErrorKind::InvalidData, e))?;
+        if entry.pid != pid {
+            return Ok(());
+        }
+        entry.rss_bytes = rss_bytes;
+        entry.last_heartbeat_ms = heartbeat_ms;
+        write_private_file(&path, entry.to_json().as_bytes())
+    }
+
     /// Marks an existing daemon entry as abandoned (e.g. stuck in kernel D-state after SIGKILL).
     pub fn mark_abandoned(base_dir: &Path, name: &str) -> io::Result<()> {
         let path = Self::entry_path_in(base_dir, name)?;
         let content = fs::read_to_string(&path)?;
         let mut entry = DaemonRegistryEntry::from_json(&content)
             .map_err(|e| io::Error::new(ErrorKind::InvalidData, e))?;
+        entry.abandoned = true;
+        write_private_file(&path, entry.to_json().as_bytes())
+    }
+
+    /// Marks daemon `rec.name` as abandoned, creating a registry entry from its lock record if
+    /// the `.json` file was missing (so `list_active` never synthesizes it back as `"running"`).
+    pub fn mark_abandoned_entry(
+        base_dir: &Path,
+        rec: &crate::daemon::supervisor::DaemonLockRecord,
+    ) -> io::Result<()> {
+        let path = Self::entry_path_in(base_dir, &rec.name)?;
+        let mut entry = match fs::read_to_string(&path) {
+            Ok(content) => DaemonRegistryEntry::from_json(&content)
+                .map_err(|e| io::Error::new(ErrorKind::InvalidData, e))?,
+            Err(e) if e.kind() == ErrorKind::NotFound => DaemonRegistryEntry {
+                id: format!("daemon-{}-{}", rec.name, rec.pid),
+                name: rec.name.clone(),
+                pid: rec.pid,
+                version: rec.version.clone(),
+                started_at_ms: rec.started_at_ms,
+                socket_path: rec.socket_path.clone(),
+                sessions_count: 1,
+                last_heartbeat_ms: 0,
+                ..Default::default()
+            },
+            Err(e) => return Err(e),
+        };
+        entry.pid = rec.pid;
         entry.abandoned = true;
         write_private_file(&path, entry.to_json().as_bytes())
     }
@@ -413,7 +462,7 @@ impl DaemonRegistry {
                 sessions_count: 1,
                 panes_count: 0,
                 agents_count: 0,
-                last_heartbeat_ms: now_ms(),
+                last_heartbeat_ms: 0,
                 ..Default::default()
             });
         }
@@ -443,7 +492,7 @@ impl DaemonRegistry {
                 sessions_count: 1,
                 panes_count: 0,
                 agents_count: 0,
-                last_heartbeat_ms: now_ms(),
+                last_heartbeat_ms: 0,
                 ..Default::default()
             });
         }
@@ -533,5 +582,62 @@ mod heartbeat_tests {
         let got = DaemonRegistryEntry::from_json(legacy).unwrap();
         assert!(!got.abandoned);
         assert_eq!(got.last_heartbeat_ms, 1234);
+    }
+
+    #[test]
+    fn update_runtime_stats_for_pid_ignores_stale_pid() {
+        let t = crate::secure_fs::short_tempdir();
+        let entry = DaemonRegistryEntry {
+            id: "d2".into(),
+            name: "h2".into(),
+            pid: std::process::id(),
+            version: "1.0".into(),
+            started_at_ms: 1000,
+            socket_path: t.path().join("h2.sock"),
+            last_heartbeat_ms: 5000,
+            ..Default::default()
+        };
+        DaemonRegistry::register(t.path(), &entry).unwrap();
+        // Mismatched PID must be a no-op.
+        DaemonRegistry::update_runtime_stats_for_pid(t.path(), "h2", std::process::id() + 1, Some(99), 1).unwrap();
+        let raw = fs::read_to_string(DaemonRegistry::entry_path_in(t.path(), "h2").unwrap()).unwrap();
+        let got = DaemonRegistryEntry::from_json(&raw).unwrap();
+        assert_eq!(got.last_heartbeat_ms, 5000);
+        assert_eq!(got.rss_bytes, None);
+        // Matching PID updates normally.
+        DaemonRegistry::update_runtime_stats_for_pid(t.path(), "h2", std::process::id(), Some(2048), 6000).unwrap();
+        let raw = fs::read_to_string(DaemonRegistry::entry_path_in(t.path(), "h2").unwrap()).unwrap();
+        let got = DaemonRegistryEntry::from_json(&raw).unwrap();
+        assert_eq!(got.last_heartbeat_ms, 6000);
+        assert_eq!(got.rss_bytes, Some(2048));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn mark_abandoned_entry_creates_record_when_json_missing_and_synth_uses_zero_hb() {
+        use crate::daemon::supervisor::{acquire_lock, DaemonLockResult};
+        let t = crate::secure_fs::short_tempdir();
+        let sock = t.path().join("nojson.sock");
+        let DaemonLockResult::Acquired(lock) = acquire_lock(t.path(), "nojson", sock).unwrap() else {
+            panic!("expected lock");
+        };
+        // Synthesized lock entry has unknown heartbeat (0), never synthetic now_ms().
+        let listed = DaemonRegistry::list_active(t.path());
+        let syn = listed.iter().find(|e| e.name == "nojson").expect("synthesized");
+        assert_eq!(syn.last_heartbeat_ms, 0);
+        assert!(!syn.abandoned);
+
+        // Even with no .json file, mark_abandoned_entry creates one so list_active reports abandoned.
+        let rec = lock.record().clone();
+        let lock_path = lock.lock_path().to_path_buf();
+        DaemonRegistry::mark_abandoned_entry(t.path(), &rec).unwrap();
+        let listed = DaemonRegistry::list_active(t.path());
+        let ab = listed.iter().find(|e| e.name == "nojson").expect("abandoned");
+        assert!(ab.abandoned);
+        assert_eq!(ab.pid, std::process::id());
+        // Simulate kernel releasing flock on process exit (record remains, lock unheld -> Crashed).
+        drop(lock);
+        fs::write(&lock_path, rec.to_json()).unwrap();
+        assert!(DaemonRegistry::list_active(t.path()).iter().all(|e| e.name != "nojson"));
     }
 }
