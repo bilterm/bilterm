@@ -118,7 +118,7 @@ Enforced invariants:
 | --- | ---: |
 | Top-level modules | 44 |
 | Rust source files (`src/**/*.rs`) | 962 |
-| Total lines of code | 276,976 |
+| Total lines of code | 276,984 |
 | Cross-module dependency edges (`crate::`) | 307 |
 | Soft-limit warnings (`> 1000` LOC) | 20 |
 | Hard-limit violations (`> 1200` LOC) | 0 |
@@ -142,7 +142,7 @@ Enforced invariants:
 | `colon_command` | dir | `src/colon_command/mod.rs` | 68 | 12,157 | 67 | WARN (2) | 26 | 9 |
 | `command_registry` | file | `src/command_registry.rs` | 1 | 725 | 0 | OK | 4 | 1 |
 | `config` | dir | `src/config/mod.rs` | 19 | 2,927 | 18 | OK | 14 | 12 |
-| `daemon` | dir | `src/daemon/mod.rs` | 21 | 7,117 | 19 | OK | 8 | 11 |
+| `daemon` | dir | `src/daemon/mod.rs` | 21 | 7,123 | 19 | OK | 8 | 11 |
 | `dos` | dir | `src/dos/mod.rs` | 40 | 10,428 | 11 | OK | 3 | 2 |
 | `editor` | dir | `src/editor/mod.rs` | 13 | 5,153 | 12 | WARN (1) | 4 | 8 |
 | `error` | file | `src/error.rs` | 1 | 236 | 0 | OK | 4 | 16 |
@@ -154,7 +154,7 @@ Enforced invariants:
 | `launcher_terminal` | file | `src/launcher_terminal.rs` | 1 | 331 | 0 | OK | 0 | 1 |
 | `lib` | file | `src/lib.rs` | 1 | 43 | 0 | OK | 0 | 0 |
 | `links` | dir | `src/links/mod.rs` | 9 | 1,989 | 8 | OK | 2 | 12 |
-| `main` | file | `src/main.rs` | 1 | 1,086 | 0 | WARN (1) | 0 | 0 |
+| `main` | file | `src/main.rs` | 1 | 1,088 | 0 | WARN (1) | 0 | 0 |
 | `mcp_console` | dir | `src/mcp_console/mod.rs` | 1 | 811 | 0 | OK | 3 | 3 |
 | `pane` | dir | `src/pane/mod.rs` | 48 | 17,102 | 33 | WARN (2) | 12 | 14 |
 | `pty` | dir | `src/pty/mod.rs` | 13 | 2,797 | 12 | OK | 4 | 11 |
@@ -217,7 +217,7 @@ Enforced invariants:
 | `src/tmux/mod.rs` | 1,112 | WARN (> 1000) |
 | `src/ui/help_catalog.rs` | 1,100 | WARN (> 1000) |
 | `src/pane/completion.rs` | 1,094 | WARN (> 1000) |
-| `src/main.rs` | 1,086 | WARN (> 1000) |
+| `src/main.rs` | 1,088 | WARN (> 1000) |
 | `src/vt/mod.rs` | 1,083 | WARN (> 1000) |
 | `src/input/mouse_wm.rs` | 1,081 | WARN (> 1000) |
 | `src/colon_command/parse_visual.rs` | 1,069 | WARN (> 1000) |

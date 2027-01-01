@@ -91,8 +91,14 @@ impl TransferListener {
         if crate::secure_fs::check_peer_uid(cred, crate::secure_fs::current_euid()).is_err() {
             return None;
         }
-        stream.set_read_timeout(Some(SERVE_IO_TIMEOUT)).ok()?;
-        stream.set_write_timeout(Some(SERVE_IO_TIMEOUT)).ok()?;
+        // macOS rejects SO_RCVTIMEO/SO_SNDTIMEO (EINVAL) once the peer has closed, e.g. the
+        // connect-and-close readiness probe. Such a stream can never block (reads see EOF), so keep it.
+        for r in [stream.set_read_timeout(Some(SERVE_IO_TIMEOUT)), stream.set_write_timeout(Some(SERVE_IO_TIMEOUT))] {
+            match r {
+                Err(e) if e.kind() != io::ErrorKind::InvalidInput => return None,
+                _ => {}
+            }
+        }
         Some(stream)
     }
 
