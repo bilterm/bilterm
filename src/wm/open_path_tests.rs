@@ -80,19 +80,27 @@ fn a_resolved_name_with_a_newline_is_not_inserted() {
 }
 
 #[test]
-fn remote_pane_allows_only_copy_and_insert_without_touching_the_local_file() {
+fn remote_ssh_pane_opens_editor_and_pager_remotely_and_refuses_local_verbs() {
     let mut wm = WindowManager::new_headless(24, 80);
+    wm.config_mut().links.editor = "vim".into();
+    wm.config_mut().links.pager = "less".into();
     let d = tempfile::tempdir().unwrap();
     let f = d.path().join("a.txt");
     std::fs::write(&f, "x").unwrap();
     wm.active_pane_mut().set_remote_target(Some("u@box".into()));
     let before = wm.pane_count();
-    for how in OPENING {
+    for how in [OpenHow::App, OpenHow::Reveal, OpenHow::NewPaneHere] {
         let e = wm.apply_automation(op(f.to_str().unwrap(), how), None).unwrap_err();
         assert!(e.contains("remote"), "{how:?}: {e}");
     }
     assert_eq!(wm.pane_count(), before);
-    // Copy works for a path that does not exist locally: proof it is not stat'ed
+    // Remote editor opens a new ssh pane without touching the local file.
+    wm.apply_automation(op("/no/such/remote/file", OpenHow::Editor), None).unwrap();
+    assert_eq!(wm.pane_count(), before + 1);
+    let data = wm.take_command_data().unwrap();
+    assert!(data.contains("\"argv\":[\"ssh\"") && data.contains("u@box") && data.contains("'/no/such/remote/file'"), "{data}");
+    // Focus back on original ssh pane for copy/insert checks.
+    wm.focus_and_raise(1);
     wm.apply_automation(op("/no/such/remote/file", OpenHow::Copy), None).unwrap();
     wm.apply_automation(op("~/my file", OpenHow::Insert), None).unwrap();
     assert_eq!(wm.active_pane().prompt().text(), "~/'my file'");

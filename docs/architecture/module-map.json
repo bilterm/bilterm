@@ -3024,13 +3024,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 116,
+          "line_count": 235,
           "name": "editor"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 103,
+          "line_count": 160,
           "name": "editor_tests"
         },
         {
@@ -3079,7 +3079,9 @@
         "fs_guard_sites_tests",
         "input",
         "pane",
+        "remote",
         "thin",
+        "tmux",
         "ui",
         "url_open",
         "vt",
@@ -3094,7 +3096,7 @@
       "file_count": 11,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 2376,
+      "line_count": 2552,
       "name": "links",
       "soft_warnings": []
     },
@@ -3521,13 +3523,14 @@
       ],
       "depends_on": [
         "error",
+        "links",
         "pane"
       ],
       "entry": "src/remote/mod.rs",
       "file_count": 1,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 575,
+      "line_count": 618,
       "name": "remote",
       "soft_warnings": []
     },
@@ -3987,7 +3990,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 257,
+          "line_count": 306,
           "name": "inventory"
         },
         {
@@ -4037,6 +4040,7 @@
       ],
       "depends_on": [
         "error",
+        "links",
         "pane",
         "pty",
         "remote",
@@ -4048,7 +4052,7 @@
       "file_count": 10,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 3435,
+      "line_count": 3484,
       "name": "tmux",
       "soft_warnings": [
         {
@@ -5430,7 +5434,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 529,
+          "line_count": 554,
           "name": "link_menu"
         },
         {
@@ -5466,7 +5470,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 411,
+          "line_count": 415,
           "name": "open_path"
         },
         {
@@ -5478,7 +5482,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 523,
+          "line_count": 334,
+          "name": "open_path_remote"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 531,
           "name": "open_path_tests"
         },
         {
@@ -6184,10 +6194,10 @@
         "vt"
       ],
       "entry": "src/wm/mod.rs",
-      "file_count": 281,
+      "file_count": 282,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 85674,
+      "line_count": 86045,
       "name": "wm",
       "soft_warnings": [
         {
@@ -6301,12 +6311,12 @@
     }
   ],
   "summary": {
-    "cross_module_edge_count": 328,
+    "cross_module_edge_count": 330,
     "dag_violation_count": 0,
-    "file_count": 1001,
+    "file_count": 1002,
     "hard_violation_count": 0,
     "module_count": 48,
     "soft_warning_count": 22,
-    "total_lines": 288421
+    "total_lines": 289060
   }
 }

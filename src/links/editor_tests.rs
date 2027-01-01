@@ -101,3 +101,60 @@ fn any_batch_word_or_cmd_makes_the_command_a_batch_program() {
     argv.push(r"C:\w\a&b.cmd:3".to_string());
     assert_eq!(batch_refusal(&argv, r"C:\w\a&b.cmd"), None);
 }
+
+#[test]
+fn posix_shell_quote_escapes_quotes_and_refuses_control_or_hidden() {
+    assert_eq!(posix_shell_quote("/etc/hosts").unwrap(), "'/etc/hosts'");
+    assert_eq!(posix_shell_quote("it's $(id);ls").unwrap(), "'it'\\''s $(id);ls'");
+    for bad in ["/tmp/a\nb", "/tmp/a\x1bb", "/tmp/a\0b", "/tmp/a\u{202e}b", "/tmp/a\u{200b}b", "/tmp/a\\b"] {
+        assert!(posix_shell_quote(bad).is_err(), "{bad:?}");
+    }
+}
+
+#[test]
+fn resolve_remote_editor_falls_back_to_vi_instead_of_builtin() {
+    assert_eq!(resolve_remote_editor("builtin", Some("nvim"), Some("nano")), argv(&["nvim"]));
+    assert_eq!(resolve_remote_editor("builtin", None, None), argv(&["vi"]));
+    assert_eq!(resolve_remote_editor("", None, None), argv(&["vi"]));
+    assert_eq!(resolve_remote_editor("nano", Some("vim"), None), argv(&["nano"]));
+}
+
+#[test]
+fn remote_editor_and_pager_commands_are_strictly_single_quoted() {
+    assert_eq!(
+        remote_editor_command(&argv(&["vim"]), "/var/log/app.log", Some(12), Some(4)).unwrap(),
+        "'vim' '+12' '/var/log/app.log'"
+    );
+    assert_eq!(
+        remote_editor_command(&argv(&["hx"]), "~/src/a'b;id.rs", Some(7), Some(2)).unwrap(),
+        "'hx' ~/'src/a'\\''b;id.rs:7:2'"
+    );
+    assert_eq!(
+        remote_editor_command(&argv(&["vim"]), "-rf", Some(3), None).unwrap(),
+        "'vim' '+3' '--' '-rf'"
+    );
+    assert_eq!(
+        remote_editor_command(&argv(&["vim"]), "+!id", Some(3), None).unwrap(),
+        "'vim' '+3' '--' '+!id'"
+    );
+    assert_eq!(
+        remote_pager_command(&argv(&["less", "-R"]), "/tmp/a $(id).log", Some(9)).unwrap(),
+        "'less' '-R' '+9' '/tmp/a $(id).log'"
+    );
+    assert_eq!(
+        remote_pager_command(&argv(&["less"]), "-f", None).unwrap(),
+        "'less' '--' '-f'"
+    );
+    assert_eq!(
+        remote_pager_command(&argv(&["less"]), "+!id", None).unwrap(),
+        "'less' '--' '+!id'"
+    );
+    for bad in ["", "/tmp/a\nrm -rf /", "/tmp/a\x07b", "/tmp/a\u{202e}b", "/tmp/a\\b"] {
+        assert!(remote_editor_command(&argv(&["vim"]), bad, None, None).is_err(), "{bad:?}");
+        assert!(remote_pager_command(&argv(&["less"]), bad, None).is_err(), "{bad:?}");
+    }
+    assert!(remote_editor_command(&argv(&["vim\n;id"]), "/etc/hosts", None, None).is_err());
+    assert!(remote_editor_command(&argv(&["hx"]), "/tmp/log:12", Some(5), None).is_err());
+    assert!(remote_editor_command(&[], "/etc/hosts", None, None).is_err());
+    assert!(remote_pager_command(&[], "/etc/hosts", None).is_err());
+}

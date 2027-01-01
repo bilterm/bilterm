@@ -111,6 +111,125 @@ pub fn pager_argv(argv: &[String], file: &str, line: Option<u32>) -> Vec<String>
     out
 }
 
+/// Refuses control or hidden (zero-width / bidi) characters in untrusted text.
+fn refuse_unsafe_chars(s: &str, what: &str) -> Result<(), String> {
+    if s.chars().any(char::is_control) {
+        return Err(format!("{what} contains control characters"));
+    }
+    if s.chars().any(crate::links::is_hidden_char) {
+        return Err(format!("{what} contains invisible or direction-changing characters"));
+    }
+    Ok(())
+}
+
+/// POSIX single-quote escaping: wraps `word` in `'...'` with internal `'` escaped as `'\''`.
+/// Refuses control, hidden, and backslash (`\`) characters because shells like `fish` still
+/// interpret `\` inside single quotes (matching `Shell::Remote` in `open_path_insert.rs`).
+pub fn posix_shell_quote(word: &str) -> Result<String, String> {
+    refuse_unsafe_chars(word, "argument")?;
+    if word.contains('\\') {
+        return Err("argument contains '\\', which is unsafe across remote shells like fish".to_string());
+    }
+    let mut out = String::with_capacity(word.len() + 2);
+    out.push('\'');
+    for ch in word.chars() {
+        if ch == '\'' {
+            out.push_str("'\\''");
+        } else {
+            out.push(ch);
+        }
+    }
+    out.push('\'');
+    Ok(out)
+}
+
+/// Resolves the editor argv to run on a remote host. Skips `[links] editor = "builtin"` (the
+/// built-in editor only opens local files) and falls back to `$VISUAL`, `$EDITOR`, then `vi`.
+pub fn resolve_remote_editor(config: &str, visual: Option<&str>, editor: Option<&str>) -> Vec<String> {
+    let cfg = (config.trim() != "builtin").then_some(config);
+    [cfg, visual, editor]
+        .into_iter()
+        .flatten()
+        .find_map(words)
+        .unwrap_or_else(|| vec!["vi".to_string()])
+}
+
+/// Quotes a remote file argument with POSIX single quotes, keeping a leading `~/` outside quotes
+/// so the remote shell expands `$HOME`.
+fn quote_remote_path(arg: &str) -> Result<String, String> {
+    if let Some(rest) = arg.strip_prefix("~/")
+        && !rest.is_empty()
+    {
+        return Ok(format!("~/{}", posix_shell_quote(rest)?));
+    }
+    posix_shell_quote(arg)
+}
+
+fn validate_remote_parts(argv: &[String], file: &str, role: &str) -> Result<(), String> {
+    refuse_unsafe_chars(file, "path")?;
+    if file.is_empty() {
+        return Err("no path given".to_string());
+    }
+    if argv.is_empty() {
+        return Err(format!("no remote {role} configured"));
+    }
+    for word in argv {
+        if word.is_empty() {
+            return Err(format!("empty argument in remote {role} command"));
+        }
+        refuse_unsafe_chars(word, &format!("{role} argument"))?;
+    }
+    if let Some(why) = batch_refusal(argv, file) {
+        return Err(why);
+    }
+    Ok(())
+}
+
+fn format_remote_command(full: &[String], file: &str) -> Result<String, String> {
+    let last_idx = full.len().checked_sub(1).ok_or("no remote program to run")?;
+    let mut parts = Vec::with_capacity(full.len() + 1);
+    for (i, arg) in full.iter().enumerate() {
+        if i == last_idx {
+            // Guard both `-` (option flags) and `+` (vim/less ex-commands like `+!id`).
+            if file.starts_with(['-', '+']) {
+                parts.push("'--'".to_string());
+            }
+            parts.push(quote_remote_path(arg)?);
+        } else {
+            parts.push(posix_shell_quote(arg)?);
+        }
+    }
+    Ok(parts.join(" "))
+}
+
+/// Builds a POSIX single-quoted command line opening `file` on a remote host with editor `argv`.
+/// Refuses control/hidden characters, empty parts, batch scripts, and editors that would misread
+/// `file` as a line number.
+pub fn remote_editor_command(
+    argv: &[String],
+    file: &str,
+    line: Option<u32>,
+    col: Option<u32>,
+) -> Result<String, String> {
+    validate_remote_parts(argv, file, "editor")?;
+    if let Some(why) = position_refusal(argv, file) {
+        return Err(why);
+    }
+    let full = editor_argv(argv, file, line, col);
+    format_remote_command(&full, file)
+}
+
+/// Builds a POSIX single-quoted command line paging `file` on a remote host with pager `argv`.
+pub fn remote_pager_command(
+    argv: &[String],
+    file: &str,
+    line: Option<u32>,
+) -> Result<String, String> {
+    validate_remote_parts(argv, file, "pager")?;
+    let full = pager_argv(argv, file, line);
+    format_remote_command(&full, file)
+}
+
 #[cfg(test)]
 #[path = "editor_tests.rs"]
 mod tests;

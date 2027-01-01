@@ -165,6 +165,27 @@ impl RemoteHostProfile {
         Ok(args)
     }
 
+    /// Builds the `ssh` CLI arguments for running a validated POSIX remote command in a PTY pane
+    /// (e.g. opening a remote file in an editor or pager).
+    pub fn build_ssh_command_args(
+        &self,
+        control_dir: Option<&Path>,
+        remote_cmd: &str,
+    ) -> Result<Vec<String>> {
+        if remote_cmd.is_empty()
+            || remote_cmd
+                .chars()
+                .any(|c| c.is_control() || crate::links::is_hidden_char(c))
+        {
+            return Err(BiltermError::Config(
+                "invalid remote SSH command: empty or contains control or hidden characters".to_string(),
+            ));
+        }
+        let mut args = self.build_ssh_args(control_dir)?;
+        args.push(remote_cmd.to_string());
+        Ok(args)
+    }
+
     /// Builds the `ssh` CLI arguments for attaching to a persistent remote `tmux -CC` Control Mode session over SSH.
     ///
     /// Validates destination against injection attacks, pushes `--` before destination,
@@ -211,10 +232,8 @@ fn push_keepalive_args(args: &mut Vec<String>, is_link: bool) {
     args.push("ConnectTimeout=15".to_string());
 }
 
-/// Redacts sensitive parameters (identity files, ControlPath sockets) from an SSH argv for safe logging.
-///
-/// This is the only sanctioned way to log an SSH argv in `bilterm` (see Phase 51.1 CONTRACT section 11).
-pub fn redact_ssh_argv(args: &[String]) -> String {
+/// Redacts sensitive parameters (identity files, ControlPath sockets) from an SSH argv vector.
+pub fn redact_ssh_args(args: &[String]) -> Vec<String> {
     let mut redacted = Vec::with_capacity(args.len());
     let mut mask_next_as_key = false;
     for arg in args {
@@ -232,7 +251,14 @@ pub fn redact_ssh_argv(args: &[String]) -> String {
             redacted.push(arg.clone());
         }
     }
-    redacted.join(" ")
+    redacted
+}
+
+/// Redacts sensitive parameters (identity files, ControlPath sockets) from an SSH argv for safe logging.
+///
+/// This is the only sanctioned way to log an SSH argv in `bilterm` (see Phase 51.1 CONTRACT section 11).
+pub fn redact_ssh_argv(args: &[String]) -> String {
+    redact_ssh_args(args).join(" ")
 }
 
 /// Returns a one-line POSIX shell snippet that configures `OSC 133` prompt/command-exit markers
@@ -571,5 +597,22 @@ mod tests {
         assert_eq!(ssh_destination_from_args(&v(&["-tt", "host"])), None);
         assert_eq!(ssh_destination_from_args(&v(&["-tt", "--"])), None);
         assert_eq!(ssh_destination_from_args(&v(&["--", "-oProxyCommand=x"])), None);
+    }
+
+    #[test]
+    fn ssh_command_args_place_double_dash_and_reject_control_chars() {
+        let mut prof = RemoteHostProfile::new("node", "ubuntu@10.0.0.42");
+        prof.port = Some(2222);
+        let args = prof.build_ssh_command_args(None, "'vim' '+3' '/etc/hosts'").unwrap();
+        let len = args.len();
+        assert_eq!(args[len - 3], "--");
+        assert_eq!(args[len - 2], "ubuntu@10.0.0.42");
+        assert_eq!(args[len - 1], "'vim' '+3' '/etc/hosts'");
+        assert!(prof.build_ssh_command_args(None, "").is_err());
+        assert!(prof.build_ssh_command_args(None, "vim\nid").is_err());
+        assert!(prof.build_ssh_command_args(None, "'vim' '/tmp/a\u{202e}b'").is_err());
+        assert!(prof.build_ssh_command_args(None, "'vim' '/tmp/a\u{200b}b'").is_err());
+        let evil = RemoteHostProfile::new("evil", "-oProxyCommand=evil");
+        assert!(evil.build_ssh_command_args(None, "'vim' '/etc/hosts'").is_err());
     }
 }

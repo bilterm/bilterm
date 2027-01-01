@@ -166,6 +166,48 @@ pub fn new_window_cmd(session: Option<&str>, name: Option<&str>) -> String {
     c
 }
 
+/// Single-quotes `cmd` for tmux's own `cmd-parse.y` lexer (where `\` inside `'...'` is literal,
+/// so inner POSIX-escaped single quotes `'\''` can be wrapped without being rejected).
+fn tmux_single_quote(cmd: &str) -> Result<String, String> {
+    if cmd.chars().any(|c| c.is_control() || crate::links::is_hidden_char(c)) {
+        return Err("remote tmux command contains control or invisible characters".to_string());
+    }
+    let mut out = String::with_capacity(cmd.len() + 2);
+    out.push('\'');
+    for ch in cmd.chars() {
+        if ch == '\'' {
+            out.push_str("'\\''");
+        } else {
+            out.push(ch);
+        }
+    }
+    out.push('\'');
+    Ok(out)
+}
+
+/// `new-window` running a pre-validated POSIX shell command string. Wraps `shell_cmd` in a single
+/// tmux single-quoted token so both tmux 2.x and 3.x pass it verbatim to the remote shell.
+pub fn new_window_with_command(
+    session: Option<&str>,
+    name: Option<&str>,
+    shell_cmd: &str,
+) -> Result<String, String> {
+    if shell_cmd.is_empty() {
+        return Err("empty remote tmux command".to_string());
+    }
+    if let Some(s) = session {
+        validate_session_name(s)?;
+    }
+    if let Some(n) = name {
+        validate_window_name(n)?;
+    }
+    let quoted = tmux_single_quote(shell_cmd)?;
+    let mut c = new_window_cmd(session, name);
+    c.push(' ');
+    c.push_str(&quoted);
+    Ok(c)
+}
+
 /// `new-session -d -s <name>` (detached; nothing is attached to it).
 pub fn new_session_cmd(name: &str) -> String {
     format!("new-session -d -s \"{name}\"")
@@ -250,6 +292,13 @@ mod tests {
     fn commands_are_exact() {
         assert_eq!(new_window_cmd(None, None), "new-window");
         assert_eq!(new_window_cmd(Some("s1"), Some("logs")), "new-window -n \"logs\" -t \"=s1:\"");
+        assert_eq!(
+            new_window_with_command(Some("s1"), Some("edit"), "'vim' '+3' '/etc/hosts'").unwrap(),
+            "new-window -n \"edit\" -t \"=s1:\" ''\\''vim'\\'' '\\''+3'\\'' '\\''/etc/hosts'\\'''"
+        );
+        assert!(new_window_with_command(None, None, "").is_err());
+        assert!(new_window_with_command(None, None, "'vim' '/tmp/a\nb'").is_err());
+        assert!(new_window_with_command(Some("bad;sess"), None, "'vim' '/etc/hosts'").is_err());
         assert_eq!(new_session_cmd("s2"), "new-session -d -s \"s2\"");
         assert_eq!(kill_window_cmd(4), "kill-window -t @4");
         assert_eq!(rename_session_cmd("a", "b"), "rename-session -t \"=a\" \"b\"");
