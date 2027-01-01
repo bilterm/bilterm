@@ -144,21 +144,24 @@ impl LaunchPacer for LocalLaunchPacer {
     }
 
     fn acquire_timeout(&self, timeout: Duration) -> Option<LaunchSlotLease> {
-        let deadline = Instant::now() + timeout;
+        let deadline = Instant::now().checked_add(timeout);
         let mut state = self.inner.0.lock().unwrap_or_else(|e| e.into_inner());
         loop {
             let now = Instant::now();
-            let remaining = deadline.saturating_duration_since(now);
+            let remaining = deadline.map(|d| d.saturating_duration_since(now));
             let sleep_for = if !state.in_flight {
                 let wait = self.spacing_remaining(&state, now);
                 if wait.is_zero() {
                     return Some(self.make_lease(&mut state));
                 }
-                wait.min(remaining)
+                match remaining {
+                    Some(rem) => wait.min(rem),
+                    None => wait,
+                }
             } else {
-                remaining
+                remaining.unwrap_or(Duration::from_secs(60))
             };
-            if now >= deadline {
+            if deadline.is_some_and(|d| now >= d) {
                 return None;
             }
             let (next_state, _) = self

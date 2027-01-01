@@ -125,7 +125,7 @@ impl DaemonRegistryEntry {
         if let Some(ref session_name) = self.session_name {
             map.insert("session_name".to_string(), JsonValue::String(session_name.clone()));
         }
-        if let Some(generation) = self.generation {
+        if let Some(generation) = self.generation.filter(|&g| g > 0 && g <= i64::MAX as u64) {
             map.insert("generation".to_string(), JsonValue::Number(generation as i64));
         }
         JsonValue::Object(map).to_json_string()
@@ -200,7 +200,7 @@ impl DaemonRegistryEntry {
             host_ptys: val.get("host_ptys").and_then(JsonValue::as_bool),
             abandoned: val.get("abandoned").and_then(JsonValue::as_bool).unwrap_or(false),
             session_name: val.get("session_name").and_then(JsonValue::as_str).map(str::to_string),
-            generation: opt_u64("generation"),
+            generation: opt_u64("generation").filter(|&g| g > 0 && g <= i64::MAX as u64),
         })
     }
 }
@@ -221,6 +221,14 @@ impl DaemonRegistry {
 
     /// Registers or updates metadata for a daemon in `<base_dir>/daemons/<name>.json` atomically (0600).
     pub fn register(base_dir: &Path, entry: &DaemonRegistryEntry) -> io::Result<()> {
+        if let Some(generation) = entry.generation
+            && (generation == 0 || generation > i64::MAX as u64)
+        {
+            return Err(io::Error::new(
+                ErrorKind::InvalidInput,
+                format!("invalid daemon generation {generation}; expected 1..={}", i64::MAX),
+            ));
+        }
         let path = Self::entry_path_in(base_dir, &entry.name)?;
         let json = entry.to_json();
         write_private_file(&path, json.as_bytes())
