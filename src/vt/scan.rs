@@ -28,13 +28,14 @@ fn needs_engine_sync(kind: SeqKind, body: &[u8]) -> bool {
         SeqKind::Dcs | SeqKind::Apc | SeqKind::Esc => true,
         SeqKind::Csi => match body.split_last() {
             Some((b'n' | b'p', _)) => true,
-            Some((b'J', b"3")) => true,
+            Some((b'J', b"2" | b"3")) => true,
             Some((b'h' | b'l', params)) => params
                 .strip_prefix(b"?")
                 .is_some_and(|p| p.split(|&b| b == b';').any(|m| matches!(m, b"47" | b"1047" | b"1049"))),
             _ => false,
         },
-        SeqKind::Osc | SeqKind::TekEnter => false,
+        SeqKind::Osc => body.starts_with(b"8;"),
+        SeqKind::TekEnter => false,
     }
 }
 
@@ -101,6 +102,7 @@ impl VtParser {
         let normalized = map_scosc_scorc_to_decsc_decrc(normalized);
         // vt100-ctt does not clamp ICH / IL / SD counts; bound them to the grid first.
         let (grid_rows, grid_cols) = self.parser.screen().size();
+        let prev_row = self.parser.screen().cursor_position().0;
         let used_before = if !was_alt && self.scrollback_capacity > 0 {
             self.scrollback_used_rows()
         } else {
@@ -118,6 +120,20 @@ impl VtParser {
         let scroll_dirty = std::mem::take(&mut self.scroll_dirty);
         let may_scroll = scroll_dirty || newline_count > 0 || normalized.len() >= usize::from(grid_cols);
         self.record_scrollback_after_feed(was_alt, used_before, may_scroll);
+        if !was_alt && !self.is_alternate_screen() && self.osc8.has_any(false) {
+            let used_after = if self.scrollback_capacity > 0 {
+                self.scrollback_used_rows()
+            } else {
+                0
+            };
+            if used_after == used_before && newline_count > 0 && !normalized.contains(&0x1b) {
+                let extra = (usize::from(prev_row) + newline_count)
+                    .saturating_sub(usize::from(grid_rows.saturating_sub(1)));
+                if extra > 0 {
+                    self.osc8.add_scroll(false, extra);
+                }
+            }
+        }
         if !was_alt && !self.is_alternate_screen() {
             self.append_primary_stream_log(&normalized);
         }
@@ -165,6 +181,7 @@ impl VtParser {
             b"c" => {
                 self.line_size_attrs.clear();
                 self.clear_scrollback_tail();
+                self.osc8.clear_all();
             }
             _ => {}
         }
@@ -183,6 +200,9 @@ impl VtParser {
     fn apply_decset_private_mode(&mut self, mode: &str, enable: bool) {
         match mode {
             "47" | "1047" | "1049" => {
+                if self.alt_screen_47_or_1047 != enable {
+                    self.osc8.clear_alt();
+                }
                 self.alt_screen_47_or_1047 = enable;
                 self.record_escape_sequence(if enable {
                     "CSI ?1049h (AltScreen ON)"
@@ -302,8 +322,11 @@ impl VtParser {
     fn scan_csi_sequence(&mut self, csi_rest: &str) {
         if matches!(csi_rest, "2J" | "3J") {
             self.line_size_attrs.clear();
-            if csi_rest == "3J" && !self.is_alternate_screen() {
+            if csi_rest == "2J" {
+                self.osc8.clear_visible(self.is_alternate_screen());
+            } else if !self.is_alternate_screen() {
                 self.clear_scrollback_tail();
+                self.osc8.clear_scrollback();
             }
             return;
         }

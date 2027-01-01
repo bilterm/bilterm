@@ -54,7 +54,7 @@ fn no_browser() -> Result<(), String> {
 /// The text of `target` as an application gets it. A file is classified again.
 fn checked_target(target: &LinkTarget) -> Result<String, String> {
     match target {
-        LinkTarget::Url(url) => crate::url_open::validate_open_url(url),
+        LinkTarget::Url(url) | LinkTarget::Osc8 { uri: url, .. } => crate::url_open::validate_open_url(url),
         LinkTarget::Path { raw, .. } => {
             checked(Path::new(raw), OpenHow::With)?.into_os_string().into_string().map_err(|_| "path is not valid UTF-8".to_string())
         }
@@ -72,7 +72,7 @@ impl WindowManager {
     pub(crate) fn open_with(&mut self, source: PaneId, target: LinkTarget, anchor: Option<(u16, u16)>) -> Result<Opened, String> {
         no_browser()?;
         let text = checked_target(&target)?;
-        let is_url = matches!(target, LinkTarget::Url(_));
+        let is_url = matches!(target, LinkTarget::Url(_) | LinkTarget::Osc8 { .. });
         let items: Vec<LinkMenuItem> = match &self.url_open.target {
             UrlOpenTarget::Client { local_files: false, .. } if !is_url => return Err("only a local client may open files".to_string()),
             UrlOpenTarget::Client { browsers, .. } => browsers.iter().map(|b| LinkMenuItem::OpenUrl(Some(b.clone()))).collect(),
@@ -96,7 +96,7 @@ impl WindowManager {
     fn apps_that_open(&self, target: &LinkTarget, text: &str) -> Result<Vec<DesktopApp>, String> {
         let dirs = self.url_open.app_dirs.clone().unwrap_or_else(|| apps::data_dirs(|k| std::env::var(k).ok()));
         let (types, is_url) = match target {
-            LinkTarget::Url(url) => (apps::url_types(url), true),
+            LinkTarget::Url(url) | LinkTarget::Osc8 { uri: url, .. } => (apps::url_types(url), true),
             LinkTarget::Path { .. } => {
                 let (path, meta) = crate::links::safety::inspect(Path::new(text)).map_err(|e| format!("cannot inspect {}: {e}", shown(text)))?;
                 let class = crate::links::safety::classify(&path, &meta, OpenerPlatform::current());
@@ -158,7 +158,7 @@ impl WindowManager {
 
 fn target_str(target: &LinkTarget) -> &str {
     match target {
-        LinkTarget::Url(text) | LinkTarget::Path { raw: text, .. } => text,
+        LinkTarget::Url(text) | LinkTarget::Path { raw: text, .. } | LinkTarget::Osc8 { uri: text, .. } => text,
     }
 }
 

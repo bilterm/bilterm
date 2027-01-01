@@ -109,6 +109,7 @@ pub(super) fn handle_wm_key(wm: &mut WindowManager, key: KeyEvent) -> Result<App
                     Action::LinkMenu(match target {
                         LinkTarget::Url(url) => LinkMenuOp::Open { target: Some(url), at },
                         LinkTarget::Path { raw, line, col } => LinkMenuOp::OpenFound { path: PathRef { raw, line, col }, at },
+                        LinkTarget::Osc8 { uri, text } => LinkMenuOp::OpenOsc8 { uri, text, at },
                     })
                 }
                 _ => {

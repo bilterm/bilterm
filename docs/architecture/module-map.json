@@ -2608,7 +2608,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 126,
+          "line_count": 127,
           "name": "hints_keys"
         },
         {
@@ -2830,7 +2830,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 163,
+          "line_count": 175,
           "name": "url_mouse"
         },
         {
@@ -2902,7 +2902,7 @@
       "file_count": 74,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 18355,
+      "line_count": 18368,
       "name": "input",
       "soft_warnings": [
         {
@@ -3036,7 +3036,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 163,
+          "line_count": 167,
           "name": "fileurl"
         },
         {
@@ -3094,7 +3094,7 @@
       "file_count": 11,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 2362,
+      "line_count": 2376,
       "name": "links",
       "soft_warnings": []
     },
@@ -3314,7 +3314,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 1035,
+          "line_count": 1038,
           "name": "scroll"
         },
         {
@@ -3385,7 +3385,7 @@
       "file_count": 50,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 17639,
+      "line_count": 17642,
       "name": "pane",
       "soft_warnings": [
         {
@@ -3398,7 +3398,7 @@
         },
         {
           "file": "src/pane/scroll.rs",
-          "lines": 1035
+          "lines": 1038
         }
       ]
     },
@@ -4847,8 +4847,20 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 350,
+          "line_count": 366,
           "name": "link_hit"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 365,
+          "name": "osc8"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 208,
+          "name": "osc8_span_tests"
         },
         {
           "file_count": 1,
@@ -4859,13 +4871,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 690,
+          "line_count": 713,
           "name": "scan"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 474,
+          "line_count": 494,
           "name": "scan_osc_dcs"
         },
         {
@@ -4933,15 +4945,15 @@
         "traffic"
       ],
       "entry": "src/vt/mod.rs",
-      "file_count": 23,
+      "file_count": 25,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 9960,
+      "line_count": 10636,
       "name": "vt",
       "soft_warnings": [
         {
           "file": "src/vt/mod.rs",
-          "lines": 1083
+          "lines": 1127
         }
       ]
     },
@@ -5418,7 +5430,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 480,
+          "line_count": 529,
           "name": "link_menu"
         },
         {
@@ -6175,7 +6187,7 @@
       "file_count": 281,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 85560,
+      "line_count": 85609,
       "name": "wm",
       "soft_warnings": [
         {
@@ -6249,7 +6261,7 @@
     },
     {
       "file": "src/pane/scroll.rs",
-      "lines": 1035
+      "lines": 1038
     },
     {
       "file": "src/tmux/mod.rs",
@@ -6269,7 +6281,7 @@
     },
     {
       "file": "src/vt/mod.rs",
-      "lines": 1083
+      "lines": 1127
     },
     {
       "file": "src/wm/layout_profile.rs",
@@ -6291,10 +6303,10 @@
   "summary": {
     "cross_module_edge_count": 328,
     "dag_violation_count": 0,
-    "file_count": 999,
+    "file_count": 1001,
     "hard_violation_count": 0,
     "module_count": 48,
     "soft_warning_count": 22,
-    "total_lines": 287601
+    "total_lines": 288356
   }
 }

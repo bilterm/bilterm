@@ -50,11 +50,21 @@ impl OpenHow {
     }
 }
 
+/// Whether an `OSC 8` hyperlink's visible text matches its real URI closely enough
+/// that a left click may navigate directly instead of opening the link menu first.
+pub fn osc8_text_matches_uri(text: &str, uri: &str) -> bool {
+    let t = text.trim();
+    let u = uri.trim();
+    !t.is_empty() && t.eq_ignore_ascii_case(u)
+}
+
 /// What a clickable span points at.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LinkTarget {
     Url(String),
     Path { raw: String, line: Option<u32>, col: Option<u32> },
+    /// Explicit `OSC 8` hyperlink carrying both the real destination URI and the displayed text.
+    Osc8 { uri: String, text: String },
 }
 
 /// A link on the canvas: inclusive `(row, col)` viewport cells in reading order.

@@ -9,6 +9,7 @@ mod framer;
 pub mod ghostty_backend;
 pub mod graphics;
 mod link_hit;
+pub mod osc8;
 pub mod recording;
 pub mod scan;
 mod scan_osc_dcs;
@@ -21,6 +22,7 @@ pub use backend::*;
 pub use codec::*;
 pub use detect::*;
 pub use graphics::*;
+pub use osc8::Osc8Span;
 pub use tektronix::{
     TEK_MAX_X, TEK_MAX_Y, TekAlphaLabel, TekLineStyle, TekMode, TekVectorSegment, TektronixState,
     encode_tek_10bit_point, encode_tek_12bit_point,
@@ -112,6 +114,7 @@ pub struct VtParser {
     theme_cursor_rgb: (u8, u8, u8),
     window_title: Option<String>,
     reported_cwd: Option<PathBuf>,
+    reported_cwd_host: Option<String>,
     osc133_phase: Option<Osc133Phase>,
     /// The shell itself emitted an `OSC 133` mark (integration active), so phases are real.
     shell_reports_osc133: bool,
@@ -121,6 +124,7 @@ pub struct VtParser {
     last_duration_ms: Option<u64>,
     selected_block_index: Option<usize>,
     osc8_links: Vec<Osc8Hyperlink>,
+    osc8: osc8::Osc8Tracker,
     osc9_progress: Option<Osc9Progress>,
     graphic_placements: Vec<TerminalGraphicPlacement>,
     next_graphic_id: u32,
@@ -206,6 +210,7 @@ impl VtParser {
             theme_cursor_rgb: (0xFF, 0xFF, 0x55),
             window_title: None,
             reported_cwd: None,
+            reported_cwd_host: None,
             osc133_phase: None,
             shell_reports_osc133: false,
             command_blocks: Vec::new(),
@@ -214,6 +219,7 @@ impl VtParser {
             last_duration_ms: None,
             selected_block_index: None,
             osc8_links: Vec::new(),
+            osc8: osc8::Osc8Tracker::default(),
             osc9_progress: None,
             graphic_placements: Vec::new(),
             next_graphic_id: 1,
@@ -351,6 +357,14 @@ impl VtParser {
                 && clamped_rows >= 2
                 && clamped_cols >= 4
                 && !self.is_alternate_screen();
+            let used_before = if !self.is_alternate_screen() && self.scrollback_capacity > 0 {
+                self.scrollback_used_rows()
+            } else {
+                0
+            };
+            if cols_changed {
+                self.osc8.clear_screen_on_reflow(self.is_alternate_screen());
+            }
             if reflow && self.primary_log_complete && !self.primary_stream_log.is_empty() {
                 let mut replayed =
                     vt100_ctt::Parser::new(clamped_rows, clamped_cols, self.scrollback_capacity);
@@ -365,6 +379,12 @@ impl VtParser {
                     .set_size(clamped_rows, clamped_cols);
                 if rows_changed && !self.is_alternate_screen() {
                     self.sync_scrollback_tail();
+                }
+            }
+            if rows_changed && !self.is_alternate_screen() {
+                let used_after = self.scrollback_used_rows();
+                if used_after > used_before {
+                    self.osc8.sync_scroll_base(false, used_after);
                 }
             }
             if prev_offset > 0 && !self.is_alternate_screen() {
@@ -573,6 +593,7 @@ impl VtParser {
     fn rebuild_keeping(&mut self, rows: u16, cols: u16, capacity: usize, max_history: usize) {
         let rows = rows.max(1);
         let cols = cols.max(1);
+        let cols_changed = self.cols != cols;
         let out = self.replay_bytes(rows, cols, capacity, max_history);
         let mut rebuilt = vt100_ctt::Parser::new(rows, cols, capacity);
         rebuilt.process(&out);
@@ -583,8 +604,12 @@ impl VtParser {
         self.generation = self.generation.wrapping_add(1);
         self.primary_log_complete &= self.primary_stream_log.is_empty();
         self.primary_stream_log.clear();
+        if cols_changed {
+            self.osc8.clear_screen_on_reflow(false);
+        }
         if max_history == 0 {
             self.scrollback_tail.clear();
+            self.osc8.reset_primary_history();
         } else {
             self.sync_scrollback_tail();
         }
@@ -827,6 +852,19 @@ impl VtParser {
     pub fn last_duration_ms(&self) -> Option<u64> { self.last_duration_ms }
     pub fn window_title(&self) -> Option<&str> { self.window_title.as_deref() }
     pub fn reported_cwd(&self) -> Option<&Path> { self.reported_cwd.as_deref() }
+    /// Host part parsed from the latest `OSC 7;file://host/path` (`None` when empty or omitted).
+    pub fn reported_cwd_host(&self) -> Option<&str> { self.reported_cwd_host.as_deref() }
+    /// `true` when `OSC 7` reported no foreign host (empty, `localhost`, or this machine's hostname).
+    pub fn reported_cwd_is_local(&self) -> bool {
+        match self.reported_cwd_host.as_deref() {
+            None => true,
+            Some(host) => crate::links::fileurl::is_local_host(host, &crate::links::fileurl::local_hostname()),
+        }
+    }
+    /// Finalized `OSC 8` hyperlink spans recorded on the active screen (`LINK-04`).
+    pub fn osc8_spans(&self) -> &[Osc8Span] {
+        self.osc8.spans(self.is_alternate_screen())
+    }
     pub fn take_query_responses(&mut self) -> Vec<Vec<u8>> { std::mem::take(&mut self.pending_query_responses) }
     pub fn osc133_phase(&self) -> Option<Osc133Phase> { self.osc133_phase }
     /// Whether the shell has emitted any `OSC 133` mark; otherwise every phase is synthetic.
@@ -985,10 +1023,16 @@ impl VtParser {
     }
 
     pub(super) fn record_scrollback_after_feed(&mut self, was_alt: bool, used_before: usize, may_scroll: bool) {
-        if was_alt || self.is_alternate_screen() || self.scrollback_capacity == 0 {
+        if was_alt || self.is_alternate_screen() {
+            return;
+        }
+        if self.scrollback_capacity == 0 {
             return;
         }
         let used_after = self.scrollback_used_rows();
+        if used_after > used_before {
+            self.osc8.sync_scroll_base(false, used_after);
+        }
         if used_after == 0 {
             if !self.scrollback_tail.is_empty() {
                 self.scrollback_tail.clear();

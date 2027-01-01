@@ -1032,7 +1032,7 @@ pub(super) fn route_wm_mouse_event(
         let no_extent = p.copy_mode().anchor == Some((p.copy_mode().cursor_row, p.copy_mode().cursor_col));
         // A click (no drag) on a link selects its whole extent (URL-01); a drag never opens.
         if is_mouse_origin && no_extent {
-            clicked = super::url_mouse::select_clicked_link(p, &link_click, pane_mouse.modifiers);
+            clicked = super::url_mouse::select_clicked_link(p, &link_click, pane_mouse.modifiers, (mouse.column, mouse.row));
         }
         if is_mouse_origin && no_extent && clicked.is_none() {
             p.copy_mode_mut().clear_selection();
