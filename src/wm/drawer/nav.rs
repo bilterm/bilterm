@@ -279,6 +279,9 @@ impl WindowManager {
             DrawerNavOp::NewSession => self.drawer_new_session(),
             DrawerNavOp::NewPane => self.drawer_new_pane(SplitDirection::Horizontal),
             DrawerNavOp::RenamePrompt => {
+                if self.refuse_api_prompt_fill() {
+                    return false;
+                }
                 self.release_keyboard();
                 let prompt = self.active_pane_mut().prompt_mut();
                 prompt.manual_raw_override = false;

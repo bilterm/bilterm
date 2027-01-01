@@ -95,9 +95,13 @@ impl AutomationControlPlane {
             "mock" => SttBackendKind::Mock,
             other => return Err(format!("unknown provider '{other}'")),
         };
+        let action = Action::Voice(VoiceOp::SetProvider { provider: kind });
+        if let Some(err) = self.wm.config_write_denied(&action) {
+            return Err(err);
+        }
         let _ = self
             .wm
-            .apply(Action::Voice(VoiceOp::SetProvider { provider: kind }))
+            .apply(action)
             .map_err(|e| e.to_string())?;
         Ok(voice_status_json(self.wm.stt_status()))
     }
@@ -119,13 +123,18 @@ impl AutomationControlPlane {
             return Err("missing 'wav_base64' or 'wav_hex' parameter".to_string());
         };
 
+        let action = Action::Voice(VoiceOp::InjectWav { pane_id, wav_bytes });
+        if let Some(why) = self.wm.quick_terminal_write_denied(&action) {
+            return Err(why);
+        }
+        let refused = crate::pane::api_write::refusals();
         let _ = self
             .wm
-            .apply(Action::Voice(VoiceOp::InjectWav {
-                pane_id,
-                wav_bytes,
-            }))
+            .apply(action)
             .map_err(|e| e.to_string())?;
+        if crate::pane::api_write::refusals() != refused {
+            return Err(crate::pane::api_write::last_refusal());
+        }
         Ok(voice_status_json(self.wm.stt_status()))
     }
 }

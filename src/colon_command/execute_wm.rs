@@ -25,8 +25,8 @@ pub(crate) fn resolve_recording_path(
 /// [`resolve_recording_path`] against `wm`'s confine dir; on rejection records the automation
 /// error, shows it on the active pane, and returns `None`.
 fn confined_recording_path(wm: &mut WindowManager, p: &str) -> Option<std::path::PathBuf> {
-    match resolve_recording_path(wm.automation_confine_dir(), p) {
-        Ok(path) => Some(path),
+    match wm.write_confine_dir().and_then(|dir| resolve_recording_path(dir, p)) {
+        Ok(path) => wm.check_api_write_target(&path).ok().map(|()| path),
         Err(e) => {
             wm.record_automation_error(e.clone());
             wm.active_pane_mut().set_status_message(Some(e));
@@ -38,8 +38,8 @@ fn confined_recording_path(wm: &mut WindowManager, p: &str) -> Option<std::path:
 /// Executes a parsed `ColonCommand` against the multi-pane `WindowManager`.
 pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bool {
     if wm.script_studio().recording {
-        let colon_line = cmd.colon_form_or_summary();
-        wm.script_studio_mut().record_colon_command(&colon_line);
+        let (colon_line, api) = (cmd.colon_form_or_summary(), wm.api_edits_script());
+        wm.script_studio_mut().record_colon_command(&colon_line, api);
     }
     match cmd {
         ColonCommand::SplitHorizontal => {
@@ -247,6 +247,11 @@ pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bo
             wm.toggle_version_info();
             false
         }
+        ref gated @ (ColonCommand::HistoryToggle(_)
+        | ColonCommand::HistoryMaxFiles(_) | ColonCommand::HistorySave(_)
+        | ColonCommand::AppearanceManage(crate::action::AppearanceOp::Import(_) | crate::action::AppearanceOp::Export(_)))
+            if wm.refuse_api_write(gated) => false,
+        ColonCommand::HistorySave(Some(ref p)) if wm.check_api_write_target(std::path::Path::new(p)).is_err() => false,
         ColonCommand::HistoryToggle(val) => {
             let next = val.unwrap_or(!wm.config().history_enabled);
             wm.config_mut().history_enabled = next;
@@ -343,49 +348,17 @@ pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bo
             )));
             false
         }
-        ColonCommand::SessionSave(name) => {
-            match wm.save_and_activate_session((!name.trim().is_empty()).then_some(name.as_str())) {
-                Ok((saved_name, path)) => {
-                    wm.active_pane_mut().set_status_message(
-                        Some(format!("Saved session '{saved_name}' to {}", path.display())),
-                    );
-                }
-                Err(err) => {
-                    wm.active_pane_mut()
-                        .set_status_message(Some(format!("Session save error: {err}")));
-                }
-            }
-            false
-        }
-        ColonCommand::SessionRestore(name) => {
-            let target = if name.trim().is_empty() {
-                wm.config().history_session.clone()
-            } else {
-                name
-            };
-            match wm.restore_session_keeping_programs(&target) {
-                Ok(count) => {
-                    let note = wm.take_restore_note().map(|n| format!(" — {n}")).unwrap_or_default();
-                    wm.active_pane_mut().set_status_message(
-                        Some(format!("Restored session '{target}' ({count} pane(s)){note}")),
-                    );
-                }
-                Err(err) => {
-                    wm.active_pane_mut()
-                        .set_status_message(Some(format!("Session restore error: {err}")));
-                }
-            }
-            false
-        }
-        ColonCommand::SessionCycle { forward, all } => wm.cycle_session(forward, all),
-        ColonCommand::SessionList => {
-            wm.open_session_list();
-            false
-        }
-        ColonCommand::SessionListOp(op) => {
-            wm.apply_session_list_op(op);
-            false
-        }
+        cmd @ (ColonCommand::SessionSave(_)
+        | ColonCommand::SessionRestore(_)
+        | ColonCommand::SessionCycle { .. }
+        | ColonCommand::SessionList
+        | ColonCommand::SessionListOp(_)
+        | ColonCommand::SessionOnEmpty(_)
+        | ColonCommand::SessionEnd { .. }
+        | ColonCommand::SessionTreeCommand(_)
+        | ColonCommand::SessionMap(_)
+        | ColonCommand::SessionFind(_)
+        | ColonCommand::SessionManage(_)) => super::execute_session::execute_session_command(wm, cmd),
         ColonCommand::CrtToggle(val) => {
             let next = val.unwrap_or(!wm.config().crt_scanlines);
             wm.config_mut().crt_scanlines = next;
@@ -536,7 +509,7 @@ pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bo
                 }
                 AppearanceOp::Export(path) => {
                     let expanded = crate::ui::file_browser::expand_user_path(&path);
-                    wm.config().appearance.export_file(&expanded)
+                    wm.check_api_write_target(&expanded).and_then(|()| wm.config().appearance.export_file(&expanded))
                 }
             };
             match res {
@@ -913,15 +886,6 @@ pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bo
             wm.execute_window_style_command(subcmd);
             false
         }
-        ColonCommand::SessionOnEmpty(p) => {
-            wm.set_session_on_empty_command(p);
-            false
-        }
-        ColonCommand::SessionEnd { ref name, delete } => wm.end_session_command(name.as_deref(), delete),
-        ColonCommand::SessionTreeCommand(ref subcmd) => {
-            wm.execute_session_tree_command(subcmd);
-            false
-        }
         ColonCommand::LayoutProfileCommand(ref subcmd) => {
             wm.execute_layout_profile_command(subcmd);
             false
@@ -1024,12 +988,6 @@ pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bo
             super::execute_director::execute_director(wm, op);
             false
         }
-        ColonCommand::SessionMap(op) => {
-            if let Some(msg) = wm.apply_session_map_op(&op) {
-                wm.active_pane_mut().set_status_message(Some(msg));
-            }
-            false
-        }
         ColonCommand::AgentMail(op) => super::execute_agent_mail::execute_agent_mail_command(wm, op),
         ColonCommand::RemoteStatus { pane } => {
             match wm.remote_status_apply(pane) {
@@ -1078,7 +1036,6 @@ pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bo
             false
         }
         ColonCommand::Find(op) => super::execute_find::execute_find_command(wm, op),
-        ColonCommand::SessionFind(op) => wm.session_find_apply(op),
         ColonCommand::Semantic(op) => wm.semantic_apply(op),
         ColonCommand::DosRun { name, image, drive_c, backend } => {
             super::execute_dos::execute_dos_run(wm, name, image, drive_c, backend);
@@ -1119,7 +1076,6 @@ pub fn execute_wm_colon_command(wm: &mut WindowManager, cmd: ColonCommand) -> bo
             false
         }
         ColonCommand::WindowManage(op) => super::execute_window::execute_window_manage(wm, op),
-        ColonCommand::SessionManage(op) => super::execute_window::execute_session_manage(wm, op),
         ColonCommand::RemoteLink(op) => super::execute_link::execute_link_command(wm, op),
         ColonCommand::RemoteTmux(ref op) => super::execute_tmux::execute_tmux_command(wm, op),
         ColonCommand::DaemonSupervisor(ref op) | ColonCommand::Daemon(ref op) => {

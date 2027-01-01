@@ -476,7 +476,7 @@ pub(super) fn handle_wm_user_binding_or_leader_entry(
             && !wm.active_pane().hints_mode().active;
         if key.modifiers == KeyModifiers::SHIFT {
             let pane = wm.active_pane_mut();
-            if !pane.is_read_only() {
+            if !pane.keys_locked() {
                 let bytes = crate::input::encode_key_to_pty_bytes_full(
                     KeyEvent::new(KeyCode::F(n), KeyModifiers::NONE),
                     pane.vt().is_application_cursor(),

@@ -303,6 +303,12 @@ impl WindowManager {
                 Ok(format!("Bulk tiled {} window(s)", selected.len()))
             }
             WindowBulkOp::Pin(opt) => {
+                // Refuse a mixed selection before changing any pane or recording undo.
+                if *opt != Some(true)
+                    && selected.iter().filter_map(|id| self.panes.get(id)).any(CompositePane::api_unlock_denied)
+                {
+                    return Err("cannot remove read-only protection over the API".into());
+                }
                 self.capture_topology_undo(
                     &format!("bulk pin {} window(s)", selected.len()),
                     vec![self.config.history_session.clone()],
@@ -353,13 +359,16 @@ impl WindowManager {
                                 prompt_width_cols: p.prompt().width_cols,
                                 prompt_x_offset: p.prompt().x_offset,
                                 prompt_input: p.prompt().text(),
+                                prompt_api_typed: p.prompt().is_api_typed(),
                                 raw_passthrough: Some(p.prompt().manual_raw_override),
                                 font_scale_pct: p.font_options().scale_pct,
                                 scroll_mode: Some(p.scroll_mode()),
                                 scrollback_lines: Vec::new(),
                                 read_only: p.is_read_only(),
                                 history: crate::wm::session_checkpoint::bounded_history(&p.prompt().history, self.config.session_history_limit),
+                                api_history: crate::wm::session_checkpoint::bounded_history(&p.prompt().api_history(), self.config.session_history_limit),
                                 yank_history: Vec::new(),
+                                api_yank_history: Vec::new(),
                                 custom_name: Some(p.title().to_string()),
                                 theme: chrome.theme_name,
                                 outline: chrome.outline,

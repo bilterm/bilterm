@@ -1,6 +1,6 @@
 //! Execution logic for `:voice` and `:stt` colon commands and `Action::Voice` (`STT-01..03`).
 
-use crate::action::VoiceOp;
+use crate::action::{Action, VoiceOp};
 use crate::stt::VoicePreflight;
 use crate::wm::WindowManager;
 
@@ -135,6 +135,14 @@ pub fn execute_voice_command(wm: &mut WindowManager, op: &VoiceOp) {
             wm.active_pane_mut().set_status_message(Some(msg));
         }
         VoiceOp::SetProvider { provider } => {
+            // `wm.command` and API-typed keys reach here; `voice.provider` checks in `rpc_voice`.
+            if wm.is_api_origin()
+                && let Some(err) = wm.config_write_denied(&Action::Voice(op.clone()))
+            {
+                wm.record_automation_error(err.clone());
+                wm.active_pane_mut().set_status_message(Some(err));
+                return;
+            }
             let kind = *provider;
             wm.config_mut().stt.provider = kind.as_str().to_string();
             wm.stt_status_mut().active_provider = kind;
@@ -155,6 +163,16 @@ pub fn execute_voice_command(wm: &mut WindowManager, op: &VoiceOp) {
                 let target_id = pane_id.unwrap_or_else(|| wm.active_pane_id());
                 let auto_submit = wm.config().stt.auto_submit;
                 if let Some(pane) = wm.pane_mut(target_id) {
+                    // The worker can finish after the request ends and the pane changes.
+                    // No delayed dictation (WAV or microphone) inherits an echo waiver.
+                    if let Err(why) = pane.injection_check(false) {
+                        let message = format!("Dictation blocked: {why}");
+                        pane.set_status_message(Some(message.clone()));
+                        wm.stt_status_mut().last_error = Some(message);
+                        wm.stt_status_mut().transcribing = false;
+                        wm.sync_stt_badges();
+                        return;
+                    }
                     pane.insert_dictated_text(text);
                     pane.set_status_message(Some(format!("Dictated: \"{text}\"")));
                     if auto_submit {
@@ -186,10 +204,14 @@ pub fn execute_voice_command(wm: &mut WindowManager, op: &VoiceOp) {
         }
         VoiceOp::InjectWav { pane_id, wav_bytes } => {
             let target_id = pane_id.unwrap_or_else(|| wm.active_pane_id());
+            if wm.source_pane_mut(target_id).is_some_and(|p| p.api_write_gate().is_err()) {
+                return;
+            }
             wm.stt_status_mut().transcribing = true;
             wm.stt_status_mut().target_pane_id = Some(target_id);
+            let over_api = wm.api_is_typing();
             if let Some(worker) = wm.ensure_stt_worker() {
-                worker.inject_wav(Some(target_id), wav_bytes.clone());
+                worker.inject_wav_from(Some(target_id), wav_bytes.clone(), over_api);
             }
             wm.sync_stt_badges();
         }

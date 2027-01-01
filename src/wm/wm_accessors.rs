@@ -6,13 +6,21 @@ use std::path::{Path, PathBuf};
 use ratatui::buffer::Buffer;
 
 use super::{agent_mail, context_bus, prompt_queue, swarm_surface, Modal, WindowManager};
-use crate::action::{Action, KeysOp};
+use crate::action::{Action, AppearanceOp, KeysOp};
+use crate::wm::agent_mail::AgentMailOp;
+use crate::wm::clipboard_window::ClipboardWindowOp;
+use crate::wm::script_studio::ScriptStudioOp;
 use crate::wm::director::LearningOp;
+use crate::config::api_settable::api_refusal;
+
+pub(crate) const QUICK_WRITE_DISABLED: &str =
+    "quick terminal writes over the API are disabled; set [api] allow_quick_terminal_write = true in config.toml";
 
 impl WindowManager {
     /// Marks subsequent actions as API-originated (used while `pane.send_keys` drives the prompt).
     pub fn set_api_origin(&mut self, on: bool) {
         self.api_origin = on;
+        self.sync_api_write_gate();
     }
 
     /// Marks actions as coming from an attach client's `Act` (`attach.kick` refuses these).
@@ -52,7 +60,7 @@ impl WindowManager {
     pub fn editor_write_denied(&self, op: &crate::editor::EditorOp) -> Option<String> {
         let api = &self.config.api;
         if op.touches_files() && !api.allow_config_write {
-            return Some("editor file access over the API is disabled; set [api] allow_config_write = true in config.toml".to_string());
+            return Some(crate::editor::API_FILES_DISABLED.to_string());
         }
         if op.shares_artifacts() && !api.allow_config_write && !api.allow_artifact_write {
             return Some("editor artifact and broadcast over the API are disabled; set [api] allow_artifact_write = true (or allow_config_write = true) in config.toml".to_string());
@@ -87,6 +95,9 @@ impl WindowManager {
     /// Why `action` must be refused for an API-originated caller (config write gate, `[api]`).
     /// Returns `None` when the action is allowed. Local (non-API) callers are never gated.
     pub fn config_write_denied(&self, action: &Action) -> Option<String> {
+        if let Some(why) = self.quick_terminal_write_denied(action) {
+            return Some(why);
+        }
         // Phase 63: key-profile switches and keyboard-mode changes are mutations too (`keys.profile`,
         // `keys.window_mode`, `menu.open` RPC and the same colon forms over `wm.command`).
         if matches!(action, Action::Keys(KeysOp::Profile(Some(_))) | Action::WindowMode(_) | Action::MenuOpen { .. }) {
@@ -106,6 +117,23 @@ impl WindowManager {
         if let Action::Hosts(op) = action {
             return (!matches!(op, crate::hosts::HostsOp::List | crate::hosts::HostsOp::Result(_)) && !self.config.api.allow_config_write)
                 .then(|| "host link changes and calls over the API are disabled; set [api] allow_config_write = true in config.toml".to_string());
+        }
+        // Changing the speech provider redirects where recorded audio is sent.
+        if matches!(action, Action::Voice(crate::action::VoiceOp::SetProvider { .. })) {
+            return (!self.config.api.allow_config_write)
+                .then(|| "voice provider changes over the API are disabled; set [api] allow_config_write = true in config.toml".to_string());
+        }
+        // Host files at caller-given paths, pane and clipboard history on disk, and agent messaging.
+        let guarded = match action {
+            Action::AppearanceManage(AppearanceOp::Import(_) | AppearanceOp::Export(_)) => Some("appearance import and export"),
+            Action::ClipboardWindow(ClipboardWindowOp::SetPersist(_)) => Some("clipboard history persistence changes"),
+            Action::HistoryToggle(_) | Action::HistoryMaxFiles(_) => Some("command history persistence changes"),
+            Action::AgentMail(AgentMailOp::Enable(Some(_))) => Some("agent messaging changes"),
+            Action::HistorySave(Some(_)) => Some("history saves to a path"),
+            _ => None,
+        };
+        if let Some(what) = guarded {
+            return (!self.config.api.allow_config_write).then(|| api_refusal(what));
         }
         // DOS lifecycle verbs that download, delete or overwrite images are mutations too.
         let dos_mutates = match action {
@@ -153,9 +181,7 @@ impl WindowManager {
         if let Action::QuickTerminal(op) = action
             && op.is_pty_write()
         {
-            return (!self.config.api.allow_quick_terminal_write).then(|| {
-                "quick terminal writes over the API are disabled; set [api] allow_quick_terminal_write = true in config.toml".to_string()
-            });
+            return (!self.config.api.allow_quick_terminal_write).then(|| QUICK_WRITE_DISABLED.to_string());
         }
         // Spec 4: only a human resumes auto-unblocking or reviews learned rules (pause stays open to all).
         if let Action::Director(crate::wm::director::op::DirectorOp::Learning(op)) = action
@@ -183,10 +209,113 @@ impl WindowManager {
         {
             return Some("the [links] section cannot be changed over the API".to_string());
         }
+        // Everything else is closed unless built in or named in `[api] settable_keys`.
+        if let Action::ConfigSet(key, _) = action
+            && !crate::config::api_settable::may_set_over_api(key.trim(), &self.config.api.settable_keys)
+        {
+            // The key is caller text: echo it short and without control characters.
+            let key = crate::vt::sanitize_display(key.trim(), 80);
+            return Some(format!("`{key}` cannot be changed over the API: add it to [api] settable_keys in config.toml"));
+        }
         if !self.config.api.allow_config_write {
             return Some("config writes over the API are disabled; set [api] allow_config_write = true in config.toml".to_string());
         }
         None
+    }
+
+    /// `true` while the focused pane is the quick terminal and the API may not write into it.
+    pub(crate) fn quick_terminal_barred(&self) -> bool {
+        self.quick_terminal.visible && !self.config.api.allow_quick_terminal_write
+    }
+
+    /// `true` when an API-originated key or script line must not be written.
+    pub(crate) fn api_write_barred(&self) -> bool {
+        self.is_api_origin() && self.quick_terminal_barred()
+    }
+
+    /// Why an API caller may not run `action` now: it types into the focused pane, which is the
+    /// quick terminal.
+    pub(crate) fn quick_terminal_write_denied(&self, action: &Action) -> Option<String> {
+        if !self.quick_terminal_barred() {
+            return None;
+        }
+        let types = match action {
+            Action::PasteClipboard | Action::AgentGate(_) | Action::SearchPromptPrefill => true,
+            // The transcript of the caller's audio is dictated into the target pane.
+            Action::Voice(crate::action::VoiceOp::InjectWav { pane_id, .. }) => {
+                pane_id.is_none_or(|id| id == self.quick_terminal.pane.id())
+            }
+            Action::ClipboardWindow(op) => matches!(
+                op,
+                ClipboardWindowOp::PasteSelected | ClipboardWindowOp::PasteIndex(_) | ClipboardWindowOp::PasteImage
+            ),
+            Action::ScriptStudio(op) => matches!(op, ScriptStudioOp::RunAll | ScriptStudioOp::StepNext),
+            Action::FkeyModeCommand(Some(arg)) => arg.starts_with("send "),
+            // `:paste raw`, `:clipboard raw-ctrl-v` and `:clipboard paste` in their string form.
+            Action::SelectCommand(Some(line)) => {
+                let mut words = line.split_whitespace();
+                words.next().is_some_and(|w| w.eq_ignore_ascii_case("clipboard"))
+                    && words.next().is_some_and(|w| {
+                        let w = w.to_ascii_lowercase();
+                        matches!(w.as_str(), "paste" | "raw" | "raw-ctrl-v") || w.parse::<usize>().is_ok()
+                    })
+            }
+            _ => false,
+        };
+        types.then(|| QUICK_WRITE_DISABLED.to_string())
+    }
+
+    /// Point-of-use gate, asked by [`Self::apply`] and by the executors reached around it.
+    /// Returns `true`, having reported why, when an API-originated `action` must not run.
+    pub(crate) fn refuse_api_write(&mut self, action: &Action) -> bool {
+        if !self.is_api_origin() {
+            return false;
+        }
+        let Some(err) = self.config_write_denied(action) else {
+            return false;
+        };
+        self.record_automation_error(err.clone());
+        self.active_pane_mut().set_status_message(Some(err));
+        true
+    }
+
+    /// Asked where text is put in the focused pane's prompt: `true` (and the refusal recorded)
+    /// when that prompt is the quick terminal's and an API caller may not write it.
+    pub(crate) fn refuse_api_prompt_fill(&mut self) -> bool {
+        if !self.api_write_barred() {
+            return false;
+        }
+        self.record_automation_error(QUICK_WRITE_DISABLED.to_string());
+        self.active_pane_mut().set_status_message(Some(QUICK_WRITE_DISABLED.to_string()));
+        true
+    }
+
+    /// `false` while a caller without the config write switch is executing over the API.
+    pub(crate) fn host_files_allowed(&self) -> bool {
+        !self.is_api_origin() || self.config.api.allow_config_write
+    }
+
+    /// Point-of-use gate: call right before a file, directory or URL access that caller text drives.
+    /// Returns the refusal, already recorded and shown, when it must not happen. Rows activated in
+    /// an open theme picker are not gated.
+    pub(crate) fn refuse_api_host_file(&mut self, what: &str) -> Option<String> {
+        if self.host_files_allowed() || self.picker_row {
+            return None;
+        }
+        let err = api_refusal(what);
+        self.record_automation_error(err.clone());
+        self.active_pane_mut().set_status_message(Some(err.clone()));
+        Some(err)
+    }
+
+    /// Call right before a write to a path the caller chose: an API caller may not write the
+    /// config file or into the scripts folder. The refusal is recorded and shown.
+    pub(crate) fn check_api_write_target(&mut self, path: &Path) -> Result<(), String> {
+        let refusal = crate::config::protected::api_write_refusal(path).filter(|_| self.is_api_origin());
+        let Some(err) = refusal.map(str::to_string) else { return Ok(()) };
+        self.record_automation_error(err.clone());
+        self.active_pane_mut().set_status_message(Some(err.clone()));
+        Err(err)
     }
 
     /// `true` while an API-originated action is executing.
@@ -197,6 +326,28 @@ impl WindowManager {
     /// Directory the running automation action is confined to, if any.
     pub fn automation_confine_dir(&self) -> Option<&Path> {
         self.automation_confine_dir.as_deref()
+    }
+
+    /// Where a file name the caller gives must land. `Err` for an API caller that has no such
+    /// directory: it may not name a file at all.
+    pub(crate) fn write_confine_dir(&self) -> Result<Option<&Path>, String> {
+        match self.automation_confine_dir.as_deref() {
+            None if self.api_origin => Err("this API call cannot choose a file".to_string()),
+            dir => Ok(dir),
+        }
+    }
+
+    /// Typed keys of an API caller: file names they give land in `dir`, as for `wm.command`.
+    pub fn set_automation_confine_dir(&mut self, dir: Option<PathBuf>) {
+        self.automation_confine_dir = dir;
+    }
+
+    /// Who is driving an editor window right now.
+    pub(crate) fn editor_caller(&self) -> crate::editor::Caller {
+        match self.api_origin {
+            true => crate::editor::Caller::Api { files: self.config.api.allow_config_write },
+            false => crate::editor::Caller::Person,
+        }
     }
 
     /// Records the first error of the running automation action (surfaced by [`Self::apply_automation`]).

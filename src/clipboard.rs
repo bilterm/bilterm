@@ -86,7 +86,7 @@ pub enum ClipboardMimeProbe {
     Empty,
 }
 
-static PROCESS_CLIPBOARD: Mutex<String> = Mutex::new(String::new());
+static PROCESS_CLIPBOARD: Mutex<(String, bool)> = Mutex::new((String::new(), false));
 static TEST_MIME_OVERRIDE: Mutex<Option<ClipboardMimeProbe>> = Mutex::new(None);
 
 /// Test hook to simulate media or empty clipboard state in unit/integration tests (`CLIP-01`).
@@ -99,7 +99,8 @@ pub fn set_test_clipboard_mime_override(probe: Option<ClipboardMimeProbe>) {
 /// Clears the in-process clipboard buffer (for deterministic test isolation).
 pub fn clear_process_clipboard() {
     if let Ok(mut guard) = PROCESS_CLIPBOARD.lock() {
-        guard.clear();
+        guard.0.clear();
+        guard.1 = false;
     }
 }
 
@@ -167,6 +168,11 @@ fn traffic_tap() -> Option<crate::traffic::TrafficTap> {
 
 /// Writes `text` to the in-process clipboard buffer and the native OS system clipboard.
 pub fn set_system_clipboard(text: &str) {
+    set_system_clipboard_with_author(text, false);
+}
+
+/// Writes `text` along with whether an API caller authored it.
+pub fn set_system_clipboard_with_author(text: &str, api_typed: bool) {
     if text.is_empty() {
         return;
     }
@@ -174,7 +180,7 @@ pub fn set_system_clipboard(text: &str) {
         t.tx(text.len());
     }
     if let Ok(mut guard) = PROCESS_CLIPBOARD.lock() {
-        *guard = text.to_string();
+        *guard = (text.to_string(), api_typed);
     }
     #[cfg(not(test))]
     if !is_automated_test_process() {
@@ -184,29 +190,39 @@ pub fn set_system_clipboard(text: &str) {
 
 /// Reads text from the native OS system clipboard (falling back to the in-process clipboard buffer).
 pub fn get_system_clipboard() -> Option<String> {
+    get_system_clipboard_with_author().map(|(s, _)| s)
+}
+
+/// Reads text and whether an API caller authored it (external OS clipboard changes clear the mark).
+pub fn get_system_clipboard_with_author() -> Option<(String, bool)> {
     let out = get_system_clipboard_inner();
-    if let (Some(s), Some(t)) = (out.as_ref(), traffic_tap()) {
+    if let (Some((s, _)), Some(t)) = (out.as_ref(), traffic_tap()) {
         t.rx(s.len());
     }
     out
 }
 
-fn get_system_clipboard_inner() -> Option<String> {
+fn get_system_clipboard_inner() -> Option<(String, bool)> {
     #[cfg(not(test))]
     if !is_automated_test_process()
         && let Some(s) = os_get_clipboard()
         && !s.is_empty()
     {
+        let mut api = false;
         if let Ok(mut guard) = PROCESS_CLIPBOARD.lock() {
-            *guard = s.clone();
+            if guard.0 == s {
+                api = guard.1;
+            } else {
+                *guard = (s.clone(), false);
+            }
         }
-        return Some(s);
+        return Some((s, api));
     }
     PROCESS_CLIPBOARD
         .lock()
         .ok()
-        .filter(|s| !s.is_empty())
-        .map(|s| s.clone())
+        .filter(|g| !g.0.is_empty())
+        .map(|g| (g.0.clone(), g.1))
 }
 
 #[cfg(all(target_os = "macos", not(test)))]

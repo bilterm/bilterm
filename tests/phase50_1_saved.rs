@@ -119,7 +119,7 @@ fn saved_session_row_has_file_source() {
 fn history_log_rows_have_log_source_and_meta() {
     let mut fx = fixture();
     let mut st = fx.store("run-old", 2);
-    st.record_command_meta("ssh-ok ls -la", &HistoryMeta { host: Some("box1".into()), transport: Some("ssh".into()), cwd: Some("/srv/app dir".into()) })
+    st.record_command_meta("ssh-ok ls -la", &HistoryMeta { host: Some("box1".into()), transport: Some("ssh".into()), cwd: Some("/srv/app dir".into()), api_typed: false })
         .unwrap();
     st.record_command_meta("make test", &HistoryMeta::default()).unwrap();
     st.record_exit("make test", 2).unwrap();

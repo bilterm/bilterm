@@ -83,7 +83,11 @@ impl HostJournal {
             let skip = p.history.len().saturating_sub(if keep_tails { MAX_HISTORY_ENTRIES } else { 0 });
             p.history.drain(..skip);
             p.history.iter_mut().for_each(|l| clip(l, MAX_LINE_BYTES));
+            let skip = p.api_history.len().saturating_sub(if keep_tails { MAX_HISTORY_ENTRIES } else { 0 });
+            p.api_history.drain(..skip);
+            p.api_history.iter_mut().for_each(|l| clip(l, MAX_LINE_BYTES));
             p.yank_history.clear();
+            p.api_yank_history.clear();
             clip(&mut p.prompt_input, MAX_LINE_BYTES * 4);
             clip(&mut p.title, MAX_LINE_BYTES);
             clip(&mut p.cwd, 4096);

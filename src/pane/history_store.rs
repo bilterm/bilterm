@@ -99,6 +99,7 @@ pub struct HistoryEntry {
     pub run_id: String,
     pub pane_id: Option<usize>,
     pub command: String,
+    pub api_typed: bool,
 }
 
 /// Parses one history log line; returns `None` for malformed lines.
@@ -113,6 +114,7 @@ pub fn parse_history_line(line: &str) -> Option<HistoryEntry> {
         run_id: String::new(),
         pane_id: None,
         command: unescape_history_command(cmd),
+        api_typed: false,
     };
     for field in fields {
         if let Some(v) = field.strip_prefix("session=") {
@@ -121,6 +123,8 @@ pub fn parse_history_line(line: &str) -> Option<HistoryEntry> {
             entry.run_id = v.to_string();
         } else if let Some(v) = field.strip_prefix("pane=") {
             entry.pane_id = v.parse().ok();
+        } else if let Some(v) = field.strip_prefix("author=") {
+            entry.api_typed = v == "api";
         }
     }
     Some(entry)
@@ -132,6 +136,7 @@ pub struct HistoryMeta {
     pub host: Option<String>,
     pub transport: Option<String>,
     pub cwd: Option<String>,
+    pub api_typed: bool,
 }
 
 /// A history entry plus its optional meta fields and joined exit code.
@@ -496,6 +501,15 @@ impl HistoryStore {
         self.record_command_meta(command, &HistoryMeta::default())
     }
 
+    /// Appends a command entry tagged with whether an API caller authored it.
+    pub fn record_command_with_author(
+        &mut self,
+        command: &str,
+        api_typed: bool,
+    ) -> std::io::Result<Option<PathBuf>> {
+        self.record_command_meta(command, &HistoryMeta { api_typed, ..HistoryMeta::default() })
+    }
+
     /// Like `record_command`, appending `host=`/`transport=`/`cwd=` header fields (percent-encoded)
     /// for each `Some` non-empty field of `meta`. With a default meta the line is byte-identical
     /// to `record_command`'s historical output.
@@ -516,6 +530,9 @@ impl HistoryStore {
             if let Some(v) = value.as_deref().filter(|v| !v.is_empty()) {
                 extra.push_str(&format!(" | {key}={}", percent_encode_field(v)));
             }
+        }
+        if meta.api_typed {
+            extra.push_str(" | author=api");
         }
         let record_line = format!(
             "[{} | session={} | run={} | pane={}{}] {}\n",
@@ -683,13 +700,25 @@ impl HistoryStore {
     /// Returns the newest `load_limit` commands (oldest -> newest) with consecutive duplicates collapsed.
     /// Returns nothing while persistence is disabled.
     pub fn load_recent_commands(&self) -> Vec<String> {
+        self.load_recent_commands_with_authors()
+            .into_iter()
+            .map(|(cmd, _)| cmd)
+            .collect()
+    }
+
+    /// Like [`Self::load_recent_commands`], returning `(command, api_typed)` pairs.
+    pub fn load_recent_commands_with_authors(&self) -> Vec<(String, bool)> {
         if !self.enabled {
             return Vec::new();
         }
-        let mut cmds: Vec<String> = Vec::new();
+        let mut cmds: Vec<(String, bool)> = Vec::new();
         for entry in self.load_entries().unwrap_or_default() {
-            if cmds.last() != Some(&entry.command) {
-                cmds.push(entry.command);
+            if let Some(last) = cmds.last_mut()
+                && last.0 == entry.command
+            {
+                last.1 = entry.api_typed;
+            } else {
+                cmds.push((entry.command, entry.api_typed));
             }
         }
         let skip = cmds.len().saturating_sub(self.load_limit);
@@ -698,6 +727,15 @@ impl HistoryStore {
 
     /// Appends a cut/copy/yank entry to the session's `clipboard.log` (keeping up to 50 recent entries).
     pub fn record_clipboard_entry(&mut self, text: &str) -> std::io::Result<Option<PathBuf>> {
+        self.record_clipboard_entry_with_author(text, false)
+    }
+
+    /// Appends a cut/copy/yank entry tagged with whether an API caller authored it.
+    pub fn record_clipboard_entry_with_author(
+        &mut self,
+        text: &str,
+        api_typed: bool,
+    ) -> std::io::Result<Option<PathBuf>> {
         if !self.clipboard_persist
             || self.base_dir.as_os_str().is_empty()
             || self.clipboard_file_path.as_os_str().is_empty()
@@ -712,12 +750,14 @@ impl HistoryStore {
         if let Some(parent) = self.clipboard_file_path.parent() {
             crate::secure_fs::create_private_dir_all(parent)?;
         }
+        let author = if api_typed { " | author=api" } else { "" };
         let record_line = format!(
-            "[{} | session={} | run={} | pane={}] {}\n",
+            "[{} | session={} | run={} | pane={}{}] {}\n",
             format_iso_utc_now(),
             self.session_name,
             self.run_id,
             self.pane_id,
+            author,
             escape_history_command(text)
         );
         let mut file = crate::secure_fs::private_open_options()
@@ -731,6 +771,14 @@ impl HistoryStore {
 
     /// Loads the newest `max_items` unique clipboard/yank entries for this session (newest first).
     pub fn load_recent_clipboard(&self, max_items: usize) -> Vec<String> {
+        self.load_recent_clipboard_with_authors(max_items)
+            .into_iter()
+            .map(|(text, _)| text)
+            .collect()
+    }
+
+    /// Like [`Self::load_recent_clipboard`], returning `(text, api_typed)` pairs (newest first).
+    pub fn load_recent_clipboard_with_authors(&self, max_items: usize) -> Vec<(String, bool)> {
         if !self.clipboard_persist
             || self.base_dir.as_os_str().is_empty()
             || self.clipboard_file_path.as_os_str().is_empty()
@@ -740,13 +788,13 @@ impl HistoryStore {
         let Ok(raw) = fs::read_to_string(&self.clipboard_file_path) else {
             return Vec::new();
         };
-        let mut ring: Vec<String> = Vec::new();
+        let mut ring: Vec<(String, bool)> = Vec::new();
         for entry in raw.lines().filter_map(parse_history_line) {
             if entry.command.is_empty() {
                 continue;
             }
-            ring.retain(|existing| existing != &entry.command);
-            ring.insert(0, entry.command);
+            ring.retain(|(existing, _)| existing != &entry.command);
+            ring.insert(0, (entry.command, entry.api_typed));
             if ring.len() > max_items.max(1) {
                 ring.truncate(max_items.max(1));
             }

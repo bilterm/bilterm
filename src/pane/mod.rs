@@ -17,11 +17,13 @@ pub mod highlight;
 mod image_paste;
 mod activity;
 mod alias;
+pub(crate) mod api_write;
 mod mail_name;
 #[cfg(unix)]
 pub mod handover;
 pub mod history_store;
 pub mod modes;
+mod prompt_api;
 pub mod prompt_editor;
 pub mod prompt_selection;
 pub mod redact;
@@ -156,6 +158,8 @@ pub struct CompositePane {
     pub(crate) held_cwd: std::sync::Mutex<Option<crate::pty::CwdFallback>>,
     /// Pending multi-line or escape-containing raw PTY paste awaiting user confirmation (`FND-01`).
     pending_unsafe_paste: Option<String>,
+    /// Keeps a visible canvas password-prompt lock across `:clear` until real PTY output arrives.
+    pub(super) cleared_canvas_password_lock: bool,
     /// Optional status feedback message displayed in the OIA bar (e.g. `:command` result or yank feedback).
     status_message: Option<String>,
     /// Last outbound `OSC 52` clipboard escape sequence emitted by `:yank` or child PTY passthrough.
@@ -188,6 +192,8 @@ pub struct CompositePane {
     exit_code: Option<i32>,
     /// Intercepts `Ctrl+V` in `RawPtyPassthrough` / `ALT_SCREEN` to paste text unless media is on the clipboard (`CLIP-01`).
     smart_ctrl_v_paste: bool,
+    /// `Some` while the window manager collects this pane's key commands to run them itself.
+    window_commands: Option<Vec<crate::action::Action>>,
     /// Image paste delivery and budgets (`[clipboard.images]`).
     image_paste: crate::clipboard_image::ImagePasteSettings,
     /// Effective key bindings pushed by the owning workspace before each key (Phase 63); `legacy` standalone.
@@ -256,6 +262,7 @@ impl CompositePane {
             tracked_cwd: None,
             held_cwd: Default::default(),
             pending_unsafe_paste: None,
+            cleared_canvas_password_lock: false,
             status_message: None,
             last_osc52_sequence: None,
             input_seq: 0,
@@ -273,6 +280,7 @@ impl CompositePane {
             link_banner: None,
             exit_code: None,
             smart_ctrl_v_paste: true,
+            window_commands: None,
             image_paste: crate::clipboard_image::ImagePasteSettings::on(),
             keymap: crate::input::keyprofile::EffectiveKeymap::legacy_default(),
             pending_clipboard_records: Vec::new(),
@@ -339,6 +347,8 @@ impl CompositePane {
     /// in-memory `prompt.history`, resets scrollback, records the command block in `VtParser`
     /// and `HistoryStore`, and writes `cmd + "\n"` to the PTY.
     pub fn submit_command(&mut self, cmd: &str) -> Result<()> {
+        // Before anything is recorded: a refused command leaves no history.
+        self.api_write_gate().map_err(crate::error::BiltermError::Pty)?;
         if self.read_only {
             self.status_message = Some(
                 "🔒 PROTECTED: Pane is locked read-only (:lock off or Alt+L to unlock)"
@@ -360,7 +370,11 @@ impl CompositePane {
             let payload = self.build_submission_payload(&cmd_str);
             return self.write_to_pty(&payload);
         }
+        let api_authored = crate::pane::api_write::is_typing()
+            || self.prompt.is_api_typed()
+            || self.prompt.is_known_api_history(&cmd_str);
         if !cmd_str.trim().is_empty() {
+            if api_authored { self.prompt.note_api_history_text(&cmd_str); }
             if self.prompt.history.last() != Some(&cmd_str) {
                 self.prompt.history.push(cmd_str.clone());
             }
@@ -385,10 +399,10 @@ impl CompositePane {
         self.reset_page_anchor();
         self.vt.record_command_submission(cmd_str.clone());
         match decision {
-            capture::Decision::Capture => self.record_captured(&cmd_str),
+            capture::Decision::Capture => self.record_captured(&cmd_str, api_authored),
             capture::Decision::Secret => self.note_masked(),
             _ => {
-                let _ = self.history_store.record_command(&cmd_str);
+                let _ = self.history_store.record_command_with_author(&cmd_str, api_authored);
             }
         }
         let payload = self.build_submission_payload(&cmd_str);
@@ -856,6 +870,7 @@ impl CompositePane {
 
     /// Feeds raw PTY output bytes into the pane's `VtParser` and updates line-discipline state.
     pub fn process_pty_output(&mut self, bytes: &[u8]) {
+        self.cleared_canvas_password_lock = false;
         self.output_seq = self.output_seq.wrapping_add(1);
         self.observe_ingest(bytes);
         self.mirror_output_tap(bytes);
@@ -919,6 +934,25 @@ impl CompositePane {
     /// The key bindings this pane routes with (`legacy` until its workspace pushes the active profile).
     pub fn keymap(&self) -> &crate::input::keyprofile::EffectiveKeymap {
         &self.keymap
+    }
+
+    pub(crate) fn collect_commands(&mut self, on: bool) {
+        self.window_commands = on.then(Vec::new);
+    }
+
+    /// Keeps `cmd` for the window manager while it is collecting; else gives it back to run here.
+    pub(crate) fn hand_over_command(&mut self, cmd: crate::action::Action) -> Option<crate::action::Action> {
+        match self.window_commands.as_mut() {
+            Some(kept) => {
+                kept.push(cmd);
+                None
+            }
+            None => Some(cmd),
+        }
+    }
+
+    pub(crate) fn take_commands(&mut self) -> Vec<crate::action::Action> {
+        self.window_commands.take().unwrap_or_default()
     }
 
     pub fn set_keymap(&mut self, keymap: crate::input::keyprofile::EffectiveKeymap) {
@@ -1129,42 +1163,6 @@ impl CompositePane {
             self.prompt.insert_char(' ');
         }
         self.prompt.insert_str(text);
-    }
-
-    pub fn open_browser(&mut self, url: &str) {
-        self.open_browser_canvas(url);
-    }
-
-    pub fn close_browser(&mut self) {
-        self.browser_canvas = None;
-    }
-
-    pub fn open_video(&mut self, source: &str) {
-        let (cols, rows) = self.vt.size();
-        let width_px = cols.saturating_mul(10).max(320);
-        let height_px = rows.saturating_mul(18).max(240);
-        self.video_canvas = Some(video_canvas::VideoCanvasState::new(
-            source, width_px, height_px,
-        ));
-    }
-
-    pub fn close_video(&mut self) {
-        self.video_canvas = None;
-    }
-
-    pub fn tick_media_canvases(&mut self, now_ms: u64) -> bool {
-        let mut changed = false;
-        if let Some(v) = self.video_canvas_mut()
-            && v.tick(now_ms)
-        {
-            changed = true;
-        }
-        if let Some(b) = self.browser_canvas_mut()
-            && b.poll_screencast_frame()
-        {
-            changed = true;
-        }
-        changed
     }
 }
 

@@ -52,6 +52,9 @@ pub struct SavedPaneState {
     pub prompt_x_offset: Option<u16>,
     #[serde(default)]
     pub prompt_input: String,
+    /// `prompt_input` has text an API caller typed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub prompt_api_typed: bool,
     /// Pane was in Regular Terminal mode (`prompt().manual_raw_override`, `FIX-03`).
     /// `None` in layouts saved before the choice was always recorded: the configured default applies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -64,9 +67,15 @@ pub struct SavedPaneState {
     pub scrollback_lines: Vec<String>,
     pub read_only: bool,
     pub history: Vec<String>,
+    /// The entries of `history` that an API caller typed or sent.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub api_history: Vec<String>,
     /// Per-session cut-and-paste yank buffer history ring when `clipboard_history_persist` is enabled.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub yank_history: Vec<String>,
+    /// The entries of `yank_history` that an API caller typed or cut.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub api_yank_history: Vec<String>,
     /// Custom window name (`SES-02`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub custom_name: Option<String>,
@@ -510,14 +519,21 @@ impl WindowManager {
             prompt_width_cols: p.prompt().width_cols,
             prompt_x_offset: p.prompt().x_offset,
             prompt_input: p.prompt().text(),
+            prompt_api_typed: p.prompt().is_api_typed(),
             raw_passthrough: Some(p.prompt().manual_raw_override),
             font_scale_pct: p.font_options().scale_pct,
             scroll_mode: Some(p.scroll_mode()),
             scrollback_lines,
             read_only: p.is_read_only(),
             history: crate::wm::session_checkpoint::bounded_history(&p.prompt().history, self.config.session_history_limit),
+            api_history: crate::wm::session_checkpoint::bounded_history(&p.prompt().api_history(), self.config.session_history_limit),
             yank_history: if self.config.clipboard_history_persist {
                 p.prompt().yank_history.clone()
+            } else {
+                Vec::new()
+            },
+            api_yank_history: if self.config.clipboard_history_persist {
+                p.prompt().api_yank_history()
             } else {
                 Vec::new()
             },

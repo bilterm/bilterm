@@ -65,6 +65,10 @@ impl AutomationControlPlane {
             Some(JsonValue::Bool(b)) => *b,
             Some(_) => return Err("'external' must be a boolean".to_string()),
         };
+        // The system browser is a host process: gated as `web.open_external` is.
+        if external && let Some(err) = self.wm.config_write_denied(&crate::action::Action::WebOpenExternal { url: None }) {
+            return Err(err);
+        }
         let message = self.wm.explorer_open(external)?;
         Ok(JsonValue::obj([
             ("status", JsonValue::String("opened".to_string())),

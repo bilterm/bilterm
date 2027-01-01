@@ -118,7 +118,7 @@ To give a path yourself, use `:open-path` or `:link-menu`, or select it first. S
 2. `~/` is your home directory on the machine bilterm runs on.
 3. Anything else is joined to the working directory of the source pane (from `OSC 7`, else the running process, else a `cd` bilterm saw).
 
-The source pane is the one with the keyboard, for `:open-path` and `:link-menu` alike. While the quick terminal is open, that is the quick terminal. An API caller without `[api] allow_quick_terminal_write` gets the workspace pane instead. Hints asked for by a key belong to the pane that has the keyboard; hints asked for by an API command use the source pane.
+The source pane is the one with the keyboard, for `:open-path` and `:link-menu` alike. While the quick terminal is open, that is the quick terminal. An API caller without `[api] allow_quick_terminal_write` gets the workspace pane instead, and while the quick terminal is open the keys it sends are refused and it cannot paste into it. Hints asked for by a key belong to the pane that has the keyboard; hints asked for by an API command use the source pane.
 
 If the pane's directory is unknown, the open is refused and you are asked for an absolute path. bilterm never guesses with its own directory. Symlinks are followed, and the file that was found is the one that is checked and opened.
 

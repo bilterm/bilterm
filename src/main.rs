@@ -808,6 +808,9 @@ async fn real_main() -> color_eyre::Result<()> {
     let mut cfg = BiltermConfig::default();
     let mut cfg_error = None;
     let custom_cfg_path = switch_value(&args, &["-c", "--config"]).map(PathBuf::from);
+    if let Some(path) = &custom_cfg_path {
+        bilterm::config::protected::note_config_path(path);
+    }
     if let Some(cfg_path) = custom_cfg_path.or_else(BiltermConfig::default_path) {
         match BiltermConfig::load(&cfg_path) {
             Ok(Some(loaded)) => cfg = loaded,

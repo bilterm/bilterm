@@ -564,6 +564,11 @@ pub fn scan_and_register_fonts_dir(dir: &Path) -> Vec<(String, PathBuf)> {
     added
 }
 
+/// Refusal for an API caller whose text names a font source. Spelled out: `pane` may not import
+/// `config`, where the other refusals are built.
+pub(crate) const FONT_SOURCE_REFUSAL: &str =
+    "font loads from a path, URL or Google Fonts name over the API are disabled; set [api] allow_config_write = true in config.toml";
+
 /// Per-pane / per-window selectable typography options (`FONT-02`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PaneFontOptions {
@@ -613,6 +618,19 @@ impl PaneFontOptions {
         default_scale_pct: u16,
         raw: &str,
     ) -> std::result::Result<String, String> {
+        self.run_command(default_size_pt, default_scale_pct, raw, true)
+    }
+
+    /// [`Self::execute_command_with_defaults`]; with `host_sources` false, nothing named by `raw`
+    /// is read from disk or fetched from the network.
+    pub(crate) fn run_command(
+        &mut self,
+        default_size_pt: u16,
+        default_scale_pct: u16,
+        raw: &str,
+        host_sources: bool,
+    ) -> std::result::Result<String, String> {
+        let refused = || FONT_SOURCE_REFUSAL.to_string();
         let parts: Vec<&str> = raw.split_whitespace().collect();
         match parts.first().copied().unwrap_or("status") {
             "status" => Ok(format!(
@@ -638,6 +656,9 @@ impl PaneFontOptions {
                     .map(|s| s.trim().trim_matches('"').trim_matches('\'').to_string())
                     .filter(|s| !s.is_empty())
                 {
+                    if !host_sources {
+                        return Err(refused());
+                    }
                     PathBuf::from(arg)
                 } else if let Some(def) = default_custom_fonts_dir() {
                     def
@@ -670,6 +691,9 @@ impl PaneFontOptions {
                 if raw_path.is_empty() {
                     return Err("Usage: :font add <path.ttf|path.zip|url>".to_string());
                 }
+                if !host_sources {
+                    return Err(refused());
+                }
                 let fam = install_font_source(&raw_path)?;
                 self.family = FontFamilyPreset::from_name(&fam)
                     .unwrap_or_else(|| FontFamilyPreset::Custom(fam.clone()));
@@ -690,6 +714,9 @@ impl PaneFontOptions {
                     .to_string();
                 if raw_arg.is_empty() {
                     return Err("Usage: :font google <FamilyName|URL>".to_string());
+                }
+                if !host_sources {
+                    return Err(refused());
                 }
                 let fam = install_google_font(&raw_arg)?;
                 self.family = FontFamilyPreset::from_name(&fam)

@@ -189,3 +189,54 @@ fn a_chip_under_the_quick_terminal_does_not_launch() {
     }
     assert!(covered > 0, "the quick terminal covers no chip: {quick:?}");
 }
+
+/// The gestures an API caller can reach: the `:agents list jump` command, and Enter in the agents
+/// list or the drawer.
+type Gesture = (&'static str, fn(&mut WindowManager, PaneId));
+
+fn api_gestures() -> Vec<Gesture> {
+    fn key_enter(wm: &mut WindowManager) {
+        wm.set_api_origin(true);
+        let _ = handle_wm_key_event(wm, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        wm.set_api_origin(false);
+    }
+    vec![
+        ("agents list jump", |wm, b| {
+            wm.apply(Action::AgentsList(AgentsListOp::Open)).unwrap();
+            let _ = wm.apply_automation(Action::AgentsList(AgentsListOp::Jump(Some(b))), Some(std::path::Path::new("/nonexistent")));
+        }),
+        ("agents list Enter", |wm, b| {
+            wm.apply(Action::AgentsList(AgentsListOp::Open)).unwrap();
+            wm.apply(Action::AgentsList(AgentsListOp::SelectPane(b))).unwrap();
+            key_enter(wm);
+        }),
+        ("drawer Enter", |wm, b| {
+            wm.toggle_drawer();
+            wm.drawer.selected_index = wm.drawer_rows().iter().position(|r| r.kind == DrawerRowKind::Pane(b)).expect("pane row");
+            wm.set_api_origin(true);
+            wm.drawer_jump_to_selected();
+            wm.set_api_origin(false);
+        }),
+    ]
+}
+
+#[test]
+fn api_gestures_do_not_launch_a_parked_pane_without_the_switch() {
+    for (name, gesture) in api_gestures() {
+        let (mut wm, _, b) = parked_pair();
+        wm.config_mut().api.allow_config_write = false;
+        gesture(&mut wm, b);
+        assert_eq!(wm.restore_run.sched.state_of(b), Some(JobState::Parked), "{name}");
+        assert!(writes(&wm, b).is_empty(), "{name}");
+    }
+}
+
+#[test]
+fn api_gestures_launch_a_parked_pane_with_the_switch_on() {
+    for (name, gesture) in api_gestures() {
+        let (mut wm, _, b) = parked_pair();
+        wm.config_mut().api.allow_config_write = true;
+        gesture(&mut wm, b);
+        assert_eq!(writes(&wm, b), b"make t1\n", "{name}");
+    }
+}

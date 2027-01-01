@@ -39,6 +39,8 @@ pub struct RestartReport {
     /// The new daemon answered on the public socket (false when the caller is the old host and
     /// exits right after replying).
     pub new_is_serving: bool,
+    /// As [`super::transfer::TransferReport::pause_kept`]; an older binary cannot confirm it.
+    pub pause_kept: Option<bool>,
 }
 
 /// Debug builds only: the attach version a host advertises (tests fake an older host with it).
@@ -212,12 +214,12 @@ pub fn restart_live(wm: Option<&mut WindowManager>, runtime_dir: &Path, name: &s
     if let Err(e) = ready {
         return abort(take, e);
     }
-    let (sessions, panes, pids) = if let (true, Some(wm)) = (in_process, wm) {
+    let (sessions, panes, pids, pause_kept) = if let (true, Some(wm)) = (in_process, wm) {
         let names = wm.live_session_names();
         match transfer::transfer_sessions(wm, &names, &take_sock, true, TransferOpts::default()) {
             Ok(r) => {
                 wm.request_retire();
-                (r.sessions, r.panes, r.pids)
+                (r.sessions, r.panes, r.pids, r.pause_kept)
             }
             Err(e) => return abort(take, e),
         }
@@ -231,6 +233,7 @@ pub fn restart_live(wm: Option<&mut WindowManager>, runtime_dir: &Path, name: &s
                     list("sessions").iter().filter_map(|x| x.as_str().map(str::to_string)).collect(),
                     v.get("panes").and_then(crate::api::json::JsonValue::as_i64).unwrap_or(0) as usize,
                     list("pids").iter().filter_map(|x| x.as_i64().map(|n| n as u32)).collect(),
+                    v.get("director_paused").and_then(crate::api::json::JsonValue::as_bool),
                 )
             }
             Err(e) => return abort(take, e),
@@ -256,5 +259,5 @@ pub fn restart_live(wm: Option<&mut WindowManager>, runtime_dir: &Path, name: &s
             std::thread::sleep(Duration::from_millis(50));
         }
     };
-    Ok(RestartReport { name: name.to_string(), old_pid, new_pid, sessions, panes, pids, new_is_serving })
+    Ok(RestartReport { name: name.to_string(), old_pid, new_pid, sessions, panes, pids, new_is_serving, pause_kept })
 }

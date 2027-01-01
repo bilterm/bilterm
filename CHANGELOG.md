@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- Text an API caller types without submitting it now runs with API rights when you press `Enter`, until you empty it. This covers pane prompts, the palette, the `:commands` window, the `:compose` draft and Director Console replies.
+- Keys sent over the API can no longer answer a password prompt through a Director Console reply. `director.unblock` with `force_echo_lock` still can.
+- API callers without `allow_config_write` can no longer remove a pane's read-only lock. `pane.feed_output` and the playbook `feed_output` step now work only on a pane with no running program, because fed output could hide a password prompt from the checks.
+- Dictated text that arrives when its pane is read-only, a browser window or at a password prompt is dropped, from your microphone too. A swarm retry is not typed into such a pane; the node fails instead.
+- `session.transfer` with `retire` is refused unless every live session moves. Before, the sessions left out ended with the host.
+- A live daemon restart and a session transfer now keep a pane's read-only lock. Before, every window arrived unlocked on the new host.
+- Everything an API request types into a pane now passes the checks of `pane.send`: nothing is written to a read-only pane, a browser window or a pane at a password prompt. Before, `:fkeys send`, `:agent approve|deny`, paste, `pane.send_keys` chords, `web.input`, agent mail nudges and `voice.inject_wav` could. `pane.send_keys` gains `allow_echo_lock` (default `false`). Your own keys, paste and approvals are not affected.
+- API callers can no longer write Bilterm's own config file through the editor, exports, history save, recordings or snapshots. A person at the keyboard is not affected.
+- Keys typed over the API (`pane.send_keys`) now follow the file rules of the other API routes. In an editor window, Ctrl+S, Ctrl+O and the save-as prompt need `[api] allow_config_write = true` and stay under the window's working directory. A typed `:record start <name>` or `:canvas export <name>` takes a plain file name and writes it to the snapshot folder. Before, typed keys could write a file at any path, with the switch off too. The `send_keys` steps of a playbook follow the same rules; a `colon` step in a playbook you start yourself is not limited.
+- Without `[api] allow_quick_terminal_write`, API callers can no longer type or paste into your open quick terminal. `pane.send_keys` chords are refused while it is open, as are paste, `:agent approve|deny`, `:fkeys send`, `:script run|step` and sending a compose draft to it. Your own keys are not affected.
+- Without `[api] allow_quick_terminal_write`, API callers can no longer put text in your quick terminal's prompt either (prefill commands, history placement, dictation from `voice.inject_wav`), where your next Enter would have run it.
+- The write switches now also apply to commands an API caller runs through a script, `:commands run` or typed keys, and `workspace.fontsize` needs `allow_config_write` to change `config.toml`. A script edited over the API runs with API rights, also when you start it, until you clear it; the scripts folder cannot be written through API file saves.
+- Commands recorded into a script by any API request now mark the script as edited over the API, and a command containing a line break or control character is not recorded. Before, some API methods could leave unmarked lines, including a second line hidden in a parameter, that you would later run with your own rights.
+- A live daemon restart and a session transfer now keep the Director's runtime auto-unblock pause: a host receiving sessions from a paused host becomes paused. Before, `daemon.restart` or `session.transfer` over the API could leave the sessions on a host that was auto-unblocking.
+- Over the API, launching a parked pane by gesture (`:agents list jump`, Enter in the agents list or drawer) and `explorer.open` with `external` now need `allow_config_write`.
+- The script recorder now keeps only commands. Before, input without a colon form (an attached client's typing, resizes, voice events) was stored as internal text and typed into the shell when the script ran; it could hold a typed password.
+- Keys sent over the API no longer run a refused command through the command palette, the menu bar, the pane prompt or the Director Console's review keys. A `!` script line run with API rights is refused where `pane.send` is; your own `!` lines no longer type into a read-only pane or a browser window.
+- By default API callers can change only appearance settings with `:set`; before, `allow_config_write` also opened commands, paths, speech settings and key bindings. `:config save` from the API writes only those settings.
+- Changing the voice provider, and changing what a session saves or relaunches (`:session processes|cmd|shell|cwd|relaunch`), over the API needs `allow_config_write`. `voice.inject_wav` is refused on a daemon without host PTYs.
+- Appearance import and export, changing clipboard or command history persistence, turning agent messaging on or off, saving history to a chosen path, loading fonts from a path, URL or Google Fonts name, and looking up theme files by path or name over the API need `allow_config_write`.
+- Without `allow_config_write`, a plan file that fails to parse in `swarm.load` or `:swarm load` over the API is reported by line and column only, with no text from the file.
+
 ### Fixed
 - macOS thin GUI client: hiding the app ("Hide", "Hide Others") no longer reads as closing the window and detaching.
 - A network mount that stops answering (a dead NFS server, a stuck FUSE daemon) no longer freezes bilterm. Opening or restoring a pane there gives a shell in the home directory with `<path> is not responding; opened in ~`, and the saved session keeps the wanted directory. `:theme browse`, `:theme import`, completion, the quick terminal, link opening, the editor, font loading and `:swarm` say `not responding` or offer nothing instead of waiting. The main loop logs `main loop stalled` with the operation when one takes over 2 s, and `main loop recovered` afterwards.
@@ -24,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Session carousel: `Ctrl+F6` / `Ctrl+Shift+F6` and `:session next|prev [all]` walk the sessions in drawer order (running ones; `all` includes saved ones), also in the palette, completion, help, the menu bar, `wm.command` and MCP. `Shift+F6` is unchanged. Terminals that cannot send `Ctrl+F6` use the commands or a `[keys.bind]` entry.
 
 ### Changed
+- API callers with `allow_config_write = true` can `:set` only the appearance list and the keys the owner names in the new `[api] settable_keys` list (exact key, `prefix.*` or `*`; never `[api]`, `[director]` or `[links]`). See `docs/API.md`. The local prompt is not affected.
 - The link menu for a URL says **Open** and **Copy link** (was "Open in default browser" and "Copy URL").
 - Dragging a window onto another session (drawer row or title-bar grip) now asks first, naming the window and the target: `Enter` or `[ Enter: Move ]` moves it, `Esc` or `Cancel` leaves it. Reordering inside a session, `:window move`, `:window undo` and `window.move` are not asked.
 - The move-to-session picker opens with no session highlighted; `Enter` moves nothing until you pick or type one. It now moves a window of a parked session instead of refusing with "Active session changed".

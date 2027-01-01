@@ -449,6 +449,9 @@ impl AutomationControlPlane {
         validate_snapshot_name(name)?;
         let dir = self.resolved_snapshot_dir()?;
         let target = dir.join(name);
+        if let Some(why) = crate::config::protected::api_write_refusal(&target) {
+            return Err(why.to_string());
+        }
 
         use std::io::Write;
         #[cfg(unix)]

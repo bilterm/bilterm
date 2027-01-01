@@ -37,6 +37,17 @@ pub enum EditorKind {
 }
 
 /// Pending modal input line.
+/// Who is driving the editor. An API caller's saves follow the rules of `editor.save`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Caller {
+    Person,
+    /// Over the API; `files` is `[api] allow_config_write`.
+    Api { files: bool },
+}
+
+/// Refusal for an API caller's editor file access while `[api] allow_config_write` is off.
+pub(crate) const API_FILES_DISABLED: &str = "editor file access over the API is disabled; set [api] allow_config_write = true in config.toml";
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Mode {
     Edit,
@@ -112,6 +123,10 @@ pub struct EditorState {
     pub(crate) close_armed: bool,
     /// Painted inside the popup prompt editor: no menu bar, short status line.
     pub(crate) embedded: bool,
+    /// Who sent the current input; the window manager sets it before each one.
+    pub(crate) caller: Caller,
+    /// `true` while the active `Mode::SaveAs` / `Mode::ConfirmOverwrite` path was typed over the API.
+    pub(crate) save_as_api_typed: bool,
 }
 
 pub(crate) type RowsCache = ((u64, u64), usize, Vec<artifact::RenderedRow>);
@@ -160,7 +175,13 @@ impl EditorState {
             view: (24, 80),
             close_armed: false,
             embedded: false,
+            caller: Caller::Person,
+            save_as_api_typed: false,
         }
+    }
+
+    pub(crate) fn is_api_caller(&self) -> bool {
+        matches!(self.caller, Caller::Api { .. })
     }
 
     /// An empty unnamed file buffer (`:edit` with no path).
@@ -270,6 +291,7 @@ impl EditorState {
         let Some(path) = self.path.clone() else {
             return Err(SaveError::Failed("no file name: use save-as (:editor saveas <path>)".into()));
         };
+        self.check_target(&path)?;
         let stamp = io::save(&path, &self.disk_text(), false, self.stamp, force)?;
         self.stamp = Some(stamp);
         self.external_change = false;
@@ -278,8 +300,22 @@ impl EditorState {
         Ok(format!("saved {}", path.display()))
     }
 
+    /// An API caller saves only with the switch on, never the config file or a script, and only under the
+    /// window's working directory: the rules of `editor.save`, for typed keys too.
+    fn check_target(&self, path: &Path) -> Result<(), SaveError> {
+        let Caller::Api { files } = self.caller else { return Ok(()) };
+        if !files {
+            return Err(SaveError::Failed(API_FILES_DISABLED.into()));
+        }
+        if let Some(why) = crate::config::protected::api_write_refusal(path) {
+            return Err(SaveError::Failed(why.into()));
+        }
+        io::confine_to_root(path, &self.cwd).map(|_| ()).map_err(SaveError::Failed)
+    }
+
     /// Saves under `path`; an existing target needs `force`. A scratchpad becomes a file buffer.
     pub fn save_as(&mut self, path: &Path, force: bool) -> Result<String, SaveError> {
+        self.check_target(path)?;
         let same = self.path.as_deref() == Some(path);
         let stamp = io::save(path, &self.disk_text(), !same, if same { self.stamp } else { None }, force)?;
         self.stamp = Some(stamp);

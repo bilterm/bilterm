@@ -129,6 +129,8 @@ pub enum SttEvent {
         pane_id: Option<usize>,
         text: String,
         is_final: bool,
+        /// Text of audio an API caller sent.
+        over_api: bool,
     },
     /// Error message.
     Error(String),

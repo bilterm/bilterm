@@ -293,6 +293,9 @@ fn place_in_prompt(wm: &mut WindowManager, command: &str, tag: &str) {
         status(wm, "Find: the prompt is hidden (raw mode), nothing was placed".to_string());
         return;
     }
+    if wm.refuse_api_prompt_fill() {
+        return;
+    }
     wm.active_pane_mut().prompt_mut().set_text(command);
     close(wm);
     status(wm, format!("Placed command from {tag} in the prompt (not run)"));

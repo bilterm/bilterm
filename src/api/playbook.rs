@@ -311,6 +311,10 @@ impl AutomationControlPlane {
             .wm
             .pane_mut(pane_id)
             .ok_or_else(|| format!("pane #{pane_id} not found"))?;
+        // Synthetic VT state must never affect a live transport or clear a password prompt.
+        if !pane.transport().is_none() || pane.is_injection_password_locked() {
+            return Err("feed_output requires a detached pane without a password prompt".into());
+        }
         let prev_alt = pane.vt().is_alternate_screen();
         let prev_blocks = pane.vt().command_blocks().len();
         let prev_prev_exit = pane
@@ -391,6 +395,17 @@ impl AutomationControlPlane {
 
     /// Executes a declarative `Playbook` step-by-step with the given `SnapshotPolicy`.
     pub fn run_playbook_with_policy(
+        &mut self,
+        playbook: &Playbook,
+        policy: SnapshotPolicy,
+    ) -> std::result::Result<PlaybookReport, String> {
+        let previous = self.wm.enter_api_request();
+        let out = self.run_playbook_steps(playbook, policy);
+        self.wm.leave_api_request(previous);
+        out
+    }
+
+    fn run_playbook_steps(
         &mut self,
         playbook: &Playbook,
         policy: SnapshotPolicy,

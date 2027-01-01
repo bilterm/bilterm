@@ -71,16 +71,7 @@ impl AutomationControlPlane {
         let id = self.target_pane(params)?;
         let allow_echo = params.get("allow_echo_lock").and_then(JsonValue::as_bool).unwrap_or(false);
         let pane = self.wm.pane_mut(id).ok_or_else(|| format!("pane #{id} not found"))?;
-        if pane.is_read_only() {
-            return Err(format!("pane #{id} is locked read-only (PROT)"));
-        }
-        if pane.is_browser_window() {
-            return Err(format!("pane #{id} is a browser window, not a terminal"));
-        }
-        let redact = pane.is_injection_password_locked();
-        if redact && !allow_echo {
-            return Err(format!("pane #{id} is in !ECHO LOCK password prompt; set allow_echo_lock=true to override"));
-        }
+        let redact = crate::wm::pane_input::injection_check(pane, id, allow_echo)?;
         Ok((id, redact))
     }
 
@@ -89,6 +80,7 @@ impl AutomationControlPlane {
         let text = need_text(params)?.to_string();
         let source = self.traffic_source(params)?;
         let (id, redact) = self.writable_target(params)?;
+        let _echo = crate::pane::api_write::waive_echo_lock(id, redact);
         let kind = self
             .wm
             .pane_mut(id)
@@ -319,6 +311,8 @@ impl AutomationControlPlane {
         let text = need_text(params)?.to_string();
         let source = self.traffic_source(params)?;
         let (id, redact) = self.writable_target(params)?;
+        // `redact` passed the check only with `allow_echo_lock`.
+        let _echo = crate::pane::api_write::waive_echo_lock(id, redact);
         let enter = params.get("enter").and_then(JsonValue::as_bool).unwrap_or(false);
         let mut bytes = text.clone().into_bytes();
         if enter {
@@ -352,6 +346,7 @@ impl AutomationControlPlane {
         };
         let source = self.traffic_source(params)?;
         let (id, redact) = self.writable_target(params)?;
+        let _echo = crate::pane::api_write::waive_echo_lock(id, redact);
         self.wm.send_bytes_to_pane(id, &bytes, Some(source), redact)?;
         Ok(JsonValue::obj([
             ("status", s("sent")),

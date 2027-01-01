@@ -366,6 +366,7 @@ impl WindowManager {
             "no" | "esc" | "escape" => b"\x1b",
             other => return Err(format!("unknown answer '{other}' (yes, y, n, no, esc)")),
         };
+        let _echo = crate::pane::api_write::waive_echo_lock(id, allow_echo);
         self.panes
             .get_mut(&id)
             .ok_or_else(|| format!("pane #{id} not found"))?

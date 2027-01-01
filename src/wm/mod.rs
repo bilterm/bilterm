@@ -61,9 +61,10 @@ pub mod host_surfaces;
 pub mod host_view;
 mod attach_resize;
 mod hints;
-mod pane_input;
+pub(crate) mod pane_input;
 mod wm_accessors;
 mod wm_toggles;
+mod api_typed;
 pub mod command_window;
 pub mod context_bus;
 pub mod context_queue_ops;
@@ -324,8 +325,11 @@ pub struct WindowManager {
     command_data: Option<String>,
     /// `true` while an API-originated action (RPC/MCP/playbook-confined/send_keys) runs.
     api_origin: bool,
+    /// `true` while a row of an open theme picker runs (see `refuse_api_host_file`).
+    picker_row: bool,
     /// True while applying an `Act` that came from an attach client (never allowed to kick).
     attach_origin: bool,
+    pub(crate) api_typed: api_typed::ApiTyped,
     /// Test-only record of every applied `Action` (parity harness); `None` = off.
     #[cfg(test)]
     action_trace: Option<Vec<String>>,
@@ -522,7 +526,9 @@ impl WindowManager {
             automation_error: None,
             command_data: None,
             api_origin: false,
+            picker_row: false,
             attach_origin: false,
+            api_typed: api_typed::ApiTyped::default(),
             #[cfg(test)]
             action_trace: None,
             tmux_control: None,
@@ -607,12 +613,16 @@ impl WindowManager {
         }
         // Any action may create, rename or delete a saved session: drop the Navigator's snapshot
         // before and after so rows rebuilt during or right after it are fresh (WR-05).
+        // The one check every API-origin action passes, whatever route brought it here.
+        if self.refuse_api_write(&action) {
+            return Ok(AppAction::Handled);
+        }
         self.drawer.invalidate_saved_sessions();
         self.freeze_session_order();
         let quit = if let Action::Dispatch(op) = action { self.apply_dispatch_action(op) } else { execute_wm_colon_command(self, action) };
         self.sync_pane_names();
         self.drawer.invalidate_saved_sessions();
-        self.settle_keyboard_owner();
+        self.settle_after_apply();
         if quit {
             Ok(AppAction::Quit)
         } else {
@@ -639,9 +649,9 @@ impl WindowManager {
         self.automation_error = None;
         self.command_data = None;
         let prev_origin = self.api_origin;
-        self.api_origin = prev_origin || confine.is_some();
+        self.set_api_origin(prev_origin || confine.is_some());
         let res = self.apply(action);
-        self.api_origin = prev_origin;
+        self.set_api_origin(prev_origin);
         self.automation_confine_dir = None;
         if let Some(err) = self.automation_error.take() {
             return Err(err);

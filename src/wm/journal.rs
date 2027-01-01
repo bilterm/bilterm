@@ -207,6 +207,19 @@ impl super::WindowManager {
         parts: &[&str],
         subcmd: &str,
     ) -> bool {
+        // API callers need the config write switch to change what a session saves or relaunches.
+        // The bare setter forms only show the current value.
+        let changes = match verb {
+            "processes" | "apps" | "restore-processes" | "save-apps" | "relaunch" | "restart-apps" => true,
+            "cmd" | "command" | "app" | "program" | "shell" | "cwd" | "dir" | "workdir" => parts.len() > 1,
+            _ => false,
+        };
+        if changes && self.is_api_origin() && !self.config.api.allow_config_write {
+            let err = "session process, command, shell and directory changes over the API are disabled; set [api] allow_config_write = true in config.toml";
+            self.record_automation_error(err.to_string());
+            self.active_pane_mut().set_status_message(Some(err.to_string()));
+            return true;
+        }
         match verb {
             "processes" | "apps" | "restore-processes" | "save-apps" => {
                 let next = match parts.get(1).copied().map(|s| s.to_ascii_lowercase()) {

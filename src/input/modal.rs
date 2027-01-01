@@ -17,6 +17,21 @@ pub(super) fn handle_unsafe_paste_modal_key(
 ) -> Result<AppAction> {
     match key.code {
         KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
+            pane.refresh_line_discipline();
+            if pane.keys_locked() {
+                pane.set_pending_unsafe_paste(None);
+                pane.set_status_message(Some(
+                    "Refused staged paste: pane is locked read-only (PROT)".to_string(),
+                ));
+                return Ok(AppAction::Handled);
+            }
+            if pane.is_injection_password_locked() {
+                pane.set_pending_unsafe_paste(None);
+                pane.set_status_message(Some(
+                    "Refused staged multi-line paste at password prompt (!ECHO LOCK)".to_string(),
+                ));
+                return Ok(AppAction::Handled);
+            }
             if let Some(payload) = pane.take_pending_unsafe_paste() {
                 let clean = sanitize_paste_bytes(&payload).replace("\x1b[201~", "");
                 if pane.vt().is_bracketed_paste() {

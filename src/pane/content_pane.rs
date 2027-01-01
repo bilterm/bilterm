@@ -96,6 +96,42 @@ impl CompositePane {
         self.title = title;
         true
     }
+
+    pub fn open_browser(&mut self, url: &str) {
+        self.open_browser_canvas(url);
+    }
+
+    pub fn close_browser(&mut self) {
+        self.browser_canvas = None;
+    }
+
+    pub fn open_video(&mut self, source: &str) {
+        let (cols, rows) = self.vt.size();
+        let width_px = cols.saturating_mul(10).max(320);
+        let height_px = rows.saturating_mul(18).max(240);
+        self.video_canvas = Some(super::video_canvas::VideoCanvasState::new(
+            source, width_px, height_px,
+        ));
+    }
+
+    pub fn close_video(&mut self) {
+        self.video_canvas = None;
+    }
+
+    pub fn tick_media_canvases(&mut self, now_ms: u64) -> bool {
+        let mut changed = false;
+        if let Some(v) = self.video_canvas_mut()
+            && v.tick(now_ms)
+        {
+            changed = true;
+        }
+        if let Some(b) = self.browser_canvas_mut()
+            && b.poll_screencast_frame()
+        {
+            changed = true;
+        }
+        changed
+    }
 }
 
 /// `"<page title> - <host>"`, sanitised (no control characters, at most [`PAGE_TITLE_MAX`]
