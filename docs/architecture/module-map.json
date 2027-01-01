@@ -1935,6 +1935,18 @@
         {
           "file_count": 1,
           "kind": "file",
+          "line_count": 175,
+          "name": "launch_slots"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 353,
+          "name": "lifecycle"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
           "line_count": 783,
           "name": "limits"
         },
@@ -1953,6 +1965,12 @@
         {
           "file_count": 1,
           "kind": "file",
+          "line_count": 368,
+          "name": "lock"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
           "line_count": 290,
           "name": "process"
         },
@@ -1965,7 +1983,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 643,
+          "line_count": 665,
           "name": "registry"
         },
         {
@@ -1989,13 +2007,19 @@
         {
           "file_count": 1,
           "kind": "file",
+          "line_count": 507,
+          "name": "session_registry"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
           "line_count": 984,
           "name": "supervise"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 1007,
+          "line_count": 330,
           "name": "supervisor"
         },
         {
@@ -2035,17 +2059,12 @@
         "wm"
       ],
       "entry": "src/daemon/mod.rs",
-      "file_count": 22,
+      "file_count": 26,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 7648,
+      "line_count": 8401,
       "name": "daemon",
-      "soft_warnings": [
-        {
-          "file": "src/daemon/supervisor.rs",
-          "lines": 1007
-        }
-      ]
+      "soft_warnings": []
     },
     {
       "child_modules": [
@@ -6238,10 +6257,6 @@
       "lines": 1094
     },
     {
-      "file": "src/daemon/supervisor.rs",
-      "lines": 1007
-    },
-    {
       "file": "src/editor/preview.rs",
       "lines": 1019
     },
@@ -6313,10 +6328,10 @@
   "summary": {
     "cross_module_edge_count": 330,
     "dag_violation_count": 0,
-    "file_count": 1002,
+    "file_count": 1006,
     "hard_violation_count": 0,
     "module_count": 48,
-    "soft_warning_count": 22,
-    "total_lines": 289060
+    "soft_warning_count": 21,
+    "total_lines": 289813
   }
 }

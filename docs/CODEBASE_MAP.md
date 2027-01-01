@@ -117,10 +117,10 @@ Enforced invariants:
 | Metric | Value |
 | --- | ---: |
 | Top-level modules | 48 |
-| Rust source files (`src/**/*.rs`) | 1002 |
-| Total lines of code | 289,060 |
+| Rust source files (`src/**/*.rs`) | 1006 |
+| Total lines of code | 289,813 |
 | Cross-module dependency edges (`crate::`) | 330 |
-| Soft-limit warnings (`> 1000` LOC) | 22 |
+| Soft-limit warnings (`> 1000` LOC) | 21 |
 | Hard-limit violations (`> 1200` LOC) | 0 |
 | Layer-DAG violations | 0 |
 
@@ -142,7 +142,7 @@ Enforced invariants:
 | `colon_command` | dir | `src/colon_command/mod.rs` | 70 | 12,452 | 69 | WARN (2) | 27 | 9 |
 | `command_registry` | file | `src/command_registry.rs` | 1 | 731 | 0 | OK | 4 | 1 |
 | `config` | dir | `src/config/mod.rs` | 21 | 3,265 | 20 | OK | 14 | 13 |
-| `daemon` | dir | `src/daemon/mod.rs` | 22 | 7,648 | 20 | WARN (1) | 8 | 11 |
+| `daemon` | dir | `src/daemon/mod.rs` | 26 | 8,401 | 24 | OK | 8 | 11 |
 | `dos` | dir | `src/dos/mod.rs` | 40 | 10,437 | 11 | OK | 4 | 2 |
 | `editor` | dir | `src/editor/mod.rs` | 13 | 5,279 | 12 | WARN (1) | 6 | 9 |
 | `error` | file | `src/error.rs` | 1 | 236 | 0 | OK | 4 | 16 |
@@ -189,7 +189,7 @@ Enforced invariants:
 | `clipboard_image` | - | 3 | `source` (387) |
 | `colon_command` | - | 69 | `execute_wm` (1,153) |
 | `config` | - | 20 | `dotted` (384) |
-| `daemon` | `transfer` (2) | 19 | `supervisor` (1,007) |
+| `daemon` | `transfer` (2) | 23 | `supervise` (984) |
 | `dos` | `backend` (11), `image` (17), `launch` (3) | 8 | `image` (3,793) |
 | `editor` | - | 12 | `preview` (1,019) |
 | `hosts` | - | 7 | `link` (448) |
@@ -233,7 +233,6 @@ Enforced invariants:
 | `src/ui/mod.rs` | 1,025 | WARN (> 1000) |
 | `src/ui/drawer/navigator.rs` | 1,024 | WARN (> 1000) |
 | `src/editor/preview.rs` | 1,019 | WARN (> 1000) |
-| `src/daemon/supervisor.rs` | 1,007 | WARN (> 1000) |
 | `src/wm/v2_runtime.rs` | 1,004 | WARN (> 1000) |
 
 ### Cross-Module Dependency Summary
