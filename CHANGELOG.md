@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.13.0] - 2026-12-31
+
 ### Security
 - Text an API caller types without submitting it now runs with API rights when you press `Enter`, until you empty it. This covers pane prompts, the palette, the `:commands` window, the `:compose` draft and Director Console replies.
 - Keys sent over the API can no longer answer a password prompt through a Director Console reply. `director.unblock` with `force_echo_lock` still can.
