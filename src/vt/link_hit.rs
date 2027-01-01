@@ -18,13 +18,20 @@ impl VtParser {
         col: u16,
         exists: &dyn Fn(&PathRef) -> bool,
     ) -> Option<LinkSpan> {
+        // An explicit `OSC 8` hyperlink on the cell takes priority over the text below.
+        if let Some(span) = self.osc8.span_at(self.is_alternate_screen(), self.parser.screen(), row, col) {
+            return Some(span);
+        }
         let rows = self.visible_row_texts();
-        // `Osc8` slot: an explicit hyperlink on the cell takes priority over the text below.
         if let Some(u) = url_span_at(&rows, row, col) {
             return Some(LinkSpan { start: u.start, end: u.end, target: LinkTarget::Url(u.url) });
         }
         path_span_at(&rows, row, col, exists)
     }
+}
+
+fn spans_overlap(a_start: (u16, u16), a_end: (u16, u16), b_start: (u16, u16), b_end: (u16, u16)) -> bool {
+    a_start <= b_end && b_start <= a_end
 }
 
 impl VtParser {
@@ -44,13 +51,21 @@ impl VtParser {
             }
             found
         };
+        let osc8 = self.osc8.visible_spans(self.is_alternate_screen(), self.parser.screen());
         let rows = self.visible_row_texts();
-        let urls = find_urls(&rows);
-        let mut spans: Vec<LinkSpan> = urls
-            .iter()
-            .map(|u| LinkSpan { start: u.start, end: u.end, target: LinkTarget::Url(u.url.clone()) })
+        let urls: Vec<UrlSpan> = find_urls(&rows)
+            .into_iter()
+            .filter(|u| !osc8.iter().any(|s| spans_overlap(u.start, u.end, s.start, s.end)))
             .collect();
-        path_spans(&rows, &urls, &exists, &mut spans);
+        let mut occupied: Vec<UrlSpan> = urls.clone();
+        occupied.extend(osc8.iter().map(|s| UrlSpan { start: s.start, end: s.end, url: String::new() }));
+        let mut spans = osc8;
+        spans.extend(urls.iter().map(|u| LinkSpan {
+            start: u.start,
+            end: u.end,
+            target: LinkTarget::Url(u.url.clone()),
+        }));
+        path_spans(&rows, &occupied, &exists, &mut spans);
         spans.sort_by_key(|s| s.start);
         spans
     }
@@ -272,6 +287,7 @@ mod tests {
             .map(|s| match &s.target {
                 LinkTarget::Url(u) => u.clone(),
                 LinkTarget::Path { raw, .. } => raw.clone(),
+                LinkTarget::Osc8 { uri, .. } => uri.clone(),
             })
             .collect();
         assert_eq!(

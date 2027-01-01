@@ -31,6 +31,13 @@ pub fn local_hostname() -> String {
     }
 }
 
+/// `true` when `authority` names this machine (empty, `localhost`, or `host`, ignoring case).
+pub fn is_local_host(authority: &str, host: &str) -> bool {
+    authority.is_empty()
+        || authority.eq_ignore_ascii_case("localhost")
+        || (!host.is_empty() && authority.eq_ignore_ascii_case(host))
+}
+
 /// The path a local `file://` URL names. The host must be empty, `localhost` or `host`.
 pub fn parse_file_url(url: &str, host: &str) -> Result<PathBuf, String> {
     let url = url.trim();
@@ -44,10 +51,7 @@ pub fn parse_file_url(url: &str, host: &str) -> Result<PathBuf, String> {
         .find('/')
         .ok_or_else(|| "file:// URL has no path".to_string())?;
     let (authority, path) = rest.split_at(slash);
-    let local = authority.is_empty()
-        || authority.eq_ignore_ascii_case("localhost")
-        || authority.eq_ignore_ascii_case(host);
-    if !local {
+    if !is_local_host(authority, host) {
         return Err("file:// URL names another host".to_string());
     }
     let bytes = percent_decode(path.as_bytes())?;

@@ -17,10 +17,9 @@ use super::{
     MAX_NOTIFICATIONS, MAX_OSC8_LINKS, Osc9Progress, Osc133Phase, TerminalNotification, VtParser,
 };
 
-/// Longest `OSC 8` URI retained; longer links are ignored rather than truncated to a different target.
-const MAX_OSC8_URI_BYTES: usize = 2048;
-/// Longest `OSC 8` `id=` parameter retained.
-const MAX_OSC8_ID_BYTES: usize = 256;
+use super::osc8::{MAX_OSC8_ID_BYTES, MAX_OSC8_URI_BYTES};
+/// Longest `OSC 7` host name retained.
+const MAX_OSC7_HOST_BYTES: usize = 256;
 /// Longest `OSC 0` / `OSC 2` window title retained (truncated on a char boundary).
 const MAX_WINDOW_TITLE_BYTES: usize = 256;
 /// Longest notification title retained (truncated on a char boundary).
@@ -68,39 +67,60 @@ impl VtParser {
 
         if let Some(rest) = osc_rest.strip_prefix("7;") {
             let raw_uri = rest.trim();
-            let path_part = if let Some(after_scheme) = raw_uri.strip_prefix("file://") {
+            let (host_part, path_part) = if let Some(after_scheme) = raw_uri.strip_prefix("file://") {
                 if let Some(slash_idx) = after_scheme.find('/') {
-                    &after_scheme[slash_idx..]
+                    (&after_scheme[..slash_idx], &after_scheme[slash_idx..])
                 } else {
-                    after_scheme
+                    (after_scheme, "")
                 }
             } else {
-                raw_uri
+                ("", raw_uri)
             };
             if !path_part.is_empty() {
                 self.reported_cwd = Some(PathBuf::from(path_part));
+                self.reported_cwd_host = (!host_part.is_empty())
+                    .then(|| truncate_on_char_boundary(host_part, MAX_OSC7_HOST_BYTES).to_string());
             }
             return;
         }
 
         if let Some(payload) = osc_rest.strip_prefix("8;") {
-            if let Some((params, uri)) = payload.split_once(';')
-                && !uri.is_empty()
-                && uri.len() <= MAX_OSC8_URI_BYTES
-            {
-                let id = params
-                    .split(':')
-                    .find_map(|kv| kv.strip_prefix("id="))
-                    .map(|id| truncate_on_char_boundary(id, MAX_OSC8_ID_BYTES).to_string());
-                push_bounded(
-                    &mut self.osc8_links,
-                    Osc8Hyperlink {
-                        id,
-                        uri: uri.to_string(),
-                    },
-                    MAX_OSC8_LINKS,
-                );
-                self.record_escape_sequence(format!("OSC 8 {uri}"));
+            if let Some((params, uri)) = payload.split_once(';') {
+                let is_alt = self.is_alternate_screen();
+                let saved_scroll = self.parser.screen().scrollback();
+                if saved_scroll > 0 {
+                    self.parser.screen_mut().set_scrollback(0);
+                }
+                let (cur_row, cur_col) = self.parser.screen().cursor_position();
+                if uri.is_empty() || uri.len() > MAX_OSC8_URI_BYTES {
+                    // Close any active span so an empty or rejected opener never extends past here.
+                    self.osc8.close(is_alt, self.parser.screen(), cur_row, cur_col);
+                } else {
+                    let id = params
+                        .split(':')
+                        .find_map(|kv| kv.strip_prefix("id="))
+                        .map(|id| truncate_on_char_boundary(id, MAX_OSC8_ID_BYTES).to_string());
+                    self.osc8.open(
+                        is_alt,
+                        self.parser.screen(),
+                        id.clone(),
+                        uri.to_string(),
+                        cur_row,
+                        cur_col,
+                    );
+                    push_bounded(
+                        &mut self.osc8_links,
+                        Osc8Hyperlink {
+                            id,
+                            uri: uri.to_string(),
+                        },
+                        MAX_OSC8_LINKS,
+                    );
+                    self.record_escape_sequence(format!("OSC 8 {uri}"));
+                }
+                if saved_scroll > 0 {
+                    self.parser.screen_mut().set_scrollback(saved_scroll);
+                }
             }
             return;
         }

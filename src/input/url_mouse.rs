@@ -57,15 +57,26 @@ impl LinkClick {
     fn span_at(&self, pane: &CompositePane, row: u16, col: u16) -> Option<LinkSpan> {
         let exists = |p: &PathRef| self.path_click != PathClick::Off && (self.remote || local_path(pane, &p.raw).is_some());
         let span = pane.vt().link_span_at(row, col, &exists)?;
-        let off = matches!(span.target, LinkTarget::Url(_)) && self.browser.url_click == UrlClick::Off;
+        let off = matches!(span.target, LinkTarget::Url(_) | LinkTarget::Osc8 { .. })
+            && self.browser.url_click == UrlClick::Off;
         (!off).then_some(span)
     }
 
     /// The action a left click on `target` runs, if it runs any.
-    fn open_action(&self, pane: &CompositePane, target: LinkTarget) -> Option<Action> {
+    fn open_action(&self, pane: &CompositePane, target: LinkTarget, at: (u16, u16)) -> Option<Action> {
         match target {
             LinkTarget::Url(url) => {
                 (self.browser.url_click == UrlClick::Open).then(|| Action::OpenUrl { url: Some(url), browser: self.browser.click_browser() })
+            }
+            LinkTarget::Osc8 { uri, text } => {
+                if self.browser.url_click != UrlClick::Open {
+                    return None;
+                }
+                // Anti-spoofing: never silently navigate when visible text differs from real URI.
+                if !crate::links::osc8_text_matches_uri(&text, &uri) {
+                    return Some(Action::LinkMenu(LinkMenuOp::OpenOsc8 { uri, text, at: Some(at) }));
+                }
+                Some(Action::OpenUrl { url: Some(uri), browser: self.browser.click_browser() })
             }
             LinkTarget::Path { raw, line, col } if self.path_click == PathClick::Open => {
                 // Resolved against the clicked pane's directory, so the action carries a full path.
@@ -79,14 +90,14 @@ impl LinkClick {
 
 /// On a left release that did not drag: when the click was on a link, selects its full extent (as
 /// a mouse stream selection) and returns what to run. `None` leaves the click alone.
-pub(super) fn select_clicked_link(pane: &mut CompositePane, cfg: &LinkClick, mods: KeyModifiers) -> Option<Option<Action>> {
+pub(super) fn select_clicked_link(pane: &mut CompositePane, cfg: &LinkClick, mods: KeyModifiers, at: (u16, u16)) -> Option<Option<Action>> {
     if !cfg.modifier_held(mods) || pane.last_click_count() > 1 {
         return None;
     }
     let (row, col) = pane.copy_mode().anchor?;
     let span = cfg.span_at(pane, row, col)?;
     select_span(pane, &span);
-    let action = cfg.open_action(pane, span.target);
+    let action = cfg.open_action(pane, span.target, at);
     let _ = pane.stage_mouse_canvas_selection();
     Some(action)
 }
@@ -119,6 +130,7 @@ pub(super) fn right_click_link(
     let op = match span.target.clone() {
         LinkTarget::Url(url) => LinkMenuOp::Open { target: Some(url), at: Some(at) },
         LinkTarget::Path { raw, line, col } => LinkMenuOp::OpenFound { path: PathRef { raw, line, col }, at: Some(at) },
+        LinkTarget::Osc8 { uri, text } => LinkMenuOp::OpenOsc8 { uri, text, at: Some(at) },
     };
     Some((op, span))
 }

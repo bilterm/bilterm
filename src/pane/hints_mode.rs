@@ -78,7 +78,7 @@ impl CompositePane {
             // A wrapped link's badge covers its first row segment.
             let end_col = if span.end.0 == row { span.end.1 } else { cols.saturating_sub(1) };
             let kind = match span.target {
-                LinkTarget::Url(_) => CanvasHintKind::Url,
+                LinkTarget::Url(_) | LinkTarget::Osc8 { .. } => CanvasHintKind::Url,
                 LinkTarget::Path { .. } => CanvasHintKind::Path,
             };
             hints.push(CanvasHint { label: String::new(), row, start_col, end_col, text, kind, link: Some(span.target) });

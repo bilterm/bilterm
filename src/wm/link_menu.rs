@@ -66,7 +66,7 @@ impl LinkMenuState {
         let text = match item {
             LinkMenuItem::OpenUrl(None) => "Open",
             LinkMenuItem::OpenUrl(Some(id)) => return format!("Open in {}", crate::url_open::browser_label(id)),
-            LinkMenuItem::Copy if matches!(self.target, LinkTarget::Url(_)) => "Copy link",
+            LinkMenuItem::Copy if matches!(self.target, LinkTarget::Url(_) | LinkTarget::Osc8 { .. }) => "Copy link",
             LinkMenuItem::Copy => "Copy path",
             LinkMenuItem::UrlWith | LinkMenuItem::Path(OpenHow::With) => "Open with…",
             LinkMenuItem::App(app) => return crate::vt::sanitize_display(&app.name, HEADER_CAP),
@@ -96,6 +96,8 @@ pub enum LinkMenuOp {
     /// Open the menu for a path a hit test already split from its position. It is never split
     /// again: a name may itself end in `:<digits>`.
     OpenFound { path: PathRef, at: Option<(u16, u16)> },
+    /// Open the menu for an `OSC 8` hyperlink, always displaying the real destination URI.
+    OpenOsc8 { uri: String, text: String, at: Option<(u16, u16)> },
     Next,
     Prev,
     /// Run row `n` (`None` = the selected row).
@@ -124,6 +126,7 @@ impl LinkMenuOp {
             Self::OpenFound { path, .. } => {
                 Self::Open { target: Some(target_text(&path.raw, path.line, path.col)), at: None }.colon_form()
             }
+            Self::OpenOsc8 { uri, .. } => Self::Open { target: Some(uri.clone()), at: None }.colon_form(),
             Self::Next => ":link-menu next".to_string(),
             Self::Prev => ":link-menu prev".to_string(),
             Self::Pick(None) => ":link-menu pick".to_string(),
@@ -131,6 +134,7 @@ impl LinkMenuOp {
             Self::Close => ":link-menu close".to_string(),
             Self::CopyTarget => ":link-menu copy".to_string(),
             Self::CopyFound { target: LinkTarget::Url(url) } => format!(":link-menu copy {url}"),
+            Self::CopyFound { target: LinkTarget::Osc8 { uri, .. } } => format!(":link-menu copy {uri}"),
             Self::CopyFound { target: LinkTarget::Path { raw, line, col } } => {
                 format!(":link-menu copy {}", target_text(raw, *line, *col))
             }
@@ -191,6 +195,8 @@ enum Found {
     Text(String),
     /// A path the hit test has already split from its position.
     Path(PathRef),
+    /// An explicit `OSC 8` hyperlink with its real destination URI and visible text.
+    Osc8 { uri: String, text: String },
 }
 
 /// What a menu is about, before it has a place on screen.
@@ -216,6 +222,7 @@ impl WindowManager {
             }
             LinkMenuOp::Open { target, at } => self.open_link_menu(target.map(Found::Text), at),
             LinkMenuOp::OpenFound { path, at } => self.open_link_menu(Some(Found::Path(path)), at),
+            LinkMenuOp::OpenOsc8 { uri, text, at } => self.open_link_menu(Some(Found::Osc8 { uri, text }), at),
             LinkMenuOp::Next | LinkMenuOp::Prev => {
                 if let Some(m) = self.url_open.menu.as_mut() {
                     let n = m.items.len().max(1);
@@ -231,6 +238,7 @@ impl WindowManager {
                 let found = match target {
                     LinkTarget::Url(url) => Found::Text(url),
                     LinkTarget::Path { raw, line, col } => Found::Path(PathRef { raw, line, col }),
+                    LinkTarget::Osc8 { uri, text } => Found::Osc8 { uri, text },
                 };
                 match self.link_rows(source, found) {
                     Ok(rows) => self.copy_link(source, &rows.target),
@@ -307,11 +315,18 @@ impl WindowManager {
         let Some(found) = found.or_else(|| self.link_target_here(source)) else {
             return self.link_status("URL menu: no URL here");
         };
+        let header_override = match &found {
+            Found::Osc8 { uri, .. } => Some(uri.clone()),
+            _ => None,
+        };
         let Rows { target, note, items } = match self.link_rows(source, found) {
             Ok(rows) => rows,
             Err(e) => return self.link_status(&e),
         };
-        let (LinkTarget::Url(shown) | LinkTarget::Path { raw: shown, .. }) = &target;
+        let shown = match (&header_override, &target) {
+            (Some(uri), _) => uri.as_str(),
+            (None, LinkTarget::Url(s) | LinkTarget::Path { raw: s, .. } | LinkTarget::Osc8 { uri: s, .. }) => s.as_str(),
+        };
         let header = crate::vt::sanitize_display(shown, HEADER_CAP);
         self.close_link_menu();
         self.url_open.menu_remote = self.link_path_is_opaque(source);
@@ -322,13 +337,17 @@ impl WindowManager {
     fn link_rows(&self, source: PaneId, found: Found) -> Result<Rows, String> {
         let target = match found {
             Found::Path(path) => return self.path_rows(source, path),
+            Found::Osc8 { uri, text } => return self.osc8_rows(source, uri, text),
             Found::Text(text) if !looks_like_url(&text) => return self.path_rows(source, split_position(&text)),
             Found::Text(url) => url,
         };
-        let target = target.as_str();
-        let url = crate::url_open::validate_open_url(target).map_err(|_| "URL menu: not an openable URL".to_string())?;
+        let url = crate::url_open::validate_open_url(&target).map_err(|_| "URL menu: not an openable URL".to_string())?;
+        Ok(self.url_rows(source, url))
+    }
+
+    fn url_rows(&self, source: PaneId, url: String) -> Rows {
         if crate::links::fileurl::is_file_url(&url) {
-            return Ok(self.file_url_rows(source, url));
+            return self.file_url_rows(source, url);
         }
         let mut items = vec![LinkMenuItem::OpenUrl(None)];
         if !url.to_ascii_lowercase().starts_with("mailto:") {
@@ -338,7 +357,36 @@ impl WindowManager {
             items.push(LinkMenuItem::UrlWith);
         }
         items.push(LinkMenuItem::Copy);
-        Ok(Rows { target: LinkTarget::Url(url), note: None, items })
+        Rows { target: LinkTarget::Url(url), note: None, items }
+    }
+
+    /// Rows for an `OSC 8` hyperlink, always validated against the real destination URI.
+    fn osc8_rows(&self, source: PaneId, uri: String, text: String) -> Result<Rows, String> {
+        if uri.chars().any(char::is_control) {
+            return Err("URL menu: URL contains a control character".to_string());
+        }
+        if uri.chars().any(crate::links::is_hidden_char) {
+            return Err("URL menu: URL contains invisible or direction-changing characters".to_string());
+        }
+        let spoofed = !crate::links::osc8_text_matches_uri(&text, &uri);
+        let mut rows = match crate::url_open::validate_open_url(&uri) {
+            Ok(valid) => self.url_rows(source, valid),
+            Err(why) => {
+                let reason = if why.starts_with("only http") {
+                    "Unsupported scheme: copy only".to_string()
+                } else {
+                    format!("{why}: copy only")
+                };
+                Rows { target: LinkTarget::Url(uri), note: Some(reason), items: vec![LinkMenuItem::Copy] }
+            }
+        };
+        if spoofed {
+            rows.note = Some(match rows.note.take() {
+                Some(n) => format!("{n} (text differs from URI)"),
+                None => "Link text differs from URI".to_string(),
+            });
+        }
+        Ok(rows)
     }
 
     /// A `file://` URL gets the rows of its path; one that names no usable path can only be copied.
@@ -401,6 +449,7 @@ impl WindowManager {
         Some(match pane.vt().link_span_at(row, col, &exists)?.target {
             LinkTarget::Url(url) => Found::Text(url),
             LinkTarget::Path { raw, line, col } => Found::Path(PathRef { raw, line, col }),
+            LinkTarget::Osc8 { uri, text } => Found::Osc8 { uri, text },
         })
     }
 
@@ -446,7 +495,7 @@ impl WindowManager {
 
     fn copy_link(&mut self, source: PaneId, target: &LinkTarget) {
         let (kind, text) = match target {
-            LinkTarget::Url(url) => ("URL", url),
+            LinkTarget::Url(url) | LinkTarget::Osc8 { uri: url, .. } => ("URL", url),
             LinkTarget::Path { raw, .. } => ("path", raw),
         };
         // The pane the link was seen in; the active one when that is gone or is the quick terminal.
