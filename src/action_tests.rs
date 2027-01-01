@@ -732,6 +732,7 @@ fn every_action_is_reachable_from_keymap_colon_or_rpc() {
         open_path_sample(crate::links::OpenHow::Editor),
         open_path_sample(crate::links::OpenHow::Pager),
         open_path_sample(crate::links::OpenHow::App),
+        open_path_sample(crate::links::OpenHow::With),
         open_path_sample(crate::links::OpenHow::Reveal),
         open_path_sample(crate::links::OpenHow::NewPaneHere),
         open_path_sample(crate::links::OpenHow::Copy),

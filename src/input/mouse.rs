@@ -938,8 +938,9 @@ pub(super) fn route_wm_mouse_event(
         pane.mouse_select_sticky(),
         override_policy,
     );
-    if let Some(op) = super::url_mouse::right_click_link(pane, pane_mouse, pane_inner, route, &link_click, (mouse.column, mouse.row)) {
+    if let Some((op, span)) = super::url_mouse::right_click_link(pane, pane_mouse, pane_inner, route, &link_click, (mouse.column, mouse.row)) {
         wm.apply(crate::action::Action::LinkMenu(op))?;
+        wm.highlight_menu_link(&span);
         return Ok(AppAction::Handled);
     }
 

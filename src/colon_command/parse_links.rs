@@ -63,7 +63,7 @@ fn unquote(text: &str) -> &str {
 
 /// `<path>[:L[:C]] [verb]`: a final verb word is taken off, the rest is the path, spaces and all.
 fn parse_open_path(tail: &str) -> Result<Action, String> {
-    const PATH_USAGE: &str = "Usage: :open-path <path>[:line[:col]] [default|editor|pager|app|reveal|here|copy|insert]";
+    const PATH_USAGE: &str = "Usage: :open-path <path>[:line[:col]] [default|editor|pager|app|with|reveal|here|copy|insert]";
     let mut text = tail.trim();
     let mut how = OpenHow::Default;
     let (before, last) = text.rsplit_once(char::is_whitespace).unwrap_or(("", text));

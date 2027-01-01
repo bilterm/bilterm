@@ -108,12 +108,12 @@
       "file_count": 1,
       "hard_violations": [],
       "kind": "file",
-      "line_count": 1051,
+      "line_count": 1052,
       "name": "action_tests",
       "soft_warnings": [
         {
           "file": "src/action_tests.rs",
-          "lines": 1051
+          "lines": 1052
         }
       ]
     },
@@ -2648,7 +2648,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 1062,
+          "line_count": 1063,
           "name": "mouse"
         },
         {
@@ -2780,13 +2780,13 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 166,
+          "line_count": 163,
           "name": "url_mouse"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 440,
+          "line_count": 490,
           "name": "url_mouse_tests"
         },
         {
@@ -2840,7 +2840,7 @@
       "file_count": 72,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 17916,
+      "line_count": 17964,
       "name": "input",
       "soft_warnings": [
         {
@@ -2849,7 +2849,7 @@
         },
         {
           "file": "src/input/mouse.rs",
-          "lines": 1062
+          "lines": 1063
         },
         {
           "file": "src/input/mouse_wm.rs",
@@ -2950,6 +2950,18 @@
         {
           "file_count": 1,
           "kind": "file",
+          "line_count": 236,
+          "name": "apps"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 109,
+          "name": "apps_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
           "line_count": 116,
           "name": "editor"
         },
@@ -3017,10 +3029,10 @@
         "url_open"
       ],
       "entry": "src/links/mod.rs",
-      "file_count": 9,
+      "file_count": 11,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 2013,
+      "line_count": 2362,
       "name": "links",
       "soft_warnings": []
     },
@@ -5313,7 +5325,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 410,
+          "line_count": 480,
           "name": "link_menu"
         },
         {
@@ -5343,7 +5355,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 413,
+          "line_count": 411,
           "name": "open_path"
         },
         {
@@ -5357,6 +5369,18 @@
           "kind": "file",
           "line_count": 523,
           "name": "open_path_tests"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 211,
+          "name": "open_with"
+        },
+        {
+          "file_count": 1,
+          "kind": "file",
+          "line_count": 159,
+          "name": "open_with_tests"
         },
         {
           "file_count": 1,
@@ -5907,7 +5931,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 212,
+          "line_count": 217,
           "name": "url_open"
         },
         {
@@ -6043,10 +6067,10 @@
         "vt"
       ],
       "entry": "src/wm/mod.rs",
-      "file_count": 266,
+      "file_count": 268,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 81024,
+      "line_count": 81467,
       "name": "wm",
       "soft_warnings": [
         {
@@ -6072,7 +6096,7 @@
   "soft_warnings": [
     {
       "file": "src/action_tests.rs",
-      "lines": 1051
+      "lines": 1052
     },
     {
       "file": "src/api/mcp.rs",
@@ -6096,7 +6120,7 @@
     },
     {
       "file": "src/input/mouse.rs",
-      "lines": 1062
+      "lines": 1063
     },
     {
       "file": "src/input/mouse_wm.rs",
@@ -6158,10 +6182,10 @@
   "summary": {
     "cross_module_edge_count": 326,
     "dag_violation_count": 0,
-    "file_count": 970,
+    "file_count": 974,
     "hard_violation_count": 0,
     "module_count": 48,
     "soft_warning_count": 21,
-    "total_lines": 279607
+    "total_lines": 280448
   }
 }

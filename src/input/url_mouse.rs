@@ -4,7 +4,8 @@
 //!   wrapped rows included. A URL then lowers to `Action::OpenUrl` when `[browser] url_click =
 //!   "open"`, a path to `Action::OpenPath` when `[links] path_click = "open"`. A drag that starts
 //!   on a link stays a drag selection. A double/triple click keeps its word/line meaning.
-//! * Right click on a link lowers to `Action::LinkMenu(Open)`.
+//! * Right click on a link lowers to `Action::LinkMenu(Open)` and highlights its whole extent
+//!   while the menu is open.
 //! * While the menu is open, clicks and `Up`/`Down`/`Enter`/`Esc`/`1..9` drive it.
 //!
 //! A path is a link only when it exists, so a local pane looks up at most the one under the cell.
@@ -24,8 +25,8 @@ use crate::config::links::PathClick;
 use crate::input::mouse_select::MouseRoute;
 use crate::links::path::{PathRef, resolve};
 use crate::links::{LinkSpan, LinkTarget, OpenHow};
-use crate::pane::{CompositePane, CopyOrigin, CopySelectionKind};
-use crate::wm::link_menu::LinkMenuOp;
+use crate::pane::CompositePane;
+use crate::wm::link_menu::{LinkMenuOp, select_span};
 use crate::wm::open_path::home_dir;
 use crate::wm::{Focus, WindowManager};
 
@@ -84,20 +85,14 @@ pub(super) fn select_clicked_link(pane: &mut CompositePane, cfg: &LinkClick, mod
     }
     let (row, col) = pane.copy_mode().anchor?;
     let span = cfg.span_at(pane, row, col)?;
+    select_span(pane, &span);
     let action = cfg.open_action(pane, span.target);
-    let top_abs = pane.vt_mut().viewport_top_abs();
-    let copy = pane.copy_mode_mut();
-    copy.begin_selection(span.start.0, span.start.1, CopySelectionKind::Char, top_abs);
-    copy.cursor_row = span.end.0;
-    copy.cursor_col = span.end.1;
-    copy.active = true;
-    copy.visual_lock = false;
-    copy.origin = CopyOrigin::Mouse;
     let _ = pane.stage_mouse_canvas_selection();
     Some(action)
 }
 
-/// A right press on a link in the canvas (local route only): how to open the menu at `at`.
+/// A right press on a link in the canvas (local route only): how to open the menu at `at`, and
+/// the link to highlight.
 pub(super) fn right_click_link(
     pane: &CompositePane,
     mouse: MouseEvent,
@@ -105,7 +100,7 @@ pub(super) fn right_click_link(
     route: MouseRoute,
     cfg: &LinkClick,
     at: (u16, u16),
-) -> Option<LinkMenuOp> {
+) -> Option<(LinkMenuOp, LinkSpan)> {
     if !matches!(mouse.kind, MouseEventKind::Down(MouseButton::Right))
         || !matches!(route, MouseRoute::Local(_))
         || !cfg.modifier_held(mouse.modifiers)
@@ -120,10 +115,12 @@ pub(super) fn right_click_link(
     {
         return None;
     }
-    Some(match cfg.span_at(pane, mouse.row - canvas.y, mouse.column - canvas.x)?.target {
+    let span = cfg.span_at(pane, mouse.row - canvas.y, mouse.column - canvas.x)?;
+    let op = match span.target.clone() {
         LinkTarget::Url(url) => LinkMenuOp::Open { target: Some(url), at: Some(at) },
         LinkTarget::Path { raw, line, col } => LinkMenuOp::OpenFound { path: PathRef { raw, line, col }, at: Some(at) },
-    })
+    };
+    Some((op, span))
 }
 
 /// Mouse events while the link menu is open. A press on an item runs it; any other press closes

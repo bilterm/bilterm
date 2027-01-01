@@ -1,5 +1,6 @@
 //! Link and path opening (Phase 72.1). Pure: imports nothing from `wm`, `pane`, `ui` or `api`.
 
+pub mod apps;
 pub mod editor;
 pub mod fileurl;
 pub mod path;
@@ -18,6 +19,8 @@ pub enum OpenHow {
     Editor,
     Pager,
     App,
+    /// Let the user choose the application.
+    With,
     Reveal,
     NewPaneHere,
     Copy,
@@ -25,11 +28,12 @@ pub enum OpenHow {
 }
 
 impl OpenHow {
-    const WORDS: [(Self, &'static str); 8] = [
+    const WORDS: [(Self, &'static str); 9] = [
         (Self::Default, "default"),
         (Self::Editor, "editor"),
         (Self::Pager, "pager"),
         (Self::App, "app"),
+        (Self::With, "with"),
         (Self::Reveal, "reveal"),
         (Self::NewPaneHere, "here"),
         (Self::Copy, "copy"),
