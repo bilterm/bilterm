@@ -23,6 +23,12 @@ pub enum MacGuiKeyAction {
     Quit,
 }
 
+/// Whether the user closed the window. AppKit also reports `isVisible == NO` for a minimised
+/// window and for a hidden application ("Hide", "Hide Others"); neither is a close.
+pub fn window_closed(visible: bool, miniaturized: bool, app_hidden: bool) -> bool {
+    !visible && !miniaturized && !app_hidden
+}
+
 fn never_bound(_: KeyEvent) -> bool {
     false
 }
@@ -228,5 +234,13 @@ mod tests {
         assert_eq!(tr(0x7B, "\u{f702}", "\u{f702}"), key(KeyCode::Left, KeyModifiers::ALT));
         // A chord the active profile binds is delivered as a chord.
         assert_eq!(tr(0x19, "(", "9"), key(KeyCode::Char('9'), KeyModifiers::ALT));
+    }
+
+    #[test]
+    fn minimised_or_hidden_window_is_not_closed() {
+        assert!(!window_closed(true, false, false));
+        assert!(!window_closed(false, true, false));
+        assert!(!window_closed(false, false, true));
+        assert!(window_closed(false, false, false));
     }
 }

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- macOS thin GUI client: hiding the app ("Hide", "Hide Others") no longer reads as closing the window and detaching.
 - A network mount that stops answering (a dead NFS server, a stuck FUSE daemon) no longer freezes bilterm. Opening or restoring a pane there gives a shell in the home directory with `<path> is not responding; opened in ~`, and the saved session keeps the wanted directory. `:theme browse`, `:theme import`, completion, the quick terminal, link opening, the editor, font loading and `:swarm` say `not responding` or offer nothing instead of waiting. The main loop logs `main loop stalled` with the operation when one takes over 2 s, and `main loop recovered` afterwards.
 - Restore keeps an agent's account: a pane run with its own configuration directory (`claude-pro`, `claude-ultra` and similar aliases) now records it, finds its conversation there, and resumes with it instead of a plain `claude` in the default account. `bilterm integration install grok` honours `GROK_HOME`.
 - Restore ignores a stale typed line when the pane runs a different agent (typed `claude`, running `grok`) and resumes the running one instead of parking the pane.
