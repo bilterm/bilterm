@@ -613,7 +613,7 @@ fn a_batch_editor_is_not_given_a_name_that_cmd_would_read() {
 }
 
 #[test]
-fn a_remote_pane_naming_an_existing_local_file_gets_copy_and_insert_only() {
+fn a_remote_ssh_pane_offers_remote_open_and_never_inspects_the_local_file() {
     let dir = tempfile::tempdir().unwrap();
     write(dir.path(), "a.txt", "x\n");
     let local = bilterm::links::path::canonical(dir.path()).unwrap().display().to_string();
@@ -627,7 +627,13 @@ fn a_remote_pane_naming_an_existing_local_file_gets_copy_and_insert_only() {
             "right click" => click(&mut plane.wm, MouseButton::Right, "./a.txt:3"),
             "link-menu" => colon(&mut plane.wm, ":link-menu ./a.txt:3").unwrap(),
             _ => {
-                let e = rpc(&mut plane, ":open-path ./a.txt:3").expect_err(surface);
+                let opened = rpc(&mut plane, ":open-path ./a.txt:3").unwrap();
+                let got = argv(&opened).expect("ssh argv");
+                assert_eq!(got.first().map(String::as_str), Some("ssh"), "{got:?}");
+                assert_eq!(got.last().map(String::as_str), Some("'vim' '+3' './a.txt'"), "{got:?}");
+                assert!(!opened.to_json_string().contains(&local), "{opened:?}");
+                assert_eq!(plane.wm.pane_count(), before + 1, "{surface}");
+                let e = rpc(&mut plane, ":open-path ./a.txt:3 app").expect_err("app refused");
                 assert!(e.contains("remote") && !e.contains(&local), "{e}");
                 let copied = rpc(&mut plane, ":open-path ./a.txt copy").unwrap().to_json_string();
                 assert!(!copied.contains(&local), "{copied}");
@@ -635,10 +641,20 @@ fn a_remote_pane_naming_an_existing_local_file_gets_copy_and_insert_only() {
         }
         if surface != "open-path" {
             let menu = plane.wm.link_menu().expect(surface);
-            assert_eq!(menu.items, [LinkMenuItem::Copy, LinkMenuItem::Path(OpenHow::Insert)], "{surface}");
+            assert_eq!(
+                menu.items,
+                [
+                    LinkMenuItem::Path(OpenHow::Editor),
+                    LinkMenuItem::Path(OpenHow::Pager),
+                    LinkMenuItem::Copy,
+                    LinkMenuItem::Path(OpenHow::Insert),
+                ],
+                "{surface}"
+            );
+            assert!(menu.note.as_deref().is_some_and(|n| n.contains("(not checked)")), "{:?}", menu.note);
             assert!(!format!("{menu:?}").contains(&local), "{menu:?}");
+            assert_eq!(plane.wm.pane_count(), before, "{surface}");
         }
-        assert_eq!(plane.wm.pane_count(), before, "{surface}");
         assert!(!status(&plane.wm).contains(&local));
         assert!(log.lock().unwrap().is_empty());
     }

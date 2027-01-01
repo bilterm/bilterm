@@ -27,6 +27,8 @@ const MESSAGE_PATH_CAP: usize = 200;
 
 #[path = "open_path_insert.rs"]
 mod insert;
+#[path = "open_path_remote.rs"]
+mod remote;
 #[path = "program_lookup.rs"]
 mod program_lookup;
 #[path = "open_with.rs"]
@@ -215,13 +217,15 @@ impl WindowManager {
         let remote = self.pane_origin(pane_id).is_remote()
             || (pane_id == 0 || pane_id == self.active_pane_id()) && self.link_source_is_remote();
         // Neither is a path looked up for an API caller who may not learn about host files.
-        if remote || self.api_path_blind() {
+        if self.api_path_blind() {
             return match how {
                 OpenHow::Copy => self.copy_path(pane_id, path),
                 OpenHow::Insert => self.insert_into_pane(pane_id, &shell_quote(path, Shell::Remote)?, path),
-                _ if remote => Err(format!("path is on a remote host, only copy and insert work: {}", shown(path))),
                 _ => Err("opening paths over the API needs [api] allow_config_write = true".to_string()),
             };
+        }
+        if remote {
+            return self.run_remote_open_path(pane_id, path, line, col, how);
         }
         let (full_path, kind, class) = self.inspect_pane_path(pane_id, path)?;
         let full = full_path.to_str().ok_or("path is not valid UTF-8")?;

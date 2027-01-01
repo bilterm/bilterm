@@ -71,6 +71,8 @@ impl LinkMenuState {
             LinkMenuItem::UrlWith | LinkMenuItem::Path(OpenHow::With) => "Open with…",
             LinkMenuItem::App(app) => return crate::vt::sanitize_display(&app.name, HEADER_CAP),
             LinkMenuItem::Path(how) => match how {
+                OpenHow::Editor if self.is_remote_menu() => "Open in remote editor pane",
+                OpenHow::Pager if self.is_remote_menu() => "Open in remote pager pane",
                 OpenHow::Editor => "Open in editor pane",
                 OpenHow::Pager => "Open in pager pane",
                 OpenHow::App => "Open with default app",
@@ -84,6 +86,10 @@ impl LinkMenuState {
             },
         };
         text.to_string()
+    }
+
+    fn is_remote_menu(&self) -> bool {
+        self.note.as_deref().is_some_and(|n| n.starts_with("Remote "))
     }
 }
 
@@ -407,10 +413,27 @@ impl WindowManager {
         refuse_control(&raw).map_err(|e| format!("Link menu: {e}"))?;
         if self.link_path_is_opaque(source) {
             // Without the write gate an API caller only copies these rows, so the note is remote-only.
+            if !self.link_pane_is_remote(source) || self.api_path_blind() {
+                return Ok(Rows {
+                    target: LinkTarget::Path { raw, line, col },
+                    note: self.link_pane_is_remote(source).then(|| "Remote pane: copy or insert only".to_string()),
+                    items: vec![LinkMenuItem::Copy, LinkMenuItem::Path(OpenHow::Insert)],
+                });
+            }
+            let items = if self.can_open_remote_pane(source) {
+                vec![
+                    LinkMenuItem::Path(OpenHow::Editor),
+                    LinkMenuItem::Path(OpenHow::Pager),
+                    LinkMenuItem::Copy,
+                    LinkMenuItem::Path(OpenHow::Insert),
+                ]
+            } else {
+                vec![LinkMenuItem::Copy, LinkMenuItem::Path(OpenHow::Insert)]
+            };
             return Ok(Rows {
                 target: LinkTarget::Path { raw, line, col },
-                note: self.link_pane_is_remote(source).then(|| "Remote pane: copy or insert only".to_string()),
-                items: vec![LinkMenuItem::Copy, LinkMenuItem::Path(OpenHow::Insert)],
+                note: Some(self.remote_path_note(source)),
+                items,
             });
         }
         let (full, _, class) = self.inspect_pane_path(source, &raw).map_err(|e| format!("Link menu: {e}"))?;
@@ -468,10 +491,12 @@ impl WindowManager {
                 return self.report_open_path(result, url);
             }
             // A menu opened on a remote pane stays remote, whatever the pane is now.
-            (LinkMenuItem::Path(how), LinkTarget::Path { raw, .. }) if self.url_open.menu_remote => {
-                if *how == OpenHow::Insert {
-                    return self.insert_remote_path(menu.pane, raw);
-                }
+            (LinkMenuItem::Path(how), LinkTarget::Path { raw, line, col }) if self.url_open.menu_remote => {
+                return match *how {
+                    OpenHow::Insert => self.insert_remote_path(menu.pane, raw),
+                    OpenHow::Editor | OpenHow::Pager => self.open_remote_path_from(menu.pane, raw, *line, *col, *how),
+                    _ => false,
+                };
             }
             (LinkMenuItem::App(app), target) if !self.url_open.menu_remote || matches!(target, LinkTarget::Url(_)) => {
                 return self.open_with_app(target, app);
