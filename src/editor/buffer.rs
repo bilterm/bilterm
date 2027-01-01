@@ -17,6 +17,8 @@ struct Edit {
     inserted: String,
     cursor_before: Pos,
     cursor_after: Pos,
+    api_before: bool,
+    api_after: bool,
 }
 
 const UNDO_CAP: usize = 2000;
@@ -39,6 +41,10 @@ pub struct TextBuffer {
     generation: u64,
     /// Preferred display column for vertical movement.
     pub goal_col: Option<usize>,
+    /// Whether an API caller typed/inserted part of the current buffer text.
+    pub(crate) api_typed: bool,
+    /// Set by the editor around API-originated mutations so edits & undo snapshots carry author.
+    typing_api: bool,
 }
 
 fn byte_of(s: &str, col: usize) -> usize {
@@ -68,7 +74,19 @@ impl TextBuffer {
             saved_revision: 0,
             generation: NEXT_GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             goal_col: None,
+            api_typed: false,
+            typing_api: false,
         }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.lines.len() == 1 && self.lines[0].is_empty()
+    }
+    pub(crate) fn typing_api(&self) -> bool {
+        self.typing_api
+    }
+    pub(crate) fn set_typing_api(&mut self, on: bool) {
+        self.typing_api = on;
     }
 
     pub fn text(&self) -> String {
@@ -152,23 +170,47 @@ impl TextBuffer {
     /// Replaces `a..b` with `text`, recording undo; the cursor ends after the inserted text.
     pub fn replace_range(&mut self, a: Pos, b: Pos, text: &str) {
         let start = self.clamp(a.min(b));
+        let end = self.clamp(a.max(b));
+        let replaced_all = start == Pos::default() && end == self.end_pos();
         let cursor_before = self.cursor;
+        let api_before = self.api_typed;
         let removed = self.apply(a, b, text);
         let after = Self::end_after(start, text);
         self.cursor = after;
         self.anchor = None;
         self.goal_col = None;
         self.redo.clear();
+        if self.is_empty() {
+            self.api_typed = false;
+        } else if self.typing_api {
+            self.api_typed = true;
+        } else if replaced_all {
+            self.api_typed = false;
+        }
+        let api_after = self.api_typed;
         let merge = removed.is_empty()
             && text.chars().count() == 1
             && !text.contains(['\n', ' '])
-            && self.undo.last().is_some_and(|l| l.removed.is_empty() && l.cursor_after == start && !l.inserted.contains(['\n', ' ']));
+            && self.undo.last().is_some_and(|l| {
+                l.removed.is_empty()
+                    && l.cursor_after == start
+                    && l.api_after == api_after
+                    && !l.inserted.contains(['\n', ' '])
+            });
         if merge {
             let l = self.undo.last_mut().expect("checked");
             l.inserted.push_str(text);
             l.cursor_after = after;
         } else {
-            self.undo.push(Edit { start, removed, inserted: text.to_string(), cursor_before, cursor_after: after });
+            self.undo.push(Edit {
+                start,
+                removed,
+                inserted: text.to_string(),
+                cursor_before,
+                cursor_after: after,
+                api_before,
+                api_after,
+            });
             if self.undo.len() > UNDO_CAP {
                 self.undo.remove(0);
             }
@@ -250,6 +292,7 @@ impl TextBuffer {
         self.apply(e.start, end, &e.removed);
         self.cursor = e.cursor_before;
         self.anchor = None;
+        self.api_typed = !self.is_empty() && (self.typing_api || e.api_before);
         self.redo.push(e);
         true
     }
@@ -260,6 +303,7 @@ impl TextBuffer {
         self.apply(e.start, end, &e.inserted);
         self.cursor = e.cursor_after;
         self.anchor = None;
+        self.api_typed = !self.is_empty() && (self.typing_api || e.api_after);
         self.undo.push(e);
         true
     }

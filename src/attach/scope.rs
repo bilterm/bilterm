@@ -10,6 +10,7 @@ use super::limits::{MAX_HELLO_STRING_BYTES, MAX_PANE_FILTER};
 use super::msg::PaneId;
 use crate::action::Action;
 use crate::secure_fs::validate_safe_name;
+use crate::wm::window_manage::WindowManageOp;
 
 /// Legacy v1 `Attach.session` prefix encoding a scoped session without the `scope` field.
 pub const SCOPE_SESSION_PREFIX: &str = "@scope:";
@@ -97,6 +98,7 @@ impl ResolvedScope {
                 | Action::SplitVertical
                 | Action::PaneFocusDirection { .. }
                 | Action::ZoomToggle
+                | Action::WindowManage(WindowManageOp::PopOut { window_id: None, .. })
                 | Action::ClosePane
                 | Action::LayoutMode(_)
                 | Action::LayoutCycle

@@ -179,8 +179,15 @@ impl Win {
     }
 
     fn is_open(&self) -> bool {
-        // SAFETY: main thread; `self.window` is a live NSWindow (setReleasedWhenClosed:NO keeps it alive after close); `isVisible`/`isMiniaturized` take no args and return BOOL.
-        unsafe { msg_send_bool_0(self.window, sel(c"isVisible")) & 1 != 0 || msg_send_bool_0(self.window, sel(c"isMiniaturized")) & 1 != 0 }
+        // SAFETY: main thread; `self.window` is a live NSWindow (setReleasedWhenClosed:NO keeps it alive after close) and `self.ns_app` the NSApplication singleton; all three selectors take no args and return BOOL.
+        let (visible, miniaturized, hidden) = unsafe {
+            (
+                msg_send_bool_0(self.window, sel(c"isVisible")) & 1 != 0,
+                msg_send_bool_0(self.window, sel(c"isMiniaturized")) & 1 != 0,
+                msg_send_bool_0(self.ns_app, sel(c"isHidden")) & 1 != 0,
+            )
+        };
+        !crate::ui::gui_macos_keys::window_closed(visible, miniaturized, hidden)
     }
 
     fn set_title(&self, title: &str) {

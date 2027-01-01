@@ -17,11 +17,22 @@ use crate::wm::traffic::{TrafficEndpoint, TrafficKind};
 
 /// Methods that deliver bytes to a pane's shell/PTY: refused on a daemon without `--host-ptys`.
 const PTY_REQUIRED_METHODS: &[&str] =
-    &["pane.exec", "pane.spawn", "pane.send_keys", "pane.send", "find.send", "agent.prompt", "agent.approve", "agent.interrupt", "swarm.run", "swarm.spawn", "quick.cd", "dispatch.batch", "director.unblock", "director.batch_unblock", "director.auto.eval"];
+    &["pane.exec", "pane.spawn", "pane.send_keys", "pane.send", "find.send", "agent.prompt", "agent.approve", "agent.interrupt", "swarm.run", "swarm.spawn", "quick.cd", "dispatch.batch", "director.unblock", "director.batch_unblock", "director.auto.eval", "voice.inject_wav", "wall.send"];
 
 impl AutomationControlPlane {
     /// Dispatches a JSON-RPC 2.0 control plane method against the workspace.
     pub fn dispatch_method(
+        &mut self,
+        method: &str,
+        params: &JsonValue,
+    ) -> std::result::Result<JsonValue, String> {
+        let previous = self.wm.enter_api_request();
+        let out = self.dispatch_in_request(method, params);
+        self.wm.leave_api_request(previous);
+        out
+    }
+
+    fn dispatch_in_request(
         &mut self,
         method: &str,
         params: &JsonValue,
@@ -35,6 +46,7 @@ impl AutomationControlPlane {
         {
             return Err(err);
         }
+        let _lookups = crate::colon_command::NoFileLookups::when(!self.wm.config().api.allow_config_write);
         match method {
             "workspace.status" => Ok(self.workspace_status_json()),
             "workspace.snapshot" => {
@@ -77,6 +89,7 @@ impl AutomationControlPlane {
                     ));
                 }
                 let redact = pane.is_injection_password_locked();
+                let _echo = crate::pane::api_write::waive_echo_lock(target_id, allow_echo_lock);
                 pane.submit_command(cmd).map_err(|e| e.to_string())?;
                 self.wm.record_traffic_with(
                     source,
@@ -214,16 +227,35 @@ impl AutomationControlPlane {
                 // Redaction is decided before dispatch: the chords may leave the prompt state.
                 let target = self.wm.active_pane_id();
                 let redact = self.wm.pane_mut(target).is_some_and(|p| p.is_password_prompt());
+                let allow_echo = params.get("allow_echo_lock").and_then(JsonValue::as_bool).unwrap_or(false);
+                let _echo = crate::pane::api_write::waive_echo_lock(target, allow_echo);
+                // Typed keys are confined like `wm.command`: a file name they give lands in the snapshot dir.
+                let confine = self.resolved_snapshot_dir().ok();
+                let prev = self.wm.is_api_origin();
                 self.wm.set_api_origin(true);
+                self.wm.set_automation_confine_dir(confine);
                 let _ = self.wm.take_key_refused();
                 let sent = (|| {
                     for (sent, chord) in chords.iter().enumerate() {
                         let key_ev = parse_key_chord_str(chord)
                             .ok_or_else(|| format!("unrecognized key chord: {chord}"))?;
-                        handle_wm_key_event(&mut self.wm, key_ev)
-                            .map_err(|e| format!("key dispatch error: {e}"))?;
+                        let refused = crate::pane::api_write::refusals();
+                        let handled = handle_wm_key_event(&mut self.wm, key_ev);
+                        if crate::pane::api_write::refusals() != refused {
+                            let why = crate::pane::api_write::last_refusal();
+                            return Err(format!("key not delivered: {why} ({sent} of {} chords sent)", chords.len()));
+                        }
+                        handled.map_err(|e| format!("key dispatch error: {e}"))?;
                         // A window holding the keyboard drops pane input: stop, never report it sent.
                         if self.wm.take_key_refused() {
+                            if self.wm.api_write_barred() {
+                                return Err(format!(
+                                    "key not delivered: the quick terminal is open and [api] allow_quick_terminal_write \
+                                     is false ({sent} of {} chords sent); use `:quake hide` over wm.command, \
+                                     or pane.send with a pane id",
+                                    chords.len()
+                                ));
+                            }
                             return Err(format!(
                                 "key not delivered: the {} window holds the keyboard ({sent} of {} chords sent); \
                                  use `:focus pane` first, or pane.send to address the pane",
@@ -234,7 +266,8 @@ impl AutomationControlPlane {
                     }
                     Ok::<(), String>(())
                 })();
-                self.wm.set_api_origin(false);
+                self.wm.set_api_origin(prev);
+                self.wm.set_automation_confine_dir(None);
                 sent?;
                 self.wm.record_traffic_with(
                     source,
@@ -641,6 +674,9 @@ impl AutomationControlPlane {
             "video.open" => self.rpc_video_open(params),
             "video.control" => self.rpc_video_control(params),
             "video.state" => self.rpc_video_state(params),
+            "wall.send" => self.rpc_wall_send(params),
+            "wall.history" => self.rpc_wall_history(params),
+            "wall.cancel" => self.rpc_wall_cancel(params),
             "tool.register" | "tool.unregister" | "tool.list" | "tool.bind" | "tool.unbind" | "tool.status" | "director.queue" | "director.inspect" | "director.unblock" | "director.batch_unblock" | "director.snooze" => self.rpc_tool_or_director(method, params),
             "director.advice.set" => self.rpc_director_advice_set(params),
             "director.advice.clear" => self.rpc_director_advice_clear(params),

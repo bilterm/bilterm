@@ -12,7 +12,7 @@ use crate::ext_browser::OpenerPlatform;
 use crate::editor::buffer::Pos;
 use crate::editor::{EditorOp, EditorState};
 use crate::error::{BiltermError, Result as BiltermResult};
-use crate::links::{OpenHow, is_hidden_char};
+use crate::links::{LinkTarget, OpenHow, is_hidden_char};
 use crate::links::editor::{EditorChoice, batch_refusal, editor_argv, pager_argv, position_refusal, resolve_editor, resolve_pager};
 use crate::links::path::ResolveError;
 use crate::links::safety::{EntryKind, FileClass, classify_with, current_pathext};
@@ -29,6 +29,8 @@ const MESSAGE_PATH_CAP: usize = 200;
 mod insert;
 #[path = "program_lookup.rs"]
 mod program_lookup;
+#[path = "open_with.rs"]
+pub(crate) mod open_with;
 use insert::{Shell, shell_quote};
 
 /// The `:open-path` text for an action. The verb is always written, so a path that ends in a verb
@@ -63,11 +65,11 @@ fn shown(path: &str) -> String {
 /// The verbs a file of `class` permits, in menu order. The first one is what
 /// [`OpenHow::Default`] means, unless it is `Copy` (then nothing opens the file).
 pub(crate) fn allowed_verbs(class: &FileClass) -> &'static [OpenHow] {
-    use OpenHow::{App, Copy, Editor, Insert, NewPaneHere, Pager, Reveal};
+    use OpenHow::{App, Copy, Editor, Insert, NewPaneHere, Pager, Reveal, With};
     match class {
         FileClass::Dir => &[NewPaneHere, Insert, Reveal, Copy],
-        FileClass::Text => &[Editor, Pager, App, Reveal, Copy, Insert],
-        FileClass::Binary => &[Pager, App, Reveal, Copy, Insert],
+        FileClass::Text => &[Editor, Pager, App, With, Reveal, Copy, Insert],
+        FileClass::Binary => &[Pager, App, With, Reveal, Copy, Insert],
         FileClass::Launchable { text: true, .. } => &[Editor, Pager, Copy, Insert],
         FileClass::Launchable { .. } | FileClass::Special => &[Copy, Insert],
     }
@@ -78,7 +80,7 @@ fn refusal(how: OpenHow, class: &FileClass, path: &str) -> String {
     let why = match class {
         FileClass::Launchable { rule, .. } => format!("a launchable file ({rule})"),
         FileClass::Special => "a special file (device, fifo or socket)".to_string(),
-        FileClass::Dir if how == OpenHow::App => "a directory, use reveal".to_string(),
+        FileClass::Dir if matches!(how, OpenHow::App | OpenHow::With) => "a directory, use reveal".to_string(),
         FileClass::Dir => "a directory".to_string(),
         FileClass::Binary => "a binary file".to_string(),
         FileClass::Text => "a text file".to_string(),
@@ -131,7 +133,7 @@ pub(crate) fn home_dir() -> Option<PathBuf> {
 }
 
 /// What one verb did.
-struct Opened {
+pub(crate) struct Opened {
     message: String,
     /// The path it applied to.
     path: String,
@@ -172,7 +174,7 @@ impl WindowManager {
         self.report_open_path(result, path)
     }
 
-    fn report_open_path(&mut self, result: Result<Opened, String>, path: &str) -> bool {
+    pub(crate) fn report_open_path(&mut self, result: Result<Opened, String>, path: &str) -> bool {
         let (ok, msg, used, argv) = match result {
             Ok(o) => (true, format!("Open path: {}", o.message), o.path, o.argv),
             Err(e) => (false, format!("Open path: {e}"), path.to_string(), Vec::new()),
@@ -197,6 +199,7 @@ impl WindowManager {
         let full = crate::links::path::resolve(path, cwd.as_deref(), home_dir().as_deref()).map_err(|e| match e {
             ResolveError::NoCwd => format!("the pane's working directory is unknown, give an absolute path: {}", shown(path)),
             ResolveError::NotFound => format!("no such file or directory: {}", shown(path)),
+            ResolveError::NotResponding => crate::fs_guard::not_responding(Path::new(&shown(path))),
         })?;
         let (full, meta) = crate::links::safety::inspect(&full).map_err(|e| format!("cannot inspect {}: {e}", shown(path)))?;
         let class = classify_with(&full, &meta, OpenerPlatform::current(), &current_pathext());
@@ -255,6 +258,10 @@ impl WindowManager {
                 Ok(Opened::new(format!("new pane in {}", shown(full)), full))
             }
             OpenHow::App | OpenHow::Reveal => self.open_outside(&full_path, verb),
+            OpenHow::With => {
+                let target = LinkTarget::Path { raw: full.to_string(), line, col };
+                self.open_with(pane_id, target, None)
+            }
             // Resolved to a real verb above.
             OpenHow::Default => Err(refusal(verb, &class, full)),
         }
@@ -297,15 +304,7 @@ impl WindowManager {
         }
         let (program, args) = path_command(platform, &target, reveal);
         let verb = if reveal { "revealed" } else { "opened" };
-        let done = Opened::new(format!("{verb} {}", shown(full)), full);
-        if let Some(launch) = self.url_open.launcher.as_mut() {
-            launch(&program, &args)?;
-        } else if self.is_headless() {
-            return Ok(Opened::new(format!("would have {verb} {} (headless)", shown(full)), full));
-        } else {
-            crate::ext_browser::spawn_detached(&program, &args).map_err(|e| format!("could not launch {program}: {e}"))?;
-        }
-        Ok(done)
+        self.launch_outside(&program, &args, format!("{verb} {}", shown(full)), full)
     }
 
     /// `full` must be the canonical absolute path from [`Self::inspect_pane_path`].

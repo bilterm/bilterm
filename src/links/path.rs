@@ -17,6 +17,8 @@ pub enum ResolveError {
     /// The path is relative and the working directory is unknown.
     NoCwd,
     NotFound,
+    /// The filesystem holding it did not answer.
+    NotResponding,
 }
 
 /// Whether a whitespace token looks like a path (anything after `:` is ignored).
@@ -376,6 +378,23 @@ pub fn resolve(
     if raw.is_empty() || cfg!(windows) && is_network_path(raw) {
         return Err(ResolveError::NotFound);
     }
+    // What will be looked up, for the guard: the same joins, without touching anything.
+    let key = if Path::new(raw).is_absolute() {
+        PathBuf::from(raw)
+    } else if let Some(rest) = raw.strip_prefix("~/") {
+        join_below(home.ok_or(ResolveError::NotFound)?, rest)?
+    } else {
+        cwd.ok_or(ResolveError::NoCwd)?.join(raw)
+    };
+    let (raw, cwd, home) = (raw.to_string(), cwd.map(Path::to_path_buf), home.map(Path::to_path_buf));
+    match crate::fs_guard::run(&key, move |_| Ok(look_up(&raw, cwd.as_deref(), home.as_deref()))) {
+        crate::fs_guard::Answer::Ready(found) => found,
+        crate::fs_guard::Answer::Failed(_) => Err(ResolveError::NotFound),
+        crate::fs_guard::Answer::Unresponsive => Err(ResolveError::NotResponding),
+    }
+}
+
+fn look_up(raw: &str, cwd: Option<&Path>, home: Option<&Path>) -> Result<PathBuf, ResolveError> {
     let full = if Path::new(raw).is_absolute() {
         PathBuf::from(raw)
     } else if let Some(rest) = raw.strip_prefix("~/") {

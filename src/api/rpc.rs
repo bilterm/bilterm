@@ -26,6 +26,9 @@ pub const RPC_METHODS: &[&str] = &[
     "pane.feed_output",
     "pane.send_keys",
     "wm.command",
+    "wall.send",
+    "wall.history",
+    "wall.cancel",
     "agents.list",
     "agents.demo",
     "groupview.tree",
@@ -449,6 +452,9 @@ impl AutomationControlPlane {
         validate_snapshot_name(name)?;
         let dir = self.resolved_snapshot_dir()?;
         let target = dir.join(name);
+        if let Some(why) = crate::config::protected::api_write_refusal(&target) {
+            return Err(why.to_string());
+        }
 
         use std::io::Write;
         #[cfg(unix)]

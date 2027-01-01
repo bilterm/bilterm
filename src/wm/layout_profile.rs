@@ -577,6 +577,7 @@ impl WindowManager {
         let default_pty = PtyConfig::default();
         let mut new_panes = BTreeMap::new();
         let mut restore_entries = Vec::new();
+        let mut kept = std::collections::BTreeSet::new();
         let mut max_id = 1usize;
         for sp in &saved.panes {
             max_id = max_id.max(sp.id);
@@ -586,6 +587,7 @@ impl WindowManager {
                 }
                 live.set_alias(sp.alias.clone().filter(|a| crate::secure_fs::validate_safe_name(a).is_ok()));
                 new_panes.insert(sp.id, live);
+                kept.insert(sp.id);
                 continue;
             }
             let program = sp
@@ -597,7 +599,7 @@ impl WindowManager {
                 .to_string();
             let args = sp.shell_args.clone();
             let cwd_path = PathBuf::from(if sp.cwd.trim().is_empty() { "." } else { &sp.cwd });
-            let spawn_cwd = cwd_path.is_dir().then(|| cwd_path.clone());
+            let spawn_cwd = crate::fs_guard::may_be_dir(&cwd_path).then(|| cwd_path.clone());
             let mut spawned_requested = true;
             let mut pane = if self.model_only_panes() || sp.editor.is_some() || sp.browser.is_some() {
                 CompositePane::new_headless(sp.id, rows, cols)
@@ -701,16 +703,22 @@ impl WindowManager {
             }
             Self::attach_history(&mut pane, &self.config.history_settings());
             pane.prompt_mut().history = crate::wm::session_checkpoint::bounded_history(&sp.history, self.config.session_history_limit);
+            pane.prompt_mut().restore_api_marks(sp.prompt_api_typed, &sp.api_history);
             if self.config.clipboard_history_persist && !sp.yank_history.is_empty() {
-                for item in sp.yank_history.iter().rev() {
-                    pane.prompt_mut().push_yank_entry(item);
-                }
+                pane.prompt_mut().restore_yank_history(&sp.yank_history, &sp.api_yank_history);
             }
             pane.seed_saved_agent(sp.agent.clone());
             if let Some(cmd) = sp.effective_command().as_deref() {
                 pane.prompt_mut().running_command = Some(cmd.to_string());
                 if !sp.read_only && !Self::is_unsafe_auto_relaunch_command(cmd) {
-                    restore_entries.push(super::restore_run::RestoreEntry::plan(sp.id, cmd, sp.agent.as_ref()));
+                    let entry = super::restore_run::RestoreEntry::plan(sp.id, cmd, sp.agent.as_ref());
+                    // A rebuilt line replaces a typed one that names no agent (an alias) or
+                    // another one, so the pane's identity survives the next checkpoint.
+                    let program = |line: &str| crate::wm::agent_registry::by_program(&super::restore_sched::program_of(line)).map(|s| s.id);
+                    if program(cmd) != program(&entry.command) {
+                        pane.prompt_mut().running_command = Some(entry.command.clone());
+                    }
+                    restore_entries.push(entry);
                 }
             }
             if let Some(name) = &sp.custom_name
@@ -779,11 +787,12 @@ impl WindowManager {
             let _ = self.tray_minimize_quiet(id);
         }
         self.apply_saved_float_layer(&saved.float_layer);
+        self.window_manage.float_layer.focus = saved.focus_window;
         self.clear_agents_demo();
         let vp = ratatui::layout::Rect::new(0, 0, self.default_size.1, self.default_size.0);
         let _ = self.resize_all(vp);
         self.sync_pane_names();
-        self.restore_begin(restore_entries);
+        self.restore_begin(restore_entries, &kept);
         pane_count
     }
 

@@ -16,6 +16,7 @@ mod editor_cmd;
 mod find_cmd;
 mod sem_cmd;
 mod tmux_cmd;
+pub mod wall_cmd;
 pub mod daemon_cmd;
 pub mod leading_opts;
 pub mod on_flag;
@@ -26,7 +27,7 @@ use std::path::Path;
 use crate::api::JsonValue;
 
 /// Subcommand words owned by this module.
-pub const CLI_COMMANDS: &[&str] = &["agent", "pane", "window", "workspace", "coords", "dispatch", "editor", "find", "sem", "repaint", "tmux", "tool", "director"];
+pub const CLI_COMMANDS: &[&str] = &["agent", "pane", "window", "workspace", "coords", "dispatch", "editor", "find", "sem", "repaint", "tmux", "tool", "director", "wall"];
 
 /// True when `first` is one of [`CLI_COMMANDS`].
 pub fn is_cli_command(first: Option<&str>) -> bool {
@@ -76,7 +77,7 @@ pub(crate) struct Parsed {
     pub flags: BTreeMap<String, Option<String>>,
 }
 
-const VALUE_FLAGS: &[&str] = &["timeout-ms", "until", "answer", "direction", "max-bytes", "name", "op", "turn", "lines", "pane", "style", "pid", "pgid", "sid", "pty", "cwd", "cmd", "user", "env", "title", "text", "session", "limit", "act", "send", "remote", "source", "since", "states", "from", "choice", "job-id", "kind", "placement", "agent", "prompt", "dir", "poll-ms", "json", "tool", "state", "hist", "daemon", "include-parked", "include-daemons", "include-all-history", "on"];
+const VALUE_FLAGS: &[&str] = &["timeout-ms", "until", "answer", "direction", "max-bytes", "name", "op", "turn", "lines", "pane", "style", "pid", "pgid", "sid", "pty", "cwd", "cmd", "user", "env", "title", "text", "session", "limit", "act", "send", "remote", "source", "since", "states", "from", "choice", "job-id", "kind", "placement", "agent", "prompt", "dir", "poll-ms", "iwq-lease", "json", "tool", "state", "hist", "daemon", "include-parked", "include-daemons", "include-all-history", "on"];
 const BOOL_FLAGS: &[&str] = &["force", "enter", "allow-echo-lock", "blank", "print", "clear", "all", "detach", "redact", "switch", "signal", "focus", "once", "stdin", "auto", "no-parked", "no-daemons", "no-all-history"];
 
 pub(crate) fn split_args(args: &[String]) -> Result<Parsed, String> {
@@ -138,6 +139,8 @@ fn call(method: &str, params: JsonValue) -> RpcCall {
 pub fn usage() -> String {
     "\
 Usage:
+  bilterm wall [--agents|--terminals|--session] <TEXT...|->   (one message to every agent and terminal; no TEXT reads stdin; needs [api] allow_config_write)
+  bilterm wall --history [QUERY] | --cancel N | --resend N
   bilterm tmux list|refresh|manager|new-window|split [h|v]|new-session NAME|attach REMOTE [SESSION]|detach|kill-session|kill-window W|rename-session NEW|rename-window W NEW|select-window W  [--remote R] [--session S] [--name N] [--detach]
   bilterm agent list
   bilterm agent prompt <SELECTOR> <TEXT...>
@@ -151,7 +154,7 @@ Usage:
   bilterm agent watchdog
   bilterm agent guide [SELECTOR|all] [--print]   (no SELECTOR: return the agent guide; SELECTOR/all: inject it; `bilterm agents-md` prints it without a daemon)
   bilterm pane list
-  bilterm pane spawn --job-id <id> [--kind build|agent] [--cwd DIR] [--session S] [--placement P] [--cmd CMD | --agent A --prompt P] [--title T] [--remote R] [--focus]
+  bilterm pane spawn --job-id <id> [--kind build|agent] [--cwd DIR] [--session S] [--placement P] [--cmd CMD | --agent A --prompt P] [--title T] [--remote R] [--iwq-lease IDEA:WORKER:EPOCH] [--focus]
   bilterm pane read [SELECTOR] [--session NAME]
   bilterm pane split [h|v] [SELECTOR]
   bilterm pane focus <SELECTOR>
@@ -178,7 +181,7 @@ Usage:
   bilterm tool register <JSON> | unregister <ID> | list | bind <TOOL_ID> [--pane N] | unbind [--pane N] | status
   bilterm director queue [FILTER...] [--all] | inspect <KEY> | unblock <KEY> [CHOICE] [--text TEXT] [--allow-echo-lock] | batch-unblock <KEY...> [--choice C] | snooze <KEY> [SECS] | advice <KEY> <HASH> <JSON> | advice-set <TARGET> (--json <JSON> | --stdin) | advice-clear <TARGET> | advice-request <TARGET>
   bilterm director policy [show|pause|resume] | auto pause|resume|eval | history [--auto] [--limit N] | rules [list|candidates|approve <ID> [allow|deny|ask]|reject <ID>]   (resume/approve/reject are refused over the API)
-  bilterm dispatch run <file|-> | spawn --job-id <id> [--kind build|agent] [--cwd DIR] [--session S] [--placement P] [--cmd CMD | --agent A --prompt P] | list | status <id> | cancel <id> [--signal] | watch (--dir PATH | --cmd CMD) [--poll-ms N] [--once]
+  bilterm dispatch run <file|-> | spawn --job-id <id> [--kind build|agent] [--cwd DIR] [--session S] [--placement P] [--cmd CMD | --agent A --prompt P] [--iwq-lease IDEA:WORKER:EPOCH] | list | status <id> | cancel <id> [--signal] | watch (--dir PATH | --cmd CMD) [--poll-ms N] [--once]
   bilterm find [--pid N --pgid N --sid N --pty P --cwd D --cmd C --name N --user U --env K[=V] --title T --text T --session S --pane N --tool ID --state ST --hist Q --daemon NAME --no-parked --no-daemons --no-all-history --include-parked BOOL --include-daemons BOOL --include-all-history BOOL --limit N] [--act locate|focus|send|beep|flash|select] [--send TEXT [--enter]] [--clear]
 
 SELECTOR: w<N>:p<M> | p<M> | <id> | @claude | @agy | @idle | @working | @blocked | @done | @errored | @focused
@@ -193,6 +196,10 @@ Environment: BILTERM_DAEMON (named daemon), BILTERM_SOCKET (endpoint), BILTERM_P
 /// for the user (usage or the specific mistake).
 pub fn parse(args: &[String], env: &CliEnv) -> Result<RpcCall, String> {
     let (cmd, rest) = args.split_first().ok_or_else(usage)?;
+    // The message is free text: `bilterm wall` reads its own arguments.
+    if cmd == "wall" {
+        return wall_cmd::parse_wall(rest, env);
+    }
     let sem_rest;
     let rest = if cmd == "sem" {
         sem_rest = sem_cmd::strip_json(rest);

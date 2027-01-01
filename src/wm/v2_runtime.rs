@@ -322,7 +322,7 @@ impl WindowManager {
             .map(|p| PaneJournalRecord {
                 pane_id: p.id(),
                 title: p.title().to_string(),
-                cwd: Some(p.resolve_cwd().to_string_lossy().into_owned()),
+                cwd: Some(p.saved_cwd().to_string_lossy().into_owned()),
                 shell: Some(p.shell_program().to_string()),
                 shell_args: p.shell_args().to_vec(),
                 running_command: p.resolve_running_command(),
@@ -560,6 +560,7 @@ impl WindowManager {
                 true
             }
             McpRowAction::ApplyTheme(theme_name) => {
+                self.picker_row = true;
                 if theme_name.starts_with("clipboard ") {
                     self.execute_select_or_clipboard_command(Some(&theme_name));
                     self.mcp_console.active = false;
@@ -575,6 +576,7 @@ impl WindowManager {
                 } else {
                     self.execute_theme_command(&theme_name);
                 }
+                self.picker_row = false;
                 true
             }
             other => crate::ui::file_browser::activate_browser_row_action(self, other),

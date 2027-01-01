@@ -43,7 +43,8 @@ impl Dirs {
         }
     }
 
-    /// From the environment (`HOME`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`).
+    /// From the environment (`HOME`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `GROK_HOME`): set one to
+    /// install into that profile.
     pub fn from_env() -> Result<Self, String> {
         let home = crate::wm::agent_ident::home_dir().ok_or("HOME is not set to an absolute path")?;
         let bin = std::env::current_exe().map_err(|e| format!("cannot locate the bilterm binary: {e}"))?;
@@ -51,6 +52,7 @@ impl Dirs {
         let absolute = |k: &str| std::env::var_os(k).map(PathBuf::from).filter(|p| p.is_absolute());
         d.claude = absolute("CLAUDE_CONFIG_DIR").unwrap_or(d.claude);
         d.codex = absolute("CODEX_HOME").unwrap_or(d.codex);
+        d.grok = absolute("GROK_HOME").unwrap_or(d.grok);
         Ok(d)
     }
 }

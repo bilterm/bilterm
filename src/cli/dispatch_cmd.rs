@@ -101,10 +101,20 @@ pub(super) fn parse_spawn_call(p: &Parsed, env: &CliEnv) -> Result<RpcCall, Stri
         ("prompt", "prompt"),
         ("title", "title"),
         ("remote", "remote"),
+        ("iwq-lease", "iwq_lease"),
     ] {
         if let Some(val) = p.flag(flag) {
             e.push((key, str_val(val)));
         }
+    }
+    if p.flag("iwq-lease").is_none()
+        && let Some(lease) = iwq_lease_from_env(
+            std::env::var("IWQ_IDEA_ID").ok().as_deref(),
+            std::env::var("IWQ_LEASE_EPOCH").ok().as_deref(),
+            std::env::var("IWQ_WORKER").ok().as_deref(),
+        )
+    {
+        e.push(("iwq_lease", str_val(&lease)));
     }
     if p.has("focus") {
         e.push(("focus", JsonValue::Bool(true)));
@@ -115,6 +125,21 @@ pub(super) fn parse_spawn_call(p: &Parsed, env: &CliEnv) -> Result<RpcCall, Stri
         params: base_params(env, e),
         poll: None,
     })
+}
+
+/// Synthesizes `<idea_id>:<worker>:<epoch>` from `IWQ_*` env vars when both idea and epoch are non-empty.
+fn iwq_lease_from_env(
+    idea_id: Option<&str>,
+    epoch: Option<&str>,
+    worker: Option<&str>,
+) -> Option<String> {
+    let idea = idea_id.map(str::trim).filter(|s| !s.is_empty())?;
+    let epoch = epoch.map(str::trim).filter(|s| !s.is_empty())?;
+    let worker = worker
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("bilterm");
+    Some(format!("{idea}:{worker}:{epoch}"))
 }
 
 fn read_batch_spec(source: &str) -> Result<String, String> {
@@ -185,6 +210,8 @@ mod tests {
                 "split-h",
                 "--cmd",
                 "cargo test -q",
+                "--iwq-lease",
+                "idea-1:bilterm:3",
                 "--focus",
             ]),
             &env,
@@ -197,6 +224,7 @@ mod tests {
         assert_eq!(spawn.params.get("command").and_then(JsonValue::as_str), Some("cargo test -q"));
         assert_eq!(spawn.params.get("cwd").and_then(JsonValue::as_str), Some("/tmp"));
         assert_eq!(spawn.params.get("session").and_then(JsonValue::as_str), Some("work"));
+        assert_eq!(spawn.params.get("iwq_lease").and_then(JsonValue::as_str), Some("idea-1:bilterm:3"));
         assert_eq!(spawn.params.get("focus").and_then(JsonValue::as_bool), Some(true));
 
         let pane_spawn = parse(
@@ -231,5 +259,22 @@ mod tests {
         assert!(parse(&args(&["dispatch", "status"]), &env).is_err());
         assert!(parse(&args(&["dispatch", "cancel"]), &env).is_err());
         assert!(parse(&args(&["dispatch", "run"]), &env).is_err());
+    }
+
+    #[test]
+    fn iwq_lease_env_fallback_formats_and_requires_idea_and_epoch() {
+        use super::iwq_lease_from_env;
+        assert_eq!(
+            iwq_lease_from_env(Some(" idea-42 "), Some(" 7 "), None).as_deref(),
+            Some("idea-42:bilterm:7")
+        );
+        assert_eq!(
+            iwq_lease_from_env(Some("idea-42"), Some("7"), Some(" agy-1 ")).as_deref(),
+            Some("idea-42:agy-1:7")
+        );
+        assert_eq!(iwq_lease_from_env(Some("idea-42"), Some("7"), Some("   ")).as_deref(), Some("idea-42:bilterm:7"));
+        assert_eq!(iwq_lease_from_env(None, Some("7"), None), None);
+        assert_eq!(iwq_lease_from_env(Some("  "), Some("7"), None), None);
+        assert_eq!(iwq_lease_from_env(Some("idea-42"), Some(""), None), None);
     }
 }

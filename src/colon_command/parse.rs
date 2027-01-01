@@ -38,6 +38,9 @@ pub fn parse_colon_command(input: &str) -> Option<Result<ColonCommand, String>> 
     if let Some(res) = super::parse_daemon::parse_daemon_colon_command(head, &parts) {
         return Some(res);
     }
+    if head == "wall" {
+        return Some(super::parse_wall::parse(rest));
+    }
     if head == "dispatch" {
         return Some(super::parse_dispatch::parse(&parts[1..], rest));
     }

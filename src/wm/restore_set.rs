@@ -129,6 +129,7 @@ impl WindowManager {
             quick_terminal: bg.quick_terminal.as_ref().and_then(Self::saved_form_of_quick_terminal),
             tray: bg.tray.saved_items(),
             float_layer: if empty { Vec::new() } else { bg.float_layer.order.clone() },
+            focus_window: bg.float_layer.focus,
             quit_reason: None,
             mid_wave: self.restore_launching(name),
             held_pids: Vec::new(),

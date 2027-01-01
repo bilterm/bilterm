@@ -2,7 +2,8 @@
 //! launches (banner click, drawer / AGENTS list Enter), and the wave start / finish toasts.
 //!
 //! Child module of `restore_run` so it reads the private scheduler state; nothing here is a new
-//! launch path: every gesture ends in [`WindowManager::apply_restore_op`] with `Action::RestoreNow`.
+//! launch path: every gesture ends in [`WindowManager::apply`] with `Action::RestoreNow`, so the API
+//! write gate is asked.
 
 use super::*;
 use crate::action::Action;
@@ -69,8 +70,10 @@ impl WindowManager {
         if !self.restore_launchable(pane) {
             return false;
         }
-        self.apply_restore_op(Action::RestoreNow(Some(pane)));
-        true
+        let launch = Action::RestoreNow(Some(pane));
+        let refused = self.is_api_origin() && self.config_write_denied(&launch).is_some();
+        let _ = self.apply(launch);
+        !refused
     }
 
     /// Starts tracking a wave when work is pending; `announce` shows the start toast.
@@ -132,6 +135,10 @@ impl WindowManager {
         let mut msg = format!("restore done: {} resumed, {} parked", sum.started, sum.parked);
         if sum.failed > 0 {
             msg.push_str(&format!(", {} failed", sum.failed));
+        }
+        let skipped = std::mem::take(&mut self.restore_run.skipped);
+        if skipped > 0 {
+            msg.push_str(&format!(", {skipped} not run (pane in use)"));
         }
         self.active_pane_mut().set_status_toast(msg, WAVE_TOAST_MS);
         true

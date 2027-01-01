@@ -6,10 +6,9 @@ pub mod fdpass;
 #[cfg(unix)]
 pub mod handover;
 #[cfg(unix)]
-mod master_writer;
-#[cfg(unix)]
 mod reader;
 pub mod client_env;
+mod bounded_spawn;
 pub mod line_discipline;
 pub mod shell_integration;
 pub mod wake;
@@ -24,7 +23,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
+use portable_pty::{Child, MasterPty, PtySize};
 use tokio::sync::mpsc;
 
 use crate::error::{BiltermError, Result};
@@ -150,6 +149,8 @@ pub enum PtyEvent {
     Exited(Option<u32>),
 }
 
+pub use bounded_spawn::CwdFallback;
+
 /// Live cross-platform PTY session wrapping `portable-pty` with deduplicated `SIGWINCH` resizing.
 pub struct PtySession {
     /// Input queue drained by this PTY's writer thread; writes never block the caller.
@@ -163,6 +164,8 @@ pub struct PtySession {
     current_size: Mutex<(u16, u16)>,
     sigwinch_count: Arc<AtomicUsize>,
     child_pid: Option<u32>,
+    /// Set when the wanted working directory did not answer and another was used.
+    cwd_fallback: Option<CwdFallback>,
     /// Exit code of a child already waited for. Its `Child` handle is gone by then, so the pid,
     /// which the system may give to another process, is never signalled again.
     reaped: Mutex<Option<i32>>,
@@ -178,9 +181,6 @@ pub struct PtySession {
     /// The child and master were handed over by `release()`; `Drop` must not touch them.
     #[cfg(unix)]
     released: bool,
-    /// Tells the current input sink not to send EOF when it is dropped (set by `release`).
-    #[cfg(unix)]
-    suppress_eof: Arc<std::sync::atomic::AtomicBool>,
     /// Events that precede anything in `output_rx` (rollback of a release): drained first.
     #[cfg(unix)]
     replay: std::collections::VecDeque<PtyEvent>,
@@ -198,18 +198,13 @@ struct ReaderCtl {
 
 impl PtySession {
     /// Spawns a new child process inside a native OS pseudoterminal.
+    ///
+    /// Never waits without end on a filesystem: see [`bounded_spawn`]. When the working
+    /// directory does not answer, the child starts in the home directory and
+    /// [`Self::cwd_fallback`] says so.
     pub fn spawn(mut config: PtyConfig) -> Result<Self> {
-        let pty_system = native_pty_system();
         let initial_rows = config.rows.max(1);
         let initial_cols = config.cols.max(1);
-        let pair = pty_system
-            .openpty(PtySize {
-                rows: initial_rows,
-                cols: initial_cols,
-                pixel_width: 0,
-                pixel_height: 0,
-            })
-            .map_err(|e| BiltermError::Pty(format!("openpty failed: {e}")))?;
 
         let _ = shell_integration::prepare_shell_integration(
             &config.program,
@@ -217,38 +212,23 @@ impl PtySession {
             &mut config.env,
         );
 
-        let mut cmd = CommandBuilder::new(&config.program);
-        for arg in &config.args {
-            cmd.arg(arg);
-        }
-        for (k, v) in &config.env {
-            cmd.env(k, v);
-        }
-        if let Some(cwd) = &config.cwd {
-            cmd.cwd(cwd);
-        }
-
-        let child = pair
-            .slave
-            .spawn_command(cmd)
-            .map_err(|e| BiltermError::Pty(format!("spawn_command failed: {e}")))?;
+        let size = PtySize { rows: initial_rows, cols: initial_cols, pixel_width: 0, pixel_height: 0 };
+        let (pair_master, child, cwd_fallback) = bounded_spawn::spawn(&config, size)?;
         let child_pid = child.process_id();
-        drop(pair.slave);
 
         #[cfg(unix)]
-        let master_fd = pair.master.as_raw_fd();
+        let master_fd = pair_master.as_raw_fd();
 
-        #[cfg(unix)]
-        let suppress_eof = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        // Not portable-pty's writer: that one sends newline + EOF when dropped, which would press
+        // Enter in whatever is in front as the pane closes. The hang-up in `Drop` ends the child.
         #[cfg(unix)]
         let writer: Box<dyn std::io::Write + Send> = {
             let fd = master_fd.ok_or_else(|| BiltermError::Pty("no master fd".to_string()))?;
             let own = reader::dup_cloexec(fd).map_err(BiltermError::Io)?;
-            Box::new(master_writer::MasterWriter::new(own, suppress_eof.clone()))
+            Box::new(std::fs::File::from(own))
         };
         #[cfg(not(unix))]
-        let writer = pair
-            .master
+        let writer = pair_master
             .take_writer()
             .map_err(|e| BiltermError::Pty(format!("take_writer failed: {e}")))?;
 
@@ -264,8 +244,7 @@ impl PtySession {
         };
         #[cfg(not(unix))]
         {
-            let reader = pair
-                .master
+            let reader = pair_master
                 .try_clone_reader()
                 .map_err(|e| BiltermError::Pty(format!("try_clone_reader failed: {e}")))?;
             spawn_blocking_reader(reader, tx, traffic.clone())?;
@@ -274,7 +253,7 @@ impl PtySession {
         let writer = writer::PtyWriter::spawn(writer, traffic.clone()).map_err(BiltermError::Io)?;
 
         Ok(Self {
-            master: Mutex::new(Some(pair.master)),
+            master: Mutex::new(Some(pair_master)),
             writer: Arc::new(writer),
             exit_reported: false,
             exit_deadline: None,
@@ -283,6 +262,7 @@ impl PtySession {
             current_size: Mutex::new((initial_rows, initial_cols)),
             sigwinch_count: Arc::new(AtomicUsize::new(0)),
             child_pid,
+            cwd_fallback,
             reaped: Mutex::new(None),
             traffic,
             #[cfg(unix)]
@@ -293,8 +273,6 @@ impl PtySession {
             adopted_fd: None,
             #[cfg(unix)]
             released: false,
-            #[cfg(unix)]
-            suppress_eof,
             #[cfg(unix)]
             replay: std::collections::VecDeque::new(),
             #[cfg(unix)]
@@ -382,6 +360,11 @@ impl PtySession {
     /// Total number of `SIGWINCH` / `MasterPty::resize` calls sent since spawn.
     pub fn sigwinch_count(&self) -> usize {
         self.sigwinch_count.load(Ordering::SeqCst)
+    }
+
+    /// The working directory that did not answer at spawn, and the one used instead.
+    pub fn cwd_fallback(&self) -> Option<&CwdFallback> {
+        self.cwd_fallback.as_ref()
     }
 
     /// Child process ID if available.

@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/bilterm/bilterm/releases/tag/v3.12.0"><img src="https://img.shields.io/badge/version-v3.12.0-blue" alt="Version v3.12.0" /></a>
+  <a href="https://github.com/bilterm/bilterm/releases/tag/v3.13.0"><img src="https://img.shields.io/badge/version-v3.13.0-blue" alt="Version v3.13.0" /></a>
   <img src="https://img.shields.io/badge/rust-1.88%2B%20(2024)-orange" alt="Rust 1.88+ Edition 2024" />
   <img src="https://img.shields.io/badge/tests-31%2F31%20suites%20passing-brightgreen" alt="Tests" />
   <img src="https://img.shields.io/badge/coverage-84%2B%25-brightgreen" alt="Coverage" />
@@ -18,10 +18,10 @@
 ```bash
 curl -fsSL https://raw.githubusercontent.com/bilterm/bilterm/main/scripts/install.sh | bash
 # A pinned tag:
-curl -fsSL https://raw.githubusercontent.com/bilterm/bilterm/main/scripts/install.sh | bash -s -- --tag v3.12.0
+curl -fsSL https://raw.githubusercontent.com/bilterm/bilterm/main/scripts/install.sh | bash -s -- --tag v3.13.0
 ```
 
-Linux and macOS (x86_64 and arm64). It downloads the prebuilt `bilterm-<target>.tar.gz` from GitHub Releases, verifies it against `SHA256SUMS`, installs to `~/.local/bin` (no sudo; add `--prefix DIR` to change it), and clears the macOS quarantine flag. Latest release: **v3.12.0**. The Windows archives of 3.12.0 are unverified on a real display.
+Linux and macOS (x86_64 and arm64). It downloads the prebuilt `bilterm-<target>.tar.gz` from GitHub Releases, verifies it against `SHA256SUMS`, installs to `~/.local/bin` (no sudo; add `--prefix DIR` to change it), and clears the macOS quarantine flag. Latest release: **v3.13.0**. The Windows archives of 3.13.0 are unverified on a real display.
 
 ## About
 
@@ -49,7 +49,7 @@ Linux and macOS (x86_64 and arm64). It downloads the prebuilt `bilterm-<target>.
 
 ## What's New in Bilterm v3.9, v3.8, v3.7 and v3.6
 
-**v3.12.0 (released 2026-12-23)** (see the [Changelog](CHANGELOG.md)): a stability release. Panes of sessions that are not active stay listed and readable, moving windows between sessions and undoing it never ends a running program, `file://` links are checked before a system app opens them, and `daemon stop` stops every daemon that `daemon list` shows. Added in 3.11.0: the Director (a console that finds agent panes waiting for input, suggests an answer and, only if you opt in, answers by policy), batch dispatch of agent jobs (`dispatch.*`), attaching to one session, window or pane (`bilterm attach --session|--window|--pane`), a selectable `:session list` popup, cross-session fuzzy search, linked machines shown in the drawer and status line, and agents that restart with their scrollback after a restore.
+**v3.13.0 (released 2026-12-31)** (see the [Changelog](CHANGELOG.md)): focus window (`Ctrl+F5`), wall broadcast (`Ctrl+F11` / `:wall` / `bilterm wall`), link **Open with…**, hung-mount resilience, agent account restore, session carousel (`Ctrl+F6` / `Ctrl+Shift+F6`), move guards, and security fixes for API input/config guards. Previously in 3.12.0: a stability release keeping inactive session panes listed and readable, preserving running programs across window moves and undos, checking `file://` links, and reliable `daemon stop`.
 
 **v3.9.1 (released 2026-12-15)** fixes the Windows build; 3.9.0 has no Windows archives.
 
@@ -92,6 +92,7 @@ Linux and macOS (x86_64 and arm64). It downloads the prebuilt `bilterm-<target>.
 - **Window drag handle and drop zones**: every title bar has a grip; dragging it outlines each drop zone (swap, split edge, drawer session, float) and lowers to `:window place`. `:drag zones on|off`.
 - **Session find (`Ctrl+X &`, `:find --pid/--pty/--cwd/--cmd/--text ...`)**: locate panes by OS attributes, then `:find-focus`, `-send`, `-beep`, `-flash` or `-select`. Linux `/proc` is first class, macOS uses `ps`/`lsof` (not yet verified on a Mac), Windows degrades to the attributes bilterm already holds.
 - **Built-in editor and scratchpad (`:edit`, `Ctrl+X _`)** with a DOS EDIT style menu bar (`F10` or `Alt+F/E/S/V/H`, `:editor menu`). Plain text and markdown, atomic saves, scratchpad autosave.
+- **Wall (`Ctrl+F11`, `:wall`, `bilterm wall`)**: one message to every AI agent and terminal. Agents receive it when idle with an empty prompt; shells and other programs only get a notice and are never typed into. A window keeps the history. → *[User Guide](docs/USER_GUIDE.md)*
 - **Pane-mail envelope and `[R:host]` badge**: a closed (blinking) or open envelope on a pane title shows unread messages from other sessions, tools or agents (`:mail status|ack`); `[R:host]` marks windows that live on another machine (`:remote status`).
 - **Live session handover (Linux)**: `:session transfer` / `bilterm daemon transfer` move running sessions between `--host-ptys` hosts with the shells' PIDs intact, and `bilterm daemon restart --live` swaps in a new binary without killing a terminal. Linux only for now.
 - **DOS mode (opt-in)**: `:dos setup|run|status|doctor|snapshot|restore|reset|remove` runs FreeDOS in a pane (QEMU, pinned and checksummed downloads, persistent C: image). Built only with `--features dos`; not in the release binaries.
@@ -130,7 +131,7 @@ Linux and macOS (x86_64 and arm64). It downloads the prebuilt `bilterm-<target>.
 # One-line installer (Linux / macOS) — downloads a prebuilt binary (no Rust needed), manpage & completions.
 # It never builds from source unless you pass --from-source (needs Rust).
 curl -fsSL https://raw.githubusercontent.com/bilterm/bilterm/main/scripts/install.sh | bash
-# Pin a release or prerelease:  ... | bash -s -- --tag v3.12.0     Build instead: ... | bash -s -- --from-source
+# Pin a release or prerelease:  ... | bash -s -- --tag v3.13.0     Build instead: ... | bash -s -- --from-source
 
 # Or build & install from source (Rust 1.88+, Edition 2024)
 cargo build --release && install -m 0755 target/release/bilterm ~/.local/bin/bilterm
@@ -175,6 +176,7 @@ bilterm run starter-packs/01-multi-agent-swarm/playbook.toml
 | **Appearance & Display Modes** | `F11` / `F4` (`<L> e`) | `:appearance [obsidian \| legacy \| ...]` / `:mode [standard \| zen]` | 9 visual profiles (incl. TRON: `--tron` / `:tron`) & distraction-free Zen mode |
 | **Detach & Re-Attach Workspace** | `Ctrl+X D` / Exit Guard `[d]` | `:detach [name]` / `:attach [name]` | Saves the layout; shells and commands are restarted on attach (not kept running) |
 | **Split Horizontal / Split Vertical / Zoom** | `F2` (`<L> -`) / `Alt+V` (`<L> \|`) / `F5` (`<L> z`) | `:split h` / `:split v` / `:zoom` | Binary space partitioning tiling |
+| **Focus Window (pop out / put back)** | `Ctrl+F5` (`<L> w F`) | `:window popout [<id>] [on\|off]` | Lifts the active window out, centred at about 70% of the workspace; drag or resize it, and the same key puts it back in place |
 | **Tiled Splits vs. Z-Stack / Shuffle Deck** | `Cmd+L` / `Ctrl+Shift+L` (`<L> M`, Window mode `s`) / `F6` (`<L> o`) / `Alt+1..9` | `:layout tile\|stack` / `:deck next\|prev` | Overlapping Borland window cascade & switching |
 | **Next / Previous Session** | `Ctrl+F6` / `Ctrl+Shift+F6` | `:session next\|prev [all]` | Carousel over running sessions; `all` includes saved ones |
 | **Utility Windows (Fonts / Studio)** | `*` (pin) / `[` / `]` (scale) | `:fonts` / `:commands` / `:studio` | Workbench windows, live recorder & step debugger |

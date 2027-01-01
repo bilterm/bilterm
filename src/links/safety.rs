@@ -162,6 +162,11 @@ pub fn current_pathext() -> Vec<String> {
 /// not `path`, from here on. An error (unreadable, missing, symlink loop) means the
 /// file is not known to be safe: refuse to open it.
 pub fn inspect(path: &Path) -> std::io::Result<(PathBuf, FileMeta)> {
+    let asked = path.to_path_buf();
+    crate::fs_guard::run(path, move |_| inspect_now(&asked)).into_io(path)
+}
+
+fn inspect_now(path: &Path) -> std::io::Result<(PathBuf, FileMeta)> {
     let target = super::path::canonical(path)?;
     let meta = std::fs::metadata(&target)?;
     // Opening a device can have side effects, and a fifo can block: look first.

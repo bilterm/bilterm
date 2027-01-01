@@ -303,6 +303,12 @@ impl WindowManager {
                 Ok(format!("Bulk tiled {} window(s)", selected.len()))
             }
             WindowBulkOp::Pin(opt) => {
+                // Refuse a mixed selection before changing any pane or recording undo.
+                if *opt != Some(true)
+                    && selected.iter().filter_map(|id| self.panes.get(id)).any(CompositePane::api_unlock_denied)
+                {
+                    return Err("cannot remove read-only protection over the API".into());
+                }
                 self.capture_topology_undo(
                     &format!("bulk pin {} window(s)", selected.len()),
                     vec![self.config.history_session.clone()],
@@ -343,7 +349,7 @@ impl WindowManager {
                             crate::wm::SavedPaneState {
                                 id: p.id(),
                                 title: p.title().to_string(),
-                                cwd: p.resolve_cwd().to_string_lossy().into_owned(),
+                                cwd: p.saved_cwd().to_string_lossy().into_owned(),
                                 shell: Some(p.shell_program().to_string()),
                                 shell_args: p.shell_args().to_vec(),
                                 running_command: p.resolve_running_command(),
@@ -353,13 +359,16 @@ impl WindowManager {
                                 prompt_width_cols: p.prompt().width_cols,
                                 prompt_x_offset: p.prompt().x_offset,
                                 prompt_input: p.prompt().text(),
+                                prompt_api_typed: p.prompt().is_api_typed(),
                                 raw_passthrough: Some(p.prompt().manual_raw_override),
                                 font_scale_pct: p.font_options().scale_pct,
                                 scroll_mode: Some(p.scroll_mode()),
                                 scrollback_lines: Vec::new(),
                                 read_only: p.is_read_only(),
                                 history: crate::wm::session_checkpoint::bounded_history(&p.prompt().history, self.config.session_history_limit),
+                                api_history: crate::wm::session_checkpoint::bounded_history(&p.prompt().api_history(), self.config.session_history_limit),
                                 yank_history: Vec::new(),
+                                api_yank_history: Vec::new(),
                                 custom_name: Some(p.title().to_string()),
                                 theme: chrome.theme_name,
                                 outline: chrome.outline,
@@ -392,6 +401,7 @@ impl WindowManager {
                         quick_terminal: None,
                         tray: bg.tray.saved_items(),
                         float_layer: if bg_empty { Vec::new() } else { bg.float_layer.order.clone() },
+                        focus_window: bg.float_layer.focus,
                         quit_reason: None,
                         mid_wave: false,
                         held_pids: Vec::new(),
@@ -458,7 +468,7 @@ impl WindowManager {
         // Last line of defence: replacing a parked entry would end its programs.
         self.keep_parked_session_aside();
         // The menu belongs to a pane of the session that is leaving the screen.
-        self.url_open.menu = None;
+        self.close_link_menu();
         let window_order = self.ordered_pane_ids();
         self.window_manage.window_order.clear();
         let pane_state = self.park_pane_state();

@@ -506,6 +506,23 @@ impl WindowManager {
 
     /// Executes a per-pane or targeted `:font <subcommand>` (`FONT-02`).
     pub fn execute_pane_font_command(&mut self, raw: &str) -> std::result::Result<String, String> {
+        let host_sources = self.host_files_allowed();
+        let res = self.pane_font_command_from(raw, host_sources);
+        if !host_sources
+            && let Err(e) = &res
+            && e == crate::pane::typography::FONT_SOURCE_REFUSAL
+        {
+            self.record_automation_error(e.clone());
+        }
+        res
+    }
+
+    /// [`Self::execute_pane_font_command`] for a caller that decides `host_sources` itself.
+    pub(crate) fn pane_font_command_from(
+        &mut self,
+        raw: &str,
+        host_sources: bool,
+    ) -> std::result::Result<String, String> {
         let parts: Vec<&str> = raw.split_whitespace().collect();
         let cfg = self.config().clone();
         if parts.first().copied() == Some("pane") {
@@ -519,7 +536,7 @@ impl WindowManager {
             let Some(pane) = self.pane_mut(id) else {
                 return Err(format!("No pane with id #{id}"));
             };
-            return pane.execute_font_command(&cfg, &sub);
+            return pane.execute_font_command(&cfg, &sub, host_sources);
         }
         if parts.first().copied() == Some("all") {
             let sub = parts.get(1..).map(|s| s.join(" ")).unwrap_or_default();
@@ -527,7 +544,7 @@ impl WindowManager {
             let mut last_msg = String::new();
             for id in ids {
                 if let Some(p) = self.pane_mut(id) {
-                    last_msg = p.execute_font_command(&cfg, &sub)?;
+                    last_msg = p.execute_font_command(&cfg, &sub, host_sources)?;
                 }
             }
             if let Some(opts) = self.active_pane().font_options().clone().into() {
@@ -542,7 +559,7 @@ impl WindowManager {
             let note = self.persist_font_settings(&["font_family", "font_size_pt", "font_scale_pct"]);
             return Ok(format!("ALL PANES {last_msg}{}", note.map(|n| format!(" ({n})")).unwrap_or_default()));
         }
-        let res = self.active_pane_mut().execute_font_command(&cfg, raw);
+        let res = self.active_pane_mut().execute_font_command(&cfg, raw, host_sources);
         if let Ok(msg) = &res {
             let opts = self.active_pane().font_options().clone();
             self.config_mut().font_family = opts.family.display_name().to_string();
@@ -594,8 +611,9 @@ impl crate::pane::CompositePane {
         &mut self,
         cfg: &crate::config::BiltermConfig,
         cmd: &str,
+        host_sources: bool,
     ) -> std::result::Result<String, String> {
-        match self.font_options.execute_command(cfg, cmd) {
+        match self.font_options.run_command(cfg.font_size_pt, cfg.font_scale_pct, cmd, host_sources) {
             Ok(msg) => {
                 if cfg.host_font_passthrough {
                     let pt = self.font_options.effective_size_pt(cfg);

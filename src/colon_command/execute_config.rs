@@ -5,7 +5,7 @@
 
 use crate::api::JsonValue;
 use crate::colon_command::ColonCommand;
-use crate::config::{dotted, BiltermConfig};
+use crate::config::{api_settable::may_set_over_api, dotted, BiltermConfig};
 use crate::wm::WindowManager;
 
 fn status(wm: &mut WindowManager, msg: String) {
@@ -21,7 +21,14 @@ fn save(wm: &mut WindowManager, prefix: Option<&str>) {
     let Some(path) = BiltermConfig::default_path() else {
         return fail(wm, "Config save failed: cannot resolve config path".to_string());
     };
-    match dotted::save_changes(wm.config(), &path, prefix) {
+    // An API `:config save` persists only what an API caller may set; a person's save writes all.
+    let saved = if prefix.is_none() && wm.is_api_origin() {
+        let owner = &wm.config().api.settable_keys;
+        dotted::save_changes_filtered(wm.config(), &path, &|k| may_set_over_api(k, owner))
+    } else {
+        dotted::save_changes(wm.config(), &path, prefix)
+    };
+    match saved {
         Ok(keys) => {
             let data = JsonValue::obj([
                 ("path", JsonValue::String(path.display().to_string())),

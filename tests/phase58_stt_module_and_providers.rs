@@ -318,7 +318,7 @@ async fn test_stt_worker_with_mock_audio_and_vad_auto_stop() {
                             saw_telemetry_recording = true;
                         }
                     }
-                    SttEvent::Transcript { pane_id, text, is_final } => {
+                    SttEvent::Transcript { pane_id, text, is_final, .. } => {
                         assert_eq!(pane_id, Some(42));
                         assert!(is_final);
                         saw_transcript = true;

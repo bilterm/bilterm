@@ -27,7 +27,7 @@ bilterm finds `http://`, `https://`, `file://` and `mailto:` URLs in the visible
 | Gesture | Result |
 |---------|--------|
 | Left click on a URL | Selects the whole URL and opens it in your default browser. |
-| Right click on a URL | Opens a small menu: **Open in default browser**, **Open in** each installed browser, **Copy URL**. A `file://` URL gets the [file menu](#the-file-menu) instead. |
+| Right click on a URL | Highlights the whole URL and opens a small menu: **Open** (your default browser or mail program), **Open in** each installed browser, [**Open with…**](#open-with), **Copy link**. A `file://` URL gets the [file menu](#the-file-menu) instead. |
 | `Ctrl` + left click on a URL | Copies the URL to the clipboard (unchanged). |
 | Drag that starts on a URL | A normal drag selection. Nothing is opened. |
 | Double / triple click on a URL | Word / line selection. The browser opens once, from the first click. |
@@ -49,7 +49,7 @@ The menu lists browsers found on the machine where the browser will open:
 - macOS: well-known apps in `/Applications` or `~/Applications` (Safari, Firefox, Google Chrome, Chromium, Brave Browser, Microsoft Edge, Arc, Vivaldi, Opera, Orion), opened with `open -a`.
 - Windows: well-known install paths under `Program Files`, `Program Files (x86)` and `%LOCALAPPDATA%` (Edge, Firefox, Chrome, Brave, Vivaldi, Opera).
 
-The default browser is opened with `xdg-open` (Linux), `open` (macOS) or `rundll32 url.dll,FileProtocolHandler` (Windows). `mailto:` links offer only the default handler and **Copy URL**.
+The default browser is opened with `xdg-open` (Linux), `open` (macOS) or `rundll32 url.dll,FileProtocolHandler` (Windows). `mailto:` links offer **Open**, **Open with…** and **Copy link**, but no browsers.
 
 ### Commands
 
@@ -90,7 +90,7 @@ With `bilterm --thin` or `bilterm --remote HOST`, the browser opens on the machi
 - Your click is applied by the host as usual (selection, menu), then the host sends an `OpenUrl` message to the client that clicked. The client checks the URL again and opens it with its own default browser or one of its own detected browsers. A browser id from the host only selects from the client's own list; it is never run as a program name.
 - The client opens a URL only within 10 seconds of a click or key press you made, so a host can never open browser windows on its own.
 - An older thin client without `open_url` gets a status message instead, and nothing opens on the host. Select the URL and copy it.
-- Only a thin client on the host's own machine (`--thin`, it offers `open_path_local`) may open files. With `--remote`, or with an older client, the file menu has no **Open with default app** or **Show in file manager** row, and `file://` URLs are refused.
+- Only a thin client on the host's own machine (`--thin`, it offers `open_path_local`) may open files. With `--remote`, or with an older client, the file menu has no **Open with default app**, **Open with…** or **Show in file manager** row, and `file://` URLs are refused.
 - Editor panes, pager panes and new panes always run on the host.
 
 `bilterm attach` (the per-pane attach client) does not open URLs or files.
@@ -118,7 +118,7 @@ To give a path yourself, use `:open-path` or `:link-menu`, or select it first. S
 2. `~/` is your home directory on the machine bilterm runs on.
 3. Anything else is joined to the working directory of the source pane (from `OSC 7`, else the running process, else a `cd` bilterm saw).
 
-The source pane is the one with the keyboard, for `:open-path` and `:link-menu` alike. While the quick terminal is open, that is the quick terminal. An API caller without `[api] allow_quick_terminal_write` gets the workspace pane instead. Hints asked for by a key belong to the pane that has the keyboard; hints asked for by an API command use the source pane.
+The source pane is the one with the keyboard, for `:open-path` and `:link-menu` alike. While the quick terminal is open, that is the quick terminal. An API caller without `[api] allow_quick_terminal_write` gets the workspace pane instead, and while the quick terminal is open the keys it sends are refused and it cannot paste into it. Hints asked for by a key belong to the pane that has the keyboard; hints asked for by an API command use the source pane.
 
 If the pane's directory is unknown, the open is refused and you are asked for an absolute path. bilterm never guesses with its own directory. Symlinks are followed, and the file that was found is the one that is checked and opened.
 
@@ -127,9 +127,11 @@ If the pane's directory is unknown, the open is refused and you are asked for an
 | Gesture | Result |
 |---------|--------|
 | Left click on a path | With `path_click = "select"` (default), selects the whole path. With `"open"`, also runs the default action. With `"off"`, paths are not special. |
-| Right click on a path | Opens the file menu (not with `path_click = "off"`). |
+| Right click on a path | Highlights the whole path and opens the file menu (not with `path_click = "off"`). |
 
 Inside a program that uses the mouse, hold `Shift`. From the keyboard, use [keyboard hints](#keyboard-hints), or put the copy-mode cursor on the path and run `:link-menu`. Menu keys are the same as for URLs (`Up`/`Down`, `j`/`k`, `Tab`, `Enter`, `1`..`9`, `Esc`, `q`).
+
+The highlight lasts as long as the menu is open. It copies nothing, and a selection you had before comes back when the menu closes.
 
 ### The file menu
 
@@ -138,8 +140,8 @@ The rows depend on what the file is. The first row is also the default action of
 | File | Rows, in order |
 |------|----------------|
 | Directory | New pane here, cd here, Show in file manager, Copy path |
-| Text file | Open in editor pane, Open in pager pane, Open with default app, Show in file manager, Copy path, Insert path |
-| Binary file | Open in pager pane, Open with default app, Show in file manager, Copy path, Insert path |
+| Text file | Open in editor pane, Open in pager pane, Open with default app, Open with…, Show in file manager, Copy path, Insert path |
+| Binary file | Open in pager pane, Open with default app, Open with…, Show in file manager, Copy path, Insert path |
 | Launchable text file | Open in editor pane, Open in pager pane, Copy path, Insert path |
 | Other launchable file or bundle | Copy path, Insert path |
 | Device, fifo or socket | Copy path, Insert path |
@@ -147,6 +149,17 @@ The rows depend on what the file is. The first row is also the default action of
 A file is text when its first 8 KiB hold no NUL byte and are mostly valid UTF-8. The last two rows of the table have no default action.
 
 On Windows, a name with `,` or `=` has no default app or file manager row, because `explorer` would read it as two arguments.
+
+### Open with…
+
+Lets you choose the application for a file or a URL:
+
+- Linux: the menu turns into a list of the installed applications that say they open that type of file or URL (from their `.desktop` files; at most 15). Programs that run in a terminal are left out. A text file of any type also gets the plain-text editors. Associations you added by hand in a file manager (`mimeapps.list`) are not read.
+- macOS: the system application chooser.
+- Windows: the system "Open with" dialog, for files only. A URL still has a row for each installed browser.
+- Thin client on the host's own machine: a file is offered the client's browsers. A URL has them in the menu already.
+
+It follows the same rules as **Open with default app**: launchable files, directories and files from remote panes do not have the row.
 
 ### Launchable files
 
@@ -163,10 +176,10 @@ The status line names the rule, for example `Open path: 'app' is not allowed for
 ### `:open-path`
 
 ```
-:open-path <path>[:line[:col]] [default|editor|pager|app|reveal|here|copy|insert]
+:open-path <path>[:line[:col]] [default|editor|pager|app|with|reveal|here|copy|insert]
 ```
 
-A final word from that list is read as the verb. Put quotes around a path that begins or ends with a space. `here` opens a new pane in a directory. `reveal` shows the file in the file manager (on Linux it opens the containing directory).
+A final word from that list is read as the verb. Put quotes around a path that begins or ends with a space. `with` is [Open with…](#open-with). `here` opens a new pane in a directory. `reveal` shows the file in the file manager (on Linux it opens the containing directory).
 
 ### Editor and pager
 

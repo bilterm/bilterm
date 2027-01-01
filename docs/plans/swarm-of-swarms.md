@@ -1,6 +1,6 @@
 # Swarm of Swarms (SOS): one bilterm coordinating terminals and agents on many machines
 
-Status: phase 1 in progress. Owner decision: SOS is a core capability, not an add-on.
+Status: phases 1-3 are complete; the check between two real machines is deferred. Owner decision: SOS is a core capability, not an add-on.
 
 ## Goal
 
@@ -35,7 +35,9 @@ seamless: a name, no per-machine setup beyond ssh keys and an installed `bilterm
 
 ## Phases
 
-### Phase 1 - Host links (this change)
+### Phase 1 - Host links
+*Status: complete.*
+
 - `bilterm rpc-proxy [--host NAME] [--no-start]`: stdio relay to a host's JSON-RPC socket (like `attach-proxy`).
 - `src/hosts/`: `HostLinks` registry; each `HostLink` is a task that runs `ssh -T DEST bilterm rpc-proxy`,
   does a `workspace.status` handshake, heartbeats every 10 s (caching remote status), serves one

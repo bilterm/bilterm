@@ -239,6 +239,8 @@ pub enum Action {
     FontsWindow(crate::wm::fonts_window::FontsWindowOp),
     /// `:commands [open|close|toggle|pin|...]` - Pinnable Command Palette window (WIN-02, Phase 51.2).
     CommandWindow(crate::wm::command_window::CommandWindowOp),
+    /// `:wall ...` - one message to every AI agent and terminal (`docs/plans/wall.md`).
+    Wall(crate::wm::wall::WallOp),
     /// `:clipboard [open|close|toggle|pin|dock|...]` - Filterable Clipboard Viewer window (`CLIP-03..04`, Phase 57).
     ClipboardWindow(crate::wm::clipboard_window::ClipboardWindowOp),
     /// `:traffic ...` - TRAFFIC MONITOR window (`TMON-03`, Phase 64).
@@ -664,6 +666,16 @@ impl Action {
                 }
                 out
             }
+            Self::WindowManage(crate::wm::window_manage::WindowManageOp::PopOut { window_id, on }) => {
+                let mut out = ":window popout".to_string();
+                if let Some(id) = window_id {
+                    out.push_str(&format!(" {id}"));
+                }
+                if let Some(v) = on {
+                    out.push_str(if *v { " on" } else { " off" });
+                }
+                out
+            }
             Self::WindowManage(crate::wm::window_manage::WindowManageOp::Unfloat { window_id }) => match window_id {
                 Some(id) => format!(":window unfloat {id}"),
                 None => ":window unfloat".to_string(),
@@ -719,6 +731,7 @@ impl Action {
             Self::FontsWindow(op) => op.colon_form(),
             Self::CommandWindow(op) => op.colon_form(),
             Self::ClipboardWindow(op) => op.colon_form(),
+            Self::Wall(op) => op.colon_form(),
             Self::QuickTerminal(op) => op.colon_form(),
             Self::TrafficMonitor(op) => op.colon_form(),
             Self::Tray(op) => op.colon_form(),

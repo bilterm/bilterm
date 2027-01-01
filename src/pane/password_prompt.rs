@@ -46,6 +46,17 @@ impl CompositePane {
                 || self.prompt.running_command.is_some()
                 || self.line_discipline.has_foreground_subcommand()
                 || self.line_discipline.osc133_executing)
-            && self.canvas_cursor_line_looks_like_password_prompt()
+            && (self.cleared_canvas_password_lock || self.canvas_cursor_line_looks_like_password_prompt())
+    }
+
+    /// Clears the visible canvas (`:clear`) without lifting an active canvas password-prompt lock.
+    pub fn clear_canvas(&mut self) {
+        let keep_lock = self.is_active_canvas_password_prompt();
+        self.process_pty_output(b"\x1b[2J\x1b[H");
+        self.vt.reset_scrollback();
+        self.reset_page_anchor();
+        if keep_lock {
+            self.cleared_canvas_password_lock = true;
+        }
     }
 }

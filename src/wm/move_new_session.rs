@@ -46,7 +46,7 @@ impl WindowManager {
         let target_session = name.to_string();
         let cur = self.config.history_session.trim().to_string();
         let (from_sess, windows, op) = match then {
-            RenameDialogKind::MoveWindow { pane_id, switch, from } => (
+            RenameDialogKind::MoveWindow { pane_id, switch, from, .. } => (
                 from.as_str(),
                 vec![*pane_id],
                 WindowManageOp::Move {
@@ -63,6 +63,10 @@ impl WindowManager {
             ),
             _ => return Err("Nothing to move".to_string()),
         };
+        // A saved-only source is restored first, so its window can be found.
+        if from_sess != cur {
+            self.hydrate_saved_session(from_sess)?;
+        }
         // Checked before the name is registered, so a move that cannot happen creates nothing.
         let exists_in_source = if from_sess == cur {
             !windows.is_empty() && windows.iter().all(|id| self.panes.contains_key(id))

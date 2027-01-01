@@ -129,7 +129,7 @@ pub fn supports(agent: &str) -> bool {
 /// Splits a typed line into words the way a POSIX shell would for quotes and backslashes.
 /// `None` for an unterminated quote or any shell metacharacter outside quotes (pipes,
 /// redirects, `;`, `&`, `$`, backticks, globs) -- such a line is not a plain command.
-fn split_words(line: &str) -> Option<Vec<String>> {
+pub(crate) fn split_words(line: &str) -> Option<Vec<String>> {
     let mut words = Vec::new();
     let mut cur = String::new();
     let mut has = false;
@@ -324,17 +324,17 @@ pub fn resume_flags(agent: &str, typed: &str) -> Vec<String> {
 /// `None` when the agent has no adapter, the id is not a plain identifier, or the line is not a
 /// plain interactive launch (one-shot `-p`, another subcommand, shell metacharacters).
 pub fn resume_command(agent: &str, typed: &str, id: &str) -> Option<String> {
+    resume_command_in(agent, typed, id, None)
+}
+
+/// [`resume_command`] in a profile: `env` is the directory variable and its value, which
+/// replaces any assignment of it in the typed line.
+pub fn resume_command_in(agent: &str, typed: &str, id: &str, env: Option<(&str, &str)>) -> Option<String> {
     let a = adapter(agent)?;
     if !valid_id(id) {
         return None;
     }
-    let p = parse(a, typed)?;
-    if p.unresumable || p.program.is_empty() {
-        return None;
-    }
-    let mut out: Vec<String> = p.prefix.iter().map(|w| quote_assign(w)).collect();
-    out.push(quote(&p.program));
-    out.extend(p.kept.iter().map(|w| quote(w)));
+    let mut out = rebuild(a, typed, env)?;
     match a.form {
         Form::ResumeFlag => out.extend(["--resume".to_string(), id.to_string()]),
         Form::ConversationFlag => out.extend(["--conversation".to_string(), id.to_string()]),
@@ -342,6 +342,25 @@ pub fn resume_command(agent: &str, typed: &str, id: &str) -> Option<String> {
         Form::SessionFlag => out.extend(["--session".to_string(), id.to_string()]),
     }
     Some(out.join(" "))
+}
+
+/// The `typed` launch rebuilt with `env` set, without any conversation flag or prompt.
+pub fn launch_command_in(agent: &str, typed: &str, env: (&str, &str)) -> Option<String> {
+    rebuild(adapter(agent)?, typed, Some(env)).map(|w| w.join(" "))
+}
+
+/// Quoted words of the rebuilt launch: assignments, program, kept flags.
+fn rebuild(a: &Adapter, typed: &str, env: Option<(&str, &str)>) -> Option<Vec<String>> {
+    let p = parse(a, typed)?;
+    if p.unresumable || p.program.is_empty() {
+        return None;
+    }
+    let replaced = |w: &str| env.is_some_and(|(var, _)| w.split_once('=').is_some_and(|(k, _)| k == var));
+    let mut out: Vec<String> = env.map(|(k, v)| format!("{k}={}", quote(v))).into_iter().collect();
+    out.extend(p.prefix.iter().filter(|w| !replaced(w)).map(|w| quote_assign(w)));
+    out.push(quote(&p.program));
+    out.extend(p.kept.iter().map(|w| quote(w)));
+    Some(out)
 }
 
 /// Quotes the value part of `VAR=value`.

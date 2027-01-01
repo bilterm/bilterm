@@ -294,7 +294,7 @@ impl WindowManager {
         if job.remote.is_none()
             && job.worktree.is_none()
             && let Some(ref cwd) = job.cwd
-            && !Path::new(cwd).is_dir()
+            && !crate::fs_guard::may_be_dir(Path::new(cwd))
         {
             return Err(format!(
                 "job {:?}: cwd {cwd:?} is not an existing directory",

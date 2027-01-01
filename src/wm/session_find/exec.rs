@@ -121,6 +121,10 @@ impl WindowManager {
 
     fn sf_prefill(&mut self) -> (String, JsonValue) {
         const SEED: &str = ":find --text ";
+        if self.refuse_api_prompt_fill() {
+            let msg = crate::wm::wm_accessors::QUICK_WRITE_DISABLED.to_string();
+            return (msg, JsonValue::obj([("prefilled", JsonValue::Bool(false))]));
+        }
         let shown = self.active_pane().is_prompt_visible();
         if shown {
             self.active_pane_mut().prompt_mut().set_text(SEED);

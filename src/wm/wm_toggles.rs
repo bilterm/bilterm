@@ -1,7 +1,7 @@
 //! `WindowManager` modal / menubar / broadcast toggles (moved out of `wm/mod.rs` to keep it under
 //! the ARCH-R04 line limit; no behaviour change).
 
-use super::{Modal, WindowManager};
+use super::{quick_terminal, Modal, WindowManager};
 
 impl WindowManager {
     /// Asks the host draw loop to repaint every cell on the next frame (`:repaint`, `ui.repaint`).
@@ -77,5 +77,31 @@ impl WindowManager {
                 selected: 0,
             };
         }
+    }
+
+    /// Toggles zoom/maximize on the currently focused workspace pane (`F5` / `Alt+Z` / `:zoom`, `WM-03`).
+    pub fn toggle_zoom(&mut self) {
+        let Some(top_id) = self.z_stack.top() else {
+            return;
+        };
+        self.zoomed_pane = if self.zoomed_pane.is_some() {
+            None
+        } else {
+            Some(top_id)
+        };
+        self.reflow_default_viewport();
+        self.maybe_autosave_layout();
+    }
+
+    /// Cycles `Tiled` -> `Stacked` -> `Tabbed` -> `Tiled` (`:layout cycle`).
+    pub fn toggle_layout_mode(&mut self) {
+        self.layout_mode = self.layout_mode.next();
+        self.reflow_default_viewport();
+        self.maybe_autosave_layout();
+    }
+
+    /// Toggles the persistent Guake/Quake-style drop-down quick terminal (`Alt+\`` / `Ctrl+Space` / `:quake`, `WM-05`).
+    pub fn toggle_quick_terminal(&mut self) {
+        self.apply_quick_op(quick_terminal::QuickOp::Toggle);
     }
 }

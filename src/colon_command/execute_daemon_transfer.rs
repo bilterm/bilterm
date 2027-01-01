@@ -17,6 +17,19 @@ fn strings(v: &[String]) -> JsonValue {
     JsonValue::Array(v.iter().cloned().map(JsonValue::String).collect())
 }
 
+/// Adds what became of this host's auto-unblock pause to a transfer's result and status line.
+#[cfg(unix)]
+fn note_pause(kept: Option<bool>, fields: &mut Vec<(&'static str, JsonValue)>, done: &mut String) {
+    let Some(kept) = kept else { return };
+    fields.push(("director_paused", JsonValue::Bool(kept)));
+    if !kept {
+        let warning = crate::daemon::transfer::PAUSE_NOT_CONFIRMED;
+        fields.push(("warning", JsonValue::String(warning.to_string())));
+        done.push_str(". ");
+        done.push_str(warning);
+    }
+}
+
 #[cfg(unix)]
 pub(super) fn execute_transfer_op(wm: &mut WindowManager, runtime_dir: &Path, op: &DaemonSupervisorOp) {
     use crate::daemon::transfer::{self, SocketKind, TransferOpts};
@@ -46,15 +59,17 @@ pub(super) fn execute_transfer_op(wm: &mut WindowManager, runtime_dir: &Path, op
                     if *retire {
                         wm.request_retire();
                     }
-                    let data = JsonValue::obj([
+                    let mut fields = vec![
                         ("status", JsonValue::String("transferred".into())),
                         ("to", JsonValue::String(to.clone())),
                         ("sessions", strings(&r.sessions)),
                         ("panes", JsonValue::Number(r.panes as i64)),
                         ("pids", JsonValue::Array(r.pids.iter().map(|p| JsonValue::Number(i64::from(*p))).collect())),
-                    ]);
-                    wm.set_command_data(data.to_json_string());
-                    wm.active_pane_mut().set_status_message(Some(format!("Transferred {} session(s), {} window(s) to '{to}'", r.sessions.len(), r.panes)));
+                    ];
+                    let mut done = format!("Transferred {} session(s), {} window(s) to '{to}'", r.sessions.len(), r.panes);
+                    note_pause(r.pause_kept, &mut fields, &mut done);
+                    wm.set_command_data(JsonValue::obj(fields).to_json_string());
+                    wm.active_pane_mut().set_status_message(Some(done));
                 }
                 Err(e) => fail(wm, "Session transfer", &e),
             }
@@ -63,7 +78,7 @@ pub(super) fn execute_transfer_op(wm: &mut WindowManager, runtime_dir: &Path, op
             let target = name.clone().or_else(|| wm.host_name().map(str::to_string)).unwrap_or_else(|| "default".to_string());
             match crate::daemon::restart_live::restart_live(Some(&mut *wm), runtime_dir, &target) {
                 Ok(r) => {
-                    let data = JsonValue::obj([
+                    let mut fields = vec![
                         ("status", JsonValue::String(if r.new_is_serving { "restarted" } else { "handed_over" }.into())),
                         ("name", JsonValue::String(r.name.clone())),
                         ("old_pid", JsonValue::Number(i64::from(r.old_pid))),
@@ -71,9 +86,11 @@ pub(super) fn execute_transfer_op(wm: &mut WindowManager, runtime_dir: &Path, op
                         ("sessions", strings(&r.sessions)),
                         ("panes", JsonValue::Number(r.panes as i64)),
                         ("pids", JsonValue::Array(r.pids.iter().map(|p| JsonValue::Number(i64::from(*p))).collect())),
-                    ]);
-                    wm.set_command_data(data.to_json_string());
-                    wm.active_pane_mut().set_status_message(Some(format!("Daemon '{}' restarted live: PID {} -> {}, {} window(s) kept", r.name, r.old_pid, r.new_pid, r.panes)));
+                    ];
+                    let mut done = format!("Daemon '{}' restarted live: PID {} -> {}, {} window(s) kept", r.name, r.old_pid, r.new_pid, r.panes);
+                    note_pause(r.pause_kept, &mut fields, &mut done);
+                    wm.set_command_data(JsonValue::obj(fields).to_json_string());
+                    wm.active_pane_mut().set_status_message(Some(done));
                 }
                 Err(e) => fail(wm, "Live restart", &e),
             }

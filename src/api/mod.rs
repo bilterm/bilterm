@@ -70,6 +70,7 @@ pub mod rpc_on;
 pub mod rpc_swarm;
 pub mod rpc_speech;
 pub mod rpc_voice;
+mod rpc_wall;
 pub mod rpc_web;
 pub mod server;
 pub mod static_serve;

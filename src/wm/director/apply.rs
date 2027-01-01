@@ -305,6 +305,12 @@ impl WindowManager {
     }
 
     pub fn director_apply(&mut self, op: DirectorOp) -> Result<String, String> {
+        // The console's keys call this directly, so the write gate is asked here too.
+        if self.is_api_origin()
+            && let Some(why) = self.config_write_denied(&crate::action::Action::Director(op.clone()))
+        {
+            return Err(why);
+        }
         let now_ms = now_epoch_ms();
         let out = match op {
             DirectorOp::Open => {
@@ -585,6 +591,8 @@ impl WindowManager {
         if pane.is_injection_password_locked() && !force_echo_lock {
             return Err("refused: pane is password-locked (!ECHO LOCK)".to_string());
         }
+        // `force_echo_lock` is this route's own override.
+        let _echo = crate::pane::api_write::waive_echo_lock(key.2, force_echo_lock);
         pane.write_to_pty(bytes).map_err(|e| e.to_string())
     }
 }

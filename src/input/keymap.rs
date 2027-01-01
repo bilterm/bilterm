@@ -5,6 +5,7 @@ use crate::colon_command::parse_colon_command;
 use crate::error::Result;
 use crate::input::AppAction;
 use crate::pty::line_discipline::InputRoutingMode;
+use crate::wm::window_manage::WindowManageOp;
 use crate::wm::WindowManager;
 use crate::input::chord::KeyChord;
 use crate::input::keyenv::{HostOs, KeyEnv, Surface};
@@ -51,7 +52,7 @@ pub fn default_global_action(key: KeyEvent, fuzzy_search_active: bool) -> Option
 /// while an agent or a remote ssh prompt owns the pane.
 pub(super) fn reserved_global_action(km: &EffectiveKeymap, key: KeyEvent) -> Option<Action> {
     match km.global_action(key, false) {
-        Some(a @ (Action::Agents(AgentsOp::Toggle(_)) | Action::AgentsList(AgentsListOp::Toggle) | Action::SessionMap(SessionMapOp::Toggle) | Action::ClipboardWindow(ClipboardWindowOp::Toggle) | Action::TrafficMonitor(TrafficMonitorOp::Toggle) | Action::Find(FindOp::Open { .. }) | Action::SessionFind(SessionFindOp::Prefill) | Action::RemoteLink(RemoteLinkOp::Reconnect) | Action::RemoteTmux(RemoteTmuxOp::Toggle) | Action::AgentGuide(_) | Action::PromptPopup(_))) => Some(a),
+        Some(a @ (Action::Agents(AgentsOp::Toggle(_)) | Action::AgentsList(AgentsListOp::Toggle) | Action::SessionMap(SessionMapOp::Toggle) | Action::ClipboardWindow(ClipboardWindowOp::Toggle) | Action::TrafficMonitor(TrafficMonitorOp::Toggle) | Action::Find(FindOp::Open { .. }) | Action::SessionFind(SessionFindOp::Prefill) | Action::RemoteLink(RemoteLinkOp::Reconnect) | Action::RemoteTmux(RemoteTmuxOp::Toggle) | Action::AgentGuide(_) | Action::PromptPopup(_) | Action::Wall(crate::wm::wall::WallOp::Window(crate::wm::wall::WindowOp::Toggle)))) => Some(a),
         _ => None,
     }
 }
@@ -395,7 +396,7 @@ pub(super) fn is_wm_toggle_chord(wm: &mut WindowManager, key: KeyEvent) -> bool 
         }
         return km
             .global_action(key, wm.active_pane().prompt().fuzzy_search.active)
-            .is_some_and(|a| matches!(a, Action::PaletteToggle));
+            .is_some_and(|a| matches!(a, Action::PaletteToggle | Action::WindowManage(WindowManageOp::PopOut { .. })));
     }
     km.global_action(key, wm.active_pane().prompt().fuzzy_search.active).is_some_and(|a| toggle(&a))
 }
@@ -475,7 +476,7 @@ pub(super) fn handle_wm_user_binding_or_leader_entry(
             && !wm.active_pane().hints_mode().active;
         if key.modifiers == KeyModifiers::SHIFT {
             let pane = wm.active_pane_mut();
-            if !pane.is_read_only() {
+            if !pane.keys_locked() {
                 let bytes = crate::input::encode_key_to_pty_bytes_full(
                     KeyEvent::new(KeyCode::F(n), KeyModifiers::NONE),
                     pane.vt().is_application_cursor(),
@@ -528,6 +529,7 @@ pub(super) fn handle_wm_user_binding_or_leader_entry(
                 | Action::DeckNext
                 | Action::DeckPrev
                 | Action::SessionCycle { .. }
+                | Action::WindowManage(WindowManageOp::PopOut { .. })
         )
     {
         return Ok(Some(wm.apply(tab_digit_action(wm, key, action))?));

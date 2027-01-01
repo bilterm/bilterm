@@ -1,4 +1,6 @@
 pub mod agents;
+pub mod api_settable;
+pub mod protected;
 pub mod hosts;
 pub mod tools;
 pub mod director;
@@ -44,6 +46,20 @@ use crate::ui::theme::{parse_hex_color, ThemePalette, ThemePreset};
 use crate::ui::visual_style::RawFkeyMode;
 use crate::vt::scrollback::{PaneScrollMode, ScrollbackConfig};
 use crate::wm::DrawerConfig;
+
+/// `[wall]` settings.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct WallConfig {
+    /// Minutes a waiting delivery is kept before it fails as expired (`1..=1440`).
+    pub expire_minutes: u32,
+}
+
+impl Default for WallConfig {
+    fn default() -> Self {
+        Self { expire_minutes: 60 }
+    }
+}
 
 /// Declarative Bilterm configuration loaded from `~/.config/bilterm/config.toml` (`CFG-01`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -177,6 +193,9 @@ pub struct BiltermConfig {
     pub director: director::DirectorConfig,
     /// Agent traffic window settings (`[agents_window]`, e.g. `edge_fade_secs`).
     pub agents_window: agents::AgentsWindowConfig,
+    /// `[wall]`: messages to every agent and terminal.
+    #[serde(default)]
+    pub wall: WallConfig,
     /// Terminal traffic monitor settings (`[traffic]`, Phase 64).
     pub traffic: traffic::TrafficConfig,
     /// Clipboard image paste settings (`[clipboard.images]`).
@@ -326,6 +345,7 @@ impl Default for BiltermConfig {
             tools: tools::ToolsSection::default(),
             director: director::DirectorConfig::default(),
             agents_window: agents::AgentsWindowConfig::default(),
+            wall: WallConfig::default(),
             traffic: traffic::TrafficConfig::default(),
             clipboard: clipboard::ClipboardConfig::default(),
             coords: coords::CoordsConfig::default(),
@@ -445,6 +465,7 @@ impl BiltermConfig {
         };
         let cfg = Self::from_toml_str(&raw).map_err(|e| format!("invalid {}: {e}", path.display()))?;
         cfg.keys.validate().map_err(|e| format!("invalid {}: {e}", path.display()))?;
+        cfg.api.validate().map_err(|e| format!("invalid {}: {e}", path.display()))?;
         cfg.agents.watchdog.validate().map_err(|e| format!("invalid {}: {e}", path.display()))?;
         cfg.director.validate().map_err(|e| format!("invalid {}: {e}", path.display()))?;
         Ok(Some(cfg))

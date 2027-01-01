@@ -280,6 +280,9 @@ impl WindowManager {
     fn execute_command_string(&mut self, raw: &str) -> Option<String> {
         let cmd_str = if raw.trim().starts_with(':') { raw.trim().to_string() } else { format!(":{}", raw.trim()) };
         if raw.ends_with(' ') {
+            if self.refuse_api_prompt_fill() {
+                return None;
+            }
             self.drawer.focused = false;
             let p = self.active_pane_mut().prompt_mut();
             p.manual_raw_override = false;
@@ -395,10 +398,41 @@ impl WindowManager {
                 }
                 None
             }
-            CommandWindowOp::QueryChar(c) => { self.command_window.query.push(*c); self.reset_sel(); None }
-            CommandWindowOp::QueryBackspace => { self.command_window.query.pop(); self.reset_sel(); None }
-            CommandWindowOp::QueryClear => { self.command_window.query.clear(); self.reset_sel(); None }
-            CommandWindowOp::SetQuery(q) => { self.command_window.query = q.clone(); self.reset_sel(); None }
+            CommandWindowOp::QueryChar(c) => {
+                self.command_window.query.push(*c);
+                self.reset_sel();
+                if !self.api_is_typing() {
+                    self.api_typed.commands_sel = false;
+                }
+                None
+            }
+            CommandWindowOp::QueryBackspace => {
+                self.command_window.query.pop();
+                self.reset_sel();
+                if !self.api_is_typing() {
+                    self.api_typed.commands_sel = false;
+                    if self.command_window.query.is_empty() {
+                        self.api_typed.commands_query = false;
+                    }
+                }
+                None
+            }
+            CommandWindowOp::QueryClear => {
+                self.command_window.query.clear();
+                self.reset_sel();
+                if !self.api_is_typing() {
+                    self.clear_commands_api_mark();
+                }
+                None
+            }
+            CommandWindowOp::SetQuery(q) => {
+                self.command_window.query = q.clone();
+                self.reset_sel();
+                if !self.api_is_typing() {
+                    self.clear_commands_api_mark();
+                }
+                None
+            }
             CommandWindowOp::ExecuteSelected => {
                 let raw = if self.command_window.query.trim().starts_with(':') {
                     self.command_window.query.trim().to_string()
@@ -412,7 +446,10 @@ impl WindowManager {
                         return None;
                     }
                 };
-                self.execute_command_string(&raw)
+                let marked = self.commands_query_is_api_typed();
+                let status = self.run_api_typed(marked, |wm| wm.execute_command_string(&raw))?;
+                // The reason a marked query was refused is on the status line by now.
+                Some(self.active_pane().status_message().filter(|_| marked).map_or(status, str::to_string))
             }
             CommandWindowOp::ExecuteCommand(raw) => self.execute_command_string(raw),
             CommandWindowOp::ClearLog => {

@@ -80,12 +80,13 @@ impl CompositePane {
     }
 
     /// Writes `cmd` to history.log with its metadata and queues it for the registry.
-    pub(super) fn record_captured(&mut self, cmd: &str) {
+    pub(super) fn record_captured(&mut self, cmd: &str, api_typed: bool) {
         let (host, transport, cwd) = self.capture_context();
         let meta = HistoryMeta {
             host: host.clone(),
             transport: transport.map(str::to_string),
             cwd: cwd.clone(),
+            api_typed,
         };
         let _ = self.history_store.record_command_meta(cmd, &meta);
         if self.captured.len() >= PANE_OUTBOX_CAP {

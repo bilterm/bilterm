@@ -47,6 +47,11 @@ impl WindowManager {
             }
 
             AgentMailOp::Enable(opt) => {
+                if self.is_api_origin()
+                    && let Some(err) = self.config_write_denied(&crate::action::Action::AgentMail(op.clone()))
+                {
+                    return Err(err);
+                }
                 let new_state = opt.unwrap_or_else(|| self.agent_mail.is_enabled());
                 if let Some(val) = opt {
                     self.set_agent_messaging_enabled(*val);
@@ -155,7 +160,7 @@ impl WindowManager {
                         };
                         let is_alt = pane.vt().is_alternate_screen();
                         let is_pw = pane.is_injection_password_locked();
-                        if !is_alt && !is_pw && !is_busy {
+                        if !is_alt && !is_pw && !is_busy && pane.api_may_write().is_ok() {
                             let preview = if *delivery == AgentDeliveryMode::File {
                                 format!("file {}", file_path.as_deref().unwrap_or(""))
                             } else {

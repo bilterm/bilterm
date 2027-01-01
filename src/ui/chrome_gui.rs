@@ -72,6 +72,8 @@ fn above_tray(wm: &WindowManager, ws: Rect) -> Vec<Rect> {
             real(wm, ws, PanelTarget::AgentsList, &|a| wm.agents_list_rect(a)),
             real(wm, ws, PanelTarget::SessionMap, &|a| wm.session_map_rect(a)),
             real(wm, ws, PanelTarget::Clipboard, &|a| wm.clipboard_window_rect(a)),
+            wm.wall_window_rect(ws),
+            wm.wall_notice_rect(ws),
             real(wm, ws, PanelTarget::Traffic, &|a| wm.traffic_monitor_rect(a)),
             wm.group_view_rect(ws),
             wm.fonts_window_rect(ws),

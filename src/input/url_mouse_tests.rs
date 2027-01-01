@@ -187,7 +187,7 @@ fn right_click_menu_opens_and_is_driven_by_mouse_and_keys() {
     handle_wm_key_event(&mut wm, KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)).unwrap();
     assert_eq!(*log.lock().unwrap(), vec![UrlOpenRequest { url: URL.into(), browser: None }]);
 
-    // Reopen, click the last row ("Copy URL").
+    // Reopen, click the last row ("Copy link").
     mouse(&mut wm, MouseEventKind::Down(MouseButton::Right), at, KeyModifiers::NONE);
     let lay = crate::ui::link_menu_ui::link_menu_layout(wm.link_menu().unwrap(), Rect::new(0, 0, W, H)).unwrap();
     let last = *lay.item_rows.last().unwrap();
@@ -195,6 +195,56 @@ fn right_click_menu_opens_and_is_driven_by_mouse_and_keys() {
     assert!(wm.link_menu().is_none());
     assert_eq!(wm.active_pane().prompt().yank_buffer, URL);
     assert_eq!(log.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn right_click_highlights_the_whole_link_only_while_the_menu_is_open() {
+    let long = "https://example.com/a/very/long/path/that/wraps/over/the/end/of/the/terminal/row/and/on?x=1";
+    let (mut wm, log) = wm_with(&format!("go {long}"), W);
+    wm.config_mut().copy_on_select = true;
+    let at = find(&wm, W, "and/on?x=1");
+    mouse(&mut wm, MouseEventKind::Down(MouseButton::Right), at, KeyModifiers::NONE);
+    mouse(&mut wm, MouseEventKind::Up(MouseButton::Right), at, KeyModifiers::NONE);
+    assert!(wm.link_menu().is_some());
+    assert_eq!(selected(&wm), long, "every wrapped row is highlighted");
+    assert_eq!(wm.active_pane().prompt().yank_buffer, "", "a highlight copies nothing");
+    assert!(opened(&log).is_empty());
+    for key in [KeyCode::Esc, KeyCode::Enter] {
+        mouse(&mut wm, MouseEventKind::Down(MouseButton::Right), at, KeyModifiers::NONE);
+        handle_wm_key_event(&mut wm, KeyEvent::new(key, KeyModifiers::NONE)).unwrap();
+        assert!(wm.link_menu().is_none());
+        let copy = wm.active_pane().copy_mode();
+        assert!(!copy.active && !copy.has_selection(), "{key:?} leaves no copy mode behind");
+    }
+}
+
+#[test]
+fn a_right_click_on_an_inactive_pane_only_focuses_it_and_the_next_one_highlights() {
+    let (mut wm, _log) = wm_with(URL, W);
+    let clicked = wm.active_pane_id();
+    wm.split_focused(crate::wm::split_tree::SplitDirection::Horizontal).unwrap();
+    wm.resize_all(Rect::new(0, 0, W, H)).unwrap();
+    assert_ne!(wm.active_pane_id(), clicked);
+    right_click(&mut wm, "https://");
+    assert!(wm.link_menu().is_none() && !wm.pane(clicked).unwrap().copy_mode().has_selection());
+    right_click(&mut wm, "https://");
+    assert_eq!(wm.link_menu().expect("menu open").pane, clicked);
+    let copy = wm.pane(clicked).unwrap().copy_mode();
+    assert_eq!(copy.extract_selected_text(&wm.pane(clicked).unwrap().vt().snapshot()), URL);
+}
+
+#[test]
+fn a_selection_made_before_the_menu_comes_back() {
+    let (mut wm, _log) = wm_with(&format!("visit {URL} now"), W);
+    let at = find(&wm, W, "visit");
+    mouse(&mut wm, MouseEventKind::Down(MouseButton::Left), at, KeyModifiers::NONE);
+    mouse(&mut wm, MouseEventKind::Drag(MouseButton::Left), (at.0 + 4, at.1), KeyModifiers::NONE);
+    mouse(&mut wm, MouseEventKind::Up(MouseButton::Left), (at.0 + 4, at.1), KeyModifiers::NONE);
+    assert_eq!(selected(&wm), "visit");
+    right_click(&mut wm, "example.com");
+    assert_eq!(selected(&wm), URL);
+    wm.apply(Action::LinkMenu(LinkMenuOp::Close)).unwrap();
+    assert_eq!(selected(&wm), "visit");
 }
 
 #[test]
@@ -265,8 +315,8 @@ fn command_data(wm: &mut WindowManager) -> String {
 }
 
 fn text_rows() -> Vec<LinkMenuItem> {
-    use OpenHow::{App, Editor, Insert, Pager, Reveal};
-    vec![Verb(Editor), Verb(Pager), Verb(App), Verb(Reveal), Copy, Verb(Insert)]
+    use OpenHow::{App, Editor, Insert, Pager, Reveal, With};
+    vec![Verb(Editor), Verb(Pager), Verb(App), Verb(With), Verb(Reveal), Copy, Verb(Insert)]
 }
 
 #[cfg(unix)]

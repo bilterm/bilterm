@@ -3,7 +3,8 @@
 //! Sources, best first (a lower one never overrides a higher one, [`IdSource`] orders them):
 //! 1. `Hook`: the agent reports its own id (R4, not read here);
 //! 2. `Pidfile`: `~/.claude/sessions/<pid>.json` (`sessionId`) and `~/.grok/active_sessions.json`
-//!    (`session_id`, `pid`), matched by the foreground pid;
+//!    (`session_id`, `pid`), matched by the foreground pid; the directory is the one of that
+//!    process's own profile (`agent_profile`);
 //! 3. `Argv`: `--conversation <id>` / `-r <id>` (agy), `--resume <id>` (cursor-agent, grok, claude);
 //! 4. `Scrape`: newest conversation file (R4, not here).
 //!
@@ -15,6 +16,7 @@
 use std::io::Read;
 use std::path::Path;
 
+use crate::wm::agent_profile::{self, EnvRead};
 use crate::wm::fg_probe::Foreground;
 use crate::pane::SavedAgent;
 
@@ -156,47 +158,55 @@ fn read_capped(path: &Path) -> Option<String> {
     (buf.len() as u64 <= FILE_CAP).then(|| String::from_utf8_lossy(&buf).into_owned())
 }
 
-fn pidfile_id(agent: &str, pid: u32, start: Option<u64>, home: &Path) -> Option<String> {
-    match agent {
-        "claude" => read_capped(&home.join(".claude").join("sessions").join(format!("{pid}.json"))).and_then(|t| parse_claude_pidfile(&t, pid, start)),
-        "grok" => read_capped(&home.join(".grok").join("active_sessions.json")).and_then(|t| parse_grok_active(&t, pid, start)),
-        _ => None,
+/// The pidfile is looked up in the state directory of that very process, so two profiles never mix.
+fn pidfile_id(agent: &str, pid: u32, start: Option<u64>, home: &Path, env: EnvRead<'_>) -> Option<String> {
+    if !matches!(agent, "claude" | "grok") {
+        return None;
+    }
+    let dir = agent_profile::state_dir(agent, pid, home, env)?;
+    if agent == "claude" {
+        read_capped(&dir.join("sessions").join(format!("{pid}.json"))).and_then(|t| parse_claude_pidfile(&t, pid, start))
+    } else {
+        read_capped(&dir.join("active_sessions.json")).and_then(|t| parse_grok_active(&t, pid, start))
     }
 }
 
-/// Returns the single unambiguous `(session_id, start)` from `candidates`, or `None` when empty
-/// or when two different session ids match.
-fn unique_match(candidates: impl Iterator<Item = (String, Option<u64>)>) -> Option<(String, Option<u64>)> {
-    let mut found: Option<(String, Option<u64>)> = None;
-    for (id, start) in candidates {
-        if let Some((prev, _)) = &found
-            && prev != &id
+/// An id, with the start time and pid of the process it was read for.
+type Found = (String, Option<u64>, u32);
+
+/// Returns the single unambiguous match from `candidates`, or `None` when empty or when two
+/// different session ids match.
+fn unique_match(candidates: impl Iterator<Item = Found>) -> Option<Found> {
+    let mut found: Option<Found> = None;
+    for c in candidates {
+        if let Some(prev) = &found
+            && prev.0 != c.0
         {
             return None;
         }
-        found = Some((id, start));
+        found = Some(c);
     }
     found
 }
 
-fn identify_with_start(agent: &str, fg: &Foreground, home: &Path) -> Option<(Ident, Option<u64>)> {
+fn identify_with_start(agent: &str, fg: &Foreground, home: &Path, env: EnvRead<'_>) -> Option<(Ident, Option<u64>, u32)> {
     if fg.shell {
         return None;
     }
     let agent = canonical_agent(agent);
     let pid = fg.pid?;
     let start = fg.start;
-    if let Some(session_id) = pidfile_id(agent, pid, start, home) {
-        return Some((Ident { session_id, source: IdSource::Pidfile }, start));
+    if let Some(session_id) = pidfile_id(agent, pid, start, home, env) {
+        return Some((Ident { session_id, source: IdSource::Pidfile }, start, pid));
     }
-    if let Some((session_id, m_start)) = unique_match(fg.members.iter().filter_map(|m| pidfile_id(agent, m.pid, m.start, home).map(|id| (id, m.start)))) {
-        return Some((Ident { session_id, source: IdSource::Pidfile }, m_start));
+    if let Some((session_id, m_start, m_pid)) = unique_match(fg.members.iter().filter_map(|m| pidfile_id(agent, m.pid, m.start, home, env).map(|id| (id, m.start, m.pid)))) {
+        return Some((Ident { session_id, source: IdSource::Pidfile }, m_start, m_pid));
     }
     if let Some(session_id) = id_from_argv(agent, &fg.args) {
-        return Some((Ident { session_id, source: IdSource::Argv }, start));
+        return Some((Ident { session_id, source: IdSource::Argv }, start, pid));
     }
-    let member_argv = fg.members.iter().filter(|m| m.names.iter().any(|n| canonical_agent(n) == agent)).filter_map(|m| id_from_argv(agent, &m.args).map(|id| (id, m.start)));
-    unique_match(member_argv).map(|(session_id, m_start)| (Ident { session_id, source: IdSource::Argv }, m_start))
+    let member_argv = fg.members.iter().filter(|m| m.names.iter().any(|n| canonical_agent(n) == agent)).filter_map(|m| id_from_argv(agent, &m.args).map(|id| (id, m.start, m.pid)));
+    unique_match(member_argv).map(|(session_id, m_start, m_pid)| (Ident { session_id, source: IdSource::Argv }, m_start, m_pid))
 }
 
 fn unique_agent_member_start(agent: &str, fg: &Foreground) -> Option<u64> {
@@ -223,31 +233,53 @@ fn unique_agent_member_start(agent: &str, fg: &Foreground) -> Option<u64> {
 /// The process start in the pidfile must equal the matched process's `start`. A file that records
 /// no start is ignored (a reused pid would otherwise look like the same process).
 pub fn identify(agent: &str, fg: &Foreground, home: &Path) -> Option<Ident> {
-    identify_with_start(agent, fg, home).map(|(ident, _)| ident)
+    identify_with_start(agent, fg, home, &agent_profile::read_config_dir).map(|(ident, _, _)| ident)
 }
 
 /// Builds the identity stored in the checkpoint for a pane running `agent`: a fresh
 /// identification merged with the previous one by [`stronger`]. A previous id is dropped when
 /// the foreground process changed (a restarted agent is another conversation) and nothing fresh
-/// names it; while the shell is momentarily in front the previous one is kept.
+/// names it, or when the profile changed; while the shell is momentarily in front the previous
+/// id and profile are kept.
 pub fn capture(agent: &str, fg: &Foreground, typed: Option<&str>, prev: Option<&SavedAgent>, home: &Path, now_unix: u64) -> SavedAgent {
-    let (fresh, fresh_start) = match identify_with_start(agent, fg, home) {
-        Some((ident, start)) => (Some(ident), start),
-        None => (None, None),
+    capture_with(agent, fg, typed, prev, home, now_unix, &agent_profile::read_config_dir)
+}
+
+/// [`capture`] with the process-environment reader injected (tests).
+pub fn capture_with(agent: &str, fg: &Foreground, typed: Option<&str>, prev: Option<&SavedAgent>, home: &Path, now_unix: u64, env: EnvRead<'_>) -> SavedAgent {
+    let canonical = canonical_agent(agent);
+    let (fresh, fresh_start, fresh_pid) = match identify_with_start(agent, fg, home, env) {
+        Some((ident, start, pid)) => (Some(ident), start, Some(pid)),
+        None => (None, None, None),
     };
     let proc_start = fresh_start.or_else(|| unique_agent_member_start(agent, fg)).or(fg.start);
     let same_proc = fg.shell || prev.is_none_or(|p| p.fg_pid_start.is_none() || proc_start.is_none() || p.fg_pid_start == proc_start);
-    let old = prev
-        .filter(|p| p.agent == agent && same_proc)
+    let prev_here = prev.filter(|p| p.agent == agent && same_proc);
+    // `None`: not observable now (shell in front, unreadable environment).
+    let seen = if fg.shell {
+        None
+    } else {
+        fresh_pid.or_else(|| agent_profile::agent_pid(canonical, fg)).and_then(|pid| agent_profile::profile_of(canonical, pid, home, env))
+    };
+    let profile = seen.clone().unwrap_or_else(|| prev_here.and_then(|p| p.profile.clone()));
+    let old = prev_here
+        .filter(|p| p.profile == profile)
         .and_then(|p| p.session_id.clone().filter(|id| valid_id(id)).map(|session_id| Ident { session_id, source: p.id_source }));
     let best = stronger(old, fresh);
+    let line = typed
+        .map(|t| agent_profile::unalias(t, canonical, profile.as_ref()))
+        .filter(|l| crate::wm::agent_registry::by_program(&crate::wm::restore_sched::program_of(l)).is_some_and(|s| s.id == canonical));
     SavedAgent {
         agent: agent.to_string(),
         session_id: best.as_ref().map(|i| i.session_id.clone()),
         id_source: best.map_or(IdSource::None, |i| i.source),
-        resume_flags: typed.map(|t| crate::wm::agent_resume::resume_flags(agent, t)).unwrap_or_default(),
+        resume_flags: match line {
+            Some(l) => crate::wm::agent_resume::resume_flags(agent, &l),
+            None => prev_here.map(|p| p.resume_flags.clone()).unwrap_or_default(),
+        },
         fg_pid_start: if fg.shell { prev.and_then(|p| p.fg_pid_start) } else { proc_start },
         observed_at: now_unix,
+        profile,
     }
 }
 

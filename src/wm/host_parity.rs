@@ -64,6 +64,9 @@ impl WindowManager {
 /// Loads the host's config the way the interactive start does (`-c <file>` or the default path).
 /// A missing file yields the fresh-install defaults; an invalid one yields defaults and a message.
 pub fn load_host_config(explicit: Option<PathBuf>) -> (BiltermConfig, Option<String>) {
+    if let Some(path) = &explicit {
+        crate::config::protected::note_config_path(path);
+    }
     let Some(path) = explicit.or_else(BiltermConfig::default_path) else {
         return (BiltermConfig::default(), None);
     };

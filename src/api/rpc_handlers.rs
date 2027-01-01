@@ -14,6 +14,17 @@ impl AutomationControlPlane {
         action: crate::action::Action,
         policy: super::rpc::SnapshotPolicy,
     ) -> std::result::Result<crate::input::AppAction, String> {
+        let previous = self.wm.enter_api_request();
+        let out = self.apply_in_request(action, policy);
+        self.wm.leave_api_request(previous);
+        out
+    }
+
+    fn apply_in_request(
+        &mut self,
+        action: crate::action::Action,
+        policy: super::rpc::SnapshotPolicy,
+    ) -> std::result::Result<crate::input::AppAction, String> {
         let confine = match policy {
             super::rpc::SnapshotPolicy::Confined => Some(self.resolved_snapshot_dir()?),
             super::rpc::SnapshotPolicy::Trusted => None,
@@ -31,6 +42,21 @@ impl AutomationControlPlane {
         &mut self,
         params: &JsonValue,
     ) -> std::result::Result<JsonValue, String> {
+        let prev = self.wm.is_api_origin();
+        self.wm.set_api_origin(true);
+        let res = self.fontsize_as_api(params);
+        self.wm.set_api_origin(prev);
+        res
+    }
+
+    fn fontsize_as_api(&mut self, params: &JsonValue) -> std::result::Result<JsonValue, String> {
+        // This method skips `apply`, so it passes the switch itself. Without it the command runs
+        // first, so that a refusal changes nothing.
+        let host_sources = self.wm.config().api.allow_config_write;
+        let command = params.get("command").and_then(JsonValue::as_str);
+        if !host_sources && let Some(cmd) = command {
+            self.wm.pane_font_command_from(cmd, false)?;
+        }
         if let Some(action) = params.get("action").and_then(JsonValue::as_str) {
             match action.trim().to_ascii_lowercase().as_str() {
                 "in" | "up" | "+" | "zoom_in" => {
@@ -63,8 +89,8 @@ impl AutomationControlPlane {
             let scale = u16::try_from(scale).map_err(|_| format!("scale_pct out of range: {scale}"))?;
             self.wm.font_set_size(scale.clamp(50, 300));
         }
-        if let Some(cmd) = params.get("command").and_then(JsonValue::as_str) {
-            self.wm.execute_pane_font_command(cmd)?;
+        if host_sources && let Some(cmd) = command {
+            self.wm.pane_font_command_from(cmd, true)?;
         }
         let (cw, ch) = self.wm.config().scaled_cell_dimensions_px();
         let pane_font = self.wm.active_pane().font_options();

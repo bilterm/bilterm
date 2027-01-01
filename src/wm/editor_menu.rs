@@ -72,20 +72,26 @@ impl WindowManager {
         if let Some(op) = delegated {
             return self.apply_editor_op(op);
         }
+        let caller = self.editor_caller();
         let Some(ed) = self.panes.get_mut(&id).and_then(|p| p.editor_mut()) else { return };
+        ed.caller = caller;
         ed.message = None;
         match cmd {
             MenuCmd::Save => ed.save_or_prompt(false),
-            MenuCmd::SaveAs => ed.mode = Mode::SaveAs(String::new()),
+            MenuCmd::SaveAs => {
+                ed.save_as_api_typed = false;
+                ed.mode = Mode::SaveAs(String::new());
+            }
             MenuCmd::Cut => {
+                let was_api = ed.buf.api_typed || ed.is_api_caller();
                 let t = ed.buf.cut();
                 if !t.is_empty() {
-                    crate::clipboard::set_system_clipboard(&t);
+                    crate::clipboard::set_system_clipboard_with_author(&t, was_api);
                 }
             }
             MenuCmd::Copy => ed.copy(),
-            MenuCmd::Paste => match crate::clipboard::get_system_clipboard() {
-                Some(t) => ed.paste(&t),
+            MenuCmd::Paste => match crate::clipboard::get_system_clipboard_with_author() {
+                Some((t, api)) => ed.paste_with_author(&t, api),
                 None => ed.message = Some("clipboard is empty".into()),
             },
             MenuCmd::SelectAll => ed.buf.select_all(),

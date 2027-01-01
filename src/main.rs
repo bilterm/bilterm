@@ -310,6 +310,10 @@ async fn real_main() -> color_eyre::Result<()> {
         std::process::exit(code);
     }
     if bilterm::cli::is_cli_command(args.first().map(String::as_str)) {
+        if let Err(msg) = bilterm::cli::wall_cmd::with_stdin(&mut args, &mut std::io::stdin().lock()) {
+            eprintln!("{msg}");
+            std::process::exit(2);
+        }
         let cli_env = bilterm::cli::CliEnv::from_process();
         if bilterm::cli::is_dispatch_watch(&args) {
             let runtime = bilterm::secure_fs::private_runtime_dir().ok();
@@ -773,7 +777,9 @@ async fn real_main() -> color_eyre::Result<()> {
         }
         std::process::exit(code);
     }
-    if !gui_mode && bilterm::launcher::ensure_terminal_or_relaunch(&args)? {
+    // `--remote` / `--socket` / `--thin` are terminal-client commands: without a terminal they fail (usage / config
+    // errors, "needs an interactive terminal") instead of being handed to a new terminal window (macOS: Terminal.app).
+    if !gui_mode && !bilterm::thin::wants_terminal_client(&args) && bilterm::launcher::ensure_terminal_or_relaunch(&args)? {
         return Ok(());
     }
 
@@ -806,6 +812,9 @@ async fn real_main() -> color_eyre::Result<()> {
     let mut cfg = BiltermConfig::default();
     let mut cfg_error = None;
     let custom_cfg_path = switch_value(&args, &["-c", "--config"]).map(PathBuf::from);
+    if let Some(path) = &custom_cfg_path {
+        bilterm::config::protected::note_config_path(path);
+    }
     if let Some(cfg_path) = custom_cfg_path.or_else(BiltermConfig::default_path) {
         match BiltermConfig::load(&cfg_path) {
             Ok(Some(loaded)) => cfg = loaded,

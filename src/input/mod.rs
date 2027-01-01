@@ -9,6 +9,8 @@ pub mod chord;
 pub mod client_event;
 pub mod clipboard_window;
 pub mod clipboard_window_keys;
+pub mod wall;
+pub mod wall_keys;
 pub mod prompt_popup;
 pub mod group_view_keys;
 pub mod group_view_mouse;
@@ -154,7 +156,7 @@ pub fn handle_key_event(pane: &mut CompositePane, raw_key: KeyEvent) -> Result<A
     if let KeyCode::F(n @ 1..=12) = key.code
         && key.modifiers == KeyModifiers::SHIFT
     {
-        if !pane.is_read_only() {
+        if !pane.keys_locked() {
             let bytes = encode_key_to_pty_bytes_full(
                 KeyEvent::new(KeyCode::F(n), KeyModifiers::NONE),
                 pane.vt().is_application_cursor(),
@@ -262,7 +264,7 @@ pub fn handle_key_event(pane: &mut CompositePane, raw_key: KeyEvent) -> Result<A
                 }
             }
         }
-        if pane.is_read_only() {
+        if pane.keys_locked() {
             pane.set_status_message(Some(
                 "🔒 PROTECTED: Pane is locked read-only (:lock off or Ctrl+X l to unlock)"
                     .to_string(),
@@ -514,7 +516,7 @@ fn handle_command_prompt_key(pane: &mut CompositePane, key: KeyEvent) -> Result<
                 let _ = pane.prompt_mut().take_submission();
                 match cmd_res {
                     Ok(cmd) => {
-                        if execute_colon_command(pane, cmd) {
+                        if run_pane_command(pane, cmd) {
                             return Ok(AppAction::Quit);
                         }
                     }
@@ -525,11 +527,18 @@ fn handle_command_prompt_key(pane: &mut CompositePane, key: KeyEvent) -> Result<
                 return Ok(AppAction::Handled);
             }
 
-            if pane.is_read_only() {
+            if pane.keys_locked() {
                 let _ = pane.submit_prompt();
                 return Ok(AppAction::Handled);
             }
 
+            // An API caller's text stays off a password prompt whoever presses Enter.
+            if pane.prompt().is_api_typed()
+                && let Err(why) = pane.injection_check(false)
+            {
+                pane.set_status_message(Some(format!("{why}; the text in the prompt was typed over the API")));
+                return Ok(AppAction::Handled);
+            }
             pane.submit_prompt()?;
             Ok(AppAction::Handled)
         }
@@ -629,6 +638,7 @@ fn handle_command_prompt_key(pane: &mut CompositePane, key: KeyEvent) -> Result<
 /// `Palette`, `Find`, prompt fuzzy search) and floating utility windows get first refusal,
 /// otherwise the text is pasted into the active pane via [`handle_paste_event`].
 pub fn handle_wm_paste_event(wm: &mut WindowManager, pasted_text: &str) -> Result<AppAction> {
+    wm.settle_api_typed();
     if wm.quit_confirm().is_some() {
         return Ok(AppAction::Handled);
     }
@@ -690,17 +700,17 @@ pub fn handle_wm_paste_event(wm: &mut WindowManager, pasted_text: &str) -> Resul
 /// Reads the OS clipboard via [`crate::clipboard::get_system_clipboard`] (falling back to the
 /// pane's internal `yank_buffer`) and routes it through [`handle_paste_event`] (`PTY-04`, `DECSET 2004`).
 pub fn paste_clipboard_into_pane(pane: &mut CompositePane) -> Result<AppAction> {
-    let sys_clip = crate::clipboard::get_system_clipboard().filter(|s| !s.is_empty());
+    let sys_clip = crate::clipboard::get_system_clipboard_with_author().filter(|(s, _)| !s.is_empty());
     let used_fallback = sys_clip.is_none();
-    let clip = sys_clip.unwrap_or_else(|| {
+    let (clip, from_api) = sys_clip.unwrap_or_else(|| {
         if !pane.prompt().yank_buffer.is_empty() {
-            pane.prompt().yank_buffer.clone()
+            let t = pane.prompt().yank_buffer.clone();
+            let api = pane.prompt().is_yank_api(&t);
+            (t, api)
         } else {
-            pane.prompt()
-                .yank_history
-                .first()
-                .cloned()
-                .unwrap_or_default()
+            let t = pane.prompt().yank_history.first().cloned().unwrap_or_default();
+            let api = pane.prompt().is_yank_api(&t);
+            (t, api)
         }
     });
     if clip.is_empty() {
@@ -708,13 +718,13 @@ pub fn paste_clipboard_into_pane(pane: &mut CompositePane) -> Result<AppAction> 
         return Ok(AppAction::Handled);
     }
     if used_fallback {
-        crate::clipboard::set_system_clipboard(&clip);
+        crate::clipboard::set_system_clipboard_with_author(&clip, from_api);
     }
     pane.record_clipboard_event(
         crate::wm::clipboard_registry::ClipboardSource::SystemPaste,
         clip.clone(),
     );
-    handle_paste_event(pane, &clip)
+    handle_paste_event_with_author(pane, &clip, from_api)
 }
 
 /// Routes a `crossterm::event::Event::Paste` payload (`PTY-04`, `DECSET 2004`, `FND-01`).
@@ -727,15 +737,24 @@ pub fn paste_clipboard_into_pane(pane: &mut CompositePane) -> Result<AppAction> 
 ///   `\x1b[200~...\x1b[201~`. When unbracketed (`!bracketed`) and multi-line, stages
 ///   `pending_unsafe_paste` for user confirmation.
 pub fn handle_paste_event(pane: &mut CompositePane, pasted_text: &str) -> Result<AppAction> {
+    handle_paste_event_with_author(pane, pasted_text, false)
+}
+
+/// Like [`handle_paste_event`], preserving an explicit `api_typed` author mark for prompt pastes.
+pub fn handle_paste_event_with_author(
+    pane: &mut CompositePane,
+    pasted_text: &str,
+    api_typed: bool,
+) -> Result<AppAction> {
     pane.refresh_line_discipline();
     let sanitized = sanitize_paste_bytes(pasted_text);
     match pane.effective_routing_mode() {
         InputRoutingMode::CommandPrompt => {
-            pane.prompt_mut().insert_str(&sanitized);
+            pane.prompt_mut().insert_str_with_author(&sanitized, api_typed);
             Ok(AppAction::Handled)
         }
         InputRoutingMode::RawPtyPassthrough => {
-            if pane.is_read_only() {
+            if pane.keys_locked() {
                 pane.set_status_message(Some(
                     "🔒 PROTECTED: Pane is locked read-only (:lock off or Ctrl+X l to unlock)"
                         .to_string(),
@@ -753,6 +772,16 @@ pub fn handle_paste_event(pane: &mut CompositePane, pasted_text: &str) -> Result
                 return Ok(AppAction::Handled);
             }
             if is_unsafe_paste(pasted_text, false) {
+                if let Err(why) = pane.api_write_gate() {
+                    pane.set_status_message(Some(why));
+                    return Ok(AppAction::Handled);
+                }
+                if pane.is_injection_password_locked() {
+                    pane.set_status_message(Some(
+                        "Refused multi-line paste at password prompt (!ECHO LOCK)".to_string(),
+                    ));
+                    return Ok(AppAction::Handled);
+                }
                 pane.set_pending_unsafe_paste(Some(pasted_text.to_string()));
                 pane.set_status_message(Some(
                     "UNSAFE MULTI-LINE PASTE DETECTED: Press [y/Enter] to confirm or [n/Esc] to cancel"
@@ -769,12 +798,17 @@ pub fn handle_paste_event(pane: &mut CompositePane, pasted_text: &str) -> Result
 /// Routes a `KeyEvent` across the multi-pane `WindowManager` (`WM-01..05`, `ARCH-R01.2`).
 pub fn handle_wm_key_event(wm: &mut WindowManager, raw_key: KeyEvent) -> Result<AppAction> {
     wm.reset_cursor_blink();
-    let key = normalize_macos_option_key(raw_key, wm.config().macos_option_as_alt, &wm.key_env());
-    if key.code == KeyCode::Esc && drawer_drag::cancel_drag_on_esc(wm) {
-        return Ok(AppAction::Handled);
+    wm.settle_api_typed();
+    let out = handle_wm_key_event_inner(wm, raw_key);
+    if !wm.api_is_typing() {
+        wm.settle_api_typed();
     }
+    out
+}
 
-    if let Some(action) = quit_keys::intercept(wm, key) {
+fn handle_wm_key_event_inner(wm: &mut WindowManager, raw_key: KeyEvent) -> Result<AppAction> {
+    let key = normalize_macos_option_key(raw_key, wm.config().macos_option_as_alt, &wm.key_env());
+    if let Some(action) = overlay_capture::before_routing(wm, key) {
         return Ok(action);
     }
 
@@ -863,7 +897,19 @@ fn dispatch_pane_key(wm: &mut WindowManager, key: KeyEvent) -> Result<AppAction>
     } else {
         let pane = wm.hints_pane_id();
         wm.active_pane_mut().hints_mode_mut().requested = false;
-        let res = handle_key_event(wm.active_pane_mut(), key);
+        // An API caller's commands go to the window manager, whose `apply` holds the write gate.
+        // Collect and take around this one call: it cannot move focus, so no pane stays collecting.
+        let marked = key.code == KeyCode::Enter && wm.active_pane().prompt().is_api_typed();
+        let api = wm.is_api_origin() || marked;
+        wm.active_pane_mut().collect_commands(api);
+        let mut res = handle_key_event(wm.active_pane_mut(), key);
+        for cmd in wm.active_pane_mut().take_commands() {
+            match wm.run_api_typed(marked, |wm| wm.apply(cmd)) {
+                Ok(AppAction::Quit) => res = Ok(AppAction::Quit),
+                Ok(_) => {}
+                Err(e) => res = Err(e),
+            }
+        }
         wm.settle_key_hints(pane);
         res
     };
@@ -872,6 +918,12 @@ fn dispatch_pane_key(wm: &mut WindowManager, key: KeyEvent) -> Result<AppAction>
         return Ok(AppAction::Handled);
     }
     res
+}
+
+/// Runs a command from a pane-level key, unless the window manager is collecting it for `apply`.
+/// Returns `true` when the application should quit.
+fn run_pane_command(pane: &mut CompositePane, cmd: Action) -> bool {
+    pane.hand_over_command(cmd).is_some_and(|cmd| execute_colon_command(pane, cmd))
 }
 
 /// Handles `Enter` submissions on the active `WindowManager` pane (in-prompt `:colon` commands and broadcast mode).
@@ -892,10 +944,11 @@ fn handle_wm_enter_submission(
             return Ok(Some(wm.apply(Action::ScrollPageAdvance)?));
         }
         let text = wm.active_pane().prompt().text();
+        let marked = wm.active_pane().prompt().is_api_typed();
         if let Some(cmd_res) = parse_colon_command(&text) {
             let _ = wm.active_pane_mut().prompt_mut().take_submission();
             return match cmd_res {
-                Ok(action) => Ok(Some(wm.apply(action)?)),
+                Ok(action) => Ok(Some(wm.run_api_typed(marked, |wm| wm.apply(action))?)),
                 Err(err) => {
                     wm.active_pane_mut().set_status_message(Some(err));
                     Ok(Some(AppAction::Handled))
@@ -906,7 +959,12 @@ fn handle_wm_enter_submission(
         // Broadcast fans out over workspace panes; the quick terminal is an overlay and submits to itself.
         if wm.is_broadcast_input() && !wm.is_quick_terminal_visible() && !wm.active_pane().is_read_only() {
             let submitted = wm.active_pane_mut().prompt_mut().take_submission();
-            wm.broadcast_command(&submitted)?;
+            let sent = wm.run_api_typed(marked, |wm| wm.broadcast_command(&submitted));
+            if marked && let Err(why) = &sent {
+                wm.show_api_typed_refusal(&why.to_string());
+                return Ok(Some(AppAction::Handled));
+            }
+            sent?;
             return Ok(Some(AppAction::Handled));
         }
     }
@@ -934,7 +992,7 @@ fn handle_pane_alt_or_fkey_shortcut(
                         pane.prompt_mut().move_word_left();
                     }
                 } else {
-                    let _ = execute_colon_command(pane, Action::PromptBottom);
+                    let _ = run_pane_command(pane, Action::PromptBottom);
                 }
                 return Ok(Some(AppAction::Handled));
             }
@@ -946,7 +1004,7 @@ fn handle_pane_alt_or_fkey_shortcut(
                         pane.prompt_mut().move_word_right();
                     }
                 } else {
-                    let _ = execute_colon_command(pane, Action::HintsToggle);
+                    let _ = run_pane_command(pane, Action::HintsToggle);
                 }
                 return Ok(Some(AppAction::Handled));
             }
@@ -999,7 +1057,7 @@ fn handle_pane_alt_or_fkey_shortcut(
     }
 
     if let Some(action) = pane.keymap().pane_action(key) {
-        let _ = execute_colon_command(pane, action);
+        let _ = run_pane_command(pane, action);
         return Ok(Some(AppAction::Handled));
     }
 

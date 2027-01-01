@@ -28,8 +28,8 @@ macro_rules! overlay_registry {
 
 overlay_registry! {
     Drawer, DrawerPreview, TrayStrip, QuickTerminal, MenubarDropdown, AgentsWindow, AgentsList,
-    SessionMap, Fonts, Daemon, Director, CommandWindow, Clipboard, TrafficMonitor, GroupView, ScriptStudio,
-    AgentsHud, Modal, WhichKey, McpConsole, ContextMenu, RenameDialog, LinkMenu,
+    SessionMap, Fonts, Daemon, Director, CommandWindow, Clipboard, Wall, TrafficMonitor, GroupView, ScriptStudio,
+    AgentsHud, Modal, WhichKey, McpConsole, WallNotice, ContextMenu, RenameDialog, LinkMenu,
 }
 
 impl Overlay {
@@ -87,6 +87,8 @@ impl Overlay {
             Self::Daemon => wm.daemon_window_rect(ws),
             Self::CommandWindow => wm.command_window_rect(ws),
             Self::Clipboard => wm.clipboard_window_rect(ws),
+            Self::Wall => wm.wall_window_rect(ws),
+            Self::WallNotice => wm.wall_notice_rect(ws),
             Self::TrafficMonitor => wm.traffic_monitor_rect(ws),
             Self::GroupView => wm.group_view_rect(ws),
             Self::ScriptStudio => wm.script_studio_rect(ws),
@@ -125,6 +127,7 @@ impl Overlay {
             KeyboardOwner::AgentsHud => Self::AgentsHud,
             KeyboardOwner::CommandWindow => Self::CommandWindow,
             KeyboardOwner::Clipboard => Self::Clipboard,
+            KeyboardOwner::Wall => Self::Wall,
             KeyboardOwner::TrafficMonitor => Self::TrafficMonitor,
             KeyboardOwner::GroupView => Self::GroupView,
             KeyboardOwner::Fonts => Self::Fonts,

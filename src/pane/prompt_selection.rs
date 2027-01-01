@@ -1,18 +1,26 @@
 //! Visual Text Selection, Keyboard Shift-Select & Mouse Drag-Select for [`FloatingPromptState`].
 
-use crate::clipboard::{MAX_YANK_HISTORY_BYTES, set_system_clipboard};
+use crate::clipboard::{MAX_YANK_HISTORY_BYTES, set_system_clipboard_with_author};
 use crate::pane::prompt_editor::FloatingPromptState;
 
 /// Maximum number of cut/copy/yank entries retained in the per-session yank history ring.
 pub const MAX_YANK_HISTORY: usize = 50;
 
 impl FloatingPromptState {
-    /// Records `text` into `yank_buffer` and the top of `yank_history` (deduplicated, up to 50 items).
+    /// Records `text` into `yank_buffer` and the top of `yank_history` (deduplicated, up to 50 items),
+    /// inferring authorship from the current prompt state.
     pub fn push_yank_entry(&mut self, text: &str) {
+        let api_typed = self.api_typed || super::api_write::is_typing();
+        self.push_yank_entry_with_author(text, api_typed);
+    }
+
+    /// Records `text` into `yank_buffer` and `yank_history` with an explicit `api_typed` author tag.
+    pub fn push_yank_entry_with_author(&mut self, text: &str, api_typed: bool) {
         if text.is_empty() {
             return;
         }
         self.yank_buffer = text.to_string();
+        self.yank_buffer_api = api_typed;
         self.yank_history.retain(|existing| existing != text);
         self.yank_history.insert(0, text.to_string());
         if self.yank_history.len() > MAX_YANK_HISTORY {
@@ -23,6 +31,7 @@ impl FloatingPromptState {
         while total > MAX_YANK_HISTORY_BYTES && self.yank_history.len() > 1 {
             total -= self.yank_history.pop().map_or(0, |e| e.len());
         }
+        self.set_yank_author(text, api_typed);
         self.yank_ring_index = 0;
     }
 
@@ -33,8 +42,10 @@ impl FloatingPromptState {
         }
         self.yank_ring_index = (self.yank_ring_index + 1) % self.yank_history.len();
         let entry = self.yank_history[self.yank_ring_index].clone();
+        let from_api = self.api_yank_texts.contains(&entry);
         self.yank_buffer = entry.clone();
-        set_system_clipboard(&entry);
+        self.yank_buffer_api = from_api;
+        set_system_clipboard_with_author(&entry, from_api);
         Some(entry)
     }
 
@@ -194,10 +205,11 @@ impl FloatingPromptState {
 
     /// Copies the active selection to `yank_buffer` and the OS system clipboard without deleting it.
     pub fn copy_selection(&mut self) -> Option<String> {
+        let was_api = self.api_typed || super::api_write::is_typing();
         let text = self.selected_text()?;
         if !text.is_empty() {
-            self.push_yank_entry(&text);
-            set_system_clipboard(&text);
+            self.push_yank_entry_with_author(&text, was_api);
+            set_system_clipboard_with_author(&text, was_api);
         }
         Some(text)
     }
@@ -205,10 +217,11 @@ impl FloatingPromptState {
     /// Cuts the active selection (or the entire current line if no selection is active) to
     /// `yank_buffer` and the OS system clipboard.
     pub fn cut_selection_or_line(&mut self) -> Option<String> {
+        let was_api = self.api_typed || super::api_write::is_typing();
         if let Some(deleted) = self.delete_selection() {
             if !deleted.is_empty() {
-                self.push_yank_entry(&deleted);
-                set_system_clipboard(&deleted);
+                self.push_yank_entry_with_author(&deleted, was_api);
+                set_system_clipboard_with_author(&deleted, was_api);
             }
             return Some(deleted);
         }
@@ -230,8 +243,8 @@ impl FloatingPromptState {
         self.selection_anchor = None;
         self.sync_from_lines();
         if !line_text.is_empty() {
-            self.push_yank_entry(&line_text);
-            set_system_clipboard(&line_text);
+            self.push_yank_entry_with_author(&line_text, was_api);
+            set_system_clipboard_with_author(&line_text, was_api);
         }
         Some(line_text)
     }

@@ -28,6 +28,8 @@ fn window_handler(overlay: Overlay) -> Option<MouseHandler> {
         Overlay::Daemon => super::daemon_window::handle_daemon_window_mouse,
         Overlay::CommandWindow => super::command_window::handle_command_window_mouse,
         Overlay::Clipboard => super::clipboard_window::handle_clipboard_window_mouse,
+        Overlay::Wall => super::wall::handle_wall_window_mouse,
+        Overlay::WallNotice => super::wall::handle_wall_notice_mouse,
         Overlay::TrafficMonitor => super::traffic_monitor::handle_traffic_monitor_mouse,
         Overlay::GroupView => super::group_view_mouse::handle_group_view_mouse,
         Overlay::ScriptStudio => super::script_studio::handle_script_studio_mouse,
@@ -100,6 +102,10 @@ pub(super) fn capture_paste(wm: &mut WindowManager, text: &str) -> Option<crate:
     let held = !matches!(wm.modal(), crate::wm::Modal::None)
         || wm.menubar_state().is_some()
         || wm.keyboard_owner() != KeyboardOwner::Pane;
+    if matches!(wm.modal(), crate::wm::Modal::None) && wm.menubar_state().is_none() && wm.keyboard_owner() == KeyboardOwner::Wall {
+        super::wall_keys::paste(wm, text.to_string());
+        return Some(Ok(AppAction::Handled));
+    }
     if held {
         return Some(Ok(AppAction::Handled));
     }
@@ -115,6 +121,20 @@ pub(super) fn capture_paste(wm: &mut WindowManager, text: &str) -> Option<crate:
         return Some(res);
     }
     None
+}
+
+/// What is decided before a key is routed anywhere. An API key is not handled at all while it
+/// would land on a quick terminal the API may not write to; asked per key, since an earlier one
+/// may have shown it.
+pub(super) fn before_routing(wm: &mut WindowManager, key: KeyEvent) -> Option<AppAction> {
+    if wm.api_write_barred() {
+        wm.note_key_refused();
+        return Some(AppAction::Handled);
+    }
+    if key.code == KeyCode::Esc && super::drawer_drag::cancel_drag_on_esc(wm) {
+        return Some(AppAction::Handled);
+    }
+    super::quit_keys::intercept(wm, key)
 }
 
 /// The one key rule: while a window holds the keyboard no key reaches the pane, except F-keys and

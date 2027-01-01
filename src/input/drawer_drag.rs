@@ -19,6 +19,9 @@ pub(super) fn handle_drawer_row_drag(wm: &mut WindowManager, mouse: &MouseEvent,
                 && let Some(idx) = super::drawer_hover::drawer_row_at(wm, area, mouse.column, mouse.row)
             {
                 wm.drawer_drag_begin_row(idx);
+                if let Some(d) = wm.drawer_mut().row_drag.as_mut() {
+                    d.press = Some((mouse.column, mouse.row));
+                }
             }
             None
         }
@@ -27,16 +30,26 @@ pub(super) fn handle_drawer_row_drag(wm: &mut WindowManager, mouse: &MouseEvent,
                 wm.drawer_mut().row_drag = None;
                 return None;
             }
-            let target = super::drawer_hover::drawer_row_at(wm, area, mouse.column, mouse.row);
-            wm.drawer_drag_update(target);
+            if !wm.drawer().row_drag.as_ref().is_some_and(|d| d.within_click(mouse.column, mouse.row)) {
+                track_pointer(wm, mouse, area);
+            }
             Some(AppAction::Handled)
         }
         MouseEventKind::Up(MouseButton::Left) if wm.drawer().row_drag.is_some() => {
+            // The target is whatever is under the pointer now, not what the last motion saw.
+            if wm.drawer_drag_active() {
+                track_pointer(wm, mouse, area);
+            }
             let moved = wm.drawer_drag_drop();
             moved.then_some(AppAction::Handled)
         }
         _ => None,
     }
+}
+
+fn track_pointer(wm: &mut WindowManager, mouse: &MouseEvent, area: Rect) {
+    let target = super::drawer_hover::drawer_row_at(wm, area, mouse.column, mouse.row);
+    wm.drawer_drag_update(target);
 }
 
 /// `Esc` during a drag cancels it (lowers to `DrawerNavOp::DragCancel`). `true` when it consumed the key.

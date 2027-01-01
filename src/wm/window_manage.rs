@@ -69,6 +69,13 @@ pub enum WindowManageOp {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         on: Option<bool>,
     },
+    /// Pops a window out, centred at about 70% of the workspace, or puts it back (`focus_window.rs`).
+    PopOut {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        window_id: Option<PaneId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        on: Option<bool>,
+    },
     /// Unfloats a window back to its remembered tiled position (`BW2`).
     Unfloat {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -434,6 +441,7 @@ impl WindowManager {
                 self.apply_bulk_op(bulk_op)
             }
             WindowManageOp::Float { window_id, on } => self.toggle_float_window(*window_id, *on),
+            WindowManageOp::PopOut { window_id, on } => self.toggle_focus_window(*window_id, *on),
             WindowManageOp::Unfloat { window_id } => self.toggle_float_window(*window_id, Some(false)),
             WindowManageOp::Undo => {
                 self.window_manage.rename_dialog = None;

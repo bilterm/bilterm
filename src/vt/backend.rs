@@ -176,6 +176,20 @@ impl VtParser {
         })
     }
 
+    /// `true` when the cell is drawn muted (SGR 2 or a grey foreground), as agent TUIs draw
+    /// placeholder text in their input box.
+    pub fn is_cell_faint(&self, row: u16, col: u16) -> bool {
+        use vt100_ctt::Color;
+        self.parser.screen().cell(row, col).is_some_and(|c| {
+            c.dim()
+                || match c.fgcolor() {
+                    Color::Idx(i) => i == 8 || (232..=250).contains(&i),
+                    Color::Rgb(r, g, b) => r == g && g == b && (60..=190).contains(&r),
+                    Color::Default => false,
+                }
+        })
+    }
+
     /// Returns the trimmed plain-text contents of `row` without exposing `vt100_ctt::Screen` (`ARCH-R03`).
     pub fn row_text(&self, row: u16) -> String {
         let (_, cols) = self.size();

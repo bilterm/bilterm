@@ -11,6 +11,7 @@ use crate::ui::theme_import::{
     discover_candidate_theme_files, load_open_theme_file, resolve_theme_file_or_name,
 };
 use crate::wm::WindowManager;
+use crate::config::api_settable::THEME_FILES;
 use crate::wm::chrome_style::{
     WINDOW_COLOR_ELEMENTS, canonical_window_color_element, resolve_named_palette,
 };
@@ -223,6 +224,10 @@ impl WindowManager {
                 self.refresh_window_customizer_if_open();
                 format!("Window theme: {}", preset.label())
             }
+            // A built-in name needs no file; any other name is looked up on disk.
+            _ if ThemePreset::from_name(name).is_none() && !self.host_files_allowed() && !self.picker_row => {
+                self.refuse_api_host_file(THEME_FILES).unwrap_or_default()
+            }
             _ => match resolve_named_palette(name) {
                 Some((label, palette)) => {
                     let chrome = self.active_pane_chrome_mut();
@@ -233,7 +238,7 @@ impl WindowManager {
                 }
                 None => {
                     let expanded = expand_user_path(name);
-                    if expanded.is_dir() || name.contains('*') || name.contains('/') {
+                    if crate::fs_guard::may_be_dir(&expanded) || name.contains('*') || name.contains('/') {
                         return self.import_window_theme_target(name);
                     }
                     let msg = format!("Unknown theme '{name}' (try :window theme list)");
@@ -245,10 +250,18 @@ impl WindowManager {
     }
 
     fn open_window_file_theme_browser(&mut self, raw_arg: &str) -> String {
+        if !raw_arg.trim().is_empty()
+            && let Some(refusal) = self.refuse_api_host_file(THEME_FILES)
+        {
+            return refusal;
+        }
         let id = self.active_pane_id();
         self.mcp_console.window_theme_target = Some(id);
         let expanded = expand_user_path(raw_arg);
-        if !raw_arg.trim().is_empty() && expanded.is_dir() {
+        if crate::ui::file_browser::report_unresponsive(self, raw_arg) {
+            return crate::fs_guard::not_responding(&expanded);
+        }
+        if !raw_arg.trim().is_empty() && crate::fs_guard::is_dir(&expanded) {
             self.mcp_console.open_file_browser(expanded.clone(), None);
             return format!(
                 "Window #{id} Theme File Browser: {} (Enter/Click applies theme to Window #{id})",
@@ -269,7 +282,7 @@ impl WindowManager {
                 )
             }
             ThemeImportTarget::SingleFile(path) => {
-                if path.is_file() && is_theme_file_path(&path) {
+                if crate::fs_guard::is_file(&path) && is_theme_file_path(&path) {
                     self.import_window_theme_target(&path.display().to_string())
                 } else {
                     let dir = default_browser_start_dir();
@@ -282,8 +295,14 @@ impl WindowManager {
     }
 
     fn import_window_theme_target(&mut self, path_str: &str) -> String {
+        if let Some(refusal) = self.refuse_api_host_file(THEME_FILES) {
+            return refusal;
+        }
         let id = self.active_pane_id();
         self.mcp_console.window_theme_target = Some(id);
+        if crate::ui::file_browser::report_unresponsive(self, path_str) {
+            return crate::fs_guard::not_responding(&expand_user_path(path_str));
+        }
         match resolve_theme_import_target(path_str) {
             ThemeImportTarget::OpenBrowser { dir, filter } => {
                 self.mcp_console.open_file_browser(dir.clone(), filter);

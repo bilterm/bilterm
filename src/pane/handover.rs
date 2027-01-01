@@ -72,9 +72,15 @@ pub struct PaneBundle {
     /// `:ssh` destination, so the adopter still treats the pane as remote (absent from older senders).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remote_target: Option<String>,
+    /// A wanted directory that did not answer at spawn, and the one used instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub held_cwd: Option<crate::pty::CwdFallback>,
     /// Semantic-addressing alias (absent from older senders).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alias: Option<String>,
+    /// The read-only lock (absent from older senders, whose locks do not travel).
+    #[serde(default)]
+    pub read_only: bool,
 }
 
 impl CompositePane {
@@ -122,7 +128,9 @@ impl CompositePane {
             running_command: self.resolve_running_command(),
             agent: self.saved_agent().cloned(),
             alias: self.alias.clone(),
+            held_cwd: self.held_cwd.lock().ok().and_then(|h| h.clone()),
             remote_target: self.remote_target.clone(),
+            read_only: self.read_only,
         }
     }
 
@@ -141,11 +149,13 @@ impl CompositePane {
         pane.shell_program = b.shell_program.clone();
         pane.shell_args = b.shell_args.clone();
         pane.tracked_cwd = b.tracked_cwd.clone();
+        pane.held_cwd = std::sync::Mutex::new(b.held_cwd.clone());
         pane.mail_name = b.mail_name.clone();
         pane.prompt_mut().running_command = b.running_command.clone();
         pane.seed_saved_agent(b.agent.clone());
         pane.alias = b.alias.clone();
         pane.remote_target = b.remote_target.clone();
+        pane.read_only = b.read_only;
         pane.vt.process(&b.replay);
         let _ = pane.vt.take_query_responses();
         pane.restore_persisted_history();

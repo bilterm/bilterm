@@ -42,12 +42,12 @@ enum Overlay {
     Window(KeyboardOwner),
 }
 
-const OVERLAYS: [Overlay; 26] = {
+const OVERLAYS: [Overlay; 27] = {
     use KeyboardOwner as K;
     use Overlay::{Window as W, *};
     [
         Quick, QuickFull, Drawer, McpUnpinned, McpPinned, Help, Inspector, Version, Palette, Find, Menubar,
-        ExitGuard, Rename, W(K::AgentsWindow), W(K::AgentsList), W(K::SessionMap), W(K::Clipboard),
+        ExitGuard, Rename, W(K::AgentsWindow), W(K::AgentsList), W(K::SessionMap), W(K::Clipboard), W(K::Wall),
         W(K::TrafficMonitor), W(K::CommandWindow), W(K::ScriptStudio), W(K::Fonts), W(K::Daemon),
         W(K::AgentsHud), W(K::GroupView), W(K::Tray), Quick,
     ]
@@ -113,6 +113,7 @@ fn open(wm: &mut WindowManager, overlay: Overlay) -> Option<Rect> {
                 KeyboardOwner::AgentsList => wm.open_agents_list(),
                 KeyboardOwner::SessionMap => wm.open_session_map(),
                 KeyboardOwner::Clipboard => run(wm, ":clipboard window"),
+                KeyboardOwner::Wall => run(wm, ":wall open"),
                 KeyboardOwner::TrafficMonitor => run(wm, ":traffic"),
                 KeyboardOwner::CommandWindow => wm.open_command_window(),
                 KeyboardOwner::ScriptStudio => wm.open_script_studio(),
@@ -132,6 +133,7 @@ fn open(wm: &mut WindowManager, overlay: Overlay) -> Option<Rect> {
                 KeyboardOwner::AgentsList => wm.agents_list_rect(ws),
                 KeyboardOwner::SessionMap => wm.session_map_rect(ws),
                 KeyboardOwner::Clipboard => wm.clipboard_window_rect(ws),
+                KeyboardOwner::Wall => wm.wall_window_rect(ws),
                 KeyboardOwner::TrafficMonitor => wm.traffic_monitor_rect(ws),
                 KeyboardOwner::CommandWindow => wm.command_window_rect(ws),
                 KeyboardOwner::ScriptStudio => wm.script_studio_rect(ws),

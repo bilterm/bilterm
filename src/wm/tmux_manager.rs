@@ -54,6 +54,9 @@ impl WindowManager {
 
     /// Closes any modal and leaves the active pane at a clean command prompt holding `text`.
     pub(crate) fn prefill_prompt_text(&mut self, text: &str, status: &str) {
+        if self.refuse_api_prompt_fill() {
+            return;
+        }
         self.close_modal();
         let pane = self.active_pane_mut();
         if pane.copy_mode().active {
