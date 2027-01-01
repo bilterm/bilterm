@@ -272,3 +272,52 @@ fn escapes_never_reach_a_pty_and_api_text_is_tagged() {
     }
     assert!(refused.unwrap().contains("Rate limit"));
 }
+
+#[test]
+fn non_bracketed_agent_collapses_newlines_and_self_pane_is_excluded() {
+    let mut wm = workspace();
+    let other = wm.split_focused(SplitDirection::Vertical).unwrap();
+    // Pane 1 is an agent in alternate screen WITHOUT bracketed paste (\x1b[?2004l); pane `other` is the sender.
+    wm.set_wall_foreground(1, Some(fg("claude")));
+    wm.pane_mut(1).unwrap().line_discipline_mut().canonical_mode = false;
+    draw(&mut wm, 1, &format!("\x1b[?1049h\x1b[?2004l\x1b[2J\x1b[Hdone.\r\n{RULE}\r\n❯ \r\n{RULE}\r\n"));
+    let t0 = Instant::now();
+    let sender = WallSender { label: "pane #2".into(), from_api: true, from_pane: Some(other) };
+    let id = wm.wall_send(WallScope::Everyone, "line one\nline two", sender, t0).unwrap();
+    run(&mut wm, t0, 3);
+    let msg = wm.wall_history().iter().find(|m| m.id == id).unwrap();
+    assert!(msg.deliveries.iter().all(|d| d.pane != other), "sending pane must not receive its own message");
+    assert_eq!(state(&wm, id, 1), DeliveryState::Submitted);
+    let sent = written(&wm, 1);
+    assert!(sent.starts_with("[wall from pane #2] line one line two"), "newlines must collapse outside bracketed paste: {sent:?}");
+    assert!(!sent.contains('\n'), "raw newline must not be sent outside bracketed paste: {sent:?}");
+}
+
+#[test]
+fn waiting_agent_that_exits_to_shell_is_only_noticed_never_typed_into() {
+    let mut wm = workspace();
+    agent(&mut wm, 1);
+    draw(&mut wm, 1, &claude_screen("draft"));
+    let t0 = Instant::now();
+    let id = send(&mut wm, "heads up", t0);
+    assert_eq!(state(&wm, id, 1), DeliveryState::Waiting(WaitReason::Draft));
+    // Agent exits back to a shell before the draft clears.
+    let mut shell_fg = fg("bash");
+    shell_fg.shell = true;
+    wm.set_wall_foreground(1, Some(shell_fg));
+    run(&mut wm, t0, 3);
+    assert_eq!(state(&wm, id, 1), DeliveryState::Noticed);
+    assert!(written(&wm, 1).is_empty(), "shell must never be typed into");
+}
+
+#[test]
+fn editor_windows_are_skipped_and_never_typed_into() {
+    let mut wm = workspace();
+    let ed = wm.split_focused(SplitDirection::Vertical).unwrap();
+    wm.pane_mut(ed).unwrap().set_editor(crate::editor::EditorState::new_file());
+    let t0 = Instant::now();
+    let id = send(&mut wm, "ping", t0);
+    run(&mut wm, t0, 3);
+    assert_eq!(state(&wm, id, ed), DeliveryState::Skipped("editor window".into()));
+    assert!(written(&wm, ed).is_empty());
+}

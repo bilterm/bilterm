@@ -236,7 +236,9 @@ pub fn render_wall_window(
 
     if let Some(id) = state.confirm {
         let scope = shown.iter().find(|m| m.id == id).map_or("", |m| m.scope.label());
-        put(buf, l.inner, l.footer.x, l.footer.y, &format!("Send #{id} again to {scope}?"), look.accent);
+        let max_w = l.chips.first().map_or(l.footer.width, |(_, r)| r.x.saturating_sub(l.footer.x + 1));
+        let clip = Rect::new(l.footer.x, l.footer.y, max_w, 1).intersection(l.inner);
+        put(buf, clip, l.footer.x, l.footer.y, &format!("Send #{id} again to {scope}?"), look.accent);
     }
     for (chip, r) in &l.chips {
         let style = if matches!(chip, WallChip::Yes | WallChip::No) { look.selected } else { look.accent };

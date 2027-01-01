@@ -39,7 +39,9 @@ impl WallChip {
 /// Rows of the input box.
 pub const INPUT_ROWS: u16 = 3;
 /// Column of the chips in the confirm footer (the question sits before them).
-const CONFIRM_CHIPS_AT: u16 = 30;
+const CONFIRM_CHIPS_AT: u16 = 34;
+/// Width of `[y:Yes] [n:No]` so both chips stay visible even at `MIN_W`.
+const CONFIRM_CHIPS_W: u16 = 14;
 
 #[derive(Clone, Debug, Default)]
 pub struct WallLayout {
@@ -81,7 +83,8 @@ pub fn layout(outer: Rect, details: bool, confirm: bool) -> WallLayout {
     let details = (detail_rows > 0)
         .then(|| Rect::new(inner.x, list.y + list.height, inner.width, detail_rows).intersection(inner));
     let (wanted, mut x): (&[WallChip], u16) = if confirm {
-        (&[WallChip::Yes, WallChip::No], inner.x.saturating_add(CONFIRM_CHIPS_AT))
+        let offset = CONFIRM_CHIPS_AT.min(inner.width.saturating_sub(CONFIRM_CHIPS_W));
+        (&[WallChip::Yes, WallChip::No], inner.x.saturating_add(offset))
     } else {
         use WallChip as C;
         (&[C::Send, C::Copy, C::Reuse, C::Resend, C::Cancel, C::Retry, C::Delete, C::Search], inner.x)
