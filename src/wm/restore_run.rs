@@ -98,10 +98,22 @@ impl std::fmt::Debug for ScrapeRx {
     }
 }
 
+/// Debug wrapper around a [`crate::daemon::launch_slots::LaunchPacer`] hook.
+struct PacerHook(std::sync::Arc<dyn crate::daemon::launch_slots::LaunchPacer>);
+
+impl std::fmt::Debug for PacerHook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("launch_pacer")
+    }
+}
+
 /// Per-workspace restore state (one private field on [`WindowManager`]).
 #[derive(Debug)]
 pub struct RestoreRunState {
     sched: RestoreScheduler,
+    /// Optional external/supervisor launch pacer; falls back to `default_pacer` (`concurrency = 1`).
+    launch_pacer: Option<PacerHook>,
+    default_pacer: crate::daemon::launch_slots::LocalLaunchPacer,
     /// Sessions that have had restore jobs; a job's key holds its index here.
     sessions: Vec<String>,
     base: Instant,
@@ -194,6 +206,8 @@ impl Default for RestoreRunState {
     fn default() -> Self {
         Self {
             sched: RestoreScheduler::new(SchedConfig::default()),
+            launch_pacer: None,
+            default_pacer: crate::daemon::launch_slots::LocalLaunchPacer::default(),
             sessions: Vec::new(),
             base: Instant::now(),
             seen_seq: Default::default(),
@@ -512,6 +526,17 @@ impl WindowManager {
         self.restore_run.sched.wave_pending(&self.config.history_session)
     }
 
+    /// Installs an optional cross-host [`LaunchPacer`] hook for paced restore launches.
+    /// Passing `None` falls back to the built-in `LocalLaunchPacer` (`concurrency = 1`).
+    pub fn set_launch_pacer(&mut self, pacer: Option<std::sync::Arc<dyn crate::daemon::launch_slots::LaunchPacer>>) {
+        self.restore_run.launch_pacer = pacer.map(PacerHook);
+    }
+
+    /// Returns whether an external [`LaunchPacer`] hook is currently installed.
+    pub fn has_launch_pacer(&self) -> bool {
+        self.restore_run.launch_pacer.is_some()
+    }
+
     /// Test hook: fixed load and memory instead of sampling the machine.
     #[cfg(test)]
     pub(crate) fn restore_set_sample(&mut self, s: SysSample) {
@@ -553,17 +578,30 @@ impl WindowManager {
             load_per_core: sys.load_per_core,
             mem_available_mb: sys.mem_available_mb,
         };
-        let launches = {
+        let (launches, leases) = {
             let mut inp = inp;
             if self.restore_guard_holds(now_ms, sys.load_per_core) {
                 // An unreachable load defers every launch, including shells, through the same gate.
                 inp.load_per_core = Some(f64::INFINITY);
             }
             self.restore_note_rss();
-            self.restore_run.sched.poll(&inp)
+            let pacer: &dyn crate::daemon::launch_slots::LaunchPacer = match self.restore_run.launch_pacer.as_ref() {
+                Some(hook) => hook.0.as_ref(),
+                None => &self.restore_run.default_pacer,
+            };
+            let mut leases = Vec::new();
+            let launches = self.restore_run.sched.poll_paced(&inp, || match pacer.try_acquire() {
+                Some(lease) => {
+                    leases.push(lease);
+                    true
+                }
+                None => false,
+            });
+            (launches, leases)
         };
-        for l in launches {
+        for (l, lease) in launches.into_iter().zip(leases) {
             changed |= self.restore_exec(l);
+            drop(lease);
         }
         changed |= self.restore_wave_check();
         changed

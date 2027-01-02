@@ -166,6 +166,7 @@ fn session_registry_get_rejects_session_mismatch_and_oversized_name() {
         host: session_host_name("other", 1).unwrap(),
         generation: 1,
         updated_at_ms: now_ms(),
+        abandoned: false,
     };
     bilterm::secure_fs::write_private_file(&path, &serde_json::to_vec(&forged).unwrap()).unwrap();
     assert_eq!(
@@ -224,6 +225,7 @@ fn next_generation_scans_lock_only_entries_and_errors_on_overflow() {
             host: session_host_name("maxed", MAX_GENERATION).unwrap(),
             generation: MAX_GENERATION,
             updated_at_ms: now_ms(),
+            abandoned: false,
         },
     )
     .unwrap();
@@ -258,6 +260,7 @@ fn session_registry_crud_permissions_and_reconciliation() {
                 host: host.clone(),
                 generation,
                 updated_at_ms: now,
+                abandoned: false,
             },
         )
         .unwrap();
@@ -358,6 +361,7 @@ fn next_generation_increments_past_abandoned_daemon_entries() {
             host: session_host_name("work", 1).unwrap(),
             generation: 1,
             updated_at_ms: now_ms(),
+            abandoned: false,
         },
     )
     .unwrap();

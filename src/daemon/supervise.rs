@@ -297,6 +297,8 @@ pub struct ProcessRunner {
     soft_bytes: Option<u64>,
     /// The host log (host-ptys hosts only): the host's stdout/stderr and supervisor notices.
     log: Option<std::sync::Arc<std::sync::Mutex<crate::daemon::hostlog::RotatingLog>>>,
+    /// Optional `(session, generation)` forwarded to the spawned daemon.
+    session_owner: Option<(String, Option<u64>)>,
     /// Live upgrade (`--takeover`): see [`TakeoverGate`].
     takeover: TakeoverGate,
 }
@@ -341,9 +343,13 @@ impl ProcessRunner {
             attach: false,
             soft_bytes: None,
             log: None,
+            session_owner: None,
             takeover: TakeoverGate::default(),
         }
     }
+
+    /// Optional `(session, generation)` forwarded to the daemon (`--session-owner`, `--generation`).
+    pub fn with_session_owner(mut self, owner: Option<(String, Option<u64>)>) -> Self { self.session_owner = owner; self }
 
     /// The first spawn is a `--takeover` host (live upgrade; see [`TakeoverGate`]).
     pub fn with_takeover(mut self, on: bool) -> Self {
@@ -546,6 +552,10 @@ impl HostRunner for ProcessRunner {
                 host_args.push("--attach".to_string());
             }
         }
+        if let Some((ref s, g)) = self.session_owner {
+            host_args.push(format!("--session-owner={s}"));
+            if let Some(g) = g { host_args.push(format!("--generation={g}")); }
+        }
         let takeover = std::mem::take(&mut self.takeover.pending) && self.host_ptys;
         if takeover {
             host_args.push("--takeover".to_string());
@@ -725,6 +735,7 @@ pub fn run_cli(args: &[String]) -> i32 {
     let mut host_ptys = false;
     let mut attach = false;
     let mut soft: Option<u64> = None;
+    let session_owner = match crate::daemon::session_registry::parse_session_owner_cli(args, true) { Ok(o) => o, Err(e) => return fail(&e) };
     let mut takeover = false;
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -740,6 +751,8 @@ pub fn run_cli(args: &[String]) -> i32 {
             "--host-ptys" => host_ptys = true,
             "--attach" => attach = true,
             "--takeover" => takeover = true,
+            "--session-owner" | "--generation" => { let _ = it.next(); }
+            s if s.starts_with("--session-owner=") || s.starts_with("--generation=") => {}
             "--memory-max" => mem_max = v(&mut it),
             "--memory-high" => mem_high = v(&mut it),
             "--memory-soft" => match v(&mut it).as_deref().map(limits::parse_bytes) {
@@ -765,7 +778,7 @@ pub fn run_cli(args: &[String]) -> i32 {
         Ok(l) => l,
         Err(e) => return fail(&e),
     };
-    let mut runner = ProcessRunner::new(&runtime_dir, &name, exe).with_host_ptys(host_ptys).with_attach(host_ptys && attach).with_soft_limit(soft.filter(|_| host_ptys)).with_takeover(takeover && host_ptys);
+    let mut runner = ProcessRunner::new(&runtime_dir, &name, exe).with_host_ptys(host_ptys).with_attach(host_ptys && attach).with_soft_limit(soft.filter(|_| host_ptys)).with_takeover(takeover && host_ptys).with_session_owner(session_owner);
     if mem.is_unlimited() && soft.is_some() && host_ptys {
         // Soft-only: pick the backend once (the probe can take a moment), enforce nothing hard.
         let sel = limits::select_backend_for_host();

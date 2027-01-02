@@ -4,9 +4,12 @@
 //! replacement host can start immediately after an old host is killed or abandoned (kernel D-state
 //! holding `flock`) without colliding on lock or socket paths.
 
-use std::fs;
+use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read};
+#[cfg(unix)]
+use std::os::unix::io::AsRawFd;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -46,7 +49,7 @@ fn fnv1a_64(bytes: &[u8]) -> u64 {
     hash
 }
 
-fn validate_session_name(session: &str) -> Result<(), String> {
+pub fn validate_session_name(session: &str) -> Result<(), String> {
     if session.is_empty() {
         return Err("session name cannot be empty".to_string());
     }
@@ -61,7 +64,7 @@ fn validate_session_name(session: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn validate_generation(generation: u64) -> Result<(), String> {
+pub fn validate_generation(generation: u64) -> Result<(), String> {
     if generation == 0 || generation > MAX_GENERATION {
         return Err(format!("generation must be in 1..={MAX_GENERATION}"));
     }
@@ -191,7 +194,121 @@ pub fn parse_session_host_name(host: &str) -> Option<(String, u64)> {
     Some((session.to_string(), generation))
 }
 
-fn session_file_key(session: &str) -> Result<String, String> {
+/// Validates `--session-owner` and `--generation` flag values.
+///
+/// Rejects `--generation` without `--session-owner`, invalid session names, and generation values
+/// outside `1..=MAX_GENERATION`.
+pub fn parse_session_owner_args(
+    session_owner: Option<&str>,
+    generation_raw: Option<&str>,
+) -> Result<Option<(String, Option<u64>)>, String> {
+    match (session_owner, generation_raw) {
+        (None, None) => Ok(None),
+        (None, Some(_)) => Err("--generation requires --session-owner".to_string()),
+        (Some(session), gen_raw) => {
+            validate_session_name(session)?;
+            let generation = match gen_raw {
+                None => None,
+                Some(raw) => {
+                    let g = raw
+                        .parse::<u64>()
+                        .map_err(|_| format!("invalid --generation '{raw}': expected integer in 1..={MAX_GENERATION}"))?;
+                    validate_generation(g)?;
+                    Some(g)
+                }
+            };
+            Ok(Some((session.to_string(), generation)))
+        }
+    }
+}
+
+/// Value-taking CLI flags skipped while scanning daemon argv for `--session-owner`/`--generation`.
+const KNOWN_VALUE_FLAGS: &[&str] = &[
+    "--name", "-s", "--session", "-l", "--listen", "--http", "--web-dir", "--cors-origin",
+    "-t", "--token-file", "-S", "--snapshot-dir", "-p", "--playbook", "-g", "--gui-dump",
+    "-P", "--profile", "-c", "--config", "-C", "--completions", "-o", "--output", "-b",
+    "--backend", "-F", "--font", "--gui-font", "--font-size", "--gui-font-size", "--font-file",
+    "--gui-font-file", "-T", "--theme", "--raw-fkeys", "--daemon-name", "--on",
+    "--runtime-dir", "--restart", "--memory-max", "--memory-high", "--memory-soft",
+];
+
+/// Extracts and validates `--session-owner` / `--generation` from raw CLI arguments.
+///
+/// Parses sequentially in a single pass stopping at `--`, skips known value-taking flags, rejects
+/// duplicate flags, rejects `--session-owner` / `--generation` outside `--headless/--daemon`,
+/// rejects space-separated values starting with `-` (requiring `--session-owner=<val>` for
+/// leading-`-` names so flag injection is impossible), rejects `--generation` without
+/// `--session-owner`, and validates session name and generation bounds.
+pub fn parse_session_owner_cli(args: &[String], daemon_mode: bool) -> Result<Option<(String, Option<u64>)>, String> {
+    let mut owner_val: Option<&str> = None;
+    let mut gen_val: Option<&str> = None;
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        if a == "--" {
+            break;
+        }
+        if a == "--session-owner" {
+            if owner_val.is_some() {
+                return Err("duplicate --session-owner flag".to_string());
+            }
+            let val = args
+                .get(i + 1)
+                .map(String::as_str)
+                .ok_or_else(|| "--session-owner requires a value".to_string())?;
+            if val.starts_with('-') {
+                return Err(format!(
+                    "--session-owner value '{val}' starts with '-'; use --session-owner={val}"
+                ));
+            }
+            owner_val = Some(val);
+            i += 2;
+            continue;
+        }
+        if let Some(val) = a.strip_prefix("--session-owner=") {
+            if owner_val.is_some() {
+                return Err("duplicate --session-owner flag".to_string());
+            }
+            owner_val = Some(val);
+            i += 1;
+            continue;
+        }
+        if a == "--generation" {
+            if gen_val.is_some() {
+                return Err("duplicate --generation flag".to_string());
+            }
+            let val = args
+                .get(i + 1)
+                .map(String::as_str)
+                .ok_or_else(|| "--generation requires a value".to_string())?;
+            if val.starts_with('-') {
+                return Err(format!("invalid --generation '{val}': expected integer in 1..={MAX_GENERATION}"));
+            }
+            gen_val = Some(val);
+            i += 2;
+            continue;
+        }
+        if let Some(val) = a.strip_prefix("--generation=") {
+            if gen_val.is_some() {
+                return Err("duplicate --generation flag".to_string());
+            }
+            gen_val = Some(val);
+            i += 1;
+            continue;
+        }
+        if KNOWN_VALUE_FLAGS.contains(&a) {
+            i += 2;
+            continue;
+        }
+        i += 1;
+    }
+    if (owner_val.is_some() || gen_val.is_some()) && !daemon_mode {
+        return Err("--session-owner/--generation require --headless/--daemon".to_string());
+    }
+    parse_session_owner_args(owner_val, gen_val)
+}
+
+pub(crate) fn session_file_key(session: &str) -> Result<String, String> {
     validate_session_name(session)?;
     if is_clean_identifier(session)
         && !has_hash_suffix(session)
@@ -271,6 +388,82 @@ fn read_private_regular_file(path: &Path) -> io::Result<String> {
     Ok(content)
 }
 
+/// Advisory per-session flock held across `SessionRegistry` read-modify-write transitions
+/// (host spawning and abandonment). Automatically released on drop or process death.
+pub struct SessionEnsureLock(File);
+
+impl SessionEnsureLock {
+    /// Acquires `<runtime_dir>/sessions/<key>.ensure.lock`, verifying regular-file ownership on
+    /// Unix after open (with `O_NOFOLLOW`) to prevent symlink/non-file substitution.
+    pub fn acquire(runtime_dir: &Path, session: &str, wait: Duration) -> io::Result<Self> {
+        let key = session_file_key(session)
+            .map_err(|e| io::Error::new(ErrorKind::InvalidInput, format!("invalid session name: {e}")))?;
+        let dir = runtime_dir.join(SESSIONS_DIR_NAME);
+        ensure_private_dir(&dir)?;
+        let path = dir.join(format!("{key}.ensure.lock"));
+        let mut opts = private_open_options();
+        opts.read(true).write(true).create(true);
+        let file = opts.open(&path)?;
+        let md = file.metadata()?;
+        if !md.is_file() {
+            return Err(io::Error::new(
+                ErrorKind::PermissionDenied,
+                format!("session ensure lock is not a regular file: {:?}", path),
+            ));
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let euid = crate::secure_fs::current_euid();
+            if md.uid() != euid {
+                return Err(io::Error::new(
+                    ErrorKind::PermissionDenied,
+                    format!("session ensure lock {:?} owned by uid {}, expected {euid}", path, md.uid()),
+                ));
+            }
+        }
+        #[cfg(unix)]
+        {
+            let start = Instant::now();
+            loop {
+                // SAFETY: plain flock(2) on a descriptor this function owns.
+                if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+                    return Ok(Self(file));
+                }
+                let err = io::Error::last_os_error();
+                if err.raw_os_error() != Some(libc::EWOULDBLOCK) {
+                    return Err(err);
+                }
+                if start.elapsed() > wait {
+                    return Err(io::Error::new(
+                        ErrorKind::TimedOut,
+                        format!(
+                            "timed out waiting for another bilterm to start host for session '{session}' (lock {})",
+                            path.display()
+                        ),
+                    ));
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = wait;
+            Ok(Self(file))
+        }
+    }
+}
+
+#[cfg(unix)]
+impl Drop for SessionEnsureLock {
+    fn drop(&mut self) {
+        // SAFETY: unlocking the descriptor we hold (also released when the file closes).
+        unsafe { libc::flock(self.0.as_raw_fd(), libc::LOCK_UN) };
+    }
+}
+
+const ABANDON_LOCK_WAIT: Duration = Duration::from_secs(20);
+
 /// Persisted mapping from a logical session name to its current generation-suffixed host.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionHostRecord {
@@ -278,6 +471,9 @@ pub struct SessionHostRecord {
     pub host: String,
     pub generation: u64,
     pub updated_at_ms: u64,
+    /// True once this generation was abandoned (e.g. stuck in kernel D-state after SIGKILL).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub abandoned: bool,
 }
 
 /// Reconciled view of a session host combining its persisted record with live registry state.
@@ -364,24 +560,35 @@ impl SessionRegistry {
         let active = DaemonRegistry::list_active(runtime_dir);
         let now = now_ms();
         let mut views = Vec::new();
-        for entry in read_dir.flatten() {
+        for entry in read_dir {
+            let entry = entry?;
             let path = entry.path();
             if path.extension().and_then(|s| s.to_str()) != Some("json") {
                 continue;
             }
-            let Ok(content) = read_private_regular_file(&path) else {
-                continue;
+            let content = match read_private_regular_file(&path) {
+                Ok(c) => c,
+                Err(e) if e.kind() == ErrorKind::NotFound => continue,
+                Err(e) => {
+                    tracing::warn!(path = %path.display(), error = %e, "unreadable session record");
+                    continue;
+                }
             };
-            let Ok(rec) = serde_json::from_str::<SessionHostRecord>(&content) else {
-                continue;
+            let rec = match serde_json::from_str::<SessionHostRecord>(&content) {
+                Ok(r) => r,
+                Err(e) => {
+                    tracing::warn!(path = %path.display(), error = %e, "corrupt session record");
+                    continue;
+                }
             };
             let matched = active.iter().find(|e| e.name == rec.host);
             let (pid, state, last_heartbeat_ms) = match matched {
                 Some(e) => (
                     Some(e.pid),
-                    live_entry_status(e.last_heartbeat_ms, e.abandoned, now).to_string(),
+                    live_entry_status(e.last_heartbeat_ms, e.abandoned || rec.abandoned, now).to_string(),
                     (e.last_heartbeat_ms != 0).then_some(e.last_heartbeat_ms),
                 ),
+                None if rec.abandoned => (None, "abandoned".to_string(), None),
                 None => (None, "stopped".to_string(), None),
             };
             views.push(SessionHostView {
@@ -395,6 +602,72 @@ impl SessionRegistry {
         }
         views.sort_by(|a, b| a.session.cmp(&b.session));
         Ok(views)
+    }
+
+    /// Marks the persisted record for `session` as `abandoned` iff it still points at `host`.
+    /// Caller MUST already hold [`SessionEnsureLock`] for `session`.
+    pub fn mark_host_abandoned_unlocked(
+        runtime_dir: &Path,
+        session: &str,
+        host: &str,
+    ) -> io::Result<bool> {
+        let Some(mut rec) = Self::get(runtime_dir, session)? else {
+            return Ok(false);
+        };
+        if rec.host != host || rec.abandoned {
+            return Ok(false);
+        }
+        rec.abandoned = true;
+        rec.updated_at_ms = now_ms();
+        Self::upsert(runtime_dir, &rec)?;
+        Ok(true)
+    }
+
+    /// Marks any session record pointing at `host` as `abandoned` without deleting it.
+    /// Acquires each candidate session's [`SessionEnsureLock`] and re-reads before writing so a
+    /// concurrent replacement (`s-<slug>-<gen+1>`) is never clobbered.
+    /// Returns `true` if at least one record was updated.
+    pub fn mark_host_abandoned(runtime_dir: &Path, host: &str) -> io::Result<bool> {
+        let dir = Self::sessions_dir(runtime_dir);
+        if !verify_existing_private_dir(&dir)? {
+            return Ok(false);
+        }
+        let read_dir = match fs::read_dir(&dir) {
+            Ok(rd) => rd,
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
+            Err(e) => return Err(e),
+        };
+        let mut updated = false;
+        for entry in read_dir {
+            let entry = entry?;
+            let path = entry.path();
+            if path.extension().and_then(|s| s.to_str()) != Some("json") {
+                continue;
+            }
+            let content = match read_private_regular_file(&path) {
+                Ok(c) => c,
+                Err(e) if e.kind() == ErrorKind::NotFound => continue,
+                Err(e) => {
+                    tracing::warn!(path = %path.display(), error = %e, "unreadable session record during abandon");
+                    continue;
+                }
+            };
+            let rec = match serde_json::from_str::<SessionHostRecord>(&content) {
+                Ok(r) => r,
+                Err(e) => {
+                    tracing::warn!(path = %path.display(), error = %e, "corrupt session record during abandon");
+                    continue;
+                }
+            };
+            if rec.host != host || rec.abandoned {
+                continue;
+            }
+            let _lock = SessionEnsureLock::acquire(runtime_dir, &rec.session, ABANDON_LOCK_WAIT)?;
+            if Self::mark_host_abandoned_unlocked(runtime_dir, &rec.session, host)? {
+                updated = true;
+            }
+        }
+        Ok(updated)
     }
 
     /// Removes the persisted record for `session`. Returns `true` if a file was removed.

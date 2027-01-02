@@ -118,7 +118,7 @@ Enforced invariants:
 | --- | ---: |
 | Top-level modules | 48 |
 | Rust source files (`src/**/*.rs`) | 1006 |
-| Total lines of code | 289,813 |
+| Total lines of code | 290,403 |
 | Cross-module dependency edges (`crate::`) | 330 |
 | Soft-limit warnings (`> 1000` LOC) | 21 |
 | Hard-limit violations (`> 1200` LOC) | 0 |
@@ -142,7 +142,7 @@ Enforced invariants:
 | `colon_command` | dir | `src/colon_command/mod.rs` | 70 | 12,452 | 69 | WARN (2) | 27 | 9 |
 | `command_registry` | file | `src/command_registry.rs` | 1 | 731 | 0 | OK | 4 | 1 |
 | `config` | dir | `src/config/mod.rs` | 21 | 3,265 | 20 | OK | 14 | 13 |
-| `daemon` | dir | `src/daemon/mod.rs` | 26 | 8,401 | 24 | OK | 8 | 11 |
+| `daemon` | dir | `src/daemon/mod.rs` | 26 | 8,806 | 24 | OK | 8 | 11 |
 | `dos` | dir | `src/dos/mod.rs` | 40 | 10,437 | 11 | OK | 4 | 2 |
 | `editor` | dir | `src/editor/mod.rs` | 13 | 5,279 | 12 | WARN (1) | 6 | 9 |
 | `error` | file | `src/error.rs` | 1 | 236 | 0 | OK | 4 | 16 |
@@ -157,7 +157,7 @@ Enforced invariants:
 | `launcher_terminal` | file | `src/launcher_terminal.rs` | 1 | 331 | 0 | OK | 0 | 1 |
 | `lib` | file | `src/lib.rs` | 1 | 45 | 0 | OK | 0 | 0 |
 | `links` | dir | `src/links/mod.rs` | 11 | 2,552 | 10 | OK | 3 | 15 |
-| `main` | file | `src/main.rs` | 1 | 1,097 | 0 | WARN (1) | 0 | 0 |
+| `main` | file | `src/main.rs` | 1 | 1,105 | 0 | WARN (1) | 0 | 0 |
 | `mcp_console` | dir | `src/mcp_console/mod.rs` | 1 | 811 | 0 | OK | 3 | 3 |
 | `pane` | dir | `src/pane/mod.rs` | 50 | 17,642 | 35 | WARN (3) | 14 | 15 |
 | `pty` | dir | `src/pty/mod.rs` | 13 | 2,953 | 12 | OK | 5 | 12 |
@@ -168,14 +168,14 @@ Enforced invariants:
 | `stall_watchdog` | file | `src/stall_watchdog.rs` | 1 | 239 | 0 | OK | 0 | 2 |
 | `stt` | dir | `src/stt/mod.rs` | 6 | 2,021 | 5 | OK | 2 | 6 |
 | `swarm` | dir | `src/swarm/mod.rs` | 6 | 1,111 | 5 | OK | 2 | 3 |
-| `thin` | dir | `src/thin/mod.rs` | 25 | 6,876 | 18 | OK | 19 | 8 |
+| `thin` | dir | `src/thin/mod.rs` | 25 | 7,006 | 18 | OK | 19 | 8 |
 | `tmux` | dir | `src/tmux/mod.rs` | 10 | 3,484 | 9 | WARN (1) | 8 | 6 |
 | `traffic` | dir | `src/traffic/mod.rs` | 8 | 2,271 | 7 | OK | 0 | 13 |
 | `ui` | dir | `src/ui/mod.rs` | 116 | 39,702 | 91 | WARN (3) | 22 | 13 |
 | `url_open` | file | `src/url_open.rs` | 1 | 329 | 0 | OK | 3 | 5 |
 | `version_info` | file | `src/version_info.rs` | 1 | 76 | 0 | OK | 0 | 6 |
 | `vt` | dir | `src/vt/mod.rs` | 25 | 10,636 | 24 | WARN (1) | 5 | 12 |
-| `wm` | dir | `src/wm/mod.rs` | 282 | 86,045 | 196 | WARN (4) | 30 | 19 |
+| `wm` | dir | `src/wm/mod.rs` | 282 | 86,092 | 196 | WARN (4) | 30 | 19 |
 
 ### Directory & Paired Submodule Breakdown
 
@@ -189,7 +189,7 @@ Enforced invariants:
 | `clipboard_image` | - | 3 | `source` (387) |
 | `colon_command` | - | 69 | `execute_wm` (1,153) |
 | `config` | - | 20 | `dotted` (384) |
-| `daemon` | `transfer` (2) | 23 | `supervise` (984) |
+| `daemon` | `transfer` (2) | 23 | `supervise` (997) |
 | `dos` | `backend` (11), `image` (17), `launch` (3) | 8 | `image` (3,793) |
 | `editor` | - | 12 | `preview` (1,019) |
 | `hosts` | - | 7 | `link` (448) |
@@ -221,7 +221,7 @@ Enforced invariants:
 | `src/vt/mod.rs` | 1,127 | WARN (> 1000) |
 | `src/ui/help_catalog.rs` | 1,119 | WARN (> 1000) |
 | `src/tmux/mod.rs` | 1,112 | WARN (> 1000) |
-| `src/main.rs` | 1,097 | WARN (> 1000) |
+| `src/main.rs` | 1,105 | WARN (> 1000) |
 | `src/pane/completion.rs` | 1,095 | WARN (> 1000) |
 | `src/colon_command/parse_visual.rs` | 1,094 | WARN (> 1000) |
 | `src/input/mouse_wm.rs` | 1,078 | WARN (> 1000) |
