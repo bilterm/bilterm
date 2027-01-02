@@ -13,6 +13,7 @@ use std::time::Duration;
 use super::window_manage::BackgroundSessionState;
 use super::{PaneId, WindowManager};
 use crate::daemon::transfer::wire::{Offer, SessionBundle, MAX_PANES, MAX_SESSIONS, XFER_VERSION};
+use crate::pane::handover::NonTransferableReason;
 use crate::pane::CompositePane;
 use crate::pty::handover::{AdoptMeta, ReleasedPty};
 use crate::pty::PtySession;
@@ -20,10 +21,34 @@ use crate::pty::PtySession;
 /// How long the sender waits for a reader to stop or input to drain before giving up.
 const RELEASE_PATIENCE: Duration = Duration::from_secs(3);
 
+/// One pane that prevents its session from being transferred between hosts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NonTransferablePane {
+    pub session: String,
+    pub pane_id: PaneId,
+    pub reason: NonTransferableReason,
+}
+
+/// Human-readable summary enumerating every non-transferable pane and why it cannot move.
+pub fn format_non_transferable(items: &[NonTransferablePane]) -> String {
+    let list = items
+        .iter()
+        .map(|i| format!("session '{}' window {} ({})", i.session, i.pane_id, i.reason))
+        .collect::<Vec<_>>()
+        .join(", ");
+    if items.len() == 1 {
+        format!("{list} has no live local PTY (cannot transfer)")
+    } else {
+        format!("cannot transfer: {list} have no live local PTY")
+    }
+}
+
 /// PTYs detached from the sender, waiting for the receiver's verdict.
 pub struct StagedTransfer {
     pub sessions: Vec<SessionBundle>,
     entries: Vec<(String, PaneId, ReleasedPty)>,
+    /// Set exclusively when the transfer protocol receives `Msg::Adopted` from the receiver.
+    adopted: bool,
 }
 
 impl StagedTransfer {
@@ -31,14 +56,104 @@ impl StagedTransfer {
     pub fn raw_fds(&self) -> Vec<std::os::fd::RawFd> {
         self.entries.iter().map(|(_, _, r)| r.raw_fd()).collect()
     }
+
+    /// True only after the receiver confirmed adoption with `Msg::Adopted`.
+    pub fn is_adopted(&self) -> bool {
+        self.adopted
+    }
+
+    /// Marks this staged transfer as confirmed by `Msg::Adopted`. Only the transfer protocol
+    /// (`crate::daemon::transfer`) may call this after reading `Msg::Adopted`.
+    pub(crate) fn mark_adopted(&mut self) {
+        self.adopted = true;
+    }
 }
 
 impl WindowManager {
+    fn panes_of(&self, name: &str) -> Option<&BTreeMap<PaneId, CompositePane>> {
+        if self.config.history_session == name {
+            return Some(&self.panes);
+        }
+        self.window_manage.background_sessions.get(name).map(|b| &b.panes)
+    }
+
     fn panes_of_mut(&mut self, name: &str) -> Option<&mut BTreeMap<PaneId, CompositePane>> {
         if self.config.history_session == name {
             return Some(&mut self.panes);
         }
         self.window_manage.background_sessions.get_mut(name).map(|b| &mut b.panes)
+    }
+
+    /// Inspects every pane in `names` without releasing any PTY, returning every non-transferable
+    /// pane (`exited`, `remote tmux-link`, or `model-only`) in session/pane order.
+    pub fn transferable_check(&self, names: &[String]) -> Result<(), Vec<NonTransferablePane>> {
+        let mut bad = Vec::new();
+        for n in names {
+            let Some(panes) = self.panes_of(n) else { continue };
+            for (&pane_id, pane) in panes {
+                if let Some(reason) = pane.non_transferable_reason() {
+                    bad.push(NonTransferablePane { session: n.clone(), pane_id, reason });
+                }
+            }
+        }
+        if bad.is_empty() { Ok(()) } else { Err(bad) }
+    }
+
+    /// Validates that `names` is non-empty, duplicate-free, live, non-empty per session, and every
+    /// pane owns a live local PTY. Does not mutate any pane.
+    pub fn check_transferable_sessions(&self, names: &[String]) -> Result<(), String> {
+        if names.is_empty() {
+            return Err("no session to transfer".into());
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for n in names {
+            if !seen.insert(n.as_str()) {
+                return Err(format!("duplicate session '{n}' in transfer request"));
+            }
+            let Some(panes) = self.panes_of(n) else {
+                return Err(format!("session '{n}' is not live in this host"));
+            };
+            if panes.is_empty() {
+                return Err(format!("session '{n}' has no windows"));
+            }
+        }
+        self.transferable_check(names).map_err(|bad| format_non_transferable(&bad))
+    }
+
+    /// Guardrail (#350): a `takeover` transfer replaces this workspace's startup session.
+    /// Refuses unless the workspace is still pristine (default startup session, no background
+    /// sessions, non-empty single startup pane `#1`, and no user-added panes).
+    pub fn check_pristine_for_takeover(&self) -> Result<(), String> {
+        if !self.window_manage.background_sessions.is_empty() {
+            let names: Vec<&str> = self.window_manage.background_sessions.keys().map(String::as_str).collect();
+            return Err(format!(
+                "refusing takeover: receiver is not pristine (has background session(s): {})",
+                names.join(", ")
+            ));
+        }
+        if self.config.history_session != "default" {
+            return Err(format!(
+                "refusing takeover: receiver startup session is '{}' (expected pristine 'default')",
+                self.config.history_session
+            ));
+        }
+        if self.is_session_empty() || self.panes.len() != 1 {
+            return Err(format!(
+                "refusing takeover: receiver startup session '{}' has {} live pane(s) (expected pristine 1-pane startup)",
+                self.config.history_session,
+                self.window_count()
+            ));
+        }
+        if self.next_pane_id > 2 || self.panes.keys().any(|&id| id != 1) {
+            let ids: Vec<String> = self.panes.keys().map(ToString::to_string).collect();
+            return Err(format!(
+                "refusing takeover: receiver startup session '{}' has user-added pane(s) (panes=[{}], next_pane_id={})",
+                self.config.history_session,
+                ids.join(","),
+                self.next_pane_id
+            ));
+        }
+        Ok(())
     }
 
     /// `(window id, child pid, terminal replay bytes)` of every window of live session `name`
@@ -70,21 +185,8 @@ impl WindowManager {
     /// Releases every PTY of `names`. All-or-nothing: on any failure everything already released is
     /// reclaimed and the sessions are exactly as before.
     pub fn stage_transfer(&mut self, names: &[String]) -> Result<StagedTransfer, String> {
-        if names.is_empty() {
-            return Err("no session to transfer".into());
-        }
+        self.check_transferable_sessions(names)?;
         let active = self.config.history_session.clone();
-        for n in names {
-            let Some(panes) = self.panes_of_mut(n) else {
-                return Err(format!("session '{n}' is not live in this host"));
-            };
-            if panes.is_empty() {
-                return Err(format!("session '{n}' has no windows"));
-            }
-            if let Some(p) = panes.values().find(|p| !p.can_transfer()) {
-                return Err(format!("session '{n}': window {} has no live local PTY (exited, remote or model-only)", p.id()));
-            }
-        }
         let mut entries: Vec<(String, PaneId, ReleasedPty)> = Vec::new();
         let mut metas: Vec<(String, PaneId, AdoptMeta)> = Vec::new();
         let mut failure = None;
@@ -104,14 +206,16 @@ impl WindowManager {
                 }
             }
         }
-        let mut staged = StagedTransfer { sessions: Vec::new(), entries };
+        let mut staged = StagedTransfer { sessions: Vec::new(), entries, adopted: false };
         if let Some(why) = failure {
             self.rollback_transfer(staged);
             return Err(why);
         }
         for n in names {
-            let (split_tree, z_stack, zoomed_pane, layout_mode, window_order) =
-                self.session_parts(n).ok_or_else(|| format!("session '{n}' vanished"))?;
+            let Some((split_tree, z_stack, zoomed_pane, layout_mode, window_order)) = self.session_parts(n) else {
+                self.rollback_transfer(staged);
+                return Err(format!("session '{n}' vanished"));
+            };
             let mut panes = Vec::new();
             for (sn, id, meta) in metas.iter().filter(|(sn, ..)| sn == n) {
                 let _ = sn;
@@ -144,7 +248,14 @@ impl WindowManager {
     }
 
     /// The receiver owns the PTYs now: close our copies and drop the transferred sessions.
+    /// Guardrail (#350): never commits unless `staged.is_adopted()` (`Msg::Adopted` received);
+    /// otherwise rolls back so no session or PTY is dropped prematurely.
     pub fn commit_transfer(&mut self, staged: StagedTransfer) {
+        if !staged.is_adopted() {
+            tracing::error!("refusing to commit_transfer before Msg::Adopted; rolling back");
+            self.rollback_transfer(staged);
+            return;
+        }
         let active = self.config.history_session.clone();
         let names: Vec<String> = staged.sessions.iter().map(|s| s.name.clone()).collect();
         for n in names.iter().filter(|n| **n != active) {
@@ -165,10 +276,42 @@ impl WindowManager {
         }
     }
 
+    /// The receiver owns the PTYs and this host is retiring right after replying: drop transferred
+    /// sessions and install an inert empty placeholder (never spawning a throwaway fallback shell or
+    /// restoring a saved session from disk), then acknowledge the fds.
+    /// Guardrail (#350): never commits before `Msg::Adopted`; rolls back instead.
+    pub fn commit_transfer_retiring(&mut self, staged: StagedTransfer) {
+        if !staged.is_adopted() {
+            tracing::error!("refusing to commit_transfer_retiring before Msg::Adopted; rolling back");
+            self.rollback_transfer(staged);
+            return;
+        }
+        let active = self.config.history_session.clone();
+        let names: Vec<String> = staged.sessions.iter().map(|s| s.name.clone()).collect();
+        for n in names.iter().filter(|n| **n != active) {
+            self.window_manage.background_sessions.remove(n);
+            self.daemon_state.session_panes.remove(n);
+        }
+        if names.contains(&active) {
+            self.enter_empty_session();
+            self.daemon_state.session_panes.remove(&active);
+        }
+        self.drawer.invalidate_saved_sessions();
+        for (_, _, r) in staged.entries {
+            r.ack();
+        }
+    }
+
     /// The receiver owns the PTYs and this process is about to exit: close our copies and acknowledge.
     /// Unlike [`commit_transfer`](Self::commit_transfer) nothing is respawned and no session is
     /// switched; the released panes are inert and are dropped with the workspace.
+    /// Guardrail (#350): never acknowledges before `Msg::Adopted`; rolls back instead.
     pub fn commit_transfer_on_exit(&mut self, staged: StagedTransfer) {
+        if !staged.is_adopted() {
+            tracing::error!("refusing to commit_transfer_on_exit before Msg::Adopted; rolling back");
+            self.rollback_transfer(staged);
+            return;
+        }
         for (_, _, r) in staged.entries {
             r.ack();
         }
@@ -206,6 +349,9 @@ impl WindowManager {
     pub fn validate_offer(&self, offer: &Offer, nfds: usize, takeover: bool) -> Result<(), String> {
         if !self.host_ptys && !self.transfer_receiver {
             return Err("receiver is not a session host (--host-ptys)".into());
+        }
+        if takeover {
+            self.check_pristine_for_takeover()?;
         }
         if offer.version != XFER_VERSION {
             return Err(format!("offer version {} unsupported", offer.version));
@@ -320,9 +466,16 @@ impl WindowManager {
     }
 
     /// Best-effort undo of [`install_transfer`] (the sender went away before it learned of it).
+    /// When `takeover` had already activated one of `names` into `self.panes`, replaces the active
+    /// session with an inert empty placeholder so every adopted PTY master fd is closed immediately
+    /// (preventing split-brain polling against the sender's reclaimed PTYs) and marks this workspace
+    /// non-pristine (`next_pane_id` incremented + `is_session_empty() == true`).
     pub fn uninstall_transfer(&mut self, names: &[String]) {
         for n in names {
             self.window_manage.background_sessions.remove(n);
+        }
+        if names.iter().any(|n| n == &self.config.history_session) {
+            self.enter_empty_session();
         }
     }
 }

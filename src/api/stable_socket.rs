@@ -208,11 +208,55 @@ pub fn adopt_aliases(runtime: &Path, keeper: &str) -> Vec<PathBuf> {
     found
 }
 
+/// Maximum Unix domain socket `sun_path` length (bytes, strict `<`).
+const MAX_SOCKET_PATH_BYTES: usize = 103;
+
 /// The constant path a hosted workspace hands its shells: `<runtime>/stable/host-<name>.sock`
 /// (`runtime`: the daemon runtime dir, so a test host never touches the user's real link).
 pub fn hosted_primary(runtime: &Path, name: &str) -> Result<PathBuf, String> {
     crate::secure_fs::validate_safe_name(name)?;
-    Ok(stable_dir(runtime).join(format!("host-{name}.sock")))
+    let path = stable_dir(runtime).join(format!("host-{name}.sock"));
+    if path.as_os_str().len() >= MAX_SOCKET_PATH_BYTES {
+        return Err(format!("stable socket path '{}' exceeds {MAX_SOCKET_PATH_BYTES}-byte limit", path.display()));
+    }
+    Ok(path)
+}
+
+/// Stable per-session symlink path: `<runtime>/stable/session-<key>.sock`, where `<key>` is derived
+/// safely from `session` (matching `valid_alias` even for arbitrary UTF-8 or long session names).
+pub fn session_primary(runtime: &Path, session: &str) -> Result<PathBuf, String> {
+    crate::daemon::session_registry::validate_session_name(session)?;
+    let key = crate::daemon::session_registry::session_host_name(session, 1)?;
+    let slug = key.strip_prefix("s-").and_then(|s| s.strip_suffix("-1")).unwrap_or(&key);
+    let path = stable_dir(runtime).join(format!("session-{slug}.sock"));
+    if path.as_os_str().len() >= MAX_SOCKET_PATH_BYTES {
+        return Err(format!("stable socket path '{}' exceeds {MAX_SOCKET_PATH_BYTES}-byte limit", path.display()));
+    }
+    Ok(path)
+}
+
+/// Atomically points `<runtime>/stable/session-<key>.sock` at `host_socket` (per-session host
+/// migration / replacement). Never replaces a real non-symlink file.
+pub fn publish_session_socket(runtime: &Path, session: &str, host_socket: &Path) -> Result<PathBuf, String> {
+    let link = session_primary(runtime, session)?;
+    crate::secure_fs::ensure_private_dir(runtime).map_err(|e| e.to_string())?;
+    crate::secure_fs::ensure_private_dir(&stable_dir(runtime)).map_err(|e| e.to_string())?;
+    if !link_to(&link, host_socket) {
+        return Err(format!("could not point {} at {}", link.display(), host_socket.display()));
+    }
+    Ok(link)
+}
+
+/// Atomically points `<runtime>/stable/host-<host_name>.sock` at `target_socket` without altering
+/// this process's own lineage state (used when migrating a shared host to per-session hosts).
+pub fn publish_host_alias(runtime: &Path, host_name: &str, target_socket: &Path) -> Result<PathBuf, String> {
+    let link = hosted_primary(runtime, host_name)?;
+    crate::secure_fs::ensure_private_dir(runtime).map_err(|e| e.to_string())?;
+    crate::secure_fs::ensure_private_dir(&stable_dir(runtime)).map_err(|e| e.to_string())?;
+    if !link_to(&link, target_socket) {
+        return Err(format!("could not point {} at {}", link.display(), target_socket.display()));
+    }
+    Ok(link)
 }
 
 /// Hosted mode (a supervised session host such as `main`): the lineage degenerates to one constant

@@ -8,7 +8,7 @@ pub const HELP_LINES: &[(&str, &str)] = &[
     ("Ctrl+X D / :detach [name]", "Detach client & save the multi-pane window layout (programs restart on attach)"),
     (":attach [name] / bilterm -a", "Re-attach & restore saved/detached multi-pane window layout"),
     ("bilterm ls / bilterm sessions", "List live background daemon sockets & saved .toml session layouts"),
-    (":daemon [list|status|start|stop|switch|prune]", "Supervise background daemons: PIDs, sockets, peer discovery, graceful stop"),
+    (":daemon [list|status|start|stop|switch|prune|transfer|restart --live|migrate]", "Supervise background daemons: PIDs, sockets, live restart, session transfer & per-session host migration"),
     ("Ctrl+P / :palette", "Open Fuzzy Command Palette (nucleo-matcher search)"),
     ("Ctrl+X - / F2 / Alt+H", "Split focused composite pane horizontally (Top/Bottom)"),
     ("Ctrl+X | / Alt+V", "Split focused composite pane vertically (Left/Right)"),

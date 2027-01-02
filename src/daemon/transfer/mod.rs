@@ -184,7 +184,8 @@ pub fn transfer_sessions(wm: &mut WindowManager, names: &[String], target: &Path
     if retire && wm.live_session_names().iter().any(|name| !names.contains(name)) {
         return Err("cannot retire the host unless every live session is transferred".into());
     }
-    transfer_sessions_with(wm, names, target, retire, opts, WindowManager::commit_transfer)
+    let commit = if retire { WindowManager::commit_transfer_retiring } else { WindowManager::commit_transfer };
+    transfer_sessions_with(wm, names, target, retire, opts, commit)
 }
 
 /// As [`transfer_sessions`], with the commit step chosen by the caller (`commit_transfer_on_exit`
@@ -199,7 +200,7 @@ pub fn transfer_sessions_with(
 ) -> Result<TransferReport, String> {
     let mut stream = UnixStream::connect(target).map_err(|e| format!("cannot reach receiver at {}: {e}", target.display()))?;
     stream.set_write_timeout(Some(opts.ready_timeout)).map_err(|e| e.to_string())?;
-    let staged = wm.stage_transfer(names)?;
+    let mut staged = wm.stage_transfer(names)?;
     let offer = Offer { version: wire::XFER_VERSION, writer_version: crate::version_info::short(), sessions: staged.sessions.clone(), retire, director_paused: wm.director().is_auto_paused() };
     let fds = staged.raw_fds();
     let pids: Vec<u32> = offer.sessions.iter().flat_map(|s| s.panes.iter().map(|p| p.pid)).collect();
@@ -226,6 +227,7 @@ pub fn transfer_sessions_with(
     let _ = stream.set_read_timeout(Some(opts.adopt_timeout));
     match wire::read_msg(&mut stream) {
         Ok(Msg::Adopted { director_paused }) => {
+            staged.mark_adopted();
             commit(wm, staged);
             if offer.director_paused {
                 report.pause_kept = Some(director_paused);

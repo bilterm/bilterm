@@ -11,13 +11,14 @@
 //! - `:daemon host [name]`
 //! - `:daemon transfer [<session>...|--all] --to <daemon> [--takeover] [--retire]`
 //! - `:daemon restart --live [name]`
+//! - `:daemon migrate [source] [--session <name>...] [--keep-source]`
 
 use super::ColonCommand;
 use crate::action::DaemonSupervisorOp;
 use crate::daemon::limits::MemoryLimits;
 use crate::daemon::restart_policy::RestartMode;
 
-const USAGE: &str = "Usage: :daemon [list | status [name] | start [name] [--restart never|on-crash] [--memory-max SIZE] [--memory-high SIZE] [--host-ptys] | new [name] [same options] | stop [name] [--force] | switch <name> | prune | host [name] | attach [kick <client-id>|--ro] | transfer [<session>...|--all] --to <daemon> | restart --live [name]]";
+const USAGE: &str = "Usage: :daemon [list | status [name] | start [name] [--restart never|on-crash] [--memory-max SIZE] [--memory-high SIZE] [--host-ptys] | new [name] [same options] | stop [name] [--force] | switch <name> | prune | host [name] | attach [kick <client-id>|--ro] | transfer [<session>...|--all] --to <daemon> | restart --live [name] | migrate [source] [--session <name>...] [--keep-source]]";
 
 /// Parses `:daemon` command invocations into a [`ColonCommand`].
 pub(super) fn parse_daemon_colon_command(
@@ -151,6 +152,34 @@ pub(super) fn parse_daemon_colon_command(
             }
             Some(Ok(ColonCommand::DaemonSupervisor(DaemonSupervisorOp::RestartLive { name })))
         }
+        "migrate" => {
+            let (mut source, mut sessions, mut keep_source) = (None, Vec::new(), false);
+            let mut it = parts[2..].iter();
+            while let Some(&a) = it.next() {
+                match a {
+                    "--keep-source" => keep_source = true,
+                    "--session" => match it.next() {
+                        Some(&s) if !s.starts_with('-') => sessions.push(s.to_string()),
+                        _ => return Some(Err(format!("--session needs a session name; {USAGE}"))),
+                    },
+                    s if s.starts_with("--session=") => {
+                        let v = &s["--session=".len()..];
+                        if v.is_empty() {
+                            return Some(Err(format!("--session needs a session name; {USAGE}")));
+                        }
+                        sessions.push(v.to_string());
+                    }
+                    s if s.starts_with('-') => return Some(Err(USAGE.to_string())),
+                    s if source.is_none() => source = Some(s.to_string()),
+                    _ => return Some(Err(USAGE.to_string())),
+                }
+            }
+            Some(Ok(ColonCommand::DaemonSupervisor(DaemonSupervisorOp::MigrateSessions {
+                source,
+                sessions,
+                keep_source,
+            })))
+        }
         "switch" => {
             let Some(name) = parts.get(2) else {
                 return Some(Err(
@@ -224,5 +253,19 @@ mod transfer_tests {
         assert!(p(&["daemon", "transfer", "a", "--all", "--to", "z"]).is_err());
         assert_eq!(p(&["daemon", "restart", "--live", "w"]), Ok(ColonCommand::DaemonSupervisor(DaemonSupervisorOp::RestartLive { name: Some("w".into()) })));
         assert!(p(&["daemon", "restart"]).unwrap_err().contains("--live"));
+        assert_eq!(
+            p(&["daemon", "migrate"]),
+            Ok(ColonCommand::DaemonSupervisor(DaemonSupervisorOp::MigrateSessions { source: None, sessions: vec![], keep_source: false }))
+        );
+        assert_eq!(
+            p(&["daemon", "migrate", "main", "--session", "work", "--session=ops", "--keep-source"]),
+            Ok(ColonCommand::DaemonSupervisor(DaemonSupervisorOp::MigrateSessions {
+                source: Some("main".into()),
+                sessions: vec!["work".into(), "ops".into()],
+                keep_source: true,
+            }))
+        );
+        assert!(p(&["daemon", "migrate", "--session"]).is_err());
+        assert!(p(&["daemon", "migrate", "a", "b"]).is_err());
     }
 }

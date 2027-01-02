@@ -549,6 +549,16 @@ pub enum DaemonSupervisorOp {
     /// `:daemon restart --live [name]` / `daemon.restart`: start a new daemon, transfer every
     /// session to it, retire the old one; no terminal is killed or reset.
     RestartLive { name: Option<String> },
+    /// `:daemon migrate [source] [--session <name>...] [--keep-source]` / `daemon.migrate`:
+    /// migrate live sessions from a shared host onto dedicated per-session hosts
+    /// (`s-<session>-<gen>`), retiring the source only after every session transfers and verifies.
+    MigrateSessions {
+        source: Option<String>,
+        #[serde(default)]
+        sessions: Vec<String>,
+        #[serde(default)]
+        keep_source: bool,
+    },
 }
 
 pub type DaemonOp = DaemonSupervisorOp;

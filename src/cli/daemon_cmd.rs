@@ -30,6 +30,9 @@ pub enum DaemonCmd {
     Transfer { from: String, sessions: Vec<String>, all: bool, to: String },
     /// `restart --live [NAME]`: new process takes over every session of host NAME.
     Restart { name: String },
+    /// `migrate [SOURCE] [--session NAME]... [--keep-source] [--json]`: move live sessions from a
+    /// shared host onto dedicated per-session hosts (`s-<session>-<gen>`).
+    Migrate { source: String, sessions: Vec<String>, keep_source: bool, json: bool },
     /// `logs [NAME] [-n N] [-f]`: the host's log file (`<runtime>/logs/host-NAME.log`); NAME defaults to `main`.
     Logs { name: String, lines: usize, follow: bool },
 }
@@ -65,6 +68,10 @@ Usage:
                                             NAME to host DEST (both need --host-ptys; unix only)
   bilterm daemon restart --live [NAME]      Replace host NAME with a fresh process of this binary; every
                                             session and shell moves over, nothing is killed or reset
+  bilterm daemon migrate [SOURCE] [--session NAME]... [--keep-source] [--json]
+                                            Migrate live sessions from shared host SOURCE (default 'main')
+                                            onto dedicated per-session hosts (s-<session>-<gen>); retires
+                                            SOURCE only after every session transfers and verifies (unix only)
 
 NAME defaults to --daemon-name / BILTERM_DAEMON, else 'default'. Names: [A-Za-z0-9_-], max 64.
 Each named daemon listens on its own socket (daemons/daemon-<NAME>.sock in the runtime dir);
@@ -109,11 +116,27 @@ pub fn parse_daemon_args(args: &[String], target: Option<&str>) -> Result<Daemon
     let mut restart = RestartMode::Never;
     let (mut mem_max, mut mem_high): (Option<String>, Option<String>) = (None, None);
     let (mut live, mut all, mut to, mut from): (bool, bool, Option<String>, Option<String>) = (false, false, None, None);
+    let (mut keep_source, mut migrate_sessions): (bool, Vec<String>) = (false, Vec::new());
     let (mut follow, mut lines): (bool, Option<usize>) = (false, None);
     let mut args_it = args.iter();
     while let Some(a) = args_it.next() {
         match a.as_str() {
             "--live" => live = true,
+            "--keep-source" => keep_source = true,
+            "--session" => {
+                let v = args_it.next().ok_or_else(|| format!("--session needs a session name\n{}", usage()))?;
+                if v.starts_with('-') {
+                    return Err(format!("--session needs a session name\n{}", usage()));
+                }
+                migrate_sessions.push(v.clone());
+            }
+            s if s.starts_with("--session=") => {
+                let v = &s["--session=".len()..];
+                if v.is_empty() {
+                    return Err(format!("--session needs a session name\n{}", usage()));
+                }
+                migrate_sessions.push(v.to_string());
+            }
             "--follow" => follow = true,
             "-n" | "--lines" => {
                 let v = args_it.next().ok_or_else(|| format!("-n needs a line count\n{}", usage()))?;
@@ -182,6 +205,11 @@ pub fn parse_daemon_args(args: &[String], target: Option<&str>) -> Result<Daemon
         }
         "status" => Ok(DaemonCmd::Status { name: name()?, json }),
         "restart" => Ok(DaemonCmd::Restart { name: name()? }),
+        "migrate" => {
+            let src = pos.get(1).copied().or(target).unwrap_or("main");
+            validate_safe_name(src).map_err(|e| format!("invalid daemon name '{src}': {e}"))?;
+            Ok(DaemonCmd::Migrate { source: src.to_string(), sessions: migrate_sessions, keep_source, json })
+        }
         other => Err(format!("unknown daemon subcommand '{other}'\n{}", usage())),
     }
 }
@@ -283,6 +311,9 @@ pub fn run(cmd: &DaemonCmd, runtime_dir: &Path) -> (String, i32) {
         },
         DaemonCmd::Transfer { from, sessions, all, to } => run_transfer(runtime_dir, from, sessions, *all, to),
         DaemonCmd::Restart { name } => run_restart(runtime_dir, name),
+        DaemonCmd::Migrate { source, sessions, keep_source, json } => {
+            run_migrate(runtime_dir, source, sessions, *keep_source, *json)
+        }
         DaemonCmd::Logs { name, lines, follow } => run_logs(runtime_dir, name, *lines, *follow),
         DaemonCmd::Stop { name, force: true } => match kill_or_abandon_daemon(runtime_dir, name, true, FORCE_STOP_WAIT) {
             Ok(AbandonResult::Killed { .. }) => (format!("daemon '{name}' stopped"), 0),
@@ -356,6 +387,108 @@ fn run_restart(runtime_dir: &Path, name: &str) -> (String, i32) {
     }
 }
 
+#[cfg(unix)]
+fn run_migrate(runtime_dir: &Path, source: &str, sessions: &[String], keep_source: bool, json: bool) -> (String, i32) {
+    use crate::api::json::JsonValue;
+    let subset = (!sessions.is_empty()).then_some(sessions);
+    match crate::daemon::restart_live::migrate_sessions_to_per_session_hosts(None, runtime_dir, source, subset, !keep_source) {
+        Ok(r) => {
+            let code = if r.failed.is_empty() { 0 } else { 1 };
+            if json {
+                let migrated = JsonValue::Array(
+                    r.migrated
+                        .iter()
+                        .map(|m| {
+                            let mut row = vec![
+                                ("session", JsonValue::String(m.session.clone())),
+                                ("host", JsonValue::String(m.host.clone())),
+                                ("generation", JsonValue::Number(m.generation as i64)),
+                                ("pid", JsonValue::Number(i64::from(m.pid))),
+                                ("panes", JsonValue::Number(m.panes as i64)),
+                                ("pids", JsonValue::Array(m.pids.iter().map(|p| JsonValue::Number(i64::from(*p))).collect())),
+                            ];
+                            if let Some(kept) = m.pause_kept {
+                                row.push(("director_paused", JsonValue::Bool(kept)));
+                            }
+                            JsonValue::obj(row)
+                        })
+                        .collect(),
+                );
+                let failed = JsonValue::Array(
+                    r.failed
+                        .iter()
+                        .map(|f| {
+                            let mut row = vec![
+                                ("session", JsonValue::String(f.session.clone())),
+                                ("error", JsonValue::String(f.error.clone())),
+                                ("post_commit", JsonValue::Bool(f.post_commit)),
+                            ];
+                            if let Some(ref h) = f.target_host {
+                                row.push(("target_host", JsonValue::String(h.clone())));
+                            }
+                            if let Some(p) = f.target_pid {
+                                row.push(("target_pid", JsonValue::Number(i64::from(p))));
+                            }
+                            JsonValue::obj(row)
+                        })
+                        .collect(),
+                );
+                let v = JsonValue::obj([
+                    (
+                        "status",
+                        JsonValue::String(
+                            if r.failed.is_empty() {
+                                "migrated"
+                            } else if r.migrated.is_empty() {
+                                "error"
+                            } else {
+                                "partial"
+                            }
+                            .into(),
+                        ),
+                    ),
+                    ("source", JsonValue::String(r.source)),
+                    ("migrated", migrated),
+                    ("skipped", JsonValue::Array(r.skipped.into_iter().map(JsonValue::String).collect())),
+                    ("failed", failed),
+                    ("source_retired", JsonValue::Bool(r.source_retired)),
+                ]);
+                return (v.to_json_string(), code);
+            }
+            let mut lines = Vec::new();
+            for m in &r.migrated {
+                lines.push(format!(
+                    "migrated session '{}' -> host '{}' (gen {}, PID {}, {} window(s), shell PIDs {:?})",
+                    m.session, m.host, m.generation, m.pid, m.panes, m.pids
+                ));
+            }
+            for s in &r.skipped {
+                lines.push(format!("skipped session '{}' (already on its per-session host '{}')", s, r.source));
+            }
+            for f in &r.failed {
+                if f.post_commit {
+                    lines.push(format!(
+                        "FAILED POST-COMMIT session '{}' (moved to host '{}' PID {:?}, needs verification): {}",
+                        f.session,
+                        f.target_host.as_deref().unwrap_or("unknown"),
+                        f.target_pid,
+                        f.error
+                    ));
+                } else {
+                    lines.push(format!("FAILED session '{}' (kept intact on '{}'): {}", f.session, r.source, f.error));
+                }
+            }
+            lines.push(format!(
+                "source '{}': {}",
+                r.source,
+                if r.source_retired { "retired" } else { "kept running" }
+            ));
+            (lines.join("\n"), code)
+        }
+        Err(e) => (format!("bilterm: migration failed: {e}"), 1),
+    }
+}
+
 #[cfg(not(unix))]
 fn run_transfer(_: &Path, _: &str, _: &[String], _: bool, _: &str) -> (String, i32) {
     ("bilterm: session transfer is unix only".to_string(), 1)
@@ -364,6 +497,11 @@ fn run_transfer(_: &Path, _: &str, _: &[String], _: bool, _: &str) -> (String, i
 #[cfg(not(unix))]
 fn run_restart(_: &Path, _: &str) -> (String, i32) {
     ("bilterm: live restart is unix only".to_string(), 1)
+}
+
+#[cfg(not(unix))]
+fn run_migrate(_: &Path, _: &str, _: &[String], _: bool, _: bool) -> (String, i32) {
+    ("bilterm: session migration is unix only".to_string(), 1)
 }
 
 #[cfg(test)]
@@ -440,6 +578,16 @@ mod tests {
         assert!(parse_daemon_args(&v(&["start", "../evil"]), None).unwrap_err().contains("invalid daemon name"));
         assert!(parse_daemon_args(&v(&["restart"]), None).unwrap_err().contains("live restart"));
         assert_eq!(parse_daemon_args(&v(&["restart", "--live", "w"]), None), Ok(DaemonCmd::Restart { name: "w".into() }));
+        assert_eq!(
+            parse_daemon_args(&v(&["migrate"]), None),
+            Ok(DaemonCmd::Migrate { source: "main".into(), sessions: vec![], keep_source: false, json: false })
+        );
+        assert_eq!(
+            parse_daemon_args(&v(&["migrate", "shared", "--session", "work", "--session=ops", "--keep-source", "--json"]), None),
+            Ok(DaemonCmd::Migrate { source: "shared".into(), sessions: vec!["work".into(), "ops".into()], keep_source: true, json: true })
+        );
+        assert!(parse_daemon_args(&v(&["migrate", "--session"]), None).is_err());
+        assert!(parse_daemon_args(&v(&["migrate", "../bad"]), None).is_err());
         assert_eq!(
             parse_daemon_args(&v(&["transfer", "a", "b", "--to", "z"]), Some("src")),
             Ok(DaemonCmd::Transfer { from: "src".into(), sessions: vec!["a".into(), "b".into()], all: false, to: "z".into() })

@@ -230,6 +230,18 @@ fn assert_action_reachable(action: &Action) {
         Action::PaneMail(_) => Some(":mail status"),
         Action::WindowManage(_) => Some(":window undo"),
         Action::SessionManage(_) => Some(":session undo"),
+        Action::DaemonSupervisor(crate::action::DaemonSupervisorOp::SessionTransfer { .. })
+        | Action::Daemon(crate::action::DaemonSupervisorOp::SessionTransfer { .. }) => {
+            Some(":daemon transfer default --to backup")
+        }
+        Action::DaemonSupervisor(crate::action::DaemonSupervisorOp::RestartLive { .. })
+        | Action::Daemon(crate::action::DaemonSupervisorOp::RestartLive { .. }) => {
+            Some(":daemon restart --live")
+        }
+        Action::DaemonSupervisor(crate::action::DaemonSupervisorOp::MigrateSessions { .. })
+        | Action::Daemon(crate::action::DaemonSupervisorOp::MigrateSessions { .. }) => {
+            Some(":daemon migrate")
+        }
         Action::DaemonSupervisor(_) | Action::Daemon(_) => Some(":daemon list"),
         Action::Editor(_) => Some(":scratch"),
         Action::PromptPopup(_) => Some(":compose"),
@@ -717,7 +729,25 @@ fn every_action_is_reachable_from_keymap_colon_or_rpc() {
         Action::WindowManage(crate::wm::window_manage::WindowManageOp::Undo),
         Action::SessionManage(crate::wm::window_manage::SessionManageOp::Undo),
         Action::DaemonSupervisor(DaemonSupervisorOp::List),
+        Action::DaemonSupervisor(DaemonSupervisorOp::SessionTransfer {
+            sessions: vec!["default".to_string()],
+            all: false,
+            to: "backup".to_string(),
+            takeover: false,
+            retire: false,
+        }),
+        Action::DaemonSupervisor(DaemonSupervisorOp::RestartLive { name: None }),
+        Action::DaemonSupervisor(DaemonSupervisorOp::MigrateSessions {
+            source: None,
+            sessions: Vec::new(),
+            keep_source: false,
+        }),
         Action::Daemon(DaemonSupervisorOp::List),
+        Action::Daemon(DaemonSupervisorOp::MigrateSessions {
+            source: Some("main".to_string()),
+            sessions: vec!["work".to_string()],
+            keep_source: true,
+        }),
         Action::Web(WebOp::Status),
         Action::Web(WebOp::OpenBrowser),
         Action::WebOpenExternal { url: None },

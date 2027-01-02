@@ -43,6 +43,7 @@ pub const PALETTE_CATALOG: &[(&str, &str, &str)] = &[
     (":daemon host", "—", "Show a session host's persisted state file (live or stale; read-only)"),
     (":daemon transfer [<session>...|--all] --to <daemon>", "—", "Move live sessions (shells keep running, same PIDs) to another session host"),
     (":daemon restart --live [name]", "—", "Live restart of a session host: a new process takes over every session, no terminal is killed or reset"),
+    (":daemon migrate", "Ctrl+X Delete", "Migrate live sessions from a shared host onto dedicated per-session hosts (s-<session>-<gen>)"),
     (":web status", "Ctrl+X @ / Ctrl+Alt+W", "Show Web UI server status: port, URL, active clients"),
     (":edit", "—", "Open a text or markdown file in an editor window (:edit <path>; no path = new buffer); Ctrl+S save, Ctrl+O save-as, Ctrl+F find, Ctrl+L wrap, Ctrl+] prompt"),
     (":compose", "Ctrl+X End / Ctrl+Alt+Space", "Popup prompt editor: draft kept across hide and restart; Ctrl+S pastes it into the pane, Alt+Enter pastes and submits, Ctrl+R shows sent prompts"),

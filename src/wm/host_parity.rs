@@ -45,6 +45,11 @@ impl WindowManager {
     pub fn apply_host_config_with(&mut self, mut cfg: BiltermConfig, took_over: bool) {
         cfg.keys.profile = self.config.keys.profile;
         cfg.session_on_empty = self.config.session_on_empty;
+        // A `--takeover` host already activated the sender's active session; loading the host
+        // config must never overwrite `history_session` back to `"default"`.
+        if took_over {
+            cfg.history_session = self.config.history_session.clone();
+        }
         self.apply_config(cfg);
         if !took_over {
             self.apply_default_layout_mode();
