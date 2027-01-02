@@ -1080,7 +1080,9 @@ async fn real_main() -> color_eyre::Result<()> {
 }
 
 /// `--takeover` start-up: listen on `host-<name>.takeover.sock` and adopt the old host's sessions
-/// (replacing this host's own pristine session). Returns once the old host reported it retires.
+/// (replacing this host's own pristine session). Returns once a takeover offer is adopted (whether
+/// the sender retires afterwards, as in `restart --live`, or keeps serving other sessions, as in
+/// per-session migration).
 #[cfg(unix)]
 fn takeover_receive(runtime_dir: &std::path::Path, name: &str) -> bilterm::error::Result<bilterm::wm::WindowManager> {
     use bilterm::daemon::transfer::{serve_connection, SocketKind, TransferListener};
@@ -1091,14 +1093,19 @@ fn takeover_receive(runtime_dir: &std::path::Path, name: &str) -> bilterm::error
     while std::time::Instant::now() < overall {
         let Some(stream) = listener.accept_blocking(std::time::Duration::from_secs(1)) else { continue };
         match serve_connection(&mut wm, stream, SocketKind::Takeover) {
-            Ok(Some((names, retire))) => {
+            Ok(Some((names, _retire))) => {
                 eprintln!("bilterm: took over sessions {names:?}");
-                if retire {
-                    return Ok(wm);
-                }
+                return Ok(wm);
             }
             Ok(None) => {}
-            Err(e) => eprintln!("bilterm: takeover offer refused: {e}"),
+            Err(e) => {
+                eprintln!("bilterm: takeover offer refused: {e}");
+                if wm.check_pristine_for_takeover().is_err() {
+                    return Err(bilterm::error::BiltermError::Config(format!(
+                        "takeover aborted after partial install: {e}"
+                    )));
+                }
+            }
         }
     }
     Err(bilterm::error::BiltermError::Config("takeover timed out: no sessions were handed over".into()))

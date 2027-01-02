@@ -161,6 +161,7 @@ pub const RPC_METHODS: &[&str] = &[
     "attach.kick",
     "session.transfer",
     "daemon.restart",
+    "daemon.migrate",
     "drawer.preview",
     "clipboard.list",
     "clipboard.get",

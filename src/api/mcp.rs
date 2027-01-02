@@ -130,7 +130,7 @@ impl AutomationControlPlane {
                         } else if tool_name == "bilterm_window_manage" {
                             Err("missing or invalid 'action' parameter: list, move, reorder, place, float, session_move, session_reorder, rename, rename_session, select, bulk, undo, quick_toggle, quick_size, quick_state, quick_cwds, quick_cd, minimize, restore, tray_close, tray_move, tray_list, shade, explorer, explorer_open or explorer_focus".to_string())
                         } else if tool_name == "bilterm_daemon" {
-                            Err("missing or invalid 'action' parameter: list, status, start, new, stop, switch, host_state, attach_clients, attach_kick, session_transfer, restart".to_string())
+                            Err("missing or invalid 'action' parameter: list, status, start, new, stop, switch, host_state, attach_clients, attach_kick, session_transfer, restart, migrate".to_string())
                         } else if tool_name == "bilterm_dos" {
                             Err("missing or invalid 'action' parameter: run, setup, doctor, remove, status, reset, snapshot, restore".to_string())
                         } else if tool_name == "bilterm_editor" {
@@ -395,11 +395,13 @@ impl AutomationControlPlane {
             ),
             Self::mcp_tool_schema(
                 "bilterm_daemon",
-                "Supervise and inspect Bilterm background daemons (list, status, start, new, stop, switch, host_state, attach_clients, attach_kick, session_transfer, restart). list/status report rss_bytes, restart_count, last_exit and limits.",
+                "Supervise and inspect Bilterm background daemons (list, status, start, new, stop, switch, host_state, attach_clients, attach_kick, session_transfer, restart, migrate). list/status report rss_bytes, restart_count, last_exit and limits.",
                 &[
-                    ("action", "string", "Operation: list | status | start | new | stop | switch | host_state | attach_clients | attach_kick | session_transfer | restart"),
+                    ("action", "string", "Operation: list | status | start | new | stop | switch | host_state | attach_clients | attach_kick | session_transfer | restart | migrate"),
                     ("to", "string", "With action='session_transfer': target daemon name (a session host)"),
-                    ("sessions", "array", "With action='session_transfer': session names to move (default: the active session)"),
+                    ("source", "string", "With action='migrate': source shared daemon name (default: current host or 'main')"),
+                    ("keep_source", "boolean", "With action='migrate': keep source host running even after every session migrates"),
+                    ("sessions", "array", "With action='session_transfer' or 'migrate': session names to move"),
                     ("all", "boolean", "With action='session_transfer': move every session"),
                     ("takeover", "boolean", "With action='session_transfer': target is a --takeover host (live restart)"),
                     ("retire", "boolean", "With action='session_transfer': this host exits after a successful transfer"),
@@ -948,6 +950,7 @@ impl AutomationControlPlane {
             "attach_kick" => Some("attach.kick"),
             "session_transfer" => Some("session.transfer"),
             "restart" => Some("daemon.restart"),
+            "migrate" => Some("daemon.migrate"),
             _ => None,
         }
     }

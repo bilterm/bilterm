@@ -178,6 +178,8 @@ pub const MENUBAR_CATEGORIES: &[MenuCategory] = &[
             mi("New Daemon", ":daemon new", 'N'),
             mi("Stop Daemon", ":daemon stop", 'O'),
             mi("Switch Daemon", ":daemon switch default", 'W'),
+            mi("Live Restart", ":daemon restart --live", 'R'),
+            mi("Migrate Sessions", ":daemon migrate", 'M'),
             mi("Prune Daemons", ":daemon prune", 'P'),
         ],
     },

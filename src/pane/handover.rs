@@ -83,11 +83,46 @@ pub struct PaneBundle {
     pub read_only: bool,
 }
 
+/// Why a pane cannot be transferred between hosts via `SCM_RIGHTS`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NonTransferableReason {
+    /// The pane's child process has already exited.
+    Exited,
+    /// The pane is mirrored over a remote tmux link rather than owning a local PTY.
+    Remote,
+    /// The pane is model-only (headless/no local PTY attached).
+    ModelOnly,
+}
+
+impl std::fmt::Display for NonTransferableReason {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Exited => "exited",
+            Self::Remote => "remote tmux-link",
+            Self::ModelOnly => "model-only",
+        })
+    }
+}
+
 impl CompositePane {
+    /// `None` when this pane owns a live local PTY that can be transferred; otherwise the reason
+    /// it cannot be moved between hosts.
+    pub fn non_transferable_reason(&self) -> Option<NonTransferableReason> {
+        if self.exited {
+            Some(NonTransferableReason::Exited)
+        } else if self.transport.is_remote() {
+            Some(NonTransferableReason::Remote)
+        } else if self.transport.local_pty().is_none() {
+            Some(NonTransferableReason::ModelOnly)
+        } else {
+            None
+        }
+    }
+
     /// True when this pane is a live local PTY that can be transferred. An `:ssh` pane is one (a
     /// local `ssh` child); tmux link panes have no local PTY.
     pub fn can_transfer(&self) -> bool {
-        !self.exited && self.transport.local_pty().is_some()
+        self.non_transferable_reason().is_none()
     }
 
     /// Detaches the PTY (the shell keeps running) and folds the bytes the old reader had already

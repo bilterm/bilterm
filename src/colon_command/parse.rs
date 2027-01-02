@@ -416,8 +416,8 @@ pub fn parse_colon_command(input: &str) -> Option<Result<ColonCommand, String>> 
             if let Some(res) = super::parse_window::parse_session_manage_command(&parts[1..]) {
                 return Some(res);
             }
-            if parts.get(1) == Some(&"transfer") {
-                // `:session transfer ...` is the same operation as `:daemon transfer ...`.
+            if matches!(parts.get(1), Some(&"transfer" | &"migrate")) {
+                // `:session transfer|migrate ...` is the same operation as `:daemon transfer|migrate ...`.
                 let mut as_daemon = vec!["daemon"];
                 as_daemon.extend(&parts[1..]);
                 return super::parse_daemon::parse_daemon_colon_command("daemon", &as_daemon);

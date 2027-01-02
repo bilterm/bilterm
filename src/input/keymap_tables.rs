@@ -186,6 +186,15 @@ pub const DEFAULT_LEADER_BINDINGS: &[(KeyCode, Action)] = &[
     // Popup prompt editor (`Ctrl+X End`): every printable key is taken.
     (KeyCode::End, Action::PromptPopup(PromptPopupOp::Toggle)),
     (KeyCode::Home, Action::Director(crate::wm::director::op::DirectorOp::Toggle)),
+    // Migrate live sessions from a shared host onto dedicated per-session hosts (`Ctrl+X Delete`, I3c).
+    (
+        KeyCode::Delete,
+        Action::DaemonSupervisor(crate::action::DaemonSupervisorOp::MigrateSessions {
+            source: None,
+            sessions: Vec::new(),
+            keep_source: false,
+        }),
+    ),
 ];
 
 /// Multi-key daemon supervisor sub-chord bindings (`Ctrl+X D <key>`, `DAEM-05..08`).
@@ -212,6 +221,18 @@ pub fn resolve_daemon_subchord(key: KeyCode) -> Option<Action> {
         KeyCode::Char('w') | KeyCode::Char('W') => {
             Some(Action::DaemonSupervisor(crate::action::DaemonSupervisorOp::Switch {
                 name: "default".to_string(),
+            }))
+        }
+        KeyCode::Char('r') | KeyCode::Char('R') => {
+            Some(Action::DaemonSupervisor(crate::action::DaemonSupervisorOp::RestartLive {
+                name: None,
+            }))
+        }
+        KeyCode::Char('m') | KeyCode::Char('M') => {
+            Some(Action::DaemonSupervisor(crate::action::DaemonSupervisorOp::MigrateSessions {
+                source: None,
+                sessions: Vec::new(),
+                keep_source: false,
             }))
         }
         _ => None,

@@ -246,6 +246,34 @@ impl super::rpc::AutomationControlPlane {
         Self::transfer_result(self.wm.take_command_data(), "daemon.restart")
     }
 
+    /// `daemon.migrate {source?, sessions?: [name], keep_source?}`: migrates live sessions from a
+    /// shared host onto dedicated per-session hosts (`s-<session>-<gen>`); lowered through
+    /// `Action::Daemon(DaemonSupervisorOp::MigrateSessions)`.
+    pub(super) fn rpc_daemon_migrate(&mut self, params: &JsonValue) -> Result<JsonValue, String> {
+        use crate::action::{Action, DaemonSupervisorOp};
+        let source = match params.get("source") {
+            None | Some(JsonValue::Null) => None,
+            Some(JsonValue::String(s)) => Some(s.clone()),
+            Some(_) => return Err("'source' must be a string".to_string()),
+        };
+        let sessions = match params.get("sessions") {
+            None | Some(JsonValue::Null) => Vec::new(),
+            Some(JsonValue::Array(a)) => a
+                .iter()
+                .map(|v| v.as_str().map(str::to_string).ok_or("'sessions' must be strings"))
+                .collect::<Result<_, _>>()?,
+            Some(_) => return Err("'sessions' must be an array of names".to_string()),
+        };
+        let keep_source = match params.get("keep_source") {
+            None | Some(JsonValue::Null) => false,
+            Some(JsonValue::Bool(b)) => *b,
+            Some(_) => return Err("'keep_source' must be a boolean".to_string()),
+        };
+        let op = DaemonSupervisorOp::MigrateSessions { source, sessions, keep_source };
+        self.apply_with_policy(Action::Daemon(op), super::rpc::SnapshotPolicy::Trusted)?;
+        Self::transfer_result(self.wm.take_command_data(), "daemon.migrate")
+    }
+
     fn transfer_result(data: Option<String>, what: &str) -> Result<JsonValue, String> {
         let data = data.ok_or_else(|| format!("no {what} data"))?;
         let v = JsonValue::parse(&data).ok_or_else(|| format!("invalid {what} data"))?;
