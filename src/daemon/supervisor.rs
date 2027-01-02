@@ -83,13 +83,53 @@ pub fn spawn_daemon_full(exe: &Path, runtime_dir: &Path, name: &str, mode: Resta
     spawn_daemon_soft(exe, runtime_dir, name, mode, mem, host_ptys, attach, None)
 }
 
+/// Optional settings for a newly spawned daemon or session host.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SpawnOptions {
+    pub host_ptys: bool,
+    pub attach: bool,
+    pub soft_limit: Option<u64>,
+    pub session_owner: Option<String>,
+    pub generation: Option<u64>,
+}
+
 /// [`spawn_daemon_full`] plus a `soft` memory limit in bytes (host-ptys hosts only; throttles or
 /// warns, never kills).
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_daemon_soft(exe: &Path, runtime_dir: &Path, name: &str, mode: RestartMode, mem: MemoryLimits, host_ptys: bool, attach: bool, soft: Option<u64>) -> io::Result<(u32, PathBuf)> {
+    spawn_daemon_configured(
+        exe,
+        runtime_dir,
+        name,
+        mode,
+        mem,
+        &SpawnOptions { host_ptys, attach, soft_limit: soft, ..Default::default() },
+    )
+}
+
+/// Spawns a supervised daemon with full [`SpawnOptions`] (including optional session owner and
+/// generation metadata).
+pub fn spawn_daemon_configured(
+    exe: &Path,
+    runtime_dir: &Path,
+    name: &str,
+    mode: RestartMode,
+    mem: MemoryLimits,
+    opts: &SpawnOptions,
+) -> io::Result<(u32, PathBuf)> {
     let mem = mem.validate().map_err(|e| io::Error::new(ErrorKind::InvalidInput, e))?;
     validate_safe_name(name)
         .map_err(|e| io::Error::new(ErrorKind::InvalidInput, format!("invalid daemon name: {e}")))?;
+    let gen_str = opts.generation.map(|g| g.to_string());
+    let owner = crate::daemon::session_registry::parse_session_owner_args(
+        opts.session_owner.as_deref(),
+        gen_str.as_deref(),
+    )
+    .map_err(|e| io::Error::new(ErrorKind::InvalidInput, e))?;
+    if opts.host_ptys && owner.is_some() {
+        crate::daemon::session_registry::validate_host_socket_paths(runtime_dir, name)
+            .map_err(|e| io::Error::new(ErrorKind::InvalidInput, e))?;
+    }
 
     let sock_path = crate::daemon::process::session_daemon_socket_path_in(runtime_dir, name)?;
     // A new start supersedes any earlier deliberate stop and acknowledges a tripped breaker.
@@ -104,13 +144,19 @@ pub fn spawn_daemon_soft(exe: &Path, runtime_dir: &Path, name: &str, mode: Resta
     if let Some(high) = mem.high_bytes {
         cmd.args(["--memory-high", &high.to_string()]);
     }
-    if host_ptys {
+    if opts.host_ptys {
         cmd.arg("--host-ptys");
-        if attach {
+        if opts.attach {
             cmd.arg("--attach");
         }
-        if let Some(soft) = soft {
+        if let Some(soft) = opts.soft_limit {
             cmd.args(["--memory-soft", &soft.to_string()]);
+        }
+    }
+    if let Some((sess, gen_opt)) = owner {
+        cmd.args(["--session-owner", &sess]);
+        if let Some(g) = gen_opt {
+            cmd.args(["--generation", &g.to_string()]);
         }
     }
     cmd.arg("--runtime-dir")
@@ -121,7 +167,7 @@ pub fn spawn_daemon_soft(exe: &Path, runtime_dir: &Path, name: &str, mode: Resta
 
     #[cfg(unix)]
     {
-        if host_ptys {
+        if opts.host_ptys {
             // A host outlives every terminal and login shell: its own session, no controlling tty.
             crate::daemon::process::detach_session(&mut cmd);
         } else {
@@ -192,6 +238,26 @@ pub fn ensure_started_exe_full(exe: &Path, runtime_dir: &Path, name: &str, mode:
 /// [`ensure_started_exe_full`] plus a soft memory limit (bytes) for a newly spawned host.
 #[allow(clippy::too_many_arguments)]
 pub fn ensure_started_exe_soft(exe: &Path, runtime_dir: &Path, name: &str, mode: RestartMode, mem: MemoryLimits, host_ptys: bool, attach: bool, soft: Option<u64>) -> io::Result<DaemonStartResult> {
+    ensure_started_exe_configured(
+        exe,
+        runtime_dir,
+        name,
+        mode,
+        mem,
+        &SpawnOptions { host_ptys, attach, soft_limit: soft, ..Default::default() },
+    )
+}
+
+/// Ensures daemon `name` is running with full [`SpawnOptions`] (including optional session owner
+/// and generation metadata).
+pub fn ensure_started_exe_configured(
+    exe: &Path,
+    runtime_dir: &Path,
+    name: &str,
+    mode: RestartMode,
+    mem: MemoryLimits,
+    opts: &SpawnOptions,
+) -> io::Result<DaemonStartResult> {
     mem.validate().map_err(|e| io::Error::new(ErrorKind::InvalidInput, e))?;
     validate_safe_name(name)
         .map_err(|e| io::Error::new(ErrorKind::InvalidInput, format!("invalid daemon name: {e}")))?;
@@ -245,7 +311,7 @@ pub fn ensure_started_exe_soft(exe: &Path, runtime_dir: &Path, name: &str, mode:
             format!("daemon '{name}' is restarting after a crash (supervisor PID {}); `daemon stop {name}` cancels it", rec.supervisor_pid),
         ));
     }
-    let (supervisor_pid, _) = spawn_daemon_soft(exe, runtime_dir, name, mode, mem, host_ptys, attach, soft)?;
+    let (supervisor_pid, _) = spawn_daemon_configured(exe, runtime_dir, name, mode, mem, opts)?;
     let start = Instant::now();
     let mut supervisor_gone = false;
     while start.elapsed() < STARTUP_READY_WAIT {
@@ -294,6 +360,9 @@ pub fn ensure_started_exe_soft(exe: &Path, runtime_dir: &Path, name: &str, mode:
                     panes_count: 0,
                     agents_count: 0,
                     last_heartbeat_ms: now_ms(),
+                    host_ptys: Some(opts.host_ptys),
+                    session_name: opts.session_owner.clone(),
+                    generation: opts.generation,
                     ..Default::default()
                 },
             );

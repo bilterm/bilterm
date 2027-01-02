@@ -46,7 +46,7 @@ fn fnv1a_64(bytes: &[u8]) -> u64 {
     hash
 }
 
-fn validate_session_name(session: &str) -> Result<(), String> {
+pub fn validate_session_name(session: &str) -> Result<(), String> {
     if session.is_empty() {
         return Err("session name cannot be empty".to_string());
     }
@@ -61,7 +61,7 @@ fn validate_session_name(session: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn validate_generation(generation: u64) -> Result<(), String> {
+pub fn validate_generation(generation: u64) -> Result<(), String> {
     if generation == 0 || generation > MAX_GENERATION {
         return Err(format!("generation must be in 1..={MAX_GENERATION}"));
     }
@@ -191,7 +191,63 @@ pub fn parse_session_host_name(host: &str) -> Option<(String, u64)> {
     Some((session.to_string(), generation))
 }
 
-fn session_file_key(session: &str) -> Result<String, String> {
+/// Validates `--session-owner` and `--generation` flag values.
+///
+/// Rejects `--generation` without `--session-owner`, invalid session names, and generation values
+/// outside `1..=MAX_GENERATION`.
+pub fn parse_session_owner_args(
+    session_owner: Option<&str>,
+    generation_raw: Option<&str>,
+) -> Result<Option<(String, Option<u64>)>, String> {
+    match (session_owner, generation_raw) {
+        (None, None) => Ok(None),
+        (None, Some(_)) => Err("--generation requires --session-owner".to_string()),
+        (Some(session), gen_raw) => {
+            validate_session_name(session)?;
+            let generation = match gen_raw {
+                None => None,
+                Some(raw) => {
+                    let g = raw
+                        .parse::<u64>()
+                        .map_err(|_| format!("invalid --generation '{raw}': expected integer in 1..={MAX_GENERATION}"))?;
+                    validate_generation(g)?;
+                    Some(g)
+                }
+            };
+            Ok(Some((session.to_string(), generation)))
+        }
+    }
+}
+
+/// Extracts and validates `--session-owner` / `--generation` from raw CLI arguments.
+///
+/// Rejects flags used outside `--headless/--daemon`, missing flag values, `--generation` without
+/// `--session-owner`, invalid session names, and generation values outside `1..=MAX_GENERATION`.
+pub fn parse_session_owner_cli(args: &[String], daemon_mode: bool) -> Result<Option<(String, Option<u64>)>, String> {
+    let find = |flag: &str| -> Result<(bool, Option<&str>), String> {
+        for (i, a) in args.iter().enumerate() {
+            if a == flag {
+                let val = args
+                    .get(i + 1)
+                    .map(String::as_str)
+                    .ok_or_else(|| format!("{flag} requires a value"))?;
+                return Ok((true, Some(val)));
+            }
+            if let Some(val) = a.strip_prefix(flag).and_then(|r| r.strip_prefix('=')) {
+                return Ok((true, Some(val)));
+            }
+        }
+        Ok((false, None))
+    };
+    let (has_owner, owner_val) = find("--session-owner")?;
+    let (has_gen, gen_val) = find("--generation")?;
+    if (has_owner || has_gen) && !daemon_mode {
+        return Err("--session-owner/--generation require --headless/--daemon".to_string());
+    }
+    parse_session_owner_args(owner_val, gen_val)
+}
+
+pub(crate) fn session_file_key(session: &str) -> Result<String, String> {
     validate_session_name(session)?;
     if is_clean_identifier(session)
         && !has_hash_suffix(session)
@@ -278,6 +334,9 @@ pub struct SessionHostRecord {
     pub host: String,
     pub generation: u64,
     pub updated_at_ms: u64,
+    /// True once this generation was abandoned (e.g. stuck in kernel D-state after SIGKILL).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub abandoned: bool,
 }
 
 /// Reconciled view of a session host combining its persisted record with live registry state.
@@ -379,9 +438,10 @@ impl SessionRegistry {
             let (pid, state, last_heartbeat_ms) = match matched {
                 Some(e) => (
                     Some(e.pid),
-                    live_entry_status(e.last_heartbeat_ms, e.abandoned, now).to_string(),
+                    live_entry_status(e.last_heartbeat_ms, e.abandoned || rec.abandoned, now).to_string(),
                     (e.last_heartbeat_ms != 0).then_some(e.last_heartbeat_ms),
                 ),
+                None if rec.abandoned => (None, "abandoned".to_string(), None),
                 None => (None, "stopped".to_string(), None),
             };
             views.push(SessionHostView {
@@ -395,6 +455,42 @@ impl SessionRegistry {
         }
         views.sort_by(|a, b| a.session.cmp(&b.session));
         Ok(views)
+    }
+
+    /// Marks any session record pointing at `host` as `abandoned` without deleting it.
+    /// Returns `true` if at least one record was updated.
+    pub fn mark_host_abandoned(runtime_dir: &Path, host: &str) -> io::Result<bool> {
+        let dir = Self::sessions_dir(runtime_dir);
+        if !verify_existing_private_dir(&dir)? {
+            return Ok(false);
+        }
+        let read_dir = match fs::read_dir(&dir) {
+            Ok(rd) => rd,
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
+            Err(e) => return Err(e),
+        };
+        let mut updated = false;
+        for entry in read_dir.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|s| s.to_str()) != Some("json") {
+                continue;
+            }
+            let Ok(content) = read_private_regular_file(&path) else {
+                continue;
+            };
+            let Ok(mut rec) = serde_json::from_str::<SessionHostRecord>(&content) else {
+                continue;
+            };
+            if rec.host == host && !rec.abandoned {
+                rec.abandoned = true;
+                rec.updated_at_ms = now_ms();
+                let json = serde_json::to_vec(&rec)
+                    .map_err(|e| io::Error::new(ErrorKind::InvalidData, e))?;
+                write_private_file(&path, &json)?;
+                updated = true;
+            }
+        }
+        Ok(updated)
     }
 
     /// Removes the persisted record for `session`. Returns `true` if a file was removed.

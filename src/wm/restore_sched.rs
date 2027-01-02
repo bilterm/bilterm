@@ -835,6 +835,12 @@ impl RestoreScheduler {
 
     /// The jobs that may be launched now, already marked `starting`. Call on every tick.
     pub fn poll(&mut self, inp: &Inputs) -> Vec<Launch> {
+        self.poll_paced(inp, || true)
+    }
+
+    /// Like [`Self::poll`], but asks `try_slot` before starting each job. Stops early when no
+    /// slot is available so remaining jobs stay queued with zero attempts consumed.
+    pub fn poll_paced(&mut self, inp: &Inputs, mut try_slot: impl FnMut() -> bool) -> Vec<Launch> {
         self.advance(inp.now_ms);
         if self.paused {
             return Vec::new();
@@ -872,6 +878,9 @@ impl RestoreScheduler {
             }
             if inp.mem_available_mb.is_some_and(|m| m < 2 * self.mem_estimate(class)) {
                 continue;
+            }
+            if !try_slot() {
+                break;
             }
             out.push(self.start(pane, inp.now_ms, true));
         }

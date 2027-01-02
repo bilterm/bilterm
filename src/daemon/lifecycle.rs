@@ -32,6 +32,32 @@ pub fn register_current_daemon(
     panes: usize,
     host_ptys: bool,
 ) -> io::Result<RegistrationGuard> {
+    register_current_daemon_owned(runtime_dir, name, socket_path, sessions, panes, host_ptys, None, None)
+}
+
+/// Registers the current process as daemon `name` with optional session-isolation ownership
+/// metadata (`session_name` and monotonic `generation`).
+#[allow(clippy::too_many_arguments)]
+pub fn register_current_daemon_owned(
+    runtime_dir: &Path,
+    name: &str,
+    socket_path: PathBuf,
+    sessions: usize,
+    panes: usize,
+    host_ptys: bool,
+    session_name: Option<String>,
+    generation: Option<u64>,
+) -> io::Result<RegistrationGuard> {
+    let gen_str = generation.map(|g| g.to_string());
+    let owner = crate::daemon::session_registry::parse_session_owner_args(
+        session_name.as_deref(),
+        gen_str.as_deref(),
+    )
+    .map_err(|e| io::Error::new(ErrorKind::InvalidInput, e))?;
+    let (session_name, generation) = match owner {
+        Some((s, g)) => (Some(s), g),
+        None => (None, None),
+    };
     let pid = std::process::id();
     crate::daemon::registry::DaemonRegistry::register(
         runtime_dir,
@@ -48,6 +74,8 @@ pub fn register_current_daemon(
             last_heartbeat_ms: now_ms(),
             rss_bytes: crate::daemon::rss::current_rss_bytes(),
             host_ptys: Some(host_ptys),
+            session_name,
+            generation,
             ..Default::default()
         },
     )?;
@@ -259,6 +287,7 @@ pub fn kill_or_abandon_daemon(
             } else if matches!(lock_liveness(&lock_path), DaemonLiveness::Running(r) if r.pid == rec.pid) {
                 // Still holding the lock after SIGKILL (e.g. uninterruptible kernel sleep on a dead mount).
                 let _ = crate::daemon::registry::DaemonRegistry::mark_abandoned_entry(runtime_dir, &rec);
+                let _ = crate::daemon::session_registry::SessionRegistry::mark_host_abandoned(runtime_dir, name);
                 if let Ok(p) = crate::daemon::host::host_state_path_in(runtime_dir, name) {
                     crate::daemon::host::remove_host_state(&p);
                 }

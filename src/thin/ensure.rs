@@ -7,7 +7,15 @@ use std::os::unix::io::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use crate::daemon::supervisor::{ensure_started_exe_soft, MemoryLimits, RestartMode};
+use crate::daemon::supervisor::{
+    ensure_started_exe_configured, ensure_started_exe_soft, now_ms, parse_daemon_pid,
+    DaemonStartResult, MemoryLimits, RestartMode, SpawnOptions,
+};
+use crate::daemon::registry::DaemonRegistry;
+use crate::daemon::session_registry::{
+    session_file_key, session_host_name, validate_host_socket_paths, validate_session_name,
+    SessionHostRecord, SessionRegistry,
+};
 
 /// Name of the per-user host every thin client shares.
 pub const HOST_NAME: &str = "main";
@@ -111,6 +119,157 @@ pub fn ensure_host_named(runtime_dir: &Path, name: &str) -> io::Result<PathBuf> 
 pub fn with_ensure_lock<T>(runtime_dir: &Path, name: &str, f: impl FnOnce() -> T) -> io::Result<T> {
     let _lock = EnsureLock::acquire(runtime_dir, name)?;
     Ok(f())
+}
+
+/// Result of ensuring a dedicated per-session host is running.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SessionHostHandle {
+    pub session: String,
+    pub host: String,
+    pub generation: u64,
+    pub socket_path: PathBuf,
+    /// `true` when this call spawned a new host, `false` when reusing an existing healthy host.
+    pub started: bool,
+}
+
+impl EnsureLock {
+    fn acquire_session(runtime_dir: &Path, session: &str) -> io::Result<Self> {
+        let key = session_file_key(session)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, format!("invalid session name: {e}")))?;
+        let dir = runtime_dir.join("sessions");
+        crate::secure_fs::ensure_private_dir(&dir)?;
+        let path = dir.join(format!("{key}.ensure.lock"));
+        let mut opts = crate::secure_fs::private_open_options();
+        opts.read(true).write(true).create(true);
+        let file = opts.open(&path)?;
+        let start = Instant::now();
+        loop {
+            // SAFETY: plain flock(2) on a descriptor this function owns.
+            if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+                return Ok(Self(file));
+            }
+            let err = io::Error::last_os_error();
+            if err.raw_os_error() != Some(libc::EWOULDBLOCK) {
+                return Err(err);
+            }
+            if start.elapsed() > LOCK_WAIT {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    format!("timed out waiting for another bilterm to start host for session '{session}' (lock {})", path.display()),
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    }
+}
+
+/// Ensures a dedicated supervised session host (`s-<slug>-<gen>`) is running for `session`
+/// and returns its handle (including attach socket path). Serializes concurrent callers per
+/// session; when the current host is `abandoned`, immediately allocates `next_generation` and
+/// starts the replacement without blocking on the abandoned host's kernel `flock`.
+pub fn ensure_session_host(runtime_dir: &Path, session: &str) -> io::Result<SessionHostHandle> {
+    let exe = crate::daemon::process::running_exe()?;
+    ensure_session_host_exe(&exe, runtime_dir, session)
+}
+
+/// [`ensure_session_host`] with an explicit executable path.
+pub fn ensure_session_host_exe(exe: &Path, runtime_dir: &Path, session: &str) -> io::Result<SessionHostHandle> {
+    validate_session_name(session)
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, format!("invalid session name: {e}")))?;
+    let _lock = EnsureLock::acquire_session(runtime_dir, session)?;
+    let mut attempts = 0u32;
+    loop {
+        let existing = SessionRegistry::get(runtime_dir, session)?;
+        let active = DaemonRegistry::list_active(runtime_dir);
+        let (host, generation) = match existing {
+            Some(rec) if !rec.abandoned => {
+                if let Some(entry) = active.iter().find(|e| e.name == rec.host) {
+                    if entry.abandoned {
+                        let _ = SessionRegistry::mark_host_abandoned(runtime_dir, &rec.host);
+                        let g = SessionRegistry::next_generation(runtime_dir, session)?;
+                        let h = session_host_name(session, g)
+                            .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
+                        (h, g)
+                    } else {
+                        if parse_daemon_pid(i64::from(entry.pid)).is_some()
+                            && let Ok(attach_sock) = crate::attach::listener::attach_socket_path_in(runtime_dir, &rec.host)
+                            && crate::attach::client::check_socket_file(&attach_sock).is_ok()
+                        {
+                            return Ok(SessionHostHandle {
+                                session: session.to_string(),
+                                host: rec.host,
+                                generation: rec.generation,
+                                socket_path: attach_sock,
+                                started: false,
+                            });
+                        }
+                        (rec.host, rec.generation)
+                    }
+                } else {
+                    (rec.host, rec.generation)
+                }
+            }
+            _ => {
+                let g = SessionRegistry::next_generation(runtime_dir, session)?;
+                let h = session_host_name(session, g)
+                    .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
+                (h, g)
+            }
+        };
+
+        validate_host_socket_paths(runtime_dir, &host)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
+
+        let soft = soft_limit_from(std::env::var(SOFT_ENV).ok().as_deref());
+        let opts = SpawnOptions {
+            host_ptys: true,
+            attach: true,
+            soft_limit: soft,
+            session_owner: Some(session.to_string()),
+            generation: Some(generation),
+        };
+        let backoff_start = Instant::now();
+        let start_res = loop {
+            match ensure_started_exe_configured(exe, runtime_dir, &host, RestartMode::OnCrash, MemoryLimits::default(), &opts) {
+                Ok(res) => break Ok(res),
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock && e.to_string().contains("abandoned") => {
+                    let _ = SessionRegistry::mark_host_abandoned(runtime_dir, &host);
+                    break Err(e);
+                }
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock && backoff_start.elapsed() < BACKOFF_WAIT => {
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                Err(e) => return Err(e),
+            }
+        };
+        let start_res = match start_res {
+            Ok(res) => res,
+            Err(_) if attempts < 4 => {
+                attempts += 1;
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
+
+        let sock = wait_for_attach_socket(runtime_dir, &host)?;
+        SessionRegistry::upsert(
+            runtime_dir,
+            &SessionHostRecord {
+                session: session.to_string(),
+                host: host.clone(),
+                generation,
+                updated_at_ms: now_ms(),
+                abandoned: false,
+            },
+        )?;
+        return Ok(SessionHostHandle {
+            session: session.to_string(),
+            host,
+            generation,
+            socket_path: sock,
+            started: matches!(start_res, DaemonStartResult::Started { .. }),
+        });
+    }
 }
 
 /// [`ensure_host_named`] for the per-user host `main`.

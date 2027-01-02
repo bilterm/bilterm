@@ -521,6 +521,11 @@ async fn real_main() -> color_eyre::Result<()> {
     if has_switch(&args, &["--attach"]) && !has_switch(&args, &["--host-ptys"]) {
         return Err(bilterm::error::BiltermError::Config("--attach requires --host-ptys (with --headless)".into()).into());
     }
+    let session_owner = bilterm::daemon::session_registry::parse_session_owner_cli(
+        &args,
+        has_switch(&args, &["-d", "--headless", "--daemon"]),
+    )
+    .map_err(bilterm::error::BiltermError::Config)?;
     if has_switch(&args, &["-d", "--headless", "--daemon"]) {
         let listen = switch_value(&args, &["-l", "--listen"]);
         let allow_remote = has_switch(&args, &["-r", "--allow-remote"]);
@@ -688,13 +693,16 @@ async fn real_main() -> color_eyre::Result<()> {
             }
             None => None,
         };
-        let _registration = bilterm::daemon::supervisor::register_current_daemon(
+        let (owner_session, owner_gen) = session_owner.map_or((None, None), |(s, g)| (Some(s), g));
+        let _registration = bilterm::daemon::supervisor::register_current_daemon_owned(
             &runtime_dir,
             daemon_name,
             sock_path,
             plane.wm.list_sessions().len(),
             plane.wm.panes().len(),
             plane.wm.is_host(),
+            owner_session,
+            owner_gen,
         )?;
         // Main-loop heartbeat: the event loop bumps `heartbeat` lock-free; this thread flushes that
         // exact timestamp (plus RSS) without synthesizing beats when the main loop is stalled.

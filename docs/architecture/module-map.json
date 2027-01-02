@@ -1941,7 +1941,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 353,
+          "line_count": 382,
           "name": "lifecycle"
         },
         {
@@ -2007,19 +2007,19 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 507,
+          "line_count": 603,
           "name": "session_registry"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 984,
+          "line_count": 997,
           "name": "supervise"
         },
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 330,
+          "line_count": 399,
           "name": "supervisor"
         },
         {
@@ -2062,7 +2062,7 @@
       "file_count": 26,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 8401,
+      "line_count": 8608,
       "name": "daemon",
       "soft_warnings": []
     },
@@ -3127,12 +3127,12 @@
       "file_count": 1,
       "hard_violations": [],
       "kind": "file",
-      "line_count": 1097,
+      "line_count": 1105,
       "name": "main",
       "soft_warnings": [
         {
           "file": "src/main.rs",
-          "lines": 1097
+          "lines": 1105
         }
       ]
     },
@@ -3859,7 +3859,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 213,
+          "line_count": 372,
           "name": "ensure"
         },
         {
@@ -3988,7 +3988,7 @@
       "file_count": 25,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 6876,
+      "line_count": 7035,
       "name": "thin",
       "soft_warnings": []
     },
@@ -5729,7 +5729,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 920,
+          "line_count": 958,
           "name": "restore_run"
         },
         {
@@ -5741,7 +5741,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 918,
+          "line_count": 927,
           "name": "restore_sched"
         },
         {
@@ -6216,7 +6216,7 @@
       "file_count": 282,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 86045,
+      "line_count": 86092,
       "name": "wm",
       "soft_warnings": [
         {
@@ -6274,7 +6274,7 @@
     },
     {
       "file": "src/main.rs",
-      "lines": 1097
+      "lines": 1105
     },
     {
       "file": "src/pane/completion.rs",
@@ -6332,6 +6332,6 @@
     "hard_violation_count": 0,
     "module_count": 48,
     "soft_warning_count": 21,
-    "total_lines": 289813
+    "total_lines": 290234
   }
 }
