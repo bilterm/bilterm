@@ -13,7 +13,7 @@ use crate::daemon::supervisor::{
 };
 use crate::daemon::registry::DaemonRegistry;
 use crate::daemon::session_registry::{
-    session_file_key, session_host_name, validate_host_socket_paths, validate_session_name,
+    session_host_name, validate_host_socket_paths, validate_session_name, SessionEnsureLock,
     SessionHostRecord, SessionRegistry,
 };
 
@@ -132,37 +132,6 @@ pub struct SessionHostHandle {
     pub started: bool,
 }
 
-impl EnsureLock {
-    fn acquire_session(runtime_dir: &Path, session: &str) -> io::Result<Self> {
-        let key = session_file_key(session)
-            .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, format!("invalid session name: {e}")))?;
-        let dir = runtime_dir.join("sessions");
-        crate::secure_fs::ensure_private_dir(&dir)?;
-        let path = dir.join(format!("{key}.ensure.lock"));
-        let mut opts = crate::secure_fs::private_open_options();
-        opts.read(true).write(true).create(true);
-        let file = opts.open(&path)?;
-        let start = Instant::now();
-        loop {
-            // SAFETY: plain flock(2) on a descriptor this function owns.
-            if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
-                return Ok(Self(file));
-            }
-            let err = io::Error::last_os_error();
-            if err.raw_os_error() != Some(libc::EWOULDBLOCK) {
-                return Err(err);
-            }
-            if start.elapsed() > LOCK_WAIT {
-                return Err(io::Error::new(
-                    io::ErrorKind::TimedOut,
-                    format!("timed out waiting for another bilterm to start host for session '{session}' (lock {})", path.display()),
-                ));
-            }
-            std::thread::sleep(Duration::from_millis(25));
-        }
-    }
-}
-
 /// Ensures a dedicated supervised session host (`s-<slug>-<gen>`) is running for `session`
 /// and returns its handle (including attach socket path). Serializes concurrent callers per
 /// session; when the current host is `abandoned`, immediately allocates `next_generation` and
@@ -176,7 +145,7 @@ pub fn ensure_session_host(runtime_dir: &Path, session: &str) -> io::Result<Sess
 pub fn ensure_session_host_exe(exe: &Path, runtime_dir: &Path, session: &str) -> io::Result<SessionHostHandle> {
     validate_session_name(session)
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, format!("invalid session name: {e}")))?;
-    let _lock = EnsureLock::acquire_session(runtime_dir, session)?;
+    let _lock = SessionEnsureLock::acquire(runtime_dir, session, LOCK_WAIT)?;
     let mut attempts = 0u32;
     loop {
         let existing = SessionRegistry::get(runtime_dir, session)?;
@@ -185,7 +154,7 @@ pub fn ensure_session_host_exe(exe: &Path, runtime_dir: &Path, session: &str) ->
             Some(rec) if !rec.abandoned => {
                 if let Some(entry) = active.iter().find(|e| e.name == rec.host) {
                     if entry.abandoned {
-                        let _ = SessionRegistry::mark_host_abandoned(runtime_dir, &rec.host);
+                        let _ = SessionRegistry::mark_host_abandoned_unlocked(runtime_dir, session, &rec.host);
                         let g = SessionRegistry::next_generation(runtime_dir, session)?;
                         let h = session_host_name(session, g)
                             .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
@@ -233,7 +202,7 @@ pub fn ensure_session_host_exe(exe: &Path, runtime_dir: &Path, session: &str) ->
             match ensure_started_exe_configured(exe, runtime_dir, &host, RestartMode::OnCrash, MemoryLimits::default(), &opts) {
                 Ok(res) => break Ok(res),
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock && e.to_string().contains("abandoned") => {
-                    let _ = SessionRegistry::mark_host_abandoned(runtime_dir, &host);
+                    let _ = SessionRegistry::mark_host_abandoned_unlocked(runtime_dir, session, &host);
                     break Err(e);
                 }
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock && backoff_start.elapsed() < BACKOFF_WAIT => {
@@ -251,7 +220,8 @@ pub fn ensure_session_host_exe(exe: &Path, runtime_dir: &Path, session: &str) ->
             Err(e) => return Err(e),
         };
 
-        let sock = wait_for_attach_socket(runtime_dir, &host)?;
+        // Persist the live host mapping before waiting on its attach socket so a slow/timed-out
+        // attach wait cannot orphan the running host and cause the next retry to allocate gen+1.
         SessionRegistry::upsert(
             runtime_dir,
             &SessionHostRecord {
@@ -262,6 +232,7 @@ pub fn ensure_session_host_exe(exe: &Path, runtime_dir: &Path, session: &str) ->
                 abandoned: false,
             },
         )?;
+        let sock = wait_for_attach_socket(runtime_dir, &host)?;
         return Ok(SessionHostHandle {
             session: session.to_string(),
             host,

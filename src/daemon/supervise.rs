@@ -553,8 +553,8 @@ impl HostRunner for ProcessRunner {
             }
         }
         if let Some((ref s, g)) = self.session_owner {
-            host_args.extend(["--session-owner".to_string(), s.clone()]);
-            if let Some(g) = g { host_args.extend(["--generation".to_string(), g.to_string()]); }
+            host_args.push(format!("--session-owner={s}"));
+            if let Some(g) = g { host_args.push(format!("--generation={g}")); }
         }
         let takeover = std::mem::take(&mut self.takeover.pending) && self.host_ptys;
         if takeover {
@@ -735,7 +735,8 @@ pub fn run_cli(args: &[String]) -> i32 {
     let mut host_ptys = false;
     let mut attach = false;
     let mut soft: Option<u64> = None;
-    let (mut takeover, mut session_owner_arg, mut gen_arg) = (false, None::<String>, None::<String>);
+    let session_owner = match crate::daemon::session_registry::parse_session_owner_cli(args, true) { Ok(o) => o, Err(e) => return fail(&e) };
+    let mut takeover = false;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         let v = |it: &mut std::slice::Iter<String>| it.next().cloned();
@@ -750,8 +751,8 @@ pub fn run_cli(args: &[String]) -> i32 {
             "--host-ptys" => host_ptys = true,
             "--attach" => attach = true,
             "--takeover" => takeover = true,
-            "--session-owner" => session_owner_arg = Some(v(&mut it).unwrap_or_default()),
-            "--generation" => gen_arg = Some(v(&mut it).unwrap_or_default()),
+            "--session-owner" | "--generation" => { let _ = it.next(); }
+            s if s.starts_with("--session-owner=") || s.starts_with("--generation=") => {}
             "--memory-max" => mem_max = v(&mut it),
             "--memory-high" => mem_high = v(&mut it),
             "--memory-soft" => match v(&mut it).as_deref().map(limits::parse_bytes) {
@@ -777,7 +778,6 @@ pub fn run_cli(args: &[String]) -> i32 {
         Ok(l) => l,
         Err(e) => return fail(&e),
     };
-    let session_owner = match crate::daemon::session_registry::parse_session_owner_args(session_owner_arg.as_deref(), gen_arg.as_deref()) { Ok(o) => o, Err(e) => return fail(&e) };
     let mut runner = ProcessRunner::new(&runtime_dir, &name, exe).with_host_ptys(host_ptys).with_attach(host_ptys && attach).with_soft_limit(soft.filter(|_| host_ptys)).with_takeover(takeover && host_ptys).with_session_owner(session_owner);
     if mem.is_unlimited() && soft.is_some() && host_ptys {
         // Soft-only: pick the backend once (the probe can take a moment), enforce nothing hard.

@@ -1989,7 +1989,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 279,
+          "line_count": 300,
           "name": "restart_live"
         },
         {
@@ -2007,7 +2007,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 603,
+          "line_count": 780,
           "name": "session_registry"
         },
         {
@@ -2062,7 +2062,7 @@
       "file_count": 26,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 8608,
+      "line_count": 8806,
       "name": "daemon",
       "soft_warnings": []
     },
@@ -3859,7 +3859,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 372,
+          "line_count": 343,
           "name": "ensure"
         },
         {
@@ -3988,7 +3988,7 @@
       "file_count": 25,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 7035,
+      "line_count": 7006,
       "name": "thin",
       "soft_warnings": []
     },
@@ -6332,6 +6332,6 @@
     "hard_violation_count": 0,
     "module_count": 48,
     "soft_warning_count": 21,
-    "total_lines": 290234
+    "total_lines": 290403
   }
 }

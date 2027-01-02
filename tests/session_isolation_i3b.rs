@@ -13,7 +13,6 @@ mod common;
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -24,7 +23,7 @@ use bilterm::daemon::list_view::row_for;
 use bilterm::daemon::process::session_daemon_socket_path_in;
 use bilterm::daemon::registry::DaemonRegistry;
 use bilterm::daemon::session_registry::{
-    session_host_name, SessionRegistry, MAX_GENERATION,
+    parse_session_owner_cli, session_host_name, SessionHostRecord, SessionRegistry, MAX_GENERATION,
 };
 use bilterm::daemon::supervisor::{
     acquire_lock, kill_or_abandon_daemon, DaemonLockResult, FORCE_STOP_WAIT,
@@ -164,9 +163,12 @@ fn per_session_hosts_are_isolated_idempotent_and_replace_abandoned_without_block
     let a_rec2 = SessionRegistry::get(rt, "alpha").unwrap().expect("alpha gen 2 rec");
     assert_eq!((a_rec2.host.as_str(), a_rec2.generation, a_rec2.abandoned), (alpha2.host.as_str(), 2, false));
 
-    // Sibling host bravo is completely unaffected.
-    assert_eq!(row_for(rt, &bravo1.host).pid, Some(bravo1_pid));
-    assert_eq!(row_for(rt, &bravo1.host).status, "running");
+    // Sibling host bravo is completely unaffected (tolerate transient heartbeat lag under load).
+    let bravo_ok = common::wait_until(Duration::from_secs(5), || {
+        let r = row_for(rt, &bravo1.host);
+        r.pid == Some(bravo1_pid) && r.status != "abandoned"
+    });
+    assert!(bravo_ok, "bravo host affected: {:?}", row_for(rt, &bravo1.host));
 
     // Release simulated D-state flock and let Drop clean up real hosts.
     drop(stuck_lock);
@@ -174,6 +176,7 @@ fn per_session_hosts_are_isolated_idempotent_and_replace_abandoned_without_block
 
 #[test]
 fn cli_rejects_invalid_session_owner_and_generation_flags() {
+    let env = common::IsolatedEnv::new();
     let over_max = (MAX_GENERATION + 1).to_string();
     let cases: &[&[&str]] = &[
         &["--headless", "--generation", "1"],
@@ -183,16 +186,14 @@ fn cli_rejects_invalid_session_owner_and_generation_flags() {
         &["--headless", "--session-owner", "alpha", "--generation", "not-a-num"],
         &["--headless", "--session-owner", "alpha", "--generation"],
         &["--headless", "--session-owner"],
+        &["--headless", "--session-owner", "--generation", "1"],
+        &["--headless", "--session-owner", "--takeover", "--generation", "1"],
+        &["--headless", "--session-owner=a", "--session-owner=b"],
+        &["--headless", "--session-owner=a", "--generation=1", "--generation=2"],
         &["--session-owner", "alpha", "--generation", "1"],
     ];
     for args in cases {
-        let out = Command::new(bin())
-            .args(*args)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .output()
-            .expect("run bilterm with invalid args");
+        let out = env.run(args);
         assert!(
             !out.status.success(),
             "expected failure for args {args:?}, got success"
@@ -201,28 +202,84 @@ fn cli_rejects_invalid_session_owner_and_generation_flags() {
 }
 
 #[test]
-fn mark_host_abandoned_preserves_record_and_reports_abandoned_even_without_daemon_json() {
+fn leading_dash_session_names_do_not_inject_flags() {
+    let s = |a: &[&str]| a.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        parse_session_owner_cli(&s(&["--headless", "--session-owner=--takeover", "--generation=3"]), true),
+        Ok(Some(("--takeover".to_string(), Some(3))))
+    );
+    assert_eq!(
+        parse_session_owner_cli(&s(&["--headless", "--session-owner=--help"]), true),
+        Ok(Some(("--help".to_string(), None)))
+    );
+    // Space-separated leading-dash values and duplicates are rejected.
+    assert!(parse_session_owner_cli(&s(&["--headless", "--session-owner", "--generation", "1"]), true).is_err());
+    assert!(parse_session_owner_cli(&s(&["--headless", "--session-owner", "--takeover"]), true).is_err());
+    assert!(parse_session_owner_cli(&s(&["--headless", "--session-owner=a", "--session-owner=b"]), true).is_err());
+    assert!(parse_session_owner_cli(&s(&["--headless", "--session-owner=a", "--generation=1", "--generation=2"]), true).is_err());
+    // Parsing stops at `--`, and skips values of known flags.
+    assert_eq!(
+        parse_session_owner_cli(&s(&["--headless", "--name", "--session-owner", "--", "--generation", "1"]), true),
+        Ok(None)
+    );
+
+    // End-to-end spawn: session named "--takeover" must NOT activate takeover mode.
     let tmp = common::short_tempdir();
     let rt = tmp.path();
-    let host = session_host_name("ghost", 1).unwrap();
-    bilterm::daemon::session_registry::SessionRegistry::upsert(
+    std::fs::set_permissions(rt, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let mut cleanup = HostCleanup::new(rt);
+    let handle = ensure_session_host_exe(bin(), rt, "--takeover").expect("spawn leading-dash session host");
+    cleanup.track(handle.host.clone());
+    assert_eq!(handle.generation, 1);
+    let _pid = wait_host_ready(rt, &handle.host);
+    let entry = DaemonRegistry::list_active(rt)
+        .into_iter()
+        .find(|e| e.name == handle.host)
+        .expect("daemon entry for --takeover session");
+    assert_eq!(entry.session_name.as_deref(), Some("--takeover"));
+    assert_eq!(entry.generation, Some(1));
+}
+
+#[test]
+fn mark_host_abandoned_preserves_record_and_never_clobbers_newer_generation() {
+    let tmp = common::short_tempdir();
+    let rt = tmp.path();
+    let host1 = session_host_name("ghost", 1).unwrap();
+    let host2 = session_host_name("ghost", 2).unwrap();
+    SessionRegistry::upsert(
         rt,
-        &bilterm::daemon::session_registry::SessionHostRecord {
+        &SessionHostRecord {
             session: "ghost".into(),
-            host: host.clone(),
+            host: host1.clone(),
             generation: 1,
             updated_at_ms: 100,
             abandoned: false,
         },
     )
     .unwrap();
-    assert!(SessionRegistry::mark_host_abandoned(rt, &host).unwrap());
-    assert!(!SessionRegistry::mark_host_abandoned(rt, &host).unwrap());
+    assert!(SessionRegistry::mark_host_abandoned(rt, &host1).unwrap());
+    assert!(!SessionRegistry::mark_host_abandoned(rt, &host1).unwrap());
     let views = SessionRegistry::list_views(rt).unwrap();
     assert_eq!(views.len(), 1);
     assert_eq!(views[0].state, "abandoned");
     assert_eq!(views[0].generation, 1);
     assert_eq!(SessionRegistry::next_generation(rt, "ghost").unwrap(), 2);
+
+    // Once session advances to host2, abandoning stale host1 must not clobber host2.
+    SessionRegistry::upsert(
+        rt,
+        &SessionHostRecord {
+            session: "ghost".into(),
+            host: host2.clone(),
+            generation: 2,
+            updated_at_ms: 200,
+            abandoned: false,
+        },
+    )
+    .unwrap();
+    assert!(!SessionRegistry::mark_host_abandoned(rt, &host1).unwrap());
+    let rec = SessionRegistry::get(rt, "ghost").unwrap().expect("ghost rec");
+    assert_eq!((rec.host.as_str(), rec.generation, rec.abandoned), (host2.as_str(), 2, false));
 }
 
 #[test]

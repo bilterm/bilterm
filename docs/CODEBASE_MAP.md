@@ -118,7 +118,7 @@ Enforced invariants:
 | --- | ---: |
 | Top-level modules | 48 |
 | Rust source files (`src/**/*.rs`) | 1006 |
-| Total lines of code | 290,234 |
+| Total lines of code | 290,403 |
 | Cross-module dependency edges (`crate::`) | 330 |
 | Soft-limit warnings (`> 1000` LOC) | 21 |
 | Hard-limit violations (`> 1200` LOC) | 0 |
@@ -142,7 +142,7 @@ Enforced invariants:
 | `colon_command` | dir | `src/colon_command/mod.rs` | 70 | 12,452 | 69 | WARN (2) | 27 | 9 |
 | `command_registry` | file | `src/command_registry.rs` | 1 | 731 | 0 | OK | 4 | 1 |
 | `config` | dir | `src/config/mod.rs` | 21 | 3,265 | 20 | OK | 14 | 13 |
-| `daemon` | dir | `src/daemon/mod.rs` | 26 | 8,608 | 24 | OK | 8 | 11 |
+| `daemon` | dir | `src/daemon/mod.rs` | 26 | 8,806 | 24 | OK | 8 | 11 |
 | `dos` | dir | `src/dos/mod.rs` | 40 | 10,437 | 11 | OK | 4 | 2 |
 | `editor` | dir | `src/editor/mod.rs` | 13 | 5,279 | 12 | WARN (1) | 6 | 9 |
 | `error` | file | `src/error.rs` | 1 | 236 | 0 | OK | 4 | 16 |
@@ -168,7 +168,7 @@ Enforced invariants:
 | `stall_watchdog` | file | `src/stall_watchdog.rs` | 1 | 239 | 0 | OK | 0 | 2 |
 | `stt` | dir | `src/stt/mod.rs` | 6 | 2,021 | 5 | OK | 2 | 6 |
 | `swarm` | dir | `src/swarm/mod.rs` | 6 | 1,111 | 5 | OK | 2 | 3 |
-| `thin` | dir | `src/thin/mod.rs` | 25 | 7,035 | 18 | OK | 19 | 8 |
+| `thin` | dir | `src/thin/mod.rs` | 25 | 7,006 | 18 | OK | 19 | 8 |
 | `tmux` | dir | `src/tmux/mod.rs` | 10 | 3,484 | 9 | WARN (1) | 8 | 6 |
 | `traffic` | dir | `src/traffic/mod.rs` | 8 | 2,271 | 7 | OK | 0 | 13 |
 | `ui` | dir | `src/ui/mod.rs` | 116 | 39,702 | 91 | WARN (3) | 22 | 13 |

@@ -75,12 +75,18 @@ fn live_supervisor(runtime_dir: &Path, name: &str, old_pid: u32) -> Option<crate
 
 /// Starts `bilterm supervisor --takeover` with `rec`'s policy and limits; returns once it reported
 /// the pid of the takeover host it spawned.
-fn spawn_supervised_takeover(runtime_dir: &Path, name: &str, rec: &crate::daemon::supervise::SupervisorRecord, attach: bool) -> Result<Takeover, String> {
+fn spawn_supervised_takeover(runtime_dir: &Path, name: &str, rec: &crate::daemon::supervise::SupervisorRecord, attach: bool, owner: Option<(&str, Option<u64>)>) -> Result<Takeover, String> {
     let exe = crate::daemon::process::running_exe().map_err(|e| e.to_string())?;
     let mut cmd = Command::new(exe);
     cmd.args(["supervisor", "--name", name, "--restart", rec.mode.as_str(), "--host-ptys", "--takeover"]);
     if attach {
         cmd.arg("--attach");
+    }
+    if let Some((sess, gen_opt)) = owner {
+        cmd.arg(format!("--session-owner={sess}"));
+        if let Some(g) = gen_opt {
+            cmd.arg(format!("--generation={g}"));
+        }
     }
     if let Some(max) = rec.limit_max_bytes {
         cmd.args(["--memory-max", &max.to_string()]);
@@ -115,17 +121,27 @@ fn spawn_supervised_takeover(runtime_dir: &Path, name: &str, rec: &crate::daemon
     }
 }
 
-pub(super) fn spawn_takeover(runtime_dir: &Path, name: &str) -> Result<Child, String> {
-    spawn_takeover_opts(runtime_dir, name, false)
-}
-
 /// `force_attach`: also serve the attach socket (a keeper started at quit must be attachable).
 pub(super) fn spawn_takeover_opts(runtime_dir: &Path, name: &str, force_attach: bool) -> Result<Child, String> {
+    let owner = super::registry::DaemonRegistry::list_active(runtime_dir)
+        .into_iter()
+        .find(|e| e.name == name)
+        .and_then(|e| e.session_name.map(|s| (s, e.generation)));
+    spawn_takeover_opts_owned(runtime_dir, name, force_attach, owner.as_ref().map(|(s, g)| (s.as_str(), *g)))
+}
+
+fn spawn_takeover_opts_owned(runtime_dir: &Path, name: &str, force_attach: bool, owner: Option<(&str, Option<u64>)>) -> Result<Child, String> {
     let sock = super::process::session_daemon_socket_path_in(runtime_dir, name).map_err(|e| e.to_string())?;
     let exe = crate::daemon::process::running_exe().map_err(|e| e.to_string())?;
     let mut args = vec!["--daemon".to_string(), "--name".into(), name.into(), "-l".into(), format!("unix:{}", sock.display()), "--host-ptys".into(), "--takeover".into()];
     if force_attach || crate::attach::listener::attach_socket_path_in(runtime_dir, name).is_ok_and(|p| p.exists()) {
         args.push("--attach".into());
+    }
+    if let Some((sess, gen_opt)) = owner {
+        args.push(format!("--session-owner={sess}"));
+        if let Some(g) = gen_opt {
+            args.push(format!("--generation={g}"));
+        }
     }
     let mut cmd = Command::new(exe);
     // The new daemon's stderr goes to a private log so a failed takeover can be diagnosed.
@@ -199,15 +215,20 @@ pub fn restart_live(wm: Option<&mut WindowManager>, runtime_dir: &Path, name: &s
     let (old_pid, true) = (row.pid.filter(|_| matches!(row.status, "running" | "not-responding")).ok_or_else(|| format!("daemon '{name}' is not running"))?, row.host_ptys == Some(true)) else {
         return Err(format!("daemon '{name}' is not a session host (--host-ptys); there are no PTYs to carry over"));
     };
+    let owner = super::registry::DaemonRegistry::list_active(runtime_dir)
+        .into_iter()
+        .find(|e| e.name == name)
+        .and_then(|e| e.session_name.map(|s| (s, e.generation)));
+    let owner_ref = owner.as_ref().map(|(s, g)| (s.as_str(), *g));
     let in_process = wm.as_ref().is_some_and(|w| w.host_name() == Some(name));
     let supervisor = if in_process { None } else { live_supervisor(runtime_dir, name, old_pid) };
     let mut take = match &supervisor {
         Some(rec) => {
             let attach = crate::attach::listener::attach_socket_path_in(runtime_dir, name).is_ok_and(|p| p.exists());
-            spawn_supervised_takeover(runtime_dir, name, rec, attach)?
+            spawn_supervised_takeover(runtime_dir, name, rec, attach, owner_ref)?
         }
         None => {
-            let child = spawn_takeover(runtime_dir, name)?;
+            let child = spawn_takeover_opts_owned(runtime_dir, name, false, owner_ref)?;
             Takeover { host_pid: child.id(), child, supervised: false }
         }
     };

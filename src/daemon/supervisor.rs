@@ -154,9 +154,9 @@ pub fn spawn_daemon_configured(
         }
     }
     if let Some((sess, gen_opt)) = owner {
-        cmd.args(["--session-owner", &sess]);
+        cmd.arg(format!("--session-owner={sess}"));
         if let Some(g) = gen_opt {
-            cmd.args(["--generation", &g.to_string()]);
+            cmd.arg(format!("--generation={g}"));
         }
     }
     cmd.arg("--runtime-dir")
