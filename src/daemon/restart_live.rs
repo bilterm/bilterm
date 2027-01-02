@@ -690,12 +690,7 @@ pub fn migrate_sessions_to_per_session_hosts_exe(
             if in_process {
                 let w = wm.as_deref_mut().unwrap();
                 transfer::transfer_sessions(w, std::slice::from_ref(&sess), &take_sock, retire_flag, TransferOpts::default())
-                    .map(|r| {
-                        if retire_flag {
-                            w.request_retire();
-                        }
-                        (r.panes, r.pids, r.pause_kept)
-                    })
+                    .map(|r| (r.panes, r.pids, r.pause_kept))
             } else {
                 let params = JsonValue::obj([
                     ("sessions", JsonValue::Array(vec![JsonValue::String(sess.clone())])),
@@ -833,6 +828,15 @@ pub fn migrate_sessions_to_per_session_hosts_exe(
         {
             tracing::warn!(source = %source, error = %e, "could not repoint retired source stable socket alias");
         }
+    }
+
+    // Defer starting the 400ms in-process retire grace timer until after verification and registry
+    // updates complete, so the JSON-RPC server always flushes the migrate reply before exiting.
+    if in_process
+        && source_retired
+        && let Some(w) = wm
+    {
+        w.request_retire();
     }
 
     Ok(MigrationReport { source: source.to_string(), migrated, skipped, failed, source_retired })

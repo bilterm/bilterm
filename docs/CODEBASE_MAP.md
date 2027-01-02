@@ -118,7 +118,7 @@ Enforced invariants:
 | --- | ---: |
 | Top-level modules | 48 |
 | Rust source files (`src/**/*.rs`) | 1006 |
-| Total lines of code | 291,578 |
+| Total lines of code | 291,599 |
 | Cross-module dependency edges (`crate::`) | 330 |
 | Soft-limit warnings (`> 1000` LOC) | 21 |
 | Hard-limit violations (`> 1200` LOC) | 0 |
@@ -132,17 +132,17 @@ Enforced invariants:
 | `action_keys` | file | `src/action_keys.rs` | 1 | 79 | 0 | OK | 0 | 1 |
 | `action_tests` | file | `src/action_tests.rs` | 1 | 1,086 | 0 | WARN (1) | 12 | 0 |
 | `agent_guide` | file | `src/agent_guide.rs` | 1 | 185 | 0 | OK | 1 | 2 |
-| `api` | dir | `src/api/mod.rs` | 75 | 19,017 | 74 | WARN (1) | 24 | 13 |
+| `api` | dir | `src/api/mod.rs` | 75 | 19,030 | 74 | WARN (1) | 24 | 13 |
 | `app` | paired | `src/app.rs` | 2 | 647 | 1 | OK | 10 | 4 |
 | `attach` | dir | `src/attach/mod.rs` | 52 | 13,691 | 45 | OK | 17 | 8 |
 | `bridge` | dir | `src/bridge/mod.rs` | 11 | 2,811 | 10 | OK | 5 | 0 |
-| `cli` | dir | `src/cli/mod.rs` | 15 | 3,509 | 14 | OK | 9 | 1 |
+| `cli` | dir | `src/cli/mod.rs` | 15 | 3,513 | 14 | OK | 9 | 1 |
 | `clipboard` | file | `src/clipboard.rs` | 1 | 756 | 0 | OK | 1 | 8 |
 | `clipboard_image` | dir | `src/clipboard_image/mod.rs` | 4 | 1,221 | 3 | OK | 2 | 6 |
 | `colon_command` | dir | `src/colon_command/mod.rs` | 70 | 12,601 | 69 | WARN (2) | 27 | 9 |
 | `command_registry` | file | `src/command_registry.rs` | 1 | 731 | 0 | OK | 4 | 1 |
 | `config` | dir | `src/config/mod.rs` | 21 | 3,265 | 20 | OK | 14 | 13 |
-| `daemon` | dir | `src/daemon/mod.rs` | 26 | 9,347 | 24 | OK | 8 | 11 |
+| `daemon` | dir | `src/daemon/mod.rs` | 26 | 9,351 | 24 | OK | 8 | 11 |
 | `dos` | dir | `src/dos/mod.rs` | 40 | 10,437 | 11 | OK | 4 | 2 |
 | `editor` | dir | `src/editor/mod.rs` | 13 | 5,279 | 12 | WARN (1) | 6 | 9 |
 | `error` | file | `src/error.rs` | 1 | 236 | 0 | OK | 4 | 16 |
@@ -185,7 +185,7 @@ Enforced invariants:
 | `app` | - | 1 | `pacing` (147) |
 | `attach` | `client` (7) | 44 | `client` (1,878) |
 | `bridge` | - | 10 | `config` (452) |
-| `cli` | - | 14 | `daemon_cmd` (661) |
+| `cli` | - | 14 | `daemon_cmd` (665) |
 | `clipboard_image` | - | 3 | `source` (387) |
 | `colon_command` | - | 69 | `execute_wm` (1,153) |
 | `config` | - | 20 | `dotted` (384) |

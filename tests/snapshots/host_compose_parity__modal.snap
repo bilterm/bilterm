@@ -1,5 +1,6 @@
 ---
 source: tests/host_compose_parity.rs
+assertion_line: 81
 expression: text
 ---
 ┌⠿ #1 ─ alpha (Z:1/2) ─────────────────[_][□][X]─┐╔⠿ #2 ═ ● ACTIVE ═ beta (Z:2/2) ═══════[_][□][X]═╗
@@ -14,7 +15,7 @@ expression: text
 │          ║ Ctrl+X D / :detach [name]       Detach client & save the multi-pane window ║          ║
 │          ║ :attach [name] / bilterm -a     Re-attach & restore saved/detached multi-pa║          ║
 │          ║ bilterm ls / bilterm sessions   List live background daemon sockets & saved║          ║
-│          ║ :daemon [list|status|start|stop|switch|prune]Supervise background daemons: ║          ║
+│          ║ :daemon [list|status|start|stop|switch|prune|transfer|restart --live|migrat║          ║
 │          ║ Ctrl+P / :palette               Open Fuzzy Command Palette (nucleo-matcher ║          ║
 │          ║ Ctrl+X - / F2 / Alt+H           Split focused composite pane horizontally (║          ║
 │          ║ Ctrl+X | / Alt+V                Split focused composite pane vertically (Le║          ║
@@ -34,4 +35,4 @@ expression: text
 │                                                │║                                                ║
 │3270-OIA│ ● READY │ INPUT: CMD BOX │ PIN:TOP │ ⌖│║3270-OIA│ ● READY │ INPUT: CMD BOX │ PIN:TOP │ ⌖║
 └────────────────────────────────────────────────◢╚════════════════════════════════════════════════◢
-style-digest: 90644e8e2f757d68
+style-digest: 11e9bd27d9450de2

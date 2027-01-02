@@ -399,14 +399,18 @@ fn run_migrate(runtime_dir: &Path, source: &str, sessions: &[String], keep_sourc
                     r.migrated
                         .iter()
                         .map(|m| {
-                            JsonValue::obj([
+                            let mut row = vec![
                                 ("session", JsonValue::String(m.session.clone())),
                                 ("host", JsonValue::String(m.host.clone())),
                                 ("generation", JsonValue::Number(m.generation as i64)),
                                 ("pid", JsonValue::Number(i64::from(m.pid))),
                                 ("panes", JsonValue::Number(m.panes as i64)),
                                 ("pids", JsonValue::Array(m.pids.iter().map(|p| JsonValue::Number(i64::from(*p))).collect())),
-                            ])
+                            ];
+                            if let Some(kept) = m.pause_kept {
+                                row.push(("director_paused", JsonValue::Bool(kept)));
+                            }
+                            JsonValue::obj(row)
                         })
                         .collect(),
                 );

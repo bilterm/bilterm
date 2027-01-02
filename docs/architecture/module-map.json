@@ -314,7 +314,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 285,
+          "line_count": 298,
           "name": "rpc_daemon"
         },
         {
@@ -627,7 +627,7 @@
       "file_count": 75,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 19017,
+      "line_count": 19030,
       "name": "api",
       "soft_warnings": [
         {
@@ -1077,7 +1077,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 661,
+          "line_count": 665,
           "name": "daemon_cmd"
         },
         {
@@ -1165,7 +1165,7 @@
       "file_count": 15,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 3509,
+      "line_count": 3513,
       "name": "cli",
       "soft_warnings": []
     },
@@ -1989,7 +1989,7 @@
         {
           "file_count": 1,
           "kind": "file",
-          "line_count": 839,
+          "line_count": 843,
           "name": "restart_live"
         },
         {
@@ -2062,7 +2062,7 @@
       "file_count": 26,
       "hard_violations": [],
       "kind": "dir",
-      "line_count": 9347,
+      "line_count": 9351,
       "name": "daemon",
       "soft_warnings": []
     },
@@ -6332,6 +6332,6 @@
     "hard_violation_count": 0,
     "module_count": 48,
     "soft_warning_count": 21,
-    "total_lines": 291578
+    "total_lines": 291599
   }
 }

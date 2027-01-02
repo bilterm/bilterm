@@ -271,7 +271,20 @@ impl super::rpc::AutomationControlPlane {
         };
         let op = DaemonSupervisorOp::MigrateSessions { source, sessions, keep_source };
         self.apply_with_policy(Action::Daemon(op), super::rpc::SnapshotPolicy::Trusted)?;
-        Self::transfer_result(self.wm.take_command_data(), "daemon.migrate")
+        let data = self.wm.take_command_data().ok_or_else(|| "no daemon.migrate data".to_string())?;
+        let v = JsonValue::parse(&data).ok_or_else(|| "invalid daemon.migrate data".to_string())?;
+        if v.get("status").and_then(JsonValue::as_str) == Some("error") {
+            // Preserve structured report when any session failed post-commit so callers keep
+            // `post_commit`, `target_host`, and `target_pid` for already-moved live PTYs.
+            let any_post_commit = v
+                .get("failed")
+                .and_then(JsonValue::as_array)
+                .is_some_and(|arr| arr.iter().any(|f| f.get("post_commit").and_then(JsonValue::as_bool) == Some(true)));
+            if !any_post_commit {
+                return Err(v.get("error").and_then(JsonValue::as_str).unwrap_or("failed").to_string());
+            }
+        }
+        Ok(v)
     }
 
     fn transfer_result(data: Option<String>, what: &str) -> Result<JsonValue, String> {
